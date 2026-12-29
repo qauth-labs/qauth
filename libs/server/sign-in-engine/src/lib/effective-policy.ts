@@ -22,12 +22,20 @@ const MFA_STRICTNESS: Readonly<Record<MfaMode, number>> = Object.freeze({
  * So a client can only ever tighten, whatever its row holds: a value looser
  * than the realm's, refused when it is set, changes nothing here either.
  */
-export function effectiveSignInPolicy({ realm, client }: SignInPolicy): RealmSignInPolicy {
+export function effectiveSignInPolicy({
+  realm,
+  client,
+}: SignInPolicy): RealmSignInPolicy {
   const { methods, mfa, passkeyFirst, stepUp } = client;
   return Object.freeze({
     methods:
-      methods === null ? realm.methods : realm.methods.filter((method) => methods.includes(method)),
-    mfa: mfa !== null && MFA_STRICTNESS[mfa] > MFA_STRICTNESS[realm.mfa] ? mfa : realm.mfa,
+      methods === null
+        ? realm.methods
+        : realm.methods.filter((method) => methods.includes(method)),
+    mfa:
+      mfa !== null && MFA_STRICTNESS[mfa] > MFA_STRICTNESS[realm.mfa]
+        ? mfa
+        : realm.mfa,
     passkeyFirst: realm.passkeyFirst || passkeyFirst === true,
     stepUp: Object.freeze({
       freshSignInSeconds: Math.min(

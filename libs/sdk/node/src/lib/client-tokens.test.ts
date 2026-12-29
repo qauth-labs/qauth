@@ -1,4 +1,9 @@
-import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair } from 'jose';
+import {
+  decodeJwt,
+  decodeProtectedHeader,
+  exportJWK,
+  generateKeyPair,
+} from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,9 +16,19 @@ import {
   type FakeServerOptions,
   REDIRECT_URI,
 } from '../testing/fake-authorization-server.js';
-import { type ClientConfig, createClient, type Logger, type QAuthClient } from './client.js';
+import {
+  type ClientConfig,
+  createClient,
+  type Logger,
+  type QAuthClient,
+} from './client.js';
 import { dpopProof, generateDpopKey } from './dpop.js';
-import { ConfigurationError, LoginError, LogoutTokenError, TokenError } from './errors.js';
+import {
+  ConfigurationError,
+  LoginError,
+  LogoutTokenError,
+  TokenError,
+} from './errors.js';
 
 /**
  * The client's token operations after the sign-in (#676), against the
@@ -23,22 +38,33 @@ import { ConfigurationError, LoginError, LogoutTokenError, TokenError } from './
  * nonce.
  */
 
-function clientFor(server: FakeServer, config: Partial<ClientConfig> = {}): QAuthClient {
+function clientFor(
+  server: FakeServer,
+  config: Partial<ClientConfig> = {}
+): QAuthClient {
   return createClient({
     issuer: server.issuer,
     clientId: CLIENT_ID,
     redirectUri: REDIRECT_URI,
     scopes: ['openid', 'email'],
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: CLIENT_SECRET },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: CLIENT_SECRET,
+    },
     fetch: server.fetch,
     ...config,
   });
 }
 
-async function setup(server: FakeServerOptions = {}, config: Partial<ClientConfig> = {}) {
+async function setup(
+  server: FakeServerOptions = {},
+  config: Partial<ClientConfig> = {}
+) {
   const fake = await createFakeServer(server);
   const client = clientFor(fake, config);
-  const started = await client.login.start(new Request('https://app.example.com/login'));
+  const started = await client.login.start(
+    new Request('https://app.example.com/login')
+  );
   const login = await client.login.callback(
     browserRequest(await fake.authorize(started.url), started.cookie)
   );
@@ -54,7 +80,9 @@ async function tokenError(promise: Promise<unknown>): Promise<TokenError> {
   return error as TokenError;
 }
 
-async function logoutTokenError(promise: Promise<unknown>): Promise<LogoutTokenError> {
+async function logoutTokenError(
+  promise: Promise<unknown>
+): Promise<LogoutTokenError> {
   const error = await promise.then(
     () => undefined,
     (reason: unknown) => reason
@@ -73,13 +101,17 @@ describe('refresh', () => {
     expect(tokens.expiresAt).toBeGreaterThan(Date.now() / 1000);
     const [call] = server.tokenCalls('refresh_token');
     expect(call?.headers.get('authorization')).toMatch(/^Basic /);
-    expect(new URLSearchParams(call?.body).get('refresh_token')).toBe(login.tokens.refreshToken);
+    expect(new URLSearchParams(call?.body).get('refresh_token')).toBe(
+      login.tokens.refreshToken
+    );
   });
 
   it('maps a refused refresh token to invalid_grant', async () => {
     const { client, login } = await setup();
     await client.refresh(login.tokens.refreshToken as string);
-    const error = await tokenError(client.refresh(login.tokens.refreshToken as string));
+    const error = await tokenError(
+      client.refresh(login.tokens.refreshToken as string)
+    );
     expect(error.code).toBe('invalid_grant');
     expect(error.oauthError).toBe('invalid_grant');
     expect(error.upstreamStatus).toBe(400);
@@ -92,7 +124,10 @@ describe('refresh', () => {
   ])('maps %j to %s', async (body, code) => {
     const { server, client, login } = await setup();
     server.failNextToken(400, body);
-    expect((await tokenError(client.refresh(login.tokens.refreshToken as string))).code).toBe(code);
+    expect(
+      (await tokenError(client.refresh(login.tokens.refreshToken as string)))
+        .code
+    ).toBe(code);
   });
 
   it('hands out no ID token of the answer, in raw either', async () => {
@@ -115,9 +150,10 @@ describe('refresh', () => {
   it('refuses an answer that is not a token response', async () => {
     const { server, client, login } = await setup();
     server.failNextToken(200, { access_token: 1 });
-    expect((await tokenError(client.refresh(login.tokens.refreshToken as string))).code).toBe(
-      'invalid_token_response'
-    );
+    expect(
+      (await tokenError(client.refresh(login.tokens.refreshToken as string)))
+        .code
+    ).toBe('invalid_token_response');
   });
 
   it('sends nothing for a refresh token that is not one', async () => {
@@ -132,17 +168,25 @@ describe('refresh', () => {
 describe('revoke', () => {
   it('posts the token and its hint to the revocation endpoint as the client', async () => {
     const { server, client, login } = await setup();
-    await client.revoke(login.tokens.refreshToken as string, { tokenTypeHint: 'refresh_token' });
-    const call = server.calls.find((entry) => entry.url.endsWith('/oauth/revoke'));
+    await client.revoke(login.tokens.refreshToken as string, {
+      tokenTypeHint: 'refresh_token',
+    });
+    const call = server.calls.find((entry) =>
+      entry.url.endsWith('/oauth/revoke')
+    );
     expect(call?.headers.get('authorization')).toMatch(/^Basic /);
     const body = new URLSearchParams(call?.body);
     expect(body.get('token')).toBe(login.tokens.refreshToken);
     expect(body.get('token_type_hint')).toBe('refresh_token');
-    expect(server.familyRevoked(login.tokens.refreshToken as string)).toBe(true);
+    expect(server.familyRevoked(login.tokens.refreshToken as string)).toBe(
+      true
+    );
   });
 
   it('authenticates with private_key_jwt', async () => {
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+    const { privateKey, publicKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
     const { server, client, login } = await setup(
       { clientKey: { ...(await exportJWK(publicKey)), alg: 'ES256' } },
       {
@@ -153,24 +197,37 @@ describe('revoke', () => {
       }
     );
     await client.revoke(login.tokens.refreshToken as string);
-    expect(server.familyRevoked(login.tokens.refreshToken as string)).toBe(true);
-    const call = server.calls.find((entry) => entry.url.endsWith('/oauth/revoke'));
-    const assertion = new URLSearchParams(call?.body).get('client_assertion') as string;
+    expect(server.familyRevoked(login.tokens.refreshToken as string)).toBe(
+      true
+    );
+    const call = server.calls.find((entry) =>
+      entry.url.endsWith('/oauth/revoke')
+    );
+    const assertion = new URLSearchParams(call?.body).get(
+      'client_assertion'
+    ) as string;
     expect(decodeJwt(assertion).aud).toBe(server.issuer);
   });
 
   it('fails with discovery_failed when the server publishes no revocation endpoint', async () => {
-    const { client, login } = await setup({ metadata: { revocation_endpoint: undefined } });
-    expect((await tokenError(client.revoke(login.tokens.refreshToken as string))).code).toBe(
-      'discovery_failed'
-    );
+    const { client, login } = await setup({
+      metadata: { revocation_endpoint: undefined },
+    });
+    expect(
+      (await tokenError(client.revoke(login.tokens.refreshToken as string)))
+        .code
+    ).toBe('discovery_failed');
   });
 
   it('reports a refused client', async () => {
-    const { client, login } = await setup({}, { clientAuthentication: { method: 'none' } });
-    expect((await tokenError(client.revoke(login.tokens.refreshToken as string))).code).toBe(
-      'invalid_client'
+    const { client, login } = await setup(
+      {},
+      { clientAuthentication: { method: 'none' } }
     );
+    expect(
+      (await tokenError(client.revoke(login.tokens.refreshToken as string)))
+        .code
+    ).toBe('invalid_client');
   });
 });
 
@@ -187,7 +244,9 @@ describe('exchangeToken', () => {
       tokenType: 'Bearer',
       scope: 'openid',
     });
-    const [call] = server.tokenCalls('urn:ietf:params:oauth:grant-type:token-exchange');
+    const [call] = server.tokenCalls(
+      'urn:ietf:params:oauth:grant-type:token-exchange'
+    );
     const body = [...new URLSearchParams(call?.body)];
     expect(body).toEqual([
       ['grant_type', 'urn:ietf:params:oauth:grant-type:token-exchange'],
@@ -204,8 +263,13 @@ describe('exchangeToken', () => {
       subjectToken: login.tokens.accessToken,
       scope: ' openid  email ',
     });
-    await client.exchangeToken({ subjectToken: login.tokens.accessToken, scope: '' });
-    const [first, second] = server.tokenCalls('urn:ietf:params:oauth:grant-type:token-exchange');
+    await client.exchangeToken({
+      subjectToken: login.tokens.accessToken,
+      scope: '',
+    });
+    const [first, second] = server.tokenCalls(
+      'urn:ietf:params:oauth:grant-type:token-exchange'
+    );
     expect(new URLSearchParams(first?.body).get('scope')).toBe('openid email');
     expect(new URLSearchParams(second?.body).has('scope')).toBe(false);
   });
@@ -216,7 +280,10 @@ describe('exchangeToken', () => {
   ])('maps the refusal to %s', async (code, request) => {
     const { client, login } = await setup();
     const error = await tokenError(
-      client.exchangeToken({ subjectToken: login.tokens.accessToken, ...request })
+      client.exchangeToken({
+        subjectToken: login.tokens.accessToken,
+        ...request,
+      })
     );
     expect(error.code).toBe(code);
   });
@@ -229,10 +296,14 @@ describe('exchangeToken', () => {
     ['invalid_parameter', { scope: ['bad scope'] }],
   ])('sends nothing and reports %s', async (reason, request) => {
     const { server, client } = await setup();
-    const error = await tokenError(client.exchangeToken({ subjectToken: 'subject', ...request }));
+    const error = await tokenError(
+      client.exchangeToken({ subjectToken: 'subject', ...request })
+    );
     expect(error.code).toBe('invalid_request');
     expect(error.reason).toBe(reason);
-    expect(server.tokenCalls('urn:ietf:params:oauth:grant-type:token-exchange')).toHaveLength(0);
+    expect(
+      server.tokenCalls('urn:ietf:params:oauth:grant-type:token-exchange')
+    ).toHaveLength(0);
   });
 
   it('refuses an access token the server did not bind to the key it was given', async () => {
@@ -244,7 +315,10 @@ describe('exchangeToken', () => {
       issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
     });
     const error = await tokenError(
-      client.exchangeToken({ subjectToken: login.tokens.accessToken }, { dpopKey })
+      client.exchangeToken(
+        { subjectToken: login.tokens.accessToken },
+        { dpopKey }
+      )
     );
     expect(error.code).toBe('invalid_token_response');
 
@@ -265,7 +339,11 @@ describe('exchangeToken', () => {
     const { server, client, login } = await setup();
     server.failNextToken(200, { access_token: 'x', token_type: 'Bearer' });
     expect(
-      (await tokenError(client.exchangeToken({ subjectToken: login.tokens.accessToken }))).code
+      (
+        await tokenError(
+          client.exchangeToken({ subjectToken: login.tokens.accessToken })
+        )
+      ).code
     ).toBe('invalid_token_response');
   });
 });
@@ -289,14 +367,20 @@ describe('endSessionUrl', () => {
   });
 
   it('is undefined without an end-session endpoint', async () => {
-    const { client } = await setup({ metadata: { end_session_endpoint: undefined } });
+    const { client } = await setup({
+      metadata: { end_session_endpoint: undefined },
+    });
     expect(await client.endSessionUrl()).toBeUndefined();
   });
 
   it('refuses a post-logout URI or state it cannot send', async () => {
     const { client } = await setup();
-    await expect(client.endSessionUrl({ postLogoutRedirectUri: 'javascript:x' })).rejects.toThrow();
-    await expect(client.endSessionUrl({ state: 'a\nb' })).rejects.toThrow(TypeError);
+    await expect(
+      client.endSessionUrl({ postLogoutRedirectUri: 'javascript:x' })
+    ).rejects.toThrow();
+    await expect(client.endSessionUrl({ state: 'a\nb' })).rejects.toThrow(
+      TypeError
+    );
   });
 });
 
@@ -304,7 +388,11 @@ describe('verifyLogoutToken', () => {
   it('returns the claims of a valid token', async () => {
     const { server, client } = await setup();
     const claims = await client.verifyLogoutToken(await server.logoutToken());
-    expect(claims).toMatchObject({ iss: server.issuer, aud: CLIENT_ID, sid: 'session-0001' });
+    expect(claims).toMatchObject({
+      iss: server.issuer,
+      aud: CLIENT_ID,
+      sid: 'session-0001',
+    });
   });
 
   it.each([
@@ -312,34 +400,51 @@ describe('verifyLogoutToken', () => {
     ['iss', { iss: 'https://evil.example.com' }, {}],
     ['nonce', { nonce: 'n' }, {}],
     ['events', { events: undefined }, {}],
-    ['events', { events: { 'http://schemas.openid.net/event/backchannel-logout': 'x' } }, {}],
+    [
+      'events',
+      { events: { 'http://schemas.openid.net/event/backchannel-logout': 'x' } },
+      {},
+    ],
     ['sub_or_sid', { sub: undefined, sid: undefined }, {}],
     ['jti', { jti: undefined }, {}],
     ['exp', { exp: Math.floor(Date.now() / 1000) - 600 }, {}],
     ['typ', {}, { typ: 'JWT' }],
-  ])('refuses a token that fails the %s check', async (reason, claims, header) => {
-    const { server, client } = await setup();
-    const error = await logoutTokenError(
-      client.verifyLogoutToken(await server.logoutToken(claims, header))
-    );
-    expect(error.code).toBe('logout_token_invalid');
-    expect(error.reason).toBe(reason);
-    expect(error.status).toBe(400);
-  });
+  ])(
+    'refuses a token that fails the %s check',
+    async (reason, claims, header) => {
+      const { server, client } = await setup();
+      const error = await logoutTokenError(
+        client.verifyLogoutToken(await server.logoutToken(claims, header))
+      );
+      expect(error.code).toBe('logout_token_invalid');
+      expect(error.reason).toBe(reason);
+      expect(error.status).toBe(400);
+    }
+  );
 
   it('refuses a token that is not a JWS', async () => {
     const { client } = await setup();
-    expect((await logoutTokenError(client.verifyLogoutToken('a.b'))).reason).toBe('malformed');
+    expect(
+      (await logoutTokenError(client.verifyLogoutToken('a.b'))).reason
+    ).toBe('malformed');
   });
 });
 
 describe('DPoP', () => {
   it('signs a proof for the token request with a key per sign-in, and retries once with the server nonce', async () => {
-    const { server, login } = await setup({ dpopNonce: 'n-1' }, { dpop: { algorithm: 'EdDSA' } });
+    const { server, login } = await setup(
+      { dpopNonce: 'n-1' },
+      { dpop: { algorithm: 'EdDSA' } }
+    );
     const calls = server.tokenCalls('authorization_code');
     expect(calls).toHaveLength(2);
-    const [first, second] = calls.map((call) => call.headers.get('dpop') as string);
-    expect(decodeProtectedHeader(first as string)).toMatchObject({ typ: 'dpop+jwt', alg: 'EdDSA' });
+    const [first, second] = calls.map(
+      (call) => call.headers.get('dpop') as string
+    );
+    expect(decodeProtectedHeader(first as string)).toMatchObject({
+      typ: 'dpop+jwt',
+      alg: 'EdDSA',
+    });
     expect(decodeJwt(first as string)['nonce']).toBeUndefined();
     expect(decodeJwt(second as string)).toMatchObject({
       htm: 'POST',
@@ -351,9 +456,14 @@ describe('DPoP', () => {
   });
 
   it('gives each attempt a fresh client assertion', async () => {
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+    const { privateKey, publicKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
     const { server } = await setup(
-      { dpopNonce: 'n-1', clientKey: { ...(await exportJWK(publicKey)), alg: 'ES256' } },
+      {
+        dpopNonce: 'n-1',
+        clientKey: { ...(await exportJWK(publicKey)), alg: 'ES256' },
+      },
       {
         dpop: true,
         clientAuthentication: {
@@ -365,7 +475,10 @@ describe('DPoP', () => {
     const jtis = server
       .tokenCalls('authorization_code')
       .map(
-        (call) => decodeJwt(new URLSearchParams(call.body).get('client_assertion') as string).jti
+        (call) =>
+          decodeJwt(
+            new URLSearchParams(call.body).get('client_assertion') as string
+          ).jti
       );
     expect(jtis).toHaveLength(2);
     expect(jtis[0]).not.toBe(jtis[1]);
@@ -394,9 +507,9 @@ describe('DPoP', () => {
 
   it('refuses an algorithm it does not offer', async () => {
     const server = await createFakeServer();
-    expect(() => clientFor(server, { dpop: { algorithm: 'RS256' as never } })).toThrow(
-      ConfigurationError
-    );
+    expect(() =>
+      clientFor(server, { dpop: { algorithm: 'RS256' as never } })
+    ).toThrow(ConfigurationError);
     expect(clientFor(server, { dpop: true }).dpop).toBe(true);
     expect(clientFor(server).dpop).toBe(false);
   });
@@ -405,15 +518,23 @@ describe('DPoP', () => {
 describe('no token in errors or logs', () => {
   it('logs a refused refresh with its code only', async () => {
     const warnings: unknown[] = [];
-    const logger: Logger = { warn: (message, fields) => warnings.push({ message, fields }) };
+    const logger: Logger = {
+      warn: (message, fields) => warnings.push({ message, fields }),
+    };
     const { client, login } = await setup({}, { logger });
     await client.refresh(login.tokens.refreshToken as string);
-    const error = await tokenError(client.refresh(login.tokens.refreshToken as string));
+    const error = await tokenError(
+      client.refresh(login.tokens.refreshToken as string)
+    );
     const text = `${JSON.stringify(warnings)} ${error.message} ${JSON.stringify(error)}`;
     expect(text).not.toContain(login.tokens.refreshToken);
     expect(warnings).toContainEqual({
       message: 'qauth token request refused',
-      fields: { code: 'invalid_grant', oauthError: 'invalid_grant', upstreamStatus: 400 },
+      fields: {
+        code: 'invalid_grant',
+        oauthError: 'invalid_grant',
+        upstreamStatus: 400,
+      },
     });
   });
 });

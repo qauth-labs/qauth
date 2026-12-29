@@ -63,7 +63,11 @@ const NOBLE_ML_DSA = Object.freeze({
 } satisfies Record<MlDsaAlgorithm, typeof ml_dsa65>);
 
 /** Build a private key of `alg` from a 32-byte seed by re-expanding it. */
-function privateKeyFromSeed(alg: MlDsaAlgorithm, seed: Uint8Array, extractable: boolean): MlDsaKey {
+function privateKeyFromSeed(
+  alg: MlDsaAlgorithm,
+  seed: Uint8Array,
+  extractable: boolean
+): MlDsaKey {
   const lengths = ML_DSA_LENGTHS[alg];
   if (seed.length !== lengths.seed) {
     throw new CryptoVerificationError('invalid', {
@@ -88,11 +92,18 @@ function privateKeyFromSeed(alg: MlDsaAlgorithm, seed: Uint8Array, extractable: 
  * configured private seed.
  */
 export function deriveMlDsaPublicKey(privateKey: MlDsaKey): MlDsaKey {
-  if (privateKey.kind !== 'private' || !Object.hasOwn(NOBLE_ML_DSA, privateKey.alg)) {
+  if (
+    privateKey.kind !== 'private' ||
+    !Object.hasOwn(NOBLE_ML_DSA, privateKey.alg)
+  ) {
     throw new Error('deriveMlDsaPublicKey requires a private ML-DSA key');
   }
   const { publicKey } = NOBLE_ML_DSA[privateKey.alg].keygen(privateKey.seed());
-  return new MlDsaKey({ alg: privateKey.alg, kind: 'public', material: publicKey });
+  return new MlDsaKey({
+    alg: privateKey.alg,
+    kind: 'public',
+    material: publicKey,
+  });
 }
 
 /**
@@ -127,11 +138,17 @@ function nobleMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
   return Object.freeze({
     algorithm: alg,
 
-    generateKeyPair(options: GenerateRawKeyPairOptions = {}): RawSigningKeyPair {
+    generateKeyPair(
+      options: GenerateRawKeyPairOptions = {}
+    ): RawSigningKeyPair {
       // Fresh CSPRNG seed on every call — NEVER a fixed seed outside tests.
       const seed = new Uint8Array(randomBytes(lengths.seed));
       const { publicKey } = noble.keygen(seed);
-      const privateKey = privateKeyFromSeed(alg, seed, options.extractable ?? false);
+      const privateKey = privateKeyFromSeed(
+        alg,
+        seed,
+        options.extractable ?? false
+      );
       return {
         privateKey,
         publicKey: new MlDsaKey({ alg, kind: 'public', material: publicKey }),
@@ -146,7 +163,11 @@ function nobleMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
       return noble.sign(message, privateKey.material());
     },
 
-    verify(publicKey: MlDsaKey, message: Uint8Array, signature: Uint8Array): void {
+    verify(
+      publicKey: MlDsaKey,
+      message: Uint8Array,
+      signature: Uint8Array
+    ): void {
       if (publicKey.alg !== alg || publicKey.kind !== 'public') {
         throw new CryptoVerificationError('invalid', {
           detail: `${alg} verify requires a public ${alg} key`,
@@ -169,7 +190,9 @@ function nobleMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
         });
       }
       if (!ok) {
-        throw new CryptoVerificationError('invalid', { detail: 'signature verification failed' });
+        throw new CryptoVerificationError('invalid', {
+          detail: 'signature verification failed',
+        });
       }
     },
 

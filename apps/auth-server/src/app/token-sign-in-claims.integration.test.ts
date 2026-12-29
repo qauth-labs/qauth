@@ -6,7 +6,16 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -25,7 +34,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { formAnswerTarget } from '../testing/leave-page';
-import { SESSION_COOKIE, sessionIdOfCookie } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionIdOfCookie,
+} from '../testing/session-cookie-value';
 
 /**
  * HOW AND WHEN THE USER SIGNED IN, ON THE TOKENS OF A BROWSER SIGN-IN (#662;
@@ -84,7 +96,9 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -120,10 +134,12 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     clientRowId = client.id;
     // A remembered consent: no consent step, and the code buys a refresh
     // token (a family) as well.
-    await app.repositories.oauthConsents.upsertGrant(realmId, userId, clientRowId, [
-      'openid',
-      'email',
-    ]);
+    await app.repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      clientRowId,
+      ['openid', 'email']
+    );
   }, 120_000);
 
   afterEach(() => {
@@ -161,7 +177,8 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
         state: 'sign-in-claims-state',
         ...extra,
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -171,7 +188,9 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
   function interactionIdOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    const path = location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    const path = location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
     expect(path.startsWith(CEREMONY_PAGE_PREFIX), location).toBe(true);
     const id = path.slice(CEREMONY_PAGE_PREFIX.length);
     expect(id).toMatch(INTERACTION_ID);
@@ -223,7 +242,10 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
   }
 
   /** Sign in with the password at the interaction `id`: the response to the password answer. */
-  async function signInAt(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
+  async function signInAt(
+    jar: CookieJar,
+    id: string
+  ): Promise<LightMyRequestResponse> {
     expect((await read(id)).step).toBe(IDENTIFIER);
     const identified = await answer(jar, id, IDENTIFIER, { login_hint: EMAIL });
     expect(identified.statusCode, identified.body).toBe(303);
@@ -241,12 +263,19 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     };
     return {
       access: decodeJwtClaims(body.access_token),
-      ...(body.id_token === undefined ? {} : { id: decodeJwtClaims(body.id_token) }),
-      ...(body.refresh_token === undefined ? {} : { refreshToken: body.refresh_token }),
+      ...(body.id_token === undefined
+        ? {}
+        : { id: decodeJwtClaims(body.id_token) }),
+      ...(body.refresh_token === undefined
+        ? {}
+        : { refreshToken: body.refresh_token }),
     };
   }
 
-  async function exchange(code: string, verifier: string): Promise<IssuedTokens> {
+  async function exchange(
+    code: string,
+    verifier: string
+  ): Promise<IssuedTokens> {
     return tokensOf(
       await server().inject({
         method: 'POST',
@@ -286,7 +315,9 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
   }
 
   /** The session's stored `auth_time` (epoch ms) and `amr`. */
-  async function sessionRow(sid: string): Promise<{ authTime: number; amr: unknown }> {
+  async function sessionRow(
+    sid: string
+  ): Promise<{ authTime: number; amr: unknown }> {
     const [row] = await query<{ auth_time: string; amr: unknown }>(
       'SELECT auth_time, amr FROM sessions WHERE id = $1',
       [sid]
@@ -328,7 +359,9 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
       'SELECT auth_time, amr FROM authorization_codes WHERE oauth_client_id = $1',
       [clientRowId]
     );
-    expect({ authTime: Number(stored?.auth_time), amr: stored?.amr }).toEqual(session);
+    expect({ authTime: Number(stored?.auth_time), amr: stored?.amr }).toEqual(
+      session
+    );
 
     const issued = await exchange(code, pkce.verifier);
     const claims = { auth_time: seconds(session.authTime), amr: ['pwd'] };
@@ -339,7 +372,9 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
       'SELECT auth_time, amr FROM refresh_tokens WHERE user_id = $1',
       [userId]
     );
-    expect({ authTime: Number(family?.auth_time), amr: family?.amr }).toEqual(session);
+    expect({ authTime: Number(family?.auth_time), amr: family?.amr }).toEqual(
+      session
+    );
 
     // Refreshed later, twice: the sign-in stays what it was (RFC 9068 §2.2.1).
     vi.setSystemTime(Date.now() + 2 * MINUTE);
@@ -360,7 +395,10 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     const pkce = pkcePair();
 
     // Signed in, with a remembered consent: the code comes at once.
-    const issued = await exchange(codeOf(await authorize(jar, pkce.challenge)), pkce.verifier);
+    const issued = await exchange(
+      codeOf(await authorize(jar, pkce.challenge)),
+      pkce.verifier
+    );
 
     const claims = { auth_time: seconds(session.authTime), amr: ['pwd'] };
     expect(issued.id).toMatchObject({ sub: userId, ...claims });
@@ -371,25 +409,39 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     const jar = await signInWithPassword(server(), EMAIL);
     const sid = sidOf(jar);
     // What the previous release stored: no methods (the column's default).
-    await rewriteSession(sid, `UPDATE sessions SET amr = '[]'::jsonb WHERE id = $1`);
+    await rewriteSession(
+      sid,
+      `UPDATE sessions SET amr = '[]'::jsonb WHERE id = $1`
+    );
     const session = await sessionRow(sid);
     expect(session.amr).toEqual([]);
     const pkce = pkcePair();
 
-    const issued = await exchange(codeOf(await authorize(jar, pkce.challenge)), pkce.verifier);
+    const issued = await exchange(
+      codeOf(await authorize(jar, pkce.challenge)),
+      pkce.verifier
+    );
 
     const [stored] = await query<{ amr: unknown }>(
       'SELECT amr FROM authorization_codes WHERE oauth_client_id = $1',
       [clientRowId]
     );
     expect(stored).toEqual({ amr: null });
-    expect(issued.id).toMatchObject({ sub: userId, auth_time: seconds(session.authTime) });
+    expect(issued.id).toMatchObject({
+      sub: userId,
+      auth_time: seconds(session.authTime),
+    });
     expect(issued.id).not.toHaveProperty('amr');
-    expect(issued.access).toMatchObject({ sub: userId, auth_time: seconds(session.authTime) });
+    expect(issued.access).toMatchObject({
+      sub: userId,
+      auth_time: seconds(session.authTime),
+    });
     expect(issued.access).not.toHaveProperty('amr');
     // Nor after a refresh.
     const refreshed = await refresh(issued.refreshToken as string);
-    expect(refreshed.access).toMatchObject({ auth_time: seconds(session.authTime) });
+    expect(refreshed.access).toMatchObject({
+      auth_time: seconds(session.authTime),
+    });
     expect(refreshed.access).not.toHaveProperty('amr');
   });
 
@@ -416,7 +468,13 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     const pkce = pkcePair();
     const fresh = await authorize(jar, pkce.challenge, { max_age: '600' });
     const issued = await exchange(codeOf(fresh), pkce.verifier);
-    expect(issued.id).toMatchObject({ auth_time: seconds(session.authTime), amr: ['pwd'] });
-    expect(issued.access).toMatchObject({ auth_time: seconds(session.authTime), amr: ['pwd'] });
+    expect(issued.id).toMatchObject({
+      auth_time: seconds(session.authTime),
+      amr: ['pwd'],
+    });
+    expect(issued.access).toMatchObject({
+      auth_time: seconds(session.authTime),
+      amr: ['pwd'],
+    });
   });
 });

@@ -46,7 +46,9 @@ export function SdkEmptyState({
       {snippetsFor(screen, values).map((snippet) => (
         <div key={snippet.id} className="flex flex-col gap-3">
           <CopyField
-            label={t('ui.sdk-snippet.install', { package: snippet.packageName })}
+            label={t('ui.sdk-snippet.install', {
+              package: snippet.packageName,
+            })}
             value={snippet.install}
           />
           <CopyField

@@ -14,7 +14,8 @@ const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 const PERSONAL = `/interaction/v1-rc.0/${ID}/personal`;
 
 /** Whether `request` is the personal read. */
-const isPersonal = (request: Request) => new URL(request.url).pathname === PERSONAL;
+const isPersonal = (request: Request) =>
+  new URL(request.url).pathname === PERSONAL;
 const IDENTIFIER = 'urn:qauth:ia:identifier:v1-rc.0';
 const PASSWORD = 'urn:qauth:ia:password:v1-rc.0';
 const CONSENT = 'urn:qauth:ia:consent:v1-rc.0';
@@ -68,7 +69,11 @@ let held: ReturnType<typeof holdNavigations>;
 const RELOAD = { type: 'reload', url: `/ui/interaction/${ID}`, formData: null };
 
 /** Draw `html`, answer the API with `personal` and `answer`, and run the script. */
-function run(html: string, personal: unknown, answer: Answer = () => new Response(null)) {
+function run(
+  html: string,
+  personal: unknown,
+  answer: Answer = () => new Response(null)
+) {
   document.documentElement.lang = 'en';
   document.body.innerHTML = html;
   calls = [];
@@ -76,7 +81,9 @@ function run(html: string, personal: unknown, answer: Answer = () => new Respons
     const request = new Request(new URL(input, 'http://realm.test'), init);
     calls.push(request);
     if (isPersonal(request)) {
-      return personal === undefined ? new Response('{}', { status: 403 }) : Response.json(personal);
+      return personal === undefined
+        ? new Response('{}', { status: 403 })
+        : Response.json(personal);
     }
     return answer(request);
   });
@@ -88,8 +95,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const personalRead = () =>
   (window as unknown as { qauthPersonal?: Promise<unknown> }).qauthPersonal;
 
-const input = (name: string) => document.querySelector(`[name=${name}]`) as HTMLInputElement;
-const press = (name: string) => userEvent.click(page.getByRole('button', { name }));
+const input = (name: string) =>
+  document.querySelector(`[name=${name}]`) as HTMLInputElement;
+const press = (name: string) =>
+  userEvent.click(page.getByRole('button', { name }));
 /** The calls that are answers, not the personal read. */
 const answered = () => calls.filter((request) => !isPersonal(request));
 
@@ -120,13 +129,20 @@ describe('the sign-in script', () => {
     });
 
     it('keeps the step’s personal data for the passkey script, or nothing when it has none', async () => {
-      const user = { id: 'dXNlcg', name: 'alice@example.com', displayName: 'alice@example.com' };
+      const user = {
+        id: 'dXNlcg',
+        name: 'alice@example.com',
+        displayName: 'alice@example.com',
+      };
       const CREATE = 'urn:qauth:ia:webauthn_create:v1-rc.0';
       run(IDENTIFIER_PAGE, {
         step: CREATE,
         data: { [CREATE]: { user, excludeCredentials: [] } },
       });
-      await expect(personalRead()).resolves.toEqual({ user, excludeCredentials: [] });
+      await expect(personalRead()).resolves.toEqual({
+        user,
+        excludeCredentials: [],
+      });
       run(IDENTIFIER_PAGE, undefined);
       await expect(personalRead()).resolves.toBeUndefined();
     });
@@ -155,12 +171,15 @@ describe('the sign-in script', () => {
         data: { [PASSWORD]: { identifier: 'alice@example.com' } },
       });
       await personalRead();
-      const line = document.querySelector('[data-personal-line]') as HTMLElement;
+      const line = document.querySelector(
+        '[data-personal-line]'
+      ) as HTMLElement;
       expect(line.hidden).toBe(false);
       expect(line.textContent).toBe('Signing in as alice@example.com');
-      expect((document.querySelector('[autocomplete=username]') as HTMLInputElement).value).toBe(
-        'alice@example.com'
-      );
+      expect(
+        (document.querySelector('[autocomplete=username]') as HTMLInputElement)
+          .value
+      ).toBe('alice@example.com');
     });
 
     it('names the signed-in account on the consent page, and leaves its forms to post', async () => {
@@ -170,7 +189,9 @@ describe('the sign-in script', () => {
       });
       await personalRead();
       expect(new URL(calls[0]?.url ?? '').pathname).toBe(PERSONAL);
-      const line = document.querySelector('[data-personal-line]') as HTMLElement;
+      const line = document.querySelector(
+        '[data-personal-line]'
+      ) as HTMLElement;
       expect(line.hidden).toBe(false);
       expect(line.textContent).toBe('Signed in as alice@example.com');
       // No form is marked data-answer: a press is the browser's own post.
@@ -189,18 +210,26 @@ describe('the sign-in script', () => {
     it('leaves the page as it is when the read is refused or is another step’s', async () => {
       run(PASSWORD_PAGE, undefined);
       await personalRead();
-      expect((document.querySelector('[data-personal-line]') as HTMLElement).hidden).toBe(true);
+      expect(
+        (document.querySelector('[data-personal-line]') as HTMLElement).hidden
+      ).toBe(true);
 
       run(PASSWORD_PAGE, { step: IDENTIFIER, data: { [IDENTIFIER]: {} } });
       await personalRead();
-      expect((document.querySelector('[data-personal-line]') as HTMLElement).hidden).toBe(true);
+      expect(
+        (document.querySelector('[data-personal-line]') as HTMLElement).hidden
+      ).toBe(true);
     });
   });
 
   describe('sends the answer', () => {
     it('as JSON, once, and follows a redirect result', async () => {
       let release: (response: Response) => void = () => undefined;
-      run(PASSWORD_PAGE, undefined, () => new Promise((resolve) => (release = resolve)));
+      run(
+        PASSWORD_PAGE,
+        undefined,
+        () => new Promise((resolve) => (release = resolve))
+      );
       await userEvent.fill(input('password'), 'hunter2 hunter2');
       await press('Sign in');
       await press('Sign in');
@@ -216,16 +245,29 @@ describe('the sign-in script', () => {
         csrf: 'csrf-1',
         password: 'hunter2 hunter2',
       });
-      release(Response.json({ result: 'redirect', location: 'https://app.example/cb?code=x' }));
+      release(
+        Response.json({
+          result: 'redirect',
+          location: 'https://app.example/cb?code=x',
+        })
+      );
       // Both presses were the script's: nothing but the redirect leaves the page.
       await expect
         .poll(() => held)
-        .toEqual([{ type: 'push', url: 'https://app.example/cb?code=x', formData: null }]);
+        .toEqual([
+          {
+            type: 'push',
+            url: 'https://app.example/cb?code=x',
+            formData: null,
+          },
+        ]);
       expect(answered()).toHaveLength(1);
     });
 
     it('reloads the page for the next step', async () => {
-      run(IDENTIFIER_PAGE, undefined, () => Response.json({ result: 'step', interaction: {} }));
+      run(IDENTIFIER_PAGE, undefined, () =>
+        Response.json({ result: 'step', interaction: {} })
+      );
       await press('Continue');
       await expect.poll(() => held).toEqual([RELOAD]);
     });
@@ -234,14 +276,17 @@ describe('the sign-in script', () => {
       run(
         IDENTIFIER_PAGE,
         undefined,
-        () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } })
+        () =>
+          new Response('{}', { status: 429, headers: { 'retry-after': '30' } })
       );
       const field = input('login_hint');
       await userEvent.fill(field, 'alice@example.com');
       await press('Continue');
       await expect.poll(() => alert('429').hidden).toBe(false);
       expect(alert('503').hidden).toBe(true);
-      expect(alert('429').textContent).toContain('You can try again in 30 seconds.');
+      expect(alert('429').textContent).toContain(
+        'You can try again in 30 seconds.'
+      );
       expect(field.value).toBe('alice@example.com');
       expect(held).toEqual([]);
       // The form can be sent again.
@@ -253,34 +298,53 @@ describe('the sign-in script', () => {
       run(
         IDENTIFIER_PAGE,
         undefined,
-        () => new Response('{}', { status: 429, headers: { 'retry-after': '900' } })
+        () =>
+          new Response('{}', { status: 429, headers: { 'retry-after': '900' } })
       );
       await press('Continue');
       await expect.poll(() => alert('429').hidden).toBe(false);
-      expect(alert('429').textContent).toContain('You can try again in 15 minutes.');
+      expect(alert('429').textContent).toContain(
+        'You can try again in 15 minutes.'
+      );
     });
 
     it('keeps the general wait when the answer names none', async () => {
-      run(IDENTIFIER_PAGE, undefined, () => new Response('{}', { status: 429 }));
+      run(
+        IDENTIFIER_PAGE,
+        undefined,
+        () => new Response('{}', { status: 429 })
+      );
       await press('Continue');
       await expect.poll(() => alert('429').hidden).toBe(false);
-      expect(alert('429').textContent).toContain('You can try again in a little while.');
+      expect(alert('429').textContent).toContain(
+        'You can try again in a little while.'
+      );
     });
 
     it('shows the unavailable message for a 503 and for no answer at all', async () => {
-      run(IDENTIFIER_PAGE, undefined, () => new Response('{}', { status: 503 }));
+      run(
+        IDENTIFIER_PAGE,
+        undefined,
+        () => new Response('{}', { status: 503 })
+      );
       await press('Continue');
       await expect.poll(() => alert('503').hidden).toBe(false);
       expect(alert('429').hidden).toBe(true);
 
-      run(IDENTIFIER_PAGE, undefined, () => Promise.reject(new TypeError('offline')));
+      run(IDENTIFIER_PAGE, undefined, () =>
+        Promise.reject(new TypeError('offline'))
+      );
       await press('Continue');
       await expect.poll(() => alert('503').hidden).toBe(false);
       expect(held).toEqual([]);
     });
 
     it('reloads the page for any other answer', async () => {
-      run(IDENTIFIER_PAGE, undefined, () => new Response('{}', { status: 410 }));
+      run(
+        IDENTIFIER_PAGE,
+        undefined,
+        () => new Response('{}', { status: 410 })
+      );
       await press('Continue');
       await expect.poll(() => held).toEqual([RELOAD]);
     });
@@ -295,7 +359,10 @@ describe('the sign-in script', () => {
 
     it('keeps the notice of a JSON answer that started the sign-in again, and shows it once', async () => {
       run(PASSWORD_PAGE, undefined, () =>
-        Response.json({ result: 'step', interaction: { step: IDENTIFIER, notice: 'expired' } })
+        Response.json({
+          result: 'step',
+          interaction: { step: IDENTIFIER, notice: 'expired' },
+        })
       );
       await press('Sign in');
       await expect.poll(() => held).toEqual([RELOAD]);
@@ -314,13 +381,17 @@ describe('the sign-in script', () => {
       run(PASSWORD_PAGE, undefined, () =>
         Response.json({
           result: 'step',
-          interaction: { step: 'urn:qauth:ia:new_password:v1-rc.0', notice: 'recovery_code_used' },
+          interaction: {
+            step: 'urn:qauth:ia:new_password:v1-rc.0',
+            notice: 'recovery_code_used',
+          },
         })
       );
       await press('Sign in');
       await expect.poll(() => held).toEqual([RELOAD]);
 
-      const USED = '<div role="status" data-notice="recovery_code_used" hidden>Code used</div>';
+      const USED =
+        '<div role="status" data-notice="recovery_code_used" hidden>Code used</div>';
       run(USED + PASSWORD_PAGE, undefined);
       expect(notice('recovery_code_used').hidden).toBe(false);
       expect(sessionStorage.length).toBe(0);

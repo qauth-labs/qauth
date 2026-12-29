@@ -10,7 +10,10 @@ import {
   resolveStatusListSigningCertificate,
   type StatusListTrustAnchors,
 } from './status-list-chain';
-import { createTestCertificate, generateEd25519TestKeyPair } from './test/x509-fixtures';
+import {
+  createTestCertificate,
+  generateEd25519TestKeyPair,
+} from './test/x509-fixtures';
 
 // Built at module scope, not in `beforeAll`: the `it.each` tables below are
 // evaluated while the suite is being collected, which happens before any hook
@@ -21,7 +24,11 @@ const valid = {
   notAfter: new Date('2026-08-31T00:00:00.000Z'),
 };
 
-const root = createTestCertificate({ subject: 'QAuth Test Root', ca: true, ...valid });
+const root = createTestCertificate({
+  subject: 'QAuth Test Root',
+  ca: true,
+  ...valid,
+});
 const intermediate = createTestCertificate({
   subject: 'QAuth Test Intermediate',
   ca: true,
@@ -34,12 +41,20 @@ const leaf = createTestCertificate({
   dnsNames: ['status.issuer.example'],
   ...valid,
 });
-const otherRoot = createTestCertificate({ subject: 'Unrelated Root', ca: true, ...valid });
-const anchors: StatusListTrustAnchors = createStatusListTrustAnchors([root.pem]);
+const otherRoot = createTestCertificate({
+  subject: 'Unrelated Root',
+  ca: true,
+  ...valid,
+});
+const anchors: StatusListTrustAnchors = createStatusListTrustAnchors([
+  root.pem,
+]);
 
 describe('createStatusListTrustAnchors (#297)', () => {
   it('compiles PEM anchors', () => {
-    expect(createStatusListTrustAnchors([root.pem, otherRoot.pem]).size).toBe(2);
+    expect(createStatusListTrustAnchors([root.pem, otherRoot.pem]).size).toBe(
+      2
+    );
   });
 
   it('yields the deny-all set for an empty configuration', () => {
@@ -63,7 +78,9 @@ describe('createStatusListTrustAnchors (#297)', () => {
       expect.unreachable('should have refused');
     } catch (error) {
       expect(error).toBeInstanceOf(InvalidConfigurationError);
-      expect((error as InvalidConfigurationError).message).not.toContain('nope');
+      expect((error as InvalidConfigurationError).message).not.toContain(
+        'nope'
+      );
       expect((error as InvalidConfigurationError).details?.['index']).toBe(0);
     }
   });
@@ -96,13 +113,17 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       dnsNames: ['direct.issuer.example'],
       ...valid,
     });
-    expect(resolveStatusListSigningCertificate([direct.x5c], anchors, now).outcome).toBe(
-      'resolved'
-    );
+    expect(
+      resolveStatusListSigningCertificate([direct.x5c], anchors, now).outcome
+    ).toBe('resolved');
   });
 
   it('refuses a chain that reaches no configured anchor', () => {
-    const foreignRoot = createTestCertificate({ subject: 'Attacker Root', ca: true, ...valid });
+    const foreignRoot = createTestCertificate({
+      subject: 'Attacker Root',
+      ca: true,
+      ...valid,
+    });
     const foreignLeaf = createTestCertificate({
       subject: 'status.issuer.example',
       issuer: foreignRoot,
@@ -110,7 +131,9 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       ...valid,
     });
 
-    expect(resolveStatusListSigningCertificate([foreignLeaf.x5c], anchors, now)).toEqual({
+    expect(
+      resolveStatusListSigningCertificate([foreignLeaf.x5c], anchors, now)
+    ).toEqual({
       outcome: 'rejected',
       reason: 'no-path-to-anchor',
     });
@@ -131,7 +154,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
     // path check against itself — "chains to an anchor" would degrade into
     // "carries a copy of an anchor".
     expect(
-      resolveStatusListSigningCertificate([leaf.x5c, intermediate.x5c, root.x5c], anchors, now)
+      resolveStatusListSigningCertificate(
+        [leaf.x5c, intermediate.x5c, root.x5c],
+        anchors,
+        now
+      )
     ).toEqual({ outcome: 'rejected', reason: 'anchor-in-chain' });
   });
 
@@ -141,7 +168,9 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       dnsNames: ['status.issuer.example'],
       ...valid,
     });
-    expect(resolveStatusListSigningCertificate([selfSigned.x5c], anchors, now)).toEqual({
+    expect(
+      resolveStatusListSigningCertificate([selfSigned.x5c], anchors, now)
+    ).toEqual({
       outcome: 'rejected',
       reason: 'self-signed-leaf',
     });
@@ -156,7 +185,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       notAfter: new Date('2026-02-01T00:00:00.000Z'),
     });
     expect(
-      resolveStatusListSigningCertificate([expiredLeaf.x5c, intermediate.x5c], anchors, now)
+      resolveStatusListSigningCertificate(
+        [expiredLeaf.x5c, intermediate.x5c],
+        anchors,
+        now
+      )
     ).toEqual({ outcome: 'rejected', reason: 'certificate-expired' });
   });
 
@@ -169,7 +202,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       notAfter: new Date('2027-02-01T00:00:00.000Z'),
     });
     expect(
-      resolveStatusListSigningCertificate([futureLeaf.x5c, intermediate.x5c], anchors, now)
+      resolveStatusListSigningCertificate(
+        [futureLeaf.x5c, intermediate.x5c],
+        anchors,
+        now
+      )
     ).toEqual({ outcome: 'rejected', reason: 'certificate-expired' });
   });
 
@@ -210,7 +247,13 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       dnsNames: ['status.issuer.example'],
       ...valid,
     });
-    expect(resolveStatusListSigningCertificate([forged.x5c, notACa.x5c], anchors, now)).toEqual({
+    expect(
+      resolveStatusListSigningCertificate(
+        [forged.x5c, notACa.x5c],
+        anchors,
+        now
+      )
+    ).toEqual({
       outcome: 'rejected',
       reason: 'broken-link',
     });
@@ -223,7 +266,13 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       issuer: otherRoot,
       ...valid,
     });
-    expect(resolveStatusListSigningCertificate([leaf.x5c, unrelated.x5c], anchors, now)).toEqual({
+    expect(
+      resolveStatusListSigningCertificate(
+        [leaf.x5c, unrelated.x5c],
+        anchors,
+        now
+      )
+    ).toEqual({
       outcome: 'rejected',
       reason: 'broken-link',
     });
@@ -238,7 +287,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       ...valid,
     });
     expect(
-      resolveStatusListSigningCertificate([edLeaf.x5c, intermediate.x5c], anchors, now)
+      resolveStatusListSigningCertificate(
+        [edLeaf.x5c, intermediate.x5c],
+        anchors,
+        now
+      )
     ).toEqual({ outcome: 'rejected', reason: 'unsupported-leaf-key' });
   });
 
@@ -249,7 +302,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
       // working — this is the check that stops the tightening below from
       // becoming a lockout.
       expect(
-        resolveStatusListSigningCertificate([leaf.x5c, intermediate.x5c], anchors, now).outcome
+        resolveStatusListSigningCertificate(
+          [leaf.x5c, intermediate.x5c],
+          anchors,
+          now
+        ).outcome
       ).toBe('resolved');
     });
 
@@ -262,7 +319,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
         ...valid,
       });
       expect(
-        resolveStatusListSigningCertificate([signing.x5c, intermediate.x5c], anchors, now).outcome
+        resolveStatusListSigningCertificate(
+          [signing.x5c, intermediate.x5c],
+          anchors,
+          now
+        ).outcome
       ).toBe('resolved');
     });
 
@@ -279,7 +340,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
         ...valid,
       });
       expect(
-        resolveStatusListSigningCertificate([wrongPurpose.x5c, intermediate.x5c], anchors, now)
+        resolveStatusListSigningCertificate(
+          [wrongPurpose.x5c, intermediate.x5c],
+          anchors,
+          now
+        )
       ).toEqual({ outcome: 'rejected', reason: 'leaf-not-signing-capable' });
     });
 
@@ -297,7 +362,9 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
         keyUsage: ['keyCertSign', 'cRLSign'],
         ...valid,
       });
-      expect(resolveStatusListSigningCertificate([signingCa.x5c], anchors, now)).toEqual({
+      expect(
+        resolveStatusListSigningCertificate([signingCa.x5c], anchors, now)
+      ).toEqual({
         outcome: 'rejected',
         reason: 'leaf-not-signing-capable',
       });
@@ -322,8 +389,11 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
         ...valid,
       });
       expect(
-        resolveStatusListSigningCertificate([under.x5c, strictIntermediate.x5c], anchors, now)
-          .outcome
+        resolveStatusListSigningCertificate(
+          [under.x5c, strictIntermediate.x5c],
+          anchors,
+          now
+        ).outcome
       ).toBe('resolved');
     });
   });
@@ -378,20 +448,25 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
     it.each([
       ['name constraints', '2.5.29.30'],
       ['an extension nobody knows', '1.3.6.1.4.1.99999.1'],
-    ])('refuses %s marked critical, on any certificate of the path', (_label, oid) => {
-      const extraExtension = { oid, critical: true };
-      const limited = ca('Constrained CA', { issuer: root, extraExtension });
-      const anchor = ca('Constrained Root', { extraExtension });
-      expect(resolve([signedBy(limited), limited])).toBe('rejected');
-      expect(resolve([signedBy(root, { extraExtension })])).toBe('rejected');
-      expect(resolve([signedBy(anchor)], anchor)).toBe('rejected');
-      // Not critical: a reader that does not know it goes on.
-      expect(
-        resolve([
-          signedBy(root, { extraExtension: { oid: '1.3.6.1.4.1.99999.1', critical: false } }),
-        ])
-      ).toBe('resolved');
-    });
+    ])(
+      'refuses %s marked critical, on any certificate of the path',
+      (_label, oid) => {
+        const extraExtension = { oid, critical: true };
+        const limited = ca('Constrained CA', { issuer: root, extraExtension });
+        const anchor = ca('Constrained Root', { extraExtension });
+        expect(resolve([signedBy(limited), limited])).toBe('rejected');
+        expect(resolve([signedBy(root, { extraExtension })])).toBe('rejected');
+        expect(resolve([signedBy(anchor)], anchor)).toBe('rejected');
+        // Not critical: a reader that does not know it goes on.
+        expect(
+          resolve([
+            signedBy(root, {
+              extraExtension: { oid: '1.3.6.1.4.1.99999.1', critical: false },
+            }),
+          ])
+        ).toBe('resolved');
+      }
+    );
 
     it('resolves a leaf that marks its extended key usage critical', () => {
       const extraExtension = { oid: '2.5.29.37', critical: true };
@@ -423,7 +498,10 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
         ...valid,
       });
     const spelledOut = issuedFor(
-      generateKeyPairSync('ec', { namedCurve: 'prime256v1', paramEncoding: 'explicit' })
+      generateKeyPairSync('ec', {
+        namedCurve: 'prime256v1',
+        paramEncoding: 'explicit',
+      })
     );
 
     it('refuses a key that spells out its own curve, without decoding it', () => {
@@ -436,7 +514,9 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
         `AQECUwP${'A'.repeat(108)}BMAcEAQAEAgB5BFQD${'A'.repeat(111)}CAQcDVQAD` +
         `${'A'.repeat(111)}wBQYDK2VwA0E${'A'.repeat(87)}==`;
 
-      expect(resolveStatusListSigningCertificate(Array(8).fill(costly), anchors, now)).toEqual({
+      expect(
+        resolveStatusListSigningCertificate(Array(8).fill(costly), anchors, now)
+      ).toEqual({
         outcome: 'rejected',
         reason: 'malformed-x5c',
       });
@@ -445,12 +525,19 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
     it('refuses a spelled-out curve even when it is P-256 on an anchored leaf', () => {
       // RFC 5480 §2.1.1: specifiedCurve MUST NOT be used.
       expect(
-        resolveStatusListSigningCertificate([spelledOut.x5c, intermediate.x5c], anchors, now)
+        resolveStatusListSigningCertificate(
+          [spelledOut.x5c, intermediate.x5c],
+          anchors,
+          now
+        )
       ).toEqual({ outcome: 'rejected', reason: 'malformed-x5c' });
     });
 
     it('refuses PEM armour behind DER, which Node would decode instead of the DER', () => {
-      const polyglot = Buffer.concat([leaf.der, Buffer.from(`\n${spelledOut.pem}`)]);
+      const polyglot = Buffer.concat([
+        leaf.der,
+        Buffer.from(`\n${spelledOut.pem}`),
+      ]);
 
       expect(
         resolveStatusListSigningCertificate(
@@ -471,17 +558,26 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
           mgf1HashAlgorithm: 'sha256',
         }),
       ],
-      ['P-384 (a named curve)', generateKeyPairSync('ec', { namedCurve: 'secp384r1' })],
+      [
+        'P-384 (a named curve)',
+        generateKeyPairSync('ec', { namedCurve: 'secp384r1' }),
+      ],
     ])('still decodes a key with %s parameters', (_label, keys) => {
       // Refused further down, as a leaf key `ES256` cannot be verified with.
       expect(
-        resolveStatusListSigningCertificate([issuedFor(keys).x5c, intermediate.x5c], anchors, now)
+        resolveStatusListSigningCertificate(
+          [issuedFor(keys).x5c, intermediate.x5c],
+          anchors,
+          now
+        )
       ).toEqual({ outcome: 'rejected', reason: 'unsupported-leaf-key' });
     });
   });
 
   it('refuses an over-long single entry without parsing it', () => {
-    expect(resolveStatusListSigningCertificate(['A'.repeat(20_000)], anchors, now)).toEqual({
+    expect(
+      resolveStatusListSigningCertificate(['A'.repeat(20_000)], anchors, now)
+    ).toEqual({
       outcome: 'rejected',
       reason: 'malformed-x5c',
     });
@@ -490,16 +586,23 @@ describe('resolveStatusListSigningCertificate (#297, HAIP §6.1.1)', () => {
 
 describe('certificateBindsIssuer (#297)', () => {
   it('accepts an iss whose host matches a dNSName SAN', () => {
-    expect(certificateBindsIssuer(leaf.certificate, 'https://status.issuer.example')).toBe(true);
-    expect(certificateBindsIssuer(leaf.certificate, 'https://status.issuer.example/lists/1')).toBe(
-      true
-    );
+    expect(
+      certificateBindsIssuer(leaf.certificate, 'https://status.issuer.example')
+    ).toBe(true);
+    expect(
+      certificateBindsIssuer(
+        leaf.certificate,
+        'https://status.issuer.example/lists/1'
+      )
+    ).toBe(true);
   });
 
   it('refuses an iss the certificate does not cover', () => {
     // The attack this closes: any holder of an anchored certificate signing a
     // status list that claims to be a DIFFERENT issuer under the same anchor.
-    expect(certificateBindsIssuer(leaf.certificate, 'https://other.issuer.example')).toBe(false);
+    expect(
+      certificateBindsIssuer(leaf.certificate, 'https://other.issuer.example')
+    ).toBe(false);
   });
 
   it('does not fall back to the subject CN', () => {
@@ -510,9 +613,12 @@ describe('certificateBindsIssuer (#297)', () => {
       issuer: intermediate,
       ...valid,
     });
-    expect(certificateBindsIssuer(cnOnly.certificate, 'https://cn-only.issuer.example')).toBe(
-      false
-    );
+    expect(
+      certificateBindsIssuer(
+        cnOnly.certificate,
+        'https://cn-only.issuer.example'
+      )
+    ).toBe(false);
   });
 
   it.each([

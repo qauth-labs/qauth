@@ -58,7 +58,10 @@ import { Webhook, WebhookVerificationError } from 'standardwebhooks';
 const webhook = new Webhook(process.env.QAUTH_WEBHOOK_SECRET!); // whsec_…
 
 // `rawBody` is the request body as received, a string or a Buffer.
-export function receive(rawBody: string | Buffer, headers: Record<string, string>) {
+export function receive(
+  rawBody: string | Buffer,
+  headers: Record<string, string>
+) {
   try {
     // Throws unless one signature matches and the timestamp is within five minutes.
     return webhook.verify(rawBody, headers);

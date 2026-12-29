@@ -1,5 +1,14 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, Heading, Input, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import {
   type ClientAccessList,
   type ClientAccessOutcome,
@@ -22,9 +31,15 @@ import {
   useUtcTime,
 } from '../../components/administration';
 import { ClientLogoSection } from '../../components/client-logo';
-import { type AskedReview, useAskedReview } from '../../components/client-review';
+import {
+  type AskedReview,
+  useAskedReview,
+} from '../../components/client-review';
 import { ServiceAccountRolesSection } from '../../components/client-service-roles';
-import { ClientSignInForm, useSignInPolicyText } from '../../components/client-sign-in';
+import {
+  ClientSignInForm,
+  useSignInPolicyText,
+} from '../../components/client-sign-in';
 import {
   CimdNotice,
   ClientAccessForm,
@@ -39,9 +54,17 @@ import {
   useClientStatusName,
   useEnvironmentName,
 } from '../../components/clients';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { MappersTab } from '../../components/mappers';
-import { previewOperation, runSecurityOperation, StepUpOutcome } from '../../components/step-up';
+import {
+  previewOperation,
+  runSecurityOperation,
+  StepUpOutcome,
+} from '../../components/step-up';
 import { usersHref } from '../../components/users';
 import {
   CLIENT_TABS,
@@ -88,7 +111,16 @@ export const Route = createFileRoute('/_signed-in/clients_/$clientId')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.clients.client.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.clients.client.title')
+          ),
+        },
+      ],
+    };
   },
   component: ClientPage,
 });
@@ -101,24 +133,37 @@ function ClientPage() {
     <ConsoleShell view={view} current="clients">
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/clients')}>{t('admin.clients.back')}</Link>
+          <Link href={usersHref(view, '/clients')}>
+            {t('admin.clients.back')}
+          </Link>
         </p>
         {data.kind === 'shown' ? (
           <ClientScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="client-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="client-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="client-heading"
               heading={t('admin.clients.not-found.heading')}
-              body={t('admin.clients.not-found.body', { realm: view.selected.name })}
+              body={t('admin.clients.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="client-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="client-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="client-heading">
               {t('admin.clients.client.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.clients.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.clients.refused')}
+            />
           </section>
         )}
       </div>
@@ -151,7 +196,13 @@ function useTabName(): (tab: ClientTab) => string {
   };
 }
 
-function ClientScreen({ data, view }: { readonly data: ShownClient; readonly view: ConsoleView }) {
+function ClientScreen({
+  data,
+  view,
+}: {
+  readonly data: ShownClient;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const time = useUtcTime();
   const kindName = useClientKindName();
@@ -166,7 +217,9 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
   const [previewError, setPreviewError] = useState<string | null>(null);
   // A change the admin API refused at its preview, with the fields it named: focused, so a page
   // scrolled down to its form shows why.
-  const [previewRefusal, setPreviewRefusal] = useState<RefusedResult | null>(null);
+  const [previewRefusal, setPreviewRefusal] = useState<RefusedResult | null>(
+    null
+  );
   const refusalRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (previewRefusal !== null) refusalRef.current?.focus();
@@ -191,7 +244,11 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
     );
 
   /** Review `asked`, then load the page again on `tab`, saying `done`. */
-  const reviewThenReload = async (asked: AskedReview, tab: ClientTab, done: ClientsDone) => {
+  const reviewThenReload = async (
+    asked: AskedReview,
+    tab: ClientTab,
+    done: ClientsDone
+  ) => {
     const result = await review.ask(asked);
     if (result !== null) reload(tab, done);
   };
@@ -205,7 +262,10 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
       setPreviewing(true);
       const answer = await previewOperation(
         { operation: 'clients.update', request: { path, body: patch } },
-        { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+        {
+          csrf: view.csrf,
+          returnTo: `${window.location.pathname}${window.location.search}`,
+        }
       ).finally(() => setPreviewing(false));
       if (answer === undefined) {
         setPreviewError(t('admin.step-up.lost'));
@@ -237,10 +297,17 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
           change: {
             operation: 'clients.update',
             // The save names the version the page read, which the preview read too.
-            request: { path, headers: { 'if-match': answer.preview.etag }, body: patch },
+            request: {
+              path,
+              headers: { 'if-match': answer.preview.etag },
+              body: patch,
+            },
             preview,
             labels: Object.fromEntries(
-              preview.changes.map((change) => [change.path, fieldLabel(change.path) ?? change.path])
+              preview.changes.map((change) => [
+                change.path,
+                fieldLabel(change.path) ?? change.path,
+              ])
             ),
           },
         },
@@ -288,17 +355,24 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.clients.stale')}</Alert>
       ) : null}
-      {previewError === null ? null : <Alert variant="error">{previewError}</Alert>}
+      {previewError === null ? null : (
+        <Alert variant="error">{previewError}</Alert>
+      )}
       {previewRefusal === null ? null : (
         <div ref={refusalRef} tabIndex={-1} className="outline-none">
           <StepUpOutcome
             result={previewRefusal}
-            labelOf={(pointer) => fieldLabel(pointer.slice(1).replaceAll('/', '.'))}
+            labelOf={(pointer) =>
+              fieldLabel(pointer.slice(1).replaceAll('/', '.'))
+            }
           />
         </div>
       )}
       {review.element}
-      <section aria-labelledby="client-facts-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="client-facts-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="client-facts-heading">
           {t('admin.clients.facts')}
         </Heading>
@@ -316,24 +390,43 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
               label: t('admin.clients.fact.kind'),
               value: kindName(clientKindOf(held)),
             },
-            { key: 'status', label: t('admin.clients.fact.status'), value: statusName(status) },
+            {
+              key: 'status',
+              label: t('admin.clients.fact.status'),
+              value: statusName(status),
+            },
             {
               key: 'environment',
               label: t('admin.clients.fact.environment'),
-              value: <EffectiveEnvironment environment={held.environment} limits={data.limits} />,
+              value: (
+                <EffectiveEnvironment
+                  environment={held.environment}
+                  limits={data.limits}
+                />
+              ),
             },
             {
               key: 'grants',
               label: t('admin.clients.fact.grants'),
               value: <GrantNames grants={held.grantTypes} />,
             },
-            { key: 'owner', label: t('admin.clients.fact.owner'), value: owner },
-            { key: 'created', label: t('admin.clients.fact.created'), value: time(held.createdAt) },
+            {
+              key: 'owner',
+              label: t('admin.clients.fact.owner'),
+              value: owner,
+            },
+            {
+              key: 'created',
+              label: t('admin.clients.fact.created'),
+              value: time(held.createdAt),
+            },
             {
               key: 'used',
               label: t('admin.clients.fact.used'),
               value:
-                held.lastUsedAt === null ? t('admin.clients.never-used') : time(held.lastUsedAt),
+                held.lastUsedAt === null
+                  ? t('admin.clients.never-used')
+                  : time(held.lastUsedAt),
             },
           ]}
         />
@@ -350,7 +443,11 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
         {CLIENT_TABS.map((tab) => (
           <a
             key={tab}
-            href={usersHref(view, clientPath(held.id), tab === 'settings' ? {} : { tab })}
+            href={usersHref(
+              view,
+              clientPath(held.id),
+              tab === 'settings' ? {} : { tab }
+            )}
             aria-current={tab === data.tab ? 'page' : undefined}
             className={
               tab === data.tab
@@ -362,7 +459,11 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
           </a>
         ))}
       </nav>
-      <section aria-label={tabName(data.tab)} data-tab={data.tab} className="flex flex-col gap-4">
+      <section
+        aria-label={tabName(data.tab)}
+        data-tab={data.tab}
+        className="flex flex-col gap-4"
+      >
         {data.data.tab === 'settings' ? (
           <div className="flex flex-col gap-10">
             <ClientSettingsForm
@@ -381,7 +482,9 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
               <ClientLogoSection
                 csrf={view.csrf}
                 realmId={data.realm.id}
-                {...(view.selected.id === view.realm.id ? {} : { realmQuery: view.selected.id })}
+                {...(view.selected.id === view.realm.id
+                  ? {}
+                  : { realmQuery: view.selected.id })}
                 clientId={held.id}
                 clientName={held.name}
                 logo={data.data.logo}
@@ -428,7 +531,9 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
             roles={data.data.roles}
             serviceAccount={data.data.serviceAccount}
             locked={busy}
-            onReview={(asked, done) => void reviewThenReload(asked, 'roles', done)}
+            onReview={(asked, done) =>
+              void reviewThenReload(asked, 'roles', done)
+            }
           />
         ) : null}
         {data.data.tab === 'mappers' ? (
@@ -453,7 +558,9 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
               if (done === 'deleted') {
                 void review.ask(asked).then((result) => {
                   if (result !== null) {
-                    window.location.assign(usersHref(view, '/clients', { done: 'deleted' }));
+                    window.location.assign(
+                      usersHref(view, '/clients', { done: 'deleted' })
+                    );
                   }
                 });
                 return;
@@ -543,16 +650,21 @@ function CredentialsTab({
                     {
                       path: 'secrets',
                       label: t('admin.clients.secrets.field'),
-                      before: state.status === 'ready' ? state.secrets.length : null,
-                      after: state.status === 'ready' ? state.secrets.length + 1 : null,
+                      before:
+                        state.status === 'ready' ? state.secrets.length : null,
+                      after:
+                        state.status === 'ready'
+                          ? state.secrets.length + 1
+                          : null,
                       direction: 'loosening',
                     },
                   ]
                 ),
               });
               if (result === null) return { ok: false };
-              const value = (result.data as { readonly clientSecret?: unknown } | null)
-                ?.clientSecret;
+              const value = (
+                result.data as { readonly clientSecret?: unknown } | null
+              )?.clientSecret;
               return typeof value === 'string'
                 ? { ok: true, value: { clientSecret: value } }
                 : { ok: false, message: t('admin.clients.create.unread') };
@@ -577,7 +689,9 @@ function CredentialsTab({
                   ]
                 ),
               });
-              return result === null ? { ok: false } : { ok: true, value: undefined };
+              return result === null
+                ? { ok: false }
+                : { ok: true, value: undefined };
             }}
           />
         )}
@@ -595,14 +709,20 @@ function panelList<Item>(
   if (page.kind === 'shown') {
     return { status: 'ready', items: page.items, nextCursor: page.nextCursor };
   }
-  return { status: 'error', message: page.kind === 'refused' ? refused : failed };
+  return {
+    status: 'error',
+    message: page.kind === 'refused' ? refused : failed,
+  };
 }
 
 /** A write's answer as the shared panel takes it: a 404 ended meanwhile. */
-function useWriteOutcome(): (result: StepUpResult | undefined) => ClientAccessOutcome {
+function useWriteOutcome(): (
+  result: StepUpResult | undefined
+) => ClientAccessOutcome {
   const { t } = useTranslator();
   return (result) => {
-    if (result === undefined) return { ok: false, message: t('admin.step-up.lost') };
+    if (result === undefined)
+      return { ok: false, message: t('admin.step-up.lost') };
     switch (result.kind) {
       case 'done':
         return { ok: true, value: undefined };
@@ -613,8 +733,15 @@ function useWriteOutcome(): (result: StepUpResult | undefined) => ClientAccessOu
         return { ok: false };
       case 'refused':
         return result.status === 404
-          ? { ok: false, message: t('ui.client-sessions.error.gone'), changed: true }
-          : { ok: false, message: t('admin.step-up.refused', { errorCode: result.code }) };
+          ? {
+              ok: false,
+              message: t('ui.client-sessions.error.gone'),
+              changed: true,
+            }
+          : {
+              ok: false,
+              message: t('admin.step-up.refused', { errorCode: result.code }),
+            };
       default:
         return { ok: false, message: t('admin.step-up.lost') };
     }
@@ -634,8 +761,14 @@ function SessionsTab({
 }: {
   readonly data: ShownClient;
   readonly view: ConsoleView;
-  readonly sessions: Extract<ShownClient['data'], { readonly tab: 'sessions' }>['sessions'];
-  readonly families: Extract<ShownClient['data'], { readonly tab: 'sessions' }>['families'];
+  readonly sessions: Extract<
+    ShownClient['data'],
+    { readonly tab: 'sessions' }
+  >['sessions'];
+  readonly families: Extract<
+    ShownClient['data'],
+    { readonly tab: 'sessions' }
+  >['families'];
   readonly locked: boolean;
   readonly ask: Ask;
   readonly reload: (tab: ClientTab, done?: ClientsDone) => void;
@@ -654,7 +787,10 @@ function SessionsTab({
       return outcome(
         await runSecurityOperation(
           { operation, request: { path: { ...path, ...extra } } },
-          { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
+          {
+            csrf: view.csrf,
+            returnTo: `${window.location.pathname}${window.location.search}`,
+          }
         )
       );
     } catch {
@@ -679,10 +815,15 @@ function SessionsTab({
         onChanged={() => reload('sessions', last.current)}
         onMore={(list, cursor) =>
           window.location.assign(
-            usersHref(view, clientPath(held.id), { tab: 'sessions', [list]: cursor })
+            usersHref(view, clientPath(held.id), {
+              tab: 'sessions',
+              [list]: cursor,
+            })
           )
         }
-        endSession={(session) => run('clients.sessions.delete', { sessionId: session.sessionId })}
+        endSession={(session) =>
+          run('clients.sessions.delete', { sessionId: session.sessionId })
+        }
         revokeFamily={(family) =>
           run('clients.refreshFamilies.delete', { familyId: family.familyId })
         }
@@ -718,7 +859,10 @@ function SessionsTab({
                 typeof revoked?.revokedRefreshTokens === 'number'
                   ? revoked.revokedRefreshTokens
                   : 0,
-              endedSessions: typeof revoked?.endedSessions === 'number' ? revoked.endedSessions : 0,
+              endedSessions:
+                typeof revoked?.endedSessions === 'number'
+                  ? revoked.endedSessions
+                  : 0,
             },
           };
         }}
@@ -815,14 +959,22 @@ function RolesTab({
         </Heading>
         <Text>{t('admin.clients.roles.body')}</Text>
         {roles.kind !== 'shown' ? (
-          <ListFailureNotice failure={roles} refused={t('admin.clients.roles.refused')} />
+          <ListFailureNotice
+            failure={roles}
+            refused={t('admin.clients.roles.refused')}
+          />
         ) : roles.items.length === 0 ? (
           <Text>{t('admin.clients.roles.none')}</Text>
         ) : (
           <ul aria-labelledby={headingId} className="divide-border divide-y">
             {roles.items.map((role) => (
               <li key={role.id} className="flex flex-col gap-0.5 py-2">
-                <Link href={usersHref(view, `/roles/${encodeURIComponent(role.id)}`)}>
+                <Link
+                  href={usersHref(
+                    view,
+                    `/roles/${encodeURIComponent(role.id)}`
+                  )}
+                >
                   {role.name}
                 </Link>
                 {role.description === null ? null : (
@@ -844,9 +996,15 @@ function RolesTab({
             <Heading level={3} id={`${formId}-heading`}>
               {t('admin.clients.roles.new')}
             </Heading>
-            {missing ? <Alert variant="error">{t('admin.clients.problem.required')}</Alert> : null}
+            {missing ? (
+              <Alert variant="error">
+                {t('admin.clients.problem.required')}
+              </Alert>
+            ) : null}
             <div className="flex flex-col gap-1">
-              <Label htmlFor={`${formId}-name`}>{t('admin.clients.roles.name')}</Label>
+              <Label htmlFor={`${formId}-name`}>
+                {t('admin.clients.roles.name')}
+              </Label>
               <Input
                 id={`${formId}-name`}
                 value={name}
@@ -917,15 +1075,20 @@ function DangerTab({
       {
         heading: t('admin.clients.suspend.review'),
         note: t('admin.clients.suspend.effect'),
-        change: describedChange('clients.disable', { path, headers: ifMatch }, data.security, [
-          {
-            path: 'status',
-            label: t('admin.clients.fact.status'),
-            before: statusName(status),
-            after: statusName('suspended'),
-            direction: 'tightening',
-          },
-        ]),
+        change: describedChange(
+          'clients.disable',
+          { path, headers: ifMatch },
+          data.security,
+          [
+            {
+              path: 'status',
+              label: t('admin.clients.fact.status'),
+              before: statusName(status),
+              after: statusName('suspended'),
+              direction: 'tightening',
+            },
+          ]
+        ),
       },
       'disabled'
     );
@@ -934,15 +1097,20 @@ function DangerTab({
       {
         heading: t('admin.clients.enable.review'),
         note: t('admin.clients.enable.effect'),
-        change: describedChange('clients.enable', { path, headers: ifMatch }, data.security, [
-          {
-            path: 'status',
-            label: t('admin.clients.fact.status'),
-            before: statusName(status),
-            after: statusName('enabled'),
-            direction: 'loosening',
-          },
-        ]),
+        change: describedChange(
+          'clients.enable',
+          { path, headers: ifMatch },
+          data.security,
+          [
+            {
+              path: 'status',
+              label: t('admin.clients.fact.status'),
+              before: statusName(status),
+              after: statusName('enabled'),
+              direction: 'loosening',
+            },
+          ]
+        ),
       },
       'enabled'
     );
@@ -952,15 +1120,20 @@ function DangerTab({
       {
         heading: t('admin.clients.delete.review'),
         note: t('admin.clients.delete.body'),
-        change: describedChange('clients.delete', { path, headers: ifMatch }, data.security, [
-          {
-            path: 'client_id',
-            label: t('admin.clients.fact.client-id'),
-            before: held.client_id,
-            after: null,
-            direction: 'tightening',
-          },
-        ]),
+        change: describedChange(
+          'clients.delete',
+          { path, headers: ifMatch },
+          data.security,
+          [
+            {
+              path: 'client_id',
+              label: t('admin.clients.fact.client-id'),
+              before: held.client_id,
+              after: null,
+              direction: 'tightening',
+            },
+          ]
+        ),
       },
       'deleted'
     );
@@ -968,7 +1141,8 @@ function DangerTab({
   // A suspension is the operator's; the owner's switch is the developer's own, which enabling
   // turns on only for a client no developer owns.
   const suspendable = !held.suspended;
-  const enableable = held.suspended || (!held.enabled && held.developerId === null);
+  const enableable =
+    held.suspended || (!held.enabled && held.developerId === null);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-6">
       <Heading level={2} id={headingId}>
@@ -979,7 +1153,12 @@ function DangerTab({
           <Heading level={3}>{t('admin.clients.suspend.heading')}</Heading>
           <Text>{t('admin.clients.suspend.body')}</Text>
           <div>
-            <Button type="button" variant="destructive" disabled={locked} onClick={suspend}>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={locked}
+              onClick={suspend}
+            >
               {t('admin.clients.suspend.open')}
             </Button>
           </div>
@@ -998,7 +1177,11 @@ function DangerTab({
       ) : null}
       <div className="flex flex-col gap-2">
         <Heading level={3}>{t('admin.clients.delete.heading')}</Heading>
-        <Text>{cimd ? t('admin.clients.delete.cimd') : t('admin.clients.delete.body')}</Text>
+        <Text>
+          {cimd
+            ? t('admin.clients.delete.cimd')
+            : t('admin.clients.delete.body')}
+        </Text>
         {cimd ? null : (
           <div>
             <Button
@@ -1014,7 +1197,9 @@ function DangerTab({
       </div>
       {confirming ? (
         <ConfirmDialog
-          title={t('admin.clients.delete.confirm-title', { clientId: held.client_id })}
+          title={t('admin.clients.delete.confirm-title', {
+            clientId: held.client_id,
+          })}
           phrase={held.client_id}
           confirmLabel={t('admin.clients.delete.confirm')}
           onConfirm={remove}
@@ -1028,7 +1213,11 @@ function DangerTab({
 }
 
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
-function ClientDoneNotice({ done }: { readonly done: Exclude<ClientsDone, 'deleted'> }) {
+function ClientDoneNotice({
+  done,
+}: {
+  readonly done: Exclude<ClientsDone, 'deleted'>;
+}) {
   const { t } = useTranslator();
   switch (done) {
     case 'created':
@@ -1040,16 +1229,32 @@ function ClientDoneNotice({ done }: { readonly done: Exclude<ClientsDone, 'delet
     case 'disabled':
       return <ChangeOutcome>{t('admin.clients.done.disabled')}</ChangeOutcome>;
     case 'secret-added':
-      return <ChangeOutcome>{t('admin.clients.done.secret-added')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.clients.done.secret-added')}</ChangeOutcome>
+      );
     case 'secret-retired':
-      return <ChangeOutcome>{t('admin.clients.done.secret-retired')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.clients.done.secret-retired')}</ChangeOutcome>
+      );
     case 'access-revoked':
-      return <ChangeOutcome>{t('admin.clients.done.access-revoked')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.clients.done.access-revoked')}</ChangeOutcome>
+      );
     case 'role-created':
-      return <ChangeOutcome>{t('admin.clients.done.role-created')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>{t('admin.clients.done.role-created')}</ChangeOutcome>
+      );
     case 'service-role-assigned':
-      return <ChangeOutcome>{t('admin.clients.done.service-role-assigned')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.clients.done.service-role-assigned')}
+        </ChangeOutcome>
+      );
     case 'service-role-removed':
-      return <ChangeOutcome>{t('admin.clients.done.service-role-removed')}</ChangeOutcome>;
+      return (
+        <ChangeOutcome>
+          {t('admin.clients.done.service-role-removed')}
+        </ChangeOutcome>
+      );
   }
 }

@@ -36,7 +36,9 @@ export function claimedBefore(account: ClaimAccount): boolean {
  * credential its `verified`, as the account directory reads it. A credential
  * of any other kind (a passkey, a TOTP, a wallet's) names no address.
  */
-export function addressesProved(credentials: readonly ClaimCredentialRow[]): boolean {
+export function addressesProved(
+  credentials: readonly ClaimCredentialRow[]
+): boolean {
   return credentials.every((row) => {
     if (row.providerType === PASSWORD_PROVIDER_TYPE) {
       const data = passwordCredentialDataSchema.safeParse(row.credentialData);
@@ -80,7 +82,8 @@ export function accountUnclaimed(
 ): boolean {
   return (
     credentials.some(
-      (row) => row.providerType === PASSWORD_PROVIDER_TYPE && row.isPrimary === true
+      (row) =>
+        row.providerType === PASSWORD_PROVIDER_TYPE && row.isPrimary === true
     ) &&
     !claimedBefore(account) &&
     !accountClaimed(account, credentials)

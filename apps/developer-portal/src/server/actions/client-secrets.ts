@@ -51,12 +51,15 @@ export function normalizeAddClientSecretInput(data: unknown): {
   const { clientId } = normalizeClientId(data);
   const label = (data as { label?: unknown }).label;
   if (label === undefined || label === null) return { clientId, input: {} };
-  if (typeof label !== 'string') throw new SecretInputError('The label must be text.');
+  if (typeof label !== 'string')
+    throw new SecretInputError('The label must be text.');
   const trimmed = label.trim();
   // An empty label leaves the naming to the server: `Secret` and the day.
   if (trimmed.length === 0) return { clientId, input: {} };
   if (trimmed.length > LABEL_MAX) {
-    throw new SecretInputError(`The label must be at most ${LABEL_MAX} characters.`);
+    throw new SecretInputError(
+      `The label must be at most ${LABEL_MAX} characters.`
+    );
   }
   if (LABEL_REFUSED.test(trimmed)) {
     throw new SecretInputError(
@@ -81,7 +84,9 @@ export function normalizeRetireClientSecretInput(data: unknown): {
   const { clientId } = normalizeClientId(data);
   const secretId = (data as { secretId?: unknown }).secretId;
   if (typeof secretId !== 'string') {
-    throw new Error('Invalid input: expected { clientId: string, secretId: string }');
+    throw new Error(
+      'Invalid input: expected { clientId: string, secretId: string }'
+    );
   }
   return { clientId, secretId };
 }

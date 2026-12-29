@@ -1,4 +1,7 @@
-import { type MessageFormatElement, TYPE } from '@formatjs/icu-messageformat-parser';
+import {
+  type MessageFormatElement,
+  TYPE,
+} from '@formatjs/icu-messageformat-parser';
 import { IntlMessageFormat } from 'intl-messageformat';
 import { createElement, Fragment, type ReactNode } from 'react';
 
@@ -12,7 +15,14 @@ import {
 } from './resolve-messages';
 
 /** A value of a message's argument: `{label}`, `{count, plural, …}`, `{when, date}`. */
-export type MessageValue = string | number | bigint | boolean | Date | null | undefined;
+export type MessageValue =
+  | string
+  | number
+  | bigint
+  | boolean
+  | Date
+  | null
+  | undefined;
 
 export type MessageValues = Readonly<Record<string, MessageValue>>;
 
@@ -41,9 +51,15 @@ export interface Translator {
    */
   readonly rich: (key: MessageKey, values: RichValues) => ReactNode;
   /** A date or time in the page's locale (`Intl.DateTimeFormat`). */
-  readonly formatDate: (value: Date | number, options?: Intl.DateTimeFormatOptions) => string;
+  readonly formatDate: (
+    value: Date | number,
+    options?: Intl.DateTimeFormatOptions
+  ) => string;
   /** A number in the page's locale (`Intl.NumberFormat`). */
-  readonly formatNumber: (value: number | bigint, options?: Intl.NumberFormatOptions) => string;
+  readonly formatNumber: (
+    value: number | bigint,
+    options?: Intl.NumberFormatOptions
+  ) => string;
 }
 
 type Formatted = string | ReactNode | (string | ReactNode)[];
@@ -67,7 +83,8 @@ function placeholdersOf(
     }
     found.args.add(element.value);
     if (element.type === TYPE.select || element.type === TYPE.plural) {
-      for (const option of Object.values(element.options)) placeholdersOf(option.value, found);
+      for (const option of Object.values(element.options))
+        placeholdersOf(option.value, found);
     }
   }
   return found;
@@ -81,10 +98,15 @@ interface Candidate {
 }
 
 /** Whether `values` gives every argument of an override a value, a tag's function not being one. */
-const passesAll = (args: ReadonlySet<string>, values: RichValues | undefined): boolean =>
+const passesAll = (
+  args: ReadonlySet<string>,
+  values: RichValues | undefined
+): boolean =>
   [...args].every(
     (name) =>
-      values !== undefined && Object.hasOwn(values, name) && typeof values[name] !== 'function'
+      values !== undefined &&
+      Object.hasOwn(values, name) &&
+      typeof values[name] !== 'function'
   );
 
 const sameNames = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
@@ -111,9 +133,14 @@ export function createTranslator(
   const dateFormats = new Map<string, Intl.DateTimeFormat>();
   const numberFormats = new Map<string, Intl.NumberFormat>();
 
-  function compile(message: ResolvedMessage, withTags: boolean): IntlMessageFormat {
+  function compile(
+    message: ResolvedMessage,
+    withTags: boolean
+  ): IntlMessageFormat {
     return new IntlMessageFormat(
-      typeof message === 'string' ? message : (message as MessageFormatElement[]),
+      typeof message === 'string'
+        ? message
+        : (message as MessageFormatElement[]),
       locale,
       undefined,
       { ignoreTag: !withTags }
@@ -121,7 +148,10 @@ export function createTranslator(
   }
 
   /** The messages `key` may be shown as, in the order of the list above. */
-  function candidates(key: MessageKey, withTags: boolean): readonly Candidate[] {
+  function candidates(
+    key: MessageKey,
+    withTags: boolean
+  ): readonly Candidate[] {
     const cache = withTags ? tagged : plain;
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
@@ -150,12 +180,19 @@ export function createTranslator(
     return found;
   }
 
-  function format(key: MessageKey, values: RichValues | undefined, withTags: boolean): Formatted {
+  function format(
+    key: MessageKey,
+    values: RichValues | undefined,
+    withTags: boolean
+  ): Formatted {
     let failure: unknown;
     for (const candidate of candidates(key, withTags)) {
-      if (candidate.args !== undefined && !passesAll(candidate.args, values)) continue;
+      if (candidate.args !== undefined && !passesAll(candidate.args, values))
+        continue;
       try {
-        return candidate.format.format<ReactNode>(values as Record<string, MessageValue | RichTag>);
+        return candidate.format.format<ReactNode>(
+          values as Record<string, MessageValue | RichTag>
+        );
       } catch (error) {
         failure = error;
       }
@@ -175,7 +212,9 @@ export function createTranslator(
       const result = format(key, values, true);
       if (!Array.isArray(result)) return result;
       // Each part gets a key, as React asks of an array of children.
-      return result.map((part, index) => createElement(Fragment, { key: index }, part));
+      return result.map((part, index) =>
+        createElement(Fragment, { key: index }, part)
+      );
     },
     formatDate(value, options = {}) {
       const id = JSON.stringify(options);
@@ -214,7 +253,8 @@ export function translatorFor(
   if (overrides !== undefined && overrides !== null) {
     return createTranslator(locale, resolveMessages(locale, overrides));
   }
-  if (!installedLocales({ pseudo: true }).includes(locale)) return createTranslator(locale);
+  if (!installedLocales({ pseudo: true }).includes(locale))
+    return createTranslator(locale);
   let translator = translators.get(locale);
   if (translator === undefined) {
     translator = createTranslator(locale);

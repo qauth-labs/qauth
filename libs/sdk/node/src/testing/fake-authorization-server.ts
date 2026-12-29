@@ -34,7 +34,8 @@ export const REDIRECT_URI = 'https://app.example.com/callback';
 export const RESOURCE_URL = 'https://rs.example.com/api/notes';
 /** The audience a token exchange may narrow to; any other is `invalid_target`. */
 export const EXCHANGE_AUDIENCE = 'https://api.example.com';
-export const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
+export const ACCESS_TOKEN_TYPE =
+  'urn:ietf:params:oauth:token-type:access_token';
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 
 /** One call the client made. */
@@ -115,10 +116,16 @@ export interface FakeServer {
 }
 
 /** Create the server and its signing key. */
-export async function createFakeServer(options: FakeServerOptions = {}): Promise<FakeServer> {
+export async function createFakeServer(
+  options: FakeServerOptions = {}
+): Promise<FakeServer> {
   const issuer = options.issuer ?? ISSUER;
   const { privateKey, publicKey } = await generateKeyPair('EdDSA');
-  const jwk = { ...(await exportJWK(publicKey)), kid: 'fake-server-key', alg: 'EdDSA' };
+  const jwk = {
+    ...(await exportJWK(publicKey)),
+    kid: 'fake-server-key',
+    alg: 'EdDSA',
+  };
   const metadata: Record<string, unknown> = {
     issuer,
     authorization_endpoint: `${issuer}/oauth/authorize`,
@@ -126,7 +133,8 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     revocation_endpoint: `${issuer}/oauth/revoke`,
     end_session_endpoint: `${issuer}/oauth/end-session`,
     jwks_uri: `${issuer}/.well-known/jwks.json`,
-    authorization_response_iss_parameter_supported: options.issParameterSupported ?? true,
+    authorization_response_iss_parameter_supported:
+      options.issParameterSupported ?? true,
     code_challenge_methods_supported: ['S256'],
     id_token_signing_alg_values_supported: ['EdDSA'],
     token_endpoint_auth_methods_supported: [
@@ -148,12 +156,17 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
   const usedAssertions = new Set<string>();
   const usedProofs = new Set<string>();
   const calls: RecordedCall[] = [];
-  let nextToken: { status: number; body: Readonly<Record<string, unknown>> } | undefined;
+  let nextToken:
+    | { status: number; body: Readonly<Record<string, unknown>> }
+    | undefined;
   let counter = 0;
   let issued = 0;
 
   /** Whether the token request authenticates the client as its method says. */
-  async function authenticated(body: URLSearchParams, headers: Headers): Promise<boolean> {
+  async function authenticated(
+    body: URLSearchParams,
+    headers: Headers
+  ): Promise<boolean> {
     const basic = headers.get('authorization');
     if (basic !== null) {
       const decoded = atob(basic.replace(/^Basic /, ''));
@@ -163,12 +176,18 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
       return id === CLIENT_ID && secret === CLIENT_SECRET;
     }
     if (body.has('client_secret')) {
-      return body.get('client_id') === CLIENT_ID && body.get('client_secret') === CLIENT_SECRET;
+      return (
+        body.get('client_id') === CLIENT_ID &&
+        body.get('client_secret') === CLIENT_SECRET
+      );
     }
     const assertion = body.get('client_assertion');
     if (assertion !== null) {
       if (options.clientKey === undefined) return false;
-      const key = (await importJWK(options.clientKey, options.clientKey.alg)) as CryptoKey;
+      const key = (await importJWK(
+        options.clientKey,
+        options.clientKey.alg
+      )) as CryptoKey;
       let payload: JWTPayload;
       try {
         ({ payload } = await jwtVerify(assertion, key, {
@@ -197,12 +216,19 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     method: string,
     url: string,
     expected: { nonce?: string; accessToken?: string }
-  ): Promise<{ jkt?: string; refusal?: 'invalid_dpop_proof' | 'use_dpop_nonce' }> {
+  ): Promise<{
+    jkt?: string;
+    refusal?: 'invalid_dpop_proof' | 'use_dpop_nonce';
+  }> {
     const proof = headers.get('dpop');
     if (proof === null) return {};
     try {
       const header = decodeProtectedHeader(proof);
-      if (header.typ !== 'dpop+jwt' || header.jwk === undefined || 'd' in header.jwk) {
+      if (
+        header.typ !== 'dpop+jwt' ||
+        header.jwk === undefined ||
+        'd' in header.jwk
+      ) {
         return { refusal: 'invalid_dpop_proof' };
       }
       const key = await importJWK(header.jwk, header.alg);
@@ -220,9 +246,13 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
       }
       if (expected.accessToken !== undefined) {
         const digest = new Uint8Array(
-          await crypto.subtle.digest('SHA-256', new TextEncoder().encode(expected.accessToken))
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(expected.accessToken)
+          )
         );
-        if (payload['ath'] !== base64url.encode(digest)) return { refusal: 'invalid_dpop_proof' };
+        if (payload['ath'] !== base64url.encode(digest))
+          return { refusal: 'invalid_dpop_proof' };
       }
       if (expected.nonce !== undefined && payload['nonce'] !== expected.nonce) {
         return { refusal: 'use_dpop_nonce' };
@@ -258,7 +288,10 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     };
   }
 
-  async function refresh(body: URLSearchParams, jkt: string | undefined): Promise<Response> {
+  async function refresh(
+    body: URLSearchParams,
+    jkt: string | undefined
+  ): Promise<Response> {
     const presented = refreshTokens.get(body.get('refresh_token') ?? '');
     if (presented === undefined || revokedFamilies.has(presented.family)) {
       return Response.json({ error: 'invalid_grant' }, { status: 400 });
@@ -273,14 +306,21 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     }
     presented.used = true;
     if (options.refreshDelayMs !== undefined) {
-      await new Promise((resolve) => setTimeout(resolve, options.refreshDelayMs));
+      await new Promise((resolve) =>
+        setTimeout(resolve, options.refreshDelayMs)
+      );
     }
-    return Response.json(issueTokens(presented.family, 'openid', presented.jkt));
+    return Response.json(
+      issueTokens(presented.family, 'openid', presented.jkt)
+    );
   }
 
   function exchange(body: URLSearchParams, jkt: string | undefined): Response {
     const subject = accessTokens.get(body.get('subject_token') ?? '');
-    if (body.get('subject_token_type') !== ACCESS_TOKEN_TYPE || subject === undefined) {
+    if (
+      body.get('subject_token_type') !== ACCESS_TOKEN_TYPE ||
+      subject === undefined
+    ) {
       return Response.json({ error: 'invalid_request' }, { status: 400 });
     }
     if (subject.jkt !== undefined && subject.jkt !== jkt) {
@@ -311,7 +351,10 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     });
   }
 
-  async function token(body: URLSearchParams, headers: Headers): Promise<Response> {
+  async function token(
+    body: URLSearchParams,
+    headers: Headers
+  ): Promise<Response> {
     if (nextToken !== undefined) {
       const answer = nextToken;
       nextToken = undefined;
@@ -324,7 +367,9 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     const proof = options.ignoreDpop
       ? {}
       : await proofOf(headers, 'POST', endpoint, {
-          ...(options.dpopNonce === undefined ? {} : { nonce: options.dpopNonce }),
+          ...(options.dpopNonce === undefined
+            ? {}
+            : { nonce: options.dpopNonce }),
         });
     if (proof.refusal !== undefined) {
       return Response.json(
@@ -332,7 +377,8 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
         {
           status: 400,
           headers:
-            proof.refusal === 'use_dpop_nonce' && options.dpopNonce !== undefined
+            proof.refusal === 'use_dpop_nonce' &&
+            options.dpopNonce !== undefined
               ? { 'dpop-nonce': options.dpopNonce }
               : {},
         }
@@ -376,7 +422,10 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     });
   }
 
-  async function revoke(body: URLSearchParams, headers: Headers): Promise<Response> {
+  async function revoke(
+    body: URLSearchParams,
+    headers: Headers
+  ): Promise<Response> {
     if (body.get('client_id') === CLIENT_ID && !body.has('client_secret')) {
       // A public client may not revoke here, as at QAuth.
       if (!body.has('client_assertion')) {
@@ -393,15 +442,25 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
   }
 
   /** The resource server: 200 with what it saw for a live token presented as issued, 401 otherwise. */
-  async function resource(method: string, url: string, headers: Headers): Promise<Response> {
+  async function resource(
+    method: string,
+    url: string,
+    headers: Headers
+  ): Promise<Response> {
     const [scheme, value] = (headers.get('authorization') ?? '').split(' ');
     const issuedToken = accessTokens.get(value ?? '');
     const unauthorized = (error: string, extra: Record<string, string> = {}) =>
       new Response(null, {
         status: 401,
-        headers: { 'www-authenticate': `${scheme ?? 'Bearer'} error="${error}"`, ...extra },
+        headers: {
+          'www-authenticate': `${scheme ?? 'Bearer'} error="${error}"`,
+          ...extra,
+        },
       });
-    if (issuedToken === undefined || issuedToken.expiresAt <= Date.now() / 1000) {
+    if (
+      issuedToken === undefined ||
+      issuedToken.expiresAt <= Date.now() / 1000
+    ) {
       return unauthorized('invalid_token');
     }
     if (issuedToken.jkt === undefined) {
@@ -412,12 +471,20 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
     if (scheme !== 'DPoP') return unauthorized('invalid_token');
     const proof = await proofOf(headers, method, url, {
       accessToken: value ?? '',
-      ...(options.resourceNonce === undefined ? {} : { nonce: options.resourceNonce }),
+      ...(options.resourceNonce === undefined
+        ? {}
+        : { nonce: options.resourceNonce }),
     });
-    if (proof.refusal === 'use_dpop_nonce' && options.resourceNonce !== undefined) {
-      return unauthorized('use_dpop_nonce', { 'dpop-nonce': options.resourceNonce });
+    if (
+      proof.refusal === 'use_dpop_nonce' &&
+      options.resourceNonce !== undefined
+    ) {
+      return unauthorized('use_dpop_nonce', {
+        'dpop-nonce': options.resourceNonce,
+      });
     }
-    if (proof.jkt !== issuedToken.jkt) return unauthorized('invalid_dpop_proof');
+    if (proof.jkt !== issuedToken.jkt)
+      return unauthorized('invalid_dpop_proof');
     return Response.json({ token: value, scheme });
   }
 
@@ -429,7 +496,8 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
       const body = typeof init.body === 'string' ? init.body : '';
       const method = init.method ?? 'GET';
       calls.push({ url: input, method, headers, body });
-      if (input === `${issuer}/.well-known/openid-configuration`) return Response.json(metadata);
+      if (input === `${issuer}/.well-known/openid-configuration`)
+        return Response.json(metadata);
       if (input === metadata['jwks_uri']) return Response.json({ keys: [jwk] });
       if (input === metadata['token_endpoint'] && method === 'POST') {
         return token(new URLSearchParams(body), headers);
@@ -496,7 +564,12 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
         else payload[name] = value;
       }
       return new SignJWT(payload)
-        .setProtectedHeader({ alg: 'EdDSA', typ: 'logout+jwt', kid: 'fake-server-key', ...header })
+        .setProtectedHeader({
+          alg: 'EdDSA',
+          typ: 'logout+jwt',
+          kid: 'fake-server-key',
+          ...header,
+        })
         .sign(privateKey);
     },
   };
@@ -505,7 +578,10 @@ export async function createFakeServer(options: FakeServerOptions = {}): Promise
 /** A browser request to `url`, carrying the cookie a `Set-Cookie` value sets. */
 export function browserRequest(url: string, setCookie?: string): Request {
   const pair = setCookie?.split(';')[0];
-  return new Request(url, pair === undefined ? {} : { headers: { cookie: pair } });
+  return new Request(
+    url,
+    pair === undefined ? {} : { headers: { cookie: pair } }
+  );
 }
 
 /** The `name=value` pairs of `Set-Cookie` values, as a browser sends them back. */

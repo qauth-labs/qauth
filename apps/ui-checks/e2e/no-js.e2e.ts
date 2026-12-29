@@ -17,14 +17,22 @@ for (const target of CEREMONY.noJs) {
 
 for (const target of CEREMONY.skipped) {
   test(`${target.id} (${target.path})`, () => {
-    test.skip(true, `requiresJs: it needs JavaScript for ${target.requiresJsFor}`);
+    test.skip(
+      true,
+      `requiresJs: it needs JavaScript for ${target.requiresJsFor}`
+    );
   });
 }
 
 for (const flow of CEREMONY.flows) {
   test(`flow ${flow.name} (${flow.page})`, async ({ noJs }) => {
-    const app = APPS.find((candidate) => flow.page.startsWith(`${candidate.project}/`));
-    if (!app) throw new Error(`flows/${flow.name}.json: no app of this run serves ${flow.page}`);
+    const app = APPS.find((candidate) =>
+      flow.page.startsWith(`${candidate.project}/`)
+    );
+    if (!app)
+      throw new Error(
+        `flows/${flow.name}.json: no app of this run serves ${flow.page}`
+      );
     await noJs.run(flow, new URL(app.server.url).origin);
   });
 }

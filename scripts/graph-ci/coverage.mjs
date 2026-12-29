@@ -35,7 +35,13 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { flowsOf, ROOT } from '../graph-bindings/flows.mjs';
-import { flowsOfReport, missingFlows, readCoverage, shortened, summaryOf } from './lib.mjs';
+import {
+  flowsOfReport,
+  missingFlows,
+  readCoverage,
+  shortened,
+  summaryOf,
+} from './lib.mjs';
 
 const DELURIO = join(
   dirname(createRequire(import.meta.url).resolve('@delurio/cli/package.json')),
@@ -58,10 +64,13 @@ function readReports(source, folder) {
   }
   for (const file of files) {
     try {
-      for (const id of flowsOfReport(readFileSync(file, 'utf8'))) read.flows.add(id);
+      for (const id of flowsOfReport(readFileSync(file, 'utf8')))
+        read.flows.add(id);
       read.files.push(file);
     } catch (error) {
-      read.problems.push(`${relative(ROOT, file)} is no coverage report: ${error.message}`);
+      read.problems.push(
+        `${relative(ROOT, file)} is no coverage report: ${error.message}`
+      );
     }
   }
   return read;
@@ -76,7 +85,10 @@ function coverageOf(folders, reports) {
       ...folders,
       ...reports.flatMap((file) => ['--report', file]),
     ];
-    const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, args, {
+      cwd: ROOT,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (text) => (stdout += text));
@@ -85,7 +97,10 @@ function coverageOf(folders, reports) {
     child.on('close', (code) => {
       // 0 is all reached and 2 is not; anything else said nothing of the flows.
       if (code === 0 || code === 2) done(stdout);
-      else reject(new Error(`delurio coverage exited ${code}: ${stderr || stdout}`));
+      else
+        reject(
+          new Error(`delurio coverage exited ${code}: ${stderr || stdout}`)
+        );
     });
   });
 }
@@ -108,9 +123,12 @@ async function main() {
   }
   const all = flowsOf(values.graphs?.map((folder) => resolve(folder)));
   if (all.length === 0) throw new Error('there is no flow to check');
-  const flows = values['no-browser'] ? all.filter(({ screens }) => !screens) : all;
+  const flows = values['no-browser']
+    ? all.filter(({ screens }) => !screens)
+    : all;
   const replays = { http: readReports('http replay', values.http) };
-  if (values.browser) replays.browser = readReports('browser replay', values.browser);
+  if (values.browser)
+    replays.browser = readReports('browser replay', values.browser);
   if (values.tests) replays.tests = readReports('flow tests', values.tests);
 
   const read = Object.values(replays);
@@ -118,31 +136,54 @@ async function main() {
   const reported = Object.fromEntries(
     Object.entries(replays).map(([key, { flows: ids }]) => [key, ids])
   );
-  const problems = [...read.flatMap((side) => side.problems), ...missingFlows(flows, reported)];
+  const problems = [
+    ...read.flatMap((side) => side.problems),
+    ...missingFlows(flows, reported),
+  ];
 
   let printed = '';
   if (reports.length > 0) {
     // Every flow is walked again to count what it has, and the flows do not need each other.
-    const parts = Array.from({ length: Math.min(availableParallelism(), flows.length) }, () => []);
+    const parts = Array.from(
+      { length: Math.min(availableParallelism(), flows.length) },
+      () => []
+    );
     flows.forEach(({ folder }, at) => parts[at % parts.length].push(folder));
-    printed = (await Promise.all(parts.map((folders) => coverageOf(folders, reports)))).join('');
+    printed = (
+      await Promise.all(parts.map((folders) => coverageOf(folders, reports)))
+    ).join('');
   }
   const counted = new Map(readCoverage(printed).map((flow) => [flow.id, flow]));
   const results = [];
   for (const { id, replay } of flows) {
     const found = counted.get(id);
     if (found !== undefined)
-      results.push({ ...found, replay, tested: reported.tests?.has(id) === true });
-    else if (reports.length > 0) problems.push(`delurio coverage said nothing of ${id}`);
+      results.push({
+        ...found,
+        replay,
+        tested: reported.tests?.has(id) === true,
+      });
+    else if (reports.length > 0)
+      problems.push(`delurio coverage said nothing of ${id}`);
   }
-  const left = results.reduce((total, { notReached }) => total + notReached.length, 0);
-  const summary = summaryOf({ flows: results, problems, skipped: all.length - flows.length });
+  const left = results.reduce(
+    (total, { notReached }) => total + notReached.length,
+    0
+  );
+  const summary = summaryOf({
+    flows: results,
+    problems,
+    skipped: all.length - flows.length,
+  });
 
   mkdirSync(values.output, { recursive: true });
   writeFileSync(join(values.output, 'coverage.txt'), printed);
   writeFileSync(join(values.output, 'coverage.md'), summary);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, shortened(summary, SUMMARY_LIMIT));
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      shortened(summary, SUMMARY_LIMIT)
+    );
   }
   process.stdout.write(printed);
   if (values['no-browser']) {
@@ -150,7 +191,8 @@ async function main() {
       `UI flows were skipped: no browser replay ran, so ${all.length - flows.length} flows with screens are not checked`
     );
   }
-  for (const problem of problems) console.error(`::error::graphs-coverage: ${problem}`);
+  for (const problem of problems)
+    console.error(`::error::graphs-coverage: ${problem}`);
   if (left > 0) {
     const open = results.filter(({ notReached }) => notReached.length > 0);
     console.error(
@@ -166,7 +208,9 @@ main().then(
     process.exitCode = code;
   },
   (error) => {
-    console.error(`::error::graphs-coverage: ${error instanceof Error ? error.message : error}`);
+    console.error(
+      `::error::graphs-coverage: ${error instanceof Error ? error.message : error}`
+    );
     process.exitCode = 1;
   }
 );

@@ -26,7 +26,11 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { IMPORT_EXIT, importFailure, runImportProcess } from './app/helpers/import-users-command';
+import {
+  IMPORT_EXIT,
+  importFailure,
+  runImportProcess,
+} from './app/helpers/import-users-command';
 
 // The repository's root in a checkout. The image holds no workspace, so no
 // .env is read there: the container's environment is the configuration.
@@ -42,7 +46,9 @@ runImportProcess(
     out: (line) => process.stdout.write(`${line}\n`),
     err: (line) => process.stderr.write(`${line}\n`),
   },
-  existsSync(join(checkout, 'pnpm-workspace.yaml')) ? { envFile: join(checkout, '.env') } : {}
+  existsSync(join(checkout, 'pnpm-workspace.yaml'))
+    ? { envFile: join(checkout, '.env') }
+    : {}
 ).then(
   (code) => {
     process.exitCode = code;

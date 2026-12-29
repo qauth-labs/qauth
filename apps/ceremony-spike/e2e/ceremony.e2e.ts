@@ -24,7 +24,9 @@ async function runCeremony(page: Page): Promise<void> {
   await page.getByLabel('Email or username').fill('alice@example.com');
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Enter your password' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Enter your password' })
+  ).toBeVisible();
   const passwordCsrf = await csrfOf(page);
   expect(passwordCsrf).not.toBe(identifierCsrf);
   await page.getByLabel('Password').fill('not the password');
@@ -33,15 +35,22 @@ async function runCeremony(page: Page): Promise<void> {
   // The error page: the same step again, the error, an empty password field
   // and a new CSRF value. The form holds nothing else to refill.
   await expect(page.getByTestId('step-error')).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('That password is not right');
+  await expect(page.getByRole('alert')).toContainText(
+    'That password is not right'
+  );
   await expect(page.getByLabel('Password')).toHaveValue('');
-  await expect(page.getByLabel('Password')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Password')).toHaveAttribute(
+    'aria-invalid',
+    'true'
+  );
   expect(await csrfOf(page)).not.toBe(passwordCsrf);
   await expect(page.locator('form input')).toHaveCount(3);
 
   await page.getByLabel('Password').fill(STUB_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(new RegExp(`^${CLIENT_ORIGIN}/callback\\?code=`));
+  await expect(page).toHaveURL(
+    new RegExp(`^${CLIENT_ORIGIN}/callback\\?code=`)
+  );
   await expect(page.locator('#code')).toHaveText('code received');
 }
 
@@ -62,21 +71,27 @@ for (const setup of ['static', 'hydrate'] as const satisfies readonly Setup[]) {
       await startSignIn(page, setup);
       await page.getByLabel('Email or username').fill('alice@example.com');
       await page.getByRole('button', { name: 'Continue' }).click();
-      await expect(page.getByRole('heading', { name: 'Enter your password' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Enter your password' })
+      ).toBeVisible();
       await expect(page.getByText('alice@example.com')).toHaveCount(0);
     });
   });
 }
 
 test.describe('static, JavaScript on', () => {
-  test('the ceremony runs with no CSP violation', async ({ page }, testInfo) => {
+  test('the ceremony runs with no CSP violation', async ({
+    page,
+  }, testInfo) => {
     const violations = violationsOf(page, 'static');
     await violations.start();
     await startSignIn(page, 'static');
     await page.getByLabel('Email or username').fill('alice@example.com');
     await page.getByRole('button', { name: 'Continue' }).click();
     // The page's own script, a file from 'self', reads the personal data.
-    await expect(page.getByText('Signing in as alice@example.com')).toBeVisible();
+    await expect(
+      page.getByText('Signing in as alice@example.com')
+    ).toBeVisible();
     await page.getByLabel('Password').fill('not the password');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
@@ -88,7 +103,9 @@ test.describe('static, JavaScript on', () => {
     expect(seen).toEqual([]);
   });
 
-  test('a form still posts when the page script fails to load', async ({ page }) => {
+  test('a form still posts when the page script fails to load', async ({
+    page,
+  }) => {
     await page.route('**/ui/assets/*.js', (route) => route.abort());
     await startSignIn(page, 'static');
     await runCeremony(page);
@@ -110,18 +127,25 @@ test.describe('hydrate, JavaScript on', () => {
     // React gives up on the server's markup, and the page has no form left.
     await page.waitForLoadState('networkidle');
     await expect(page.locator('form')).toHaveCount(0);
-    await expect(page.locator('html')).not.toHaveAttribute('data-hydrated', 'true');
+    await expect(page.locator('html')).not.toHaveAttribute(
+      'data-hydrated',
+      'true'
+    );
     const seen = await violations.read();
     await record(testInfo, 'violations', seen);
     await record(testInfo, 'page errors', errors);
-    expect(seen.filter((v) => v.directive === 'script-src-elem').length).toBeGreaterThan(0);
+    expect(
+      seen.filter((v) => v.directive === 'script-src-elem').length
+    ).toBeGreaterThan(0);
     expect(seen.every((v) => v.directive.startsWith('script-src'))).toBe(true);
     expect(errors.length).toBeGreaterThan(0);
   });
 
   test('without the policy the same page hydrates', async ({ page }) => {
     // Straight to the app server, past the proxy: no CSP at all.
-    const start = await page.request.get(`${ORIGINS.hydrate}/authorize`, { maxRedirects: 0 });
+    const start = await page.request.get(`${ORIGINS.hydrate}/authorize`, {
+      maxRedirects: 0,
+    });
     const location = start.headers()['location'] ?? '';
     await page.goto(`http://127.0.0.1:${PORTS.hydrateApp}${location}`);
     await expect(page.locator('html')).toHaveAttribute('data-hydrated', 'true');
@@ -144,7 +168,9 @@ test.describe("the policy with form-action 'self' (#575)", () => {
     await startSignIn(page, 'formAction');
     await page.getByLabel('Email or username').fill('alice@example.com');
     await page.getByRole('button', { name: 'Continue' }).click();
-    await expect(page.getByRole('heading', { name: 'Enter your password' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Enter your password' })
+    ).toBeVisible();
     await page.getByLabel('Password').fill(STUB_PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.waitForTimeout(1000);
@@ -160,7 +186,9 @@ test('the app refuses a request that carries a QAuth cookie, and only that', asy
 }) => {
   // Straight to the app, past the proxy that strips them.
   const page = `http://127.0.0.1:${PORTS.staticApp}/ui/aria`;
-  const other = await request.get(page, { headers: { cookie: '_ga=GA1.1.1; theme=dark' } });
+  const other = await request.get(page, {
+    headers: { cookie: '_ga=GA1.1.1; theme=dark' },
+  });
   expect(other.status()).toBe(200);
   const qauth = await request.get(page, {
     headers: { cookie: 'theme=dark; __Host-qauth_session=x' },

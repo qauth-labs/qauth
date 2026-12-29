@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { CLIENT_JWKS_URI_MAX_LENGTH, clientJwkSetSchema } from './client-jwk-set';
+import {
+  CLIENT_JWKS_URI_MAX_LENGTH,
+  clientJwkSetSchema,
+} from './client-jwk-set';
 
 /**
  * Client ID Metadata Documents (CIMD): the rules QAuth applies to a document
@@ -60,7 +63,9 @@ export type CimdClientIdProblem =
  * is quadratic in the distinct non-ASCII characters of a host, and the auth
  * server runs this for every unknown `client_id`.
  */
-export function cimdClientIdProblem(clientId: string): CimdClientIdProblem | undefined {
+export function cimdClientIdProblem(
+  clientId: string
+): CimdClientIdProblem | undefined {
   if (clientId.length > CIMD_CLIENT_ID_MAX_LENGTH) return 'too_long';
   if (!URI_CHARACTERS.test(clientId)) return 'characters';
   let parsed: URL;
@@ -112,7 +117,12 @@ export const cimdDocumentSchema = z.object({
    * client refuses (checked when the document is fetched) reads as absent,
    * and the client gets no logout token.
    */
-  backchannel_logout_uri: z.string().min(1).max(2048).optional().catch(undefined),
+  backchannel_logout_uri: z
+    .string()
+    .min(1)
+    .max(2048)
+    .optional()
+    .catch(undefined),
   /** Back-Channel Logout 1.0 §2.2: the client needs `sid` in the logout token. */
   backchannel_logout_session_required: z.boolean().optional().catch(undefined),
   scope: z.string().max(2048).optional(),
@@ -197,7 +207,8 @@ export const cimdDocumentSchema = z.object({
 export type CimdDocument = z.infer<typeof cimdDocumentSchema>;
 
 /** RFC 8693 token exchange, the one grant type of a URN QAuth admits from a document. */
-export const CIMD_TOKEN_EXCHANGE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-exchange';
+export const CIMD_TOKEN_EXCHANGE_GRANT_TYPE =
+  'urn:ietf:params:oauth:grant-type:token-exchange';
 
 /** The grant types a CIMD client may hold: the materialised row's subset of the `grant_type` enum. */
 export type CimdGrantType =
@@ -220,7 +231,9 @@ export const SUPPORTED_CIMD_GRANT_TYPES: readonly CimdGrantType[] = [
 ];
 
 /** Whether `value` is a grant type QAuth keeps from a document. */
-export function isSupportedCimdGrantType(value: string): value is CimdGrantType {
+export function isSupportedCimdGrantType(
+  value: string
+): value is CimdGrantType {
   return (SUPPORTED_CIMD_GRANT_TYPES as readonly string[]).includes(value);
 }
 
@@ -274,8 +287,10 @@ export function cimdHostRefusal(
   policy: CimdTrustPolicy
 ): 'denied' | 'not_trusted' | undefined {
   const h = withoutTrailingDots(host.toLowerCase());
-  if (policy.deniedDomains.some((entry) => hostMatches(h, entry))) return 'denied';
+  if (policy.deniedDomains.some((entry) => hostMatches(h, entry)))
+    return 'denied';
   if (policy.trustPolicy === 'accept-any-https') return undefined;
-  if (!policy.trustedDomains.some((entry) => hostMatches(h, entry))) return 'not_trusted';
+  if (!policy.trustedDomains.some((entry) => hostMatches(h, entry)))
+    return 'not_trusted';
   return undefined;
 }

@@ -22,7 +22,10 @@ describe('RFC 9457 §3 — the problem document on an unknown route', () => {
         }
       );
 
-      const problem = await expectProblem(response, { status: 404, code: 'not_found' });
+      const problem = await expectProblem(response, {
+        status: 404,
+        code: 'not_found',
+      });
       expect(problem).not.toHaveProperty('statusCode');
     }
   );

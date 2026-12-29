@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -115,7 +118,8 @@ describe('the admin client operations (#632, real containers)', () => {
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -139,7 +143,11 @@ describe('the admin client operations (#632, real containers)', () => {
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
     const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
+      {
+        name: `other-${randomUUID()}`,
+        issuer: `https://${host}`,
+        enabled: true,
+      },
       host
     );
     return realm.id;
@@ -148,10 +156,16 @@ describe('the admin client operations (#632, real containers)', () => {
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -165,11 +179,17 @@ describe('the admin client operations (#632, real containers)', () => {
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /** An admin of the default realm with a custom role that holds `permissionIds`. */
-  async function adminWithPermissions(permissionIds: readonly string[]): Promise<Admin> {
+  async function adminWithPermissions(
+    permissionIds: readonly string[]
+  ): Promise<Admin> {
     const realm = await defaultRealm();
     const role = await app().repositories.adminRoles.create({
       realmId: realm.id,
@@ -177,7 +197,10 @@ describe('the admin client operations (#632, real containers)', () => {
       permissionIds: [...permissionIds],
     });
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -191,11 +214,18 @@ describe('the admin client operations (#632, real containers)', () => {
       aud: ADMIN,
       scope: ALL_ADMIN_SCOPES,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /** A client stored as another path stores it: a developer's, an operator's, a CIMD one. */
-  async function storedClient(realmId: string, overrides: Record<string, unknown> = {}) {
+  async function storedClient(
+    realmId: string,
+    overrides: Record<string, unknown> = {}
+  ) {
     const row = await app().repositories.oauthClients.create({
       realmId,
       clientId: `client-${randomUUID()}`,
@@ -207,12 +237,16 @@ describe('the admin client operations (#632, real containers)', () => {
       scopes: ['openid'],
       tokenEndpointAuthMethod: 'client_secret_basic',
       ...overrides,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
     return row;
   }
 
-  const clientsPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/clients`;
-  const clientPath = (realmId: string, id: string) => `${clientsPath(realmId)}/${id}`;
+  const clientsPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/clients`;
+  const clientPath = (realmId: string, id: string) =>
+    `${clientsPath(realmId)}/${id}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -227,7 +261,9 @@ describe('the admin client operations (#632, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -247,11 +283,16 @@ describe('the admin client operations (#632, real containers)', () => {
     });
 
   /** The client's ETag, as clients.get answers it. */
-  async function etagOf(realmId: string, id: string, by: Admin): Promise<string> {
+  async function etagOf(
+    realmId: string,
+    id: string,
+    by: Admin
+  ): Promise<string> {
     const read = await send('GET', clientPath(realmId, id), by.token);
     expect(read.statusCode, read.body).toBe(200);
     const etag = read.headers['etag'];
-    if (typeof etag !== 'string') throw new Error('clients.get answered no ETag');
+    if (typeof etag !== 'string')
+      throw new Error('clients.get answered no ETag');
     return etag;
   }
 
@@ -284,7 +325,11 @@ describe('the admin client operations (#632, real containers)', () => {
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -292,7 +337,10 @@ describe('the admin client operations (#632, real containers)', () => {
     return approvalId;
   }
 
-  async function clientEvents(realmId: string, subject: string): Promise<EventRow[]> {
+  async function clientEvents(
+    realmId: string,
+    subject: string
+  ): Promise<EventRow[]> {
     const { rows } = await app().dbPool.query<EventRow>(
       `SELECT type, actor_type, actor_id, subject_id, data
          FROM events WHERE realm_id = $1 AND subject_id = $2 ORDER BY seq`,
@@ -327,25 +375,44 @@ describe('the admin client operations (#632, real containers)', () => {
   it("lists every client of the realm, with and without a developer, and the developer's own list is unchanged", async () => {
     const realm = await defaultRealm();
     const developerId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
-    const owned = await storedClient(realm.id, { name: 'Owned by a developer', developerId });
+    const owned = await storedClient(realm.id, {
+      name: 'Owned by a developer',
+      developerId,
+    });
     const operated = await storedClient(realm.id, {
       name: 'Run by the operator',
       provisionedByOperator: true,
     });
-    const elsewhere = await storedClient(await otherRealm(), { name: 'Of another realm' });
+    const elsewhere = await storedClient(await otherRealm(), {
+      name: 'Of another realm',
+    });
     const viewer = await adminWith('viewer', 'qauth:admin:read');
 
-    const listed = await send('GET', `${clientsPath(realm.id)}?limit=100`, viewer.token);
+    const listed = await send(
+      'GET',
+      `${clientsPath(realm.id)}?limit=100`,
+      viewer.token
+    );
     expect(listed.statusCode, listed.body).toBe(200);
     expect(listed.headers['cache-control']).toBe('no-store');
-    const items = listed.json<{ items: ClientBody[]; nextCursor: string | null }>().items;
+    const items = listed.json<{
+      items: ClientBody[];
+      nextCursor: string | null;
+    }>().items;
     const ids = items.map((item) => item.id);
     expect(ids).toEqual(expect.arrayContaining([owned.id, operated.id]));
     expect(ids).not.toContain(elsewhere.id);
-    expect(items.find((item) => item.id === owned.id)).toMatchObject({ developerId });
-    expect(items.find((item) => item.id === operated.id)).toMatchObject({ developerId: null });
+    expect(items.find((item) => item.id === owned.id)).toMatchObject({
+      developerId,
+    });
+    expect(items.find((item) => item.id === operated.id)).toMatchObject({
+      developerId: null,
+    });
     expect(carriesSecretHash(listed)).toBe(false);
 
     // The search keeps the clients whose name or client_id holds the text.
@@ -355,9 +422,9 @@ describe('the admin client operations (#632, real containers)', () => {
       viewer.token
     );
     expect(searched.statusCode, searched.body).toBe(200);
-    expect(searched.json<{ items: ClientBody[] }>().items.map((item) => item.id)).toEqual([
-      operated.id,
-    ]);
+    expect(
+      searched.json<{ items: ClientBody[] }>().items.map((item) => item.id)
+    ).toEqual([operated.id]);
 
     // The developer API lists the developer's own client, and only it.
     const developerToken = await signTestAccessToken(
@@ -376,16 +443,21 @@ describe('the admin client operations (#632, real containers)', () => {
       headers: { authorization: `Bearer ${developerToken}` },
     });
     expect(own.statusCode, own.body).toBe(200);
-    expect(own.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual([
-      owned.id,
-    ]);
+    expect(
+      own.json<{ items: { id: string }[] }>().items.map((item) => item.id)
+    ).toEqual([owned.id]);
   });
 
   it('refuses qauth:admin:write a change of the redirect URIs, the authentication method or first-party trust', async () => {
     const realm = await defaultRealm();
-    const client = await storedClient(realm.id, { provisionedByOperator: true });
+    const client = await storedClient(realm.id, {
+      provisionedByOperator: true,
+    });
     // A security admin's role holds every permission; its token's scopes stop at write.
-    const writer = await adminWith('security-admin', 'qauth:admin:read qauth:admin:write');
+    const writer = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:write'
+    );
     const etag = await etagOf(realm.id, client.id, writer);
 
     for (const body of [
@@ -400,10 +472,20 @@ describe('the admin client operations (#632, real containers)', () => {
       // Mixed with a general field, the patch needs both scopes.
       { name: 'Renamed', redirectUris: ['https://attacker.example/callback'] },
     ]) {
-      const refused = await patchClient(realm.id, client.id, writer, body, etag);
+      const refused = await patchClient(
+        realm.id,
+        client.id,
+        writer,
+        body,
+        etag
+      );
       expect(refused.statusCode, JSON.stringify(body)).toBe(403);
-      expect(refused.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(refused.headers['www-authenticate']).toContain('qauth:admin:security');
+      expect(refused.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(refused.headers['www-authenticate']).toContain(
+        'qauth:admin:security'
+      );
     }
     expect(await storedRow(client.id)).toMatchObject({
       name: 'Stored client',
@@ -411,7 +493,13 @@ describe('the admin client operations (#632, real containers)', () => {
     });
 
     // A general field is the write scope's.
-    const renamed = await patchClient(realm.id, client.id, writer, { name: 'Renamed' }, etag);
+    const renamed = await patchClient(
+      realm.id,
+      client.id,
+      writer,
+      { name: 'Renamed' },
+      etag
+    );
     expect(renamed.statusCode, renamed.body).toBe(200);
     expect(renamed.json<ClientBody>().name).toBe('Renamed');
     expect(renamed.headers['etag']).not.toBe(etag);
@@ -428,12 +516,20 @@ describe('the admin client operations (#632, real containers)', () => {
 
   it('changes the redirect URIs once a security admin’s change is approved, and only then', async () => {
     const realm = await defaultRealm();
-    const client = await storedClient(realm.id, { provisionedByOperator: true });
+    const client = await storedClient(realm.id, {
+      provisionedByOperator: true,
+    });
     const securityAdmin = await adminWith('security-admin');
     const etag = await etagOf(realm.id, client.id, securityAdmin);
     const body = { redirectUris: ['https://stored.example.com/new-callback'] };
 
-    const unapproved = await patchClient(realm.id, client.id, securityAdmin, body, etag);
+    const unapproved = await patchClient(
+      realm.id,
+      client.id,
+      securityAdmin,
+      body,
+      etag
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
@@ -460,9 +556,16 @@ describe('the admin client operations (#632, real containers)', () => {
       { clientId: client.id },
       body
     );
-    const done = await patchClient(realm.id, client.id, securityAdmin, body, etag, {
-      'qauth-approval': approvalId,
-    });
+    const done = await patchClient(
+      realm.id,
+      client.id,
+      securityAdmin,
+      body,
+      etag,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(done.statusCode, done.body).toBe(200);
     expect(done.json<ClientBody>().redirectUris).toEqual([
       'https://stored.example.com/new-callback',
@@ -475,7 +578,10 @@ describe('the admin client operations (#632, real containers)', () => {
   it("refuses a client token lifetime longer than the realm's, and takes a shorter one as a write", async () => {
     const realm = await defaultRealm();
     const client = await storedClient(realm.id);
-    const writer = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const writer = await adminWith(
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
     const etag = await etagOf(realm.id, client.id, writer);
 
     const longer = await patchClient(
@@ -488,7 +594,9 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(longer.statusCode, longer.body).toBe(422);
     expect(longer.json()).toMatchObject({
       code: 'unprocessable_content',
-      errors: [expect.objectContaining({ pointer: '/accessTokenLifespanSeconds' })],
+      errors: [
+        expect.objectContaining({ pointer: '/accessTokenLifespanSeconds' }),
+      ],
     });
     const longerRefresh = await patchClient(
       realm.id,
@@ -498,7 +606,9 @@ describe('the admin client operations (#632, real containers)', () => {
       etag
     );
     expect(longerRefresh.statusCode, longerRefresh.body).toBe(422);
-    expect(await storedRow(client.id)).toMatchObject({ access_token_lifespan_seconds: null });
+    expect(await storedRow(client.id)).toMatchObject({
+      access_token_lifespan_seconds: null,
+    });
 
     const shorter = await patchClient(
       realm.id,
@@ -509,7 +619,9 @@ describe('the admin client operations (#632, real containers)', () => {
     );
     expect(shorter.statusCode, shorter.body).toBe(200);
     expect(shorter.json<ClientBody>().accessTokenLifespanSeconds).toBe(300);
-    expect(await storedRow(client.id)).toMatchObject({ access_token_lifespan_seconds: 300 });
+    expect(await storedRow(client.id)).toMatchObject({
+      access_token_lifespan_seconds: 300,
+    });
   });
 
   it('keeps a CIMD client read-only, and names its document in the refusal', async () => {
@@ -522,7 +634,11 @@ describe('the admin client operations (#632, real containers)', () => {
     });
     const securityAdmin = await adminWith('security-admin');
 
-    const read = await send('GET', clientPath(realm.id, client.id), securityAdmin.token);
+    const read = await send(
+      'GET',
+      clientPath(realm.id, client.id),
+      securityAdmin.token
+    );
     expect(read.statusCode, read.body).toBe(200);
     expect(read.json<ClientBody>()).toMatchObject({
       client_id: document,
@@ -586,13 +702,39 @@ describe('the admin client operations (#632, real containers)', () => {
 
     const responses = [
       await send('GET', path, securityAdmin.token),
-      await patchClient(realm.id, elsewhere.id, securityAdmin, { name: 'Taken' }, '*'),
-      await send('POST', `${path}/preview`, securityAdmin.token, JSON.stringify({ name: 'x' }), {
-        'content-type': MERGE_PATCH,
+      await patchClient(
+        realm.id,
+        elsewhere.id,
+        securityAdmin,
+        { name: 'Taken' },
+        '*'
+      ),
+      await send(
+        'POST',
+        `${path}/preview`,
+        securityAdmin.token,
+        JSON.stringify({ name: 'x' }),
+        {
+          'content-type': MERGE_PATCH,
+        }
+      ),
+      await send('DELETE', path, securityAdmin.token, undefined, {
+        'if-match': '*',
       }),
-      await send('DELETE', path, securityAdmin.token, undefined, { 'if-match': '*' }),
-      await send('POST', `${path}/enable`, securityAdmin.token, {}, { 'if-match': '*' }),
-      await send('POST', `${path}/disable`, securityAdmin.token, {}, { 'if-match': '*' }),
+      await send(
+        'POST',
+        `${path}/enable`,
+        securityAdmin.token,
+        {},
+        { 'if-match': '*' }
+      ),
+      await send(
+        'POST',
+        `${path}/disable`,
+        securityAdmin.token,
+        {},
+        { 'if-match': '*' }
+      ),
     ];
     expect(responses.map((response) => response.statusCode)).toEqual([
       404, 404, 404, 404, 404, 404,
@@ -613,14 +755,31 @@ describe('the admin client operations (#632, real containers)', () => {
       scopes: ['reports:read'],
     };
 
-    const unapproved = await send('POST', clientsPath(realm.id), securityAdmin.token, body);
+    const unapproved = await send(
+      'POST',
+      clientsPath(realm.id),
+      securityAdmin.token,
+      body
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
-    const approvalId = await fileAndApprove(realm.id, securityAdmin, 'clients.create', {}, body);
-    const created = await send('POST', clientsPath(realm.id), securityAdmin.token, body, {
-      'qauth-approval': approvalId,
-    });
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'clients.create',
+      {},
+      body
+    );
+    const created = await send(
+      'POST',
+      clientsPath(realm.id),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(created.statusCode, created.body).toBe(201);
     const shown = created.json<ClientBody>();
     expect(shown).toMatchObject({
@@ -637,7 +796,11 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(created.body).not.toContain(stored?.client_secret_hash);
 
     // Read again, it carries neither the secret nor its hash.
-    const read = await send('GET', clientPath(realm.id, shown.id), securityAdmin.token);
+    const read = await send(
+      'GET',
+      clientPath(realm.id, shown.id),
+      securityAdmin.token
+    );
     expect(read.statusCode).toBe(200);
     expect(read.body).not.toContain(String(shown.clientSecret));
     expect(read.body).not.toContain(stored?.client_secret_hash);
@@ -647,7 +810,10 @@ describe('the admin client operations (#632, real containers)', () => {
       expect.objectContaining({
         type: 'urn:qauth:event:client.created:v1-rc.0',
         actor_id: securityAdmin.userId,
-        data: expect.objectContaining({ registration: 'admin_api', isPublic: false }),
+        data: expect.objectContaining({
+          registration: 'admin_api',
+          isPublic: false,
+        }),
       }),
     ]);
   });
@@ -655,7 +821,10 @@ describe('the admin client operations (#632, real containers)', () => {
   it('suspends a client as a write, lifts the suspension only once approved, and deletes it once approved', async () => {
     const realm = await defaultRealm();
     const client = await storedClient(realm.id);
-    const editor = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const editor = await adminWith(
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
     const securityAdmin = await adminWith('security-admin');
     // What the client holds for a user: a live refresh token and a code not
     // yet redeemed, which the suspension ends for good (#893).
@@ -680,13 +849,20 @@ describe('the admin client operations (#632, real containers)', () => {
          (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
        VALUES ($1, $2, $3, 'https://stored.example.com/callback', 'c', $4)
        RETURNING id::text AS id`,
-      [`code-${randomUUID()}`, client.id, defined(users[0]).id, Date.now() + 60_000]
+      [
+        `code-${randomUUID()}`,
+        client.id,
+        defined(users[0]).id,
+        Date.now() + 60_000,
+      ]
     );
     async function heldState() {
-      const token = await app().dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
-        'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1',
-        [held.id]
-      );
+      const token = await app().dbPool.query<{
+        revoked: boolean;
+        revoked_reason: string | null;
+      }>('SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1', [
+        held.id,
+      ]);
       const code = await app().dbPool.query<{ used: boolean }>(
         'SELECT used FROM authorization_codes WHERE id = $1',
         [defined(codes[0]).id]
@@ -711,7 +887,11 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(suspended.statusCode, suspended.body).toBe(200);
     expect(suspended.json<ClientBody>().suspended).toBe(true);
     expect(await storedRow(client.id)).toMatchObject({ suspended: true });
-    const ended = { revoked: true, revoked_reason: 'client_suspended', codeUsed: true };
+    const ended = {
+      revoked: true,
+      revoked_reason: 'client_suspended',
+      codeUsed: true,
+    };
     expect(await heldState()).toEqual(ended);
     // And the time before which whatever else it was issued, its access
     // tokens too, is refused (#1111).
@@ -764,19 +944,29 @@ describe('the admin client operations (#632, real containers)', () => {
     // Lifting the suspension brings back nothing the client held, and ends
     // what the suspension left.
     expect(await heldState()).toEqual(ended);
-    const left = await app().dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
-      'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1',
-      [leftover.id]
-    );
-    expect(left.rows[0]).toEqual({ revoked: true, revoked_reason: 'client_suspended' });
+    const left = await app().dbPool.query<{
+      revoked: boolean;
+      revoked_reason: string | null;
+    }>('SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1', [
+      leftover.id,
+    ]);
+    expect(left.rows[0]).toEqual({
+      revoked: true,
+      revoked_reason: 'client_suspended',
+    });
     // The lift keeps the time: what the client was issued before the
     // suspension stays refused (#1111).
     expect((await storedRow(client.id))?.not_valid_before).toBe(suspendedAt);
 
     const current = String(enabled.headers['etag']);
-    const deleteApproval = await fileAndApprove(realm.id, securityAdmin, 'clients.delete', {
-      clientId: client.id,
-    });
+    const deleteApproval = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'clients.delete',
+      {
+        clientId: client.id,
+      }
+    );
     const deleted = await send(
       'DELETE',
       clientPath(realm.id, client.id),
@@ -790,9 +980,12 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(deleted.statusCode, deleted.body).toBe(204);
     expect(await storedRow(client.id)).toBeUndefined();
     expect(
-      (await send('GET', clientPath(realm.id, client.id), securityAdmin.token)).statusCode
+      (await send('GET', clientPath(realm.id, client.id), securityAdmin.token))
+        .statusCode
     ).toBe(404);
-    expect((await clientEvents(realm.id, client.clientId)).map((event) => event.type)).toEqual([
+    expect(
+      (await clientEvents(realm.id, client.clientId)).map((event) => event.type)
+    ).toEqual([
       'urn:qauth:event:client.suspended:v1-rc.0',
       'urn:qauth:event:client.suspension_lifted:v1-rc.0',
       'urn:qauth:event:client.deleted:v1-rc.0',
@@ -804,10 +997,19 @@ describe('the admin client operations (#632, real containers)', () => {
     const console = await storedClient(realm.id, {
       scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'],
     });
-    const editor = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const editor = await adminWith(
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
     const etag = await etagOf(realm.id, console.id, editor);
 
-    const renamed = await patchClient(realm.id, console.id, editor, { name: 'Console' }, etag);
+    const renamed = await patchClient(
+      realm.id,
+      console.id,
+      editor,
+      { name: 'Console' },
+      etag
+    );
     expect(renamed.statusCode).toBe(403);
     const suspended = await send(
       'POST',
@@ -817,7 +1019,10 @@ describe('the admin client operations (#632, real containers)', () => {
       { 'if-match': etag }
     );
     expect(suspended.statusCode).toBe(403);
-    expect(await storedRow(console.id)).toMatchObject({ name: 'Stored client', suspended: false });
+    expect(await storedRow(console.id)).toMatchObject({
+      name: 'Stored client',
+      suspended: false,
+    });
 
     // Retiring one of its secrets too (#606): a deployment still on it would
     // obtain no admin token. It holds two, so only the class refuses it.
@@ -831,12 +1036,20 @@ describe('the admin client operations (#632, real containers)', () => {
       items: Array<{ id: string }>;
     }>().items;
     expect(held).toHaveLength(2);
-    const retired = await send('DELETE', `${secretsPath}/${held[1]?.id}`, editor.token, undefined, {
-      'if-match': etag,
-    });
+    const retired = await send(
+      'DELETE',
+      `${secretsPath}/${held[1]?.id}`,
+      editor.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(retired.statusCode, retired.body).toBe(403);
     expect(
-      (await send('GET', secretsPath, editor.token)).json<{ items: unknown[] }>().items
+      (await send('GET', secretsPath, editor.token)).json<{
+        items: unknown[];
+      }>().items
     ).toHaveLength(2);
   });
 
@@ -846,21 +1059,35 @@ describe('the admin client operations (#632, real containers)', () => {
       scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'],
     });
     const body = {
-      redirectUris: ['https://stored.example.com/callback', 'https://other.example.com/callback'],
+      redirectUris: [
+        'https://stored.example.com/callback',
+        'https://other.example.com/callback',
+      ],
     };
-    const file = (by: Admin, clientId: string, patch: Record<string, unknown>) =>
+    const file = (
+      by: Admin,
+      clientId: string,
+      patch: Record<string, unknown>
+    ) =>
       send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, by.token, {
         operation: 'clients.update',
         params: { clientId },
         body: patch,
       });
-    const clientPermissions = ['clients.read', 'clients.security', 'approvals.approve'];
+    const clientPermissions = [
+      'clients.read',
+      'clients.security',
+      'approvals.approve',
+    ];
     const securityAdmin = await adminWith('security-admin');
 
     // One with clients.security alone, and one that also administers admins
     // but holds less than another admin of the realm.
     const clientManager = await adminWithPermissions(clientPermissions);
-    const lesserAdmin = await adminWithPermissions([...clientPermissions, 'admins.security']);
+    const lesserAdmin = await adminWithPermissions([
+      ...clientPermissions,
+      'admins.security',
+    ]);
     for (const by of [clientManager, lesserAdmin]) {
       const filed = await file(by, console.id, body);
       expect(filed.statusCode, filed.body).toBe(403);
@@ -872,11 +1099,15 @@ describe('the admin client operations (#632, real containers)', () => {
         await etagOf(realm.id, console.id, by)
       );
       expect(patched.statusCode, patched.body).toBe(403);
-      expect(patched.json<{ code: string }>().code).not.toBe('approval_required');
+      expect(patched.json<{ code: string }>().code).not.toBe(
+        'approval_required'
+      );
     }
     // Making another client one that obtains admin tokens is such a change too.
     const plain = await storedClient(realm.id);
-    const widened = await file(clientManager, plain.id, { scopes: ['openid', 'qauth:admin:read'] });
+    const widened = await file(clientManager, plain.id, {
+      scopes: ['openid', 'qauth:admin:read'],
+    });
     expect(widened.statusCode, widened.body).toBe(403);
     // Any other client is changed as before.
     const allowed = await file(clientManager, plain.id, body);
@@ -902,20 +1133,28 @@ describe('the admin client operations (#632, real containers)', () => {
       { 'qauth-approval': approval }
     );
     expect(changed.statusCode, changed.body).toBe(200);
-    expect((await storedRow(console.id))?.redirect_uris).toEqual(body.redirectUris);
+    expect((await storedRow(console.id))?.redirect_uris).toEqual(
+      body.redirectUris
+    );
   });
 
   it("lists a client's secrets, adds one once approved and retires one as a write against the client's version, never answering a hash (#606)", async () => {
     const realm = await defaultRealm();
     const client = await storedClient(realm.id);
     const viewer = await adminWith('viewer', 'qauth:admin:read');
-    const editor = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const editor = await adminWith(
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
     const securityAdmin = await adminWith('security-admin');
     const secretsPath = `${clientPath(realm.id, client.id)}/secrets`;
 
     const listed = await send('GET', secretsPath, viewer.token);
     expect(listed.statusCode, listed.body).toBe(200);
-    const items = listed.json<{ items: Array<{ id: string }>; nextCursor: string | null }>();
+    const items = listed.json<{
+      items: Array<{ id: string }>;
+      nextCursor: string | null;
+    }>();
     expect(items.items).toHaveLength(1);
     expect(items.nextCursor).toBeNull();
     expect(carriesSecretHash(listed)).toBe(false);
@@ -925,11 +1164,19 @@ describe('the admin client operations (#632, real containers)', () => {
     // security operation, filed and approved first.
     const etag = await etagOf(realm.id, client.id, securityAdmin);
     const body = { label: 'Rotation' };
-    const byEditor = await send('POST', secretsPath, editor.token, body, { 'if-match': etag });
-    expect(byEditor.statusCode, byEditor.body).toBe(403);
-    const unapproved = await send('POST', secretsPath, securityAdmin.token, body, {
+    const byEditor = await send('POST', secretsPath, editor.token, body, {
       'if-match': etag,
     });
+    expect(byEditor.statusCode, byEditor.body).toBe(403);
+    const unapproved = await send(
+      'POST',
+      secretsPath,
+      securityAdmin.token,
+      body,
+      {
+        'if-match': etag,
+      }
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
     const approvalId = await fileAndApprove(
@@ -944,7 +1191,11 @@ describe('the admin client operations (#632, real containers)', () => {
       'qauth-approval': approvalId,
     });
     expect(added.statusCode, added.body).toBe(201);
-    const secret = added.json<{ id: string; label: string; clientSecret: string }>();
+    const secret = added.json<{
+      id: string;
+      label: string;
+      clientSecret: string;
+    }>();
     expect(secret).toMatchObject({
       label: 'Rotation',
       clientSecret: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -953,36 +1204,65 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(carriesSecretHash(added)).toBe(false);
 
     const relisted = await send('GET', secretsPath, viewer.token);
-    expect(relisted.json<{ items: Array<{ id: string }> }>().items.map((item) => item.id)).toEqual([
-      secret.id,
-      first.id,
-    ]);
+    expect(
+      relisted
+        .json<{ items: Array<{ id: string }> }>()
+        .items.map((item) => item.id)
+    ).toEqual([secret.id, first.id]);
     expect(relisted.body).not.toContain(secret.clientSecret);
     expect(carriesSecretHash(relisted)).toBe(false);
 
     // Retiring one only takes a credential away: a write, refused to a
     // reader, against the client's version, which an added secret leaves.
-    const byViewer = await send('DELETE', `${secretsPath}/${first.id}`, viewer.token, undefined, {
-      'if-match': etag,
-    });
+    const byViewer = await send(
+      'DELETE',
+      `${secretsPath}/${first.id}`,
+      viewer.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(byViewer.statusCode, byViewer.body).toBe(403);
-    const unversioned = await send('DELETE', `${secretsPath}/${first.id}`, editor.token);
+    const unversioned = await send(
+      'DELETE',
+      `${secretsPath}/${first.id}`,
+      editor.token
+    );
     expect(unversioned.statusCode, unversioned.body).toBe(428);
-    const retired = await send('DELETE', `${secretsPath}/${first.id}`, editor.token, undefined, {
-      'if-match': etag,
-    });
+    const retired = await send(
+      'DELETE',
+      `${secretsPath}/${first.id}`,
+      editor.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(retired.statusCode, retired.body).toBe(204);
-    const last = await send('DELETE', `${secretsPath}/${secret.id}`, editor.token, undefined, {
-      'if-match': etag,
-    });
+    const last = await send(
+      'DELETE',
+      `${secretsPath}/${secret.id}`,
+      editor.token,
+      undefined,
+      {
+        'if-match': etag,
+      }
+    );
     expect(last.statusCode, last.body).toBe(409);
     expect(last.json()).toMatchObject({ code: 'conflict' });
 
     const events = await clientEvents(realm.id, client.clientId);
     expect(events.map((event) => [event.type, event.data])).toEqual(
       expect.arrayContaining([
-        ['urn:qauth:event:client.secret_added:v1-rc.0', { secretId: secret.id }],
-        ['urn:qauth:event:client.secret_retired:v1-rc.0', { secretId: first.id }],
+        [
+          'urn:qauth:event:client.secret_added:v1-rc.0',
+          { secretId: secret.id },
+        ],
+        [
+          'urn:qauth:event:client.secret_retired:v1-rc.0',
+          { secretId: first.id },
+        ],
       ])
     );
     for (const event of events) {
@@ -995,10 +1275,18 @@ describe('the admin client operations (#632, real containers)', () => {
     const elsewherePath = `${clientPath(realm.id, elsewhere.id)}/secrets`;
     const answers = [
       await send('GET', elsewherePath, securityAdmin.token),
-      await send('POST', elsewherePath, securityAdmin.token, body, { 'if-match': '*' }),
-      await send('DELETE', `${elsewherePath}/${first.id}`, securityAdmin.token, undefined, {
+      await send('POST', elsewherePath, securityAdmin.token, body, {
         'if-match': '*',
       }),
+      await send(
+        'DELETE',
+        `${elsewherePath}/${first.id}`,
+        securityAdmin.token,
+        undefined,
+        {
+          'if-match': '*',
+        }
+      ),
     ];
     expect(answers.map((answer) => answer.statusCode)).toEqual([404, 404, 404]);
   });

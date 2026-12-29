@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { endSignInsInProgress, redisNow } from './password-change-cutoff';
-import { noteOwnChange, noteRoundStart, roundOvertaken, roundStartOf } from './sign-in-round-start';
+import {
+  noteOwnChange,
+  noteRoundStart,
+  roundOvertaken,
+  roundStartOf,
+} from './sign-in-round-start';
 
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
@@ -52,7 +57,9 @@ describe('the start of a sign-in round', () => {
     expect(await roundOvertaken(h.request, 'realm-1', 'user-1')).toBe(false);
     const cutoff = await endSignInsInProgress(h.server, 'realm-1', 'user-1');
     expect(cutoff).toEqual({ at: START + 1, previous: START });
-    expect(h.values.get(REDIS_KEYS.PASSWORD_CHANGED('realm-1', 'user-1'))).toBe(String(START + 1));
+    expect(h.values.get(REDIS_KEYS.PASSWORD_CHANGED('realm-1', 'user-1'))).toBe(
+      String(START + 1)
+    );
     expect(await roundOvertaken(h.request, 'realm-1', 'user-1')).toBe(true);
     expect(await roundOvertaken(h.request, 'realm-1', 'user-2')).toBe(false);
   });
@@ -61,7 +68,10 @@ describe('the start of a sign-in round', () => {
     const h = harness();
     await noteRoundStart(h.request);
     h.clock.now += 10;
-    noteOwnChange(h.request, (await endSignInsInProgress(h.server, 'realm-1', 'user-1')).at);
+    noteOwnChange(
+      h.request,
+      (await endSignInsInProgress(h.server, 'realm-1', 'user-1')).at
+    );
     expect(await roundOvertaken(h.request, 'realm-1', 'user-1')).toBe(false);
     h.clock.now += 10;
     await endSignInsInProgress(h.server, 'realm-1', 'user-1');

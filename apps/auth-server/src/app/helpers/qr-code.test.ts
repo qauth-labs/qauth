@@ -93,12 +93,13 @@ const ISO_ALIGNMENT_POSITIONS: Readonly<Record<number, readonly number[]>> = {
 
 /** Level M block structure, transcribed from the standard's tables. */
 const ECC_PER_BLOCK_M: readonly number[] = [
-  -1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28,
-  28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+  -1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26,
+  26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+  28, 28, 28,
 ];
 const BLOCKS_M: readonly number[] = [
-  -1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25,
-  26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49,
+  -1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17,
+  18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49,
 ];
 
 const GF_EXP = new Uint8Array(512);
@@ -142,9 +143,12 @@ function alignmentPositions(version: number): readonly number[] {
 /** Modules a decoder must skip: everything that is not payload. */
 function functionMap(version: number): boolean[][] {
   const size = version * 4 + 17;
-  const reserved = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
+  const reserved = Array.from({ length: size }, () =>
+    new Array<boolean>(size).fill(false)
+  );
   const mark = (x: number, y: number) => {
-    if (x >= 0 && x < size && y >= 0 && y < size) defined(reserved[y])[x] = true;
+    if (x >= 0 && x < size && y >= 0 && y < size)
+      defined(reserved[y])[x] = true;
   };
 
   for (let i = 0; i < size; i++) {
@@ -184,10 +188,17 @@ function functionMap(version: number): boolean[][] {
 }
 
 /** Read the 15 format bits from the primary copy and validate the BCH code. */
-function readFormat(modules: readonly (readonly boolean[])[]): { ecc: number; mask: number } {
+function readFormat(modules: readonly (readonly boolean[])[]): {
+  ecc: number;
+  mask: number;
+} {
   const bits: boolean[] = [];
   for (let i = 0; i <= 5; i++) bits.push(defined(modules[i]?.[8]));
-  bits.push(defined(modules[7]?.[8]), defined(modules[8]?.[8]), defined(modules[8]?.[7]));
+  bits.push(
+    defined(modules[7]?.[8]),
+    defined(modules[8]?.[8]),
+    defined(modules[8]?.[7])
+  );
   for (let i = 9; i < 15; i++) bits.push(defined(modules[8]?.[14 - i]));
 
   let value = 0;
@@ -226,12 +237,17 @@ function maskBit(mask: number, x: number, y: number): boolean {
 }
 
 /** Decode a symbol back to its payload string, or throw explaining why not. */
-function decodeQr(qr: { size: number; version: number; modules: readonly (readonly boolean[])[] }) {
+function decodeQr(qr: {
+  size: number;
+  version: number;
+  modules: readonly (readonly boolean[])[];
+}) {
   const { size, version, modules } = qr;
   expect(size).toBe(version * 4 + 17);
 
   const { ecc, mask } = readFormat(modules);
-  if (ecc !== 0b00) throw new Error(`expected error-correction level M, read ${ecc}`);
+  if (ecc !== 0b00)
+    throw new Error(`expected error-correction level M, read ${ecc}`);
 
   const reserved = functionMap(version);
 
@@ -272,11 +288,13 @@ function decodeQr(qr: { size: number; version: number; modules: readonly (readon
   const maxDataLen = shortLen - eccLen + 1;
   for (let i = 0; i < maxDataLen; i++) {
     for (let b = 0; b < numBlocks; b++) {
-      if (i < dataLenOf(b)) defined(blocks[b]).push(defined(interleaved[cursor++]));
+      if (i < dataLenOf(b))
+        defined(blocks[b]).push(defined(interleaved[cursor++]));
     }
   }
   for (let i = 0; i < eccLen; i++) {
-    for (let b = 0; b < numBlocks; b++) defined(blocks[b]).push(defined(interleaved[cursor++]));
+    for (let b = 0; b < numBlocks; b++)
+      defined(blocks[b]).push(defined(interleaved[cursor++]));
   }
   expect(cursor).toBe(total);
 
@@ -284,17 +302,20 @@ function decodeQr(qr: { size: number; version: number; modules: readonly (readon
   for (const block of blocks) {
     for (let s = 0; s < eccLen; s++) {
       let acc = 0;
-      for (const coefficient of block) acc = gfMul(acc, defined(GF_EXP[s])) ^ coefficient;
+      for (const coefficient of block)
+        acc = gfMul(acc, defined(GF_EXP[s])) ^ coefficient;
       expect(acc).toBe(0);
     }
   }
 
   const data: number[] = [];
-  for (let b = 0; b < numBlocks; b++) data.push(...defined(blocks[b]).slice(0, dataLenOf(b)));
+  for (let b = 0; b < numBlocks; b++)
+    data.push(...defined(blocks[b]).slice(0, dataLenOf(b)));
 
   // Parse the byte-mode segment.
   const dataBits: number[] = [];
-  for (const byte of data) for (let i = 7; i >= 0; i--) dataBits.push((byte >>> i) & 1);
+  for (const byte of data)
+    for (let i = 7; i >= 0; i--) dataBits.push((byte >>> i) & 1);
   const take = (n: number) => {
     let v = 0;
     for (let i = 0; i < n; i++) v = (v << 1) | (dataBits.shift() as number);
@@ -314,17 +335,18 @@ function decodeQr(qr: { size: number; version: number; modules: readonly (readon
 describe('qrByteCapacity — cross-checked against ISO/IEC 18004 level M', () => {
   // Published byte-mode capacities. External data: a wrong entry in either
   // block table changes at least one of these.
-  const PUBLISHED: ReadonlyArray<readonly [version: number, capacity: number]> = [
-    [1, 14],
-    [2, 26],
-    [3, 42],
-    [4, 62],
-    [5, 84],
-    [10, 213],
-    [20, 666],
-    [30, 1370],
-    [40, 2331],
-  ];
+  const PUBLISHED: ReadonlyArray<readonly [version: number, capacity: number]> =
+    [
+      [1, 14],
+      [2, 26],
+      [3, 42],
+      [4, 62],
+      [5, 84],
+      [10, 213],
+      [20, 666],
+      [30, 1370],
+      [40, 2331],
+    ];
 
   it.each(PUBLISHED)('version %i holds %i bytes', (version, capacity) => {
     expect(qrByteCapacity(version)).toBe(capacity);
@@ -332,7 +354,9 @@ describe('qrByteCapacity — cross-checked against ISO/IEC 18004 level M', () =>
 
   it('capacity increases monotonically across every version', () => {
     for (let version = 2; version <= 40; version++) {
-      expect(qrByteCapacity(version)).toBeGreaterThan(qrByteCapacity(version - 1));
+      expect(qrByteCapacity(version)).toBeGreaterThan(
+        qrByteCapacity(version - 1)
+      );
     }
   });
 
@@ -344,9 +368,14 @@ describe('qrByteCapacity — cross-checked against ISO/IEC 18004 level M', () =>
 describe('qrAlignmentPatternPositions — pinned to ISO/IEC 18004 Annex E', () => {
   const VERSIONS = Array.from({ length: 40 }, (_, i) => i + 1);
 
-  it.each(VERSIONS)('version %i places its alignment patterns where the standard says', (v) => {
-    expect(qrAlignmentPatternPositions(v)).toEqual([...defined(ISO_ALIGNMENT_POSITIONS[v])]);
-  });
+  it.each(VERSIONS)(
+    'version %i places its alignment patterns where the standard says',
+    (v) => {
+      expect(qrAlignmentPatternPositions(v)).toEqual([
+        ...defined(ISO_ALIGNMENT_POSITIONS[v]),
+      ]);
+    }
+  );
 
   it('marks the alignment centres dark in a real (version >= 7) symbol', () => {
     // 694 bytes is the size of a live OID4VP invocation URI, which lands around

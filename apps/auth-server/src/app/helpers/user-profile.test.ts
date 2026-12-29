@@ -1,4 +1,7 @@
-import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
+import {
+  DEFAULT_DISPLAY_NAME_FIELD,
+  type ProfileField,
+} from '@qauth-labs/shared-user-profile';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -61,7 +64,9 @@ function serverWith(
           source: string,
           value: string | null
         ) => {
-          writes.push(`${realmId === REALM ? 'realm' : 'other'} ${key} ${source} ${value}`);
+          writes.push(
+            `${realmId === REALM ? 'realm' : 'other'} ${key} ${source} ${value}`
+          );
           return userId === USER;
         },
       },
@@ -113,11 +118,17 @@ describe('a refused profile change (#697)', () => {
       '/profile/nickname',
       '/profile/a~1b~0c',
     ]);
-    expect(refusal.fields.map((field) => field.reason)).toEqual(['read_only', 'unknown']);
+    expect(refusal.fields.map((field) => field.reason)).toEqual([
+      'read_only',
+      'unknown',
+    ]);
   });
 
   it('points into the account API’s `fields` when asked (#698)', () => {
-    const refusal = profileChangeRefusal([{ field: 'nickname', reason: 'too_long' }], 'fields');
+    const refusal = profileChangeRefusal(
+      [{ field: 'nickname', reason: 'too_long' }],
+      'fields'
+    );
     expect(refusal.fields).toEqual([
       {
         pointer: '/fields/nickname',
@@ -160,7 +171,13 @@ describe('a change of profile values (#697)', () => {
     ]);
     const change = { department: 'eng' };
     expect(
-      await changeProfile(server, { realmId: REALM, userId: USER, editor: 'admin', change, tx: TX })
+      await changeProfile(server, {
+        realmId: REALM,
+        userId: USER,
+        editor: 'admin',
+        change,
+        tx: TX,
+      })
     ).toEqual(['department']);
     expect(writes).toEqual(['realm department admin_reported eng']);
   });
@@ -174,14 +191,24 @@ describe('a change of profile values (#697)', () => {
       ['admin', { department: null }],
     ] as const) {
       await expect(
-        changeProfile(server, { realmId: REALM, userId: USER, editor, change, tx: TX })
+        changeProfile(server, {
+          realmId: REALM,
+          userId: USER,
+          editor,
+          change,
+          tx: TX,
+        })
       ).rejects.toMatchObject({ statusCode: 422 });
     }
     expect(writes).toEqual([]);
   });
 
   it('refuses an admin a name the display name field refuses, where an admin edits it (#1094)', async () => {
-    const field: ProfileField = { ...DEFAULT_DISPLAY_NAME_FIELD, required: true, editor: 'admin' };
+    const field: ProfileField = {
+      ...DEFAULT_DISPLAY_NAME_FIELD,
+      required: true,
+      editor: 'admin',
+    };
     const { server, writes } = serverWith([], [field]);
     const change = (name: string) =>
       changeProfile(server, {

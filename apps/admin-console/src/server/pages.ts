@@ -7,7 +7,10 @@ import { currentRequest } from './request-context';
  * browser (`shouldReload: false`), so the page keeps the trace id and the
  * locale of the request that rendered it.
  */
-export function loadRoot(): { readonly traceId: string; readonly locale: string } {
+export function loadRoot(): {
+  readonly traceId: string;
+  readonly locale: string;
+} {
   const { traceId, locale } = currentRequest();
   return { traceId, locale };
 }

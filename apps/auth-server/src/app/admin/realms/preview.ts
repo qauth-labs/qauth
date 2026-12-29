@@ -53,7 +53,9 @@ export function previewPolicyPatch(
 ): PolicyPatchPreview {
   const update = registry.get(REALM_OPERATION_IDS.updatePolicies);
   if (update === undefined) {
-    throw new Error(`The admin operation registry holds no ${REALM_OPERATION_IDS.updatePolicies}`);
+    throw new Error(
+      `The admin operation registry holds no ${REALM_OPERATION_IDS.updatePolicies}`
+    );
   }
   const diff = policyPatchDiff(body, state);
   const classification = classifyRequest(

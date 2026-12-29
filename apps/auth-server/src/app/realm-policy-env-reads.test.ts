@@ -54,7 +54,10 @@ function keysReadFromRealmRow(): ReadonlyMap<string, string> {
   const keys = new Map<string, string>();
   for (const key of CONFIG_KEY_REGISTRY) {
     if (key.seeds === undefined) continue;
-    if (!POLICIES_READ_FROM_REALM_ROW.has(key.seeds) && !POLICIES_WITHOUT_EFFECT.has(key.seeds)) {
+    if (
+      !POLICIES_READ_FROM_REALM_ROW.has(key.seeds) &&
+      !POLICIES_WITHOUT_EFFECT.has(key.seeds)
+    ) {
       continue;
     }
     keys.set(key.name, key.seeds);
@@ -64,7 +67,11 @@ function keysReadFromRealmRow(): ReadonlyMap<string, string> {
 }
 
 /** The names of `keys` that `source` reads, with the line of each read. */
-function readsIn(source: string, keys: ReadonlySet<string>, fileName = 'sample.ts') {
+function readsIn(
+  source: string,
+  keys: ReadonlySet<string>,
+  fileName = 'sample.ts'
+) {
   const reads: { key: string; line: number }[] = [];
   // A file that names no key cannot read one: parse only the others, which
   // keeps the walk of the whole source tree to a few files.
@@ -72,7 +79,10 @@ function readsIn(source: string, keys: ReadonlySet<string>, fileName = 'sample.t
   const file = compiler.createSourceFile(fileName, source).sourceFile;
   const found = (key: string, node: ts.Node) => {
     if (keys.has(key)) {
-      reads.push({ key, line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
+      reads.push({
+        key,
+        line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1,
+      });
     }
   };
   const visit = (node: ts.Node): void => {
@@ -83,9 +93,15 @@ function readsIn(source: string, keys: ReadonlySet<string>, fileName = 'sample.t
       ts.isStringLiteralLikeNode(node.argumentExpression)
     ) {
       found(node.argumentExpression.text, node.argumentExpression);
-    } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+    } else if (
+      ts.isBindingElement(node) &&
+      ts.isObjectBindingPattern(node.parent)
+    ) {
       const name = node.propertyName ?? node.name;
-      if (name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name))) {
+      if (
+        name !== undefined &&
+        (ts.isIdentifier(name) || ts.isStringLiteralLikeNode(name))
+      ) {
         found(name.text, name);
       }
     }
@@ -102,7 +118,9 @@ function sourceFiles(dir: string): string[] {
     if (entry.isDirectory()) {
       return path === join(SOURCE_ROOT, 'testing') ? [] : sourceFiles(path);
     }
-    return entry.name.endsWith('.ts') && !/\.(test|spec)\.ts$/.test(entry.name) ? [path] : [];
+    return entry.name.endsWith('.ts') && !/\.(test|spec)\.ts$/.test(entry.name)
+      ? [path]
+      : [];
   });
 }
 
@@ -116,8 +134,14 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
       ['PASSWORD_MIN_SCORE', 'password.minScore'],
       ['FAILED_LOGIN_MAX_ATTEMPTS', 'bruteForce.maxAttempts'],
       ['FAILED_LOGIN_LOCKOUT_DURATION', 'bruteForce.lockoutSeconds'],
-      ['EMAIL_VERIFICATION_TOKEN_EXPIRY', 'mail.verificationTokenExpirySeconds'],
-      ['EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND', 'mail.invalidateExistingTokensOnResend'],
+      [
+        'EMAIL_VERIFICATION_TOKEN_EXPIRY',
+        'mail.verificationTokenExpirySeconds',
+      ],
+      [
+        'EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND',
+        'mail.invalidateExistingTokensOnResend',
+      ],
     ]) {
       expect(keys.get(defined(key)), key).toBe(path);
     }
@@ -125,7 +149,10 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
 
   it('covers the client registration keys (#534), and not the CIMD fetch tuning, which stays a deployment setting', () => {
     for (const [key, path] of [
-      ['DEFAULT_DYNAMIC_REGISTRATION_SCOPES', 'registration.dynamicRegistrationAllowedScopes'],
+      [
+        'DEFAULT_DYNAMIC_REGISTRATION_SCOPES',
+        'registration.dynamicRegistrationAllowedScopes',
+      ],
       ['CIMD_ENABLED', 'registration.cimd.enabled'],
       ['CIMD_TRUST_POLICY', 'registration.cimd.trustPolicy'],
       ['CIMD_TRUSTED_DOMAINS', 'registration.cimd.trustedDomains'],
@@ -143,7 +170,10 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
   });
 
   it('finds a read in each form it looks for, and nothing in a comment, a message or a write', () => {
-    const watched = new Set(['PASSWORD_MIN_SCORE', 'FAILED_LOGIN_MAX_ATTEMPTS']);
+    const watched = new Set([
+      'PASSWORD_MIN_SCORE',
+      'FAILED_LOGIN_MAX_ATTEMPTS',
+    ]);
 
     expect(
       readsIn(
@@ -177,15 +207,22 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
     const files = sourceFiles(SOURCE_ROOT);
     // The walk found the server's code, the handlers included.
     expect(files).toContain(join(SOURCE_ROOT, 'app/routes/oauth/token.ts'));
-    expect(files).toContain(join(SOURCE_ROOT, 'app/helpers/account-policies.ts'));
+    expect(files).toContain(
+      join(SOURCE_ROOT, 'app/helpers/account-policies.ts')
+    );
     expect(files).toContain(join(SOURCE_ROOT, 'app/routes/oauth/register.ts'));
     expect(files).toContain(join(SOURCE_ROOT, 'app/helpers/cimd.ts'));
 
     const unexpected: string[] = [];
     for (const file of files) {
       const path = relative(SOURCE_ROOT, file);
-      for (const { key, line } of readsIn(readFileSync(file, 'utf8'), new Set(keys.keys()), file)) {
-        if (!(ALLOWED_READS[key] ?? []).includes(path)) unexpected.push(`${path}:${line} ${key}`);
+      for (const { key, line } of readsIn(
+        readFileSync(file, 'utf8'),
+        new Set(keys.keys()),
+        file
+      )) {
+        if (!(ALLOWED_READS[key] ?? []).includes(path))
+          unexpected.push(`${path}:${line} ${key}`);
       }
     }
 
@@ -196,7 +233,11 @@ describe('environment keys of policies read from the realm row (#528, #534)', ()
     for (const [key, paths] of Object.entries(ALLOWED_READS)) {
       expect(keys.has(key), key).toBe(true);
       for (const path of paths) {
-        const reads = readsIn(readFileSync(join(SOURCE_ROOT, path), 'utf8'), new Set([key]), path);
+        const reads = readsIn(
+          readFileSync(join(SOURCE_ROOT, path), 'utf8'),
+          new Set([key]),
+          path
+        );
         expect(reads.length, `${path} ${key}`).toBeGreaterThan(0);
       }
     }

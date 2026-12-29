@@ -14,9 +14,14 @@ import {
  * the lists (roles, groups, identity providers and the like).
  */
 
-const ownKeys = dropped('The realm makes its own keys in QAuth. The value stays in the export.');
+const ownKeys = dropped(
+  'The realm makes its own keys in QAuth. The value stays in the export.'
+);
 const noImplicitGrant = dropped('OAuth 2.1 has no implicit grant.');
-const noRememberMe = whenSet({ status: 'dropped', detail: 'QAuth has no “remember me”.' });
+const noRememberMe = whenSet({
+  status: 'dropped',
+  detail: 'QAuth has no “remember me”.',
+});
 const noOfflineSession = whenSet({
   status: 'dropped',
   detail:
@@ -30,14 +35,17 @@ const clientSession = whenSet({
 const signInTime = dropped(
   '`INTERACTION_TTL` limits how long a sign-in may take, for the whole deployment.'
 );
-const mailedCode = dropped('QAuth sets this itself: a mailed code lasts ten minutes.');
+const mailedCode = dropped(
+  'QAuth sets this itself: a mailed code lasts ten minutes.'
+);
 const ownDelays = dropped(
   'QAuth’s wait after wrong passwords starts at one second and doubles, which no setting changes.'
 );
 const cache = dropped('A cache setting of Keycloak’s own.');
 const theme = whenSet({
   status: 'dropped',
-  detail: 'Themes do not carry over. The realm policies’ `brand` sets colors, font and links.',
+  detail:
+    'Themes do not carry over. The realm policies’ `brand` sets colors, font and links.',
 });
 const translations = whenSet({
   status: 'dropped',
@@ -48,11 +56,15 @@ const events = dropped(
   'Events do not carry over. QAuth always records its own; the realm policies’ `retention` says for how long.'
 );
 const customFlow = (builtIn: string): MemberRule =>
-  unless([builtIn], 'Keycloak’s own flow. QAuth has its own sign-in, which no flow changes.', {
-    status: 'needs-operator',
-    detail:
-      'A flow of your own, which does not carry over: QAuth has no flow editor. See which of its steps the realm policies’ `signIn` covers.',
-  });
+  unless(
+    [builtIn],
+    'Keycloak’s own flow. QAuth has its own sign-in, which no flow changes.',
+    {
+      status: 'needs-operator',
+      detail:
+        'A flow of your own, which does not carry over: QAuth has no flow editor. See which of its steps the realm policies’ `signIn` covers.',
+    }
+  );
 const authenticatorApp = (values: readonly unknown[]): MemberRule =>
   unless(values, 'QAuth’s authenticator codes are the same.', {
     status: 'needs-operator',
@@ -64,7 +76,8 @@ const passkeys = dropped(
 );
 const legacy = whenSet({
   status: 'needs-operator',
-  detail: 'A member of a Keycloak older than 24. Export the realm again from Keycloak 24 to 26.',
+  detail:
+    'A member of a Keycloak older than 24. Export the realm again from Keycloak 24 to 26.',
 });
 const federation = whenSet({
   status: 'unsupported',
@@ -73,9 +86,11 @@ const federation = whenSet({
 });
 const organizations = whenSet({
   status: 'unsupported',
-  detail: 'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
+  detail:
+    'QAuth has no organizations. No issue adds them yet: ADR-018 puts them after 1.0.',
 });
-const noUserNames = 'People sign in to QAuth with their email address; it has no user names.';
+const noUserNames =
+  'People sign in to QAuth with their email address; it has no user names.';
 
 export const REALM_RULES: RuleTable = Object.freeze({
   id: dropped('Keycloak made this id. QAuth gives the realm one of its own.'),
@@ -97,7 +112,9 @@ export const REALM_RULES: RuleTable = Object.freeze({
     status: 'dropped',
     detail: 'QAuth takes no token Keycloak issued, so there is none to revoke.',
   }),
-  sslRequired: dropped('Not a setting of a realm in QAuth: its issuer is an https URL.'),
+  sslRequired: dropped(
+    'Not a setting of a realm in QAuth: its issuer is an https URL.'
+  ),
   defaultSignatureAlgorithm: whenSet({
     status: 'changed',
     detail:
@@ -105,14 +122,19 @@ export const REALM_RULES: RuleTable = Object.freeze({
   }),
 
   // Tokens and sessions.
-  revokeRefreshToken: unless([true], 'QAuth always replaces a refresh token when it is used.', {
-    status: 'changed',
-    detail:
-      'QAuth replaces a refresh token every time it is used, so each app must keep the new one. Using an old one again ends the app’s access.',
-  }),
+  revokeRefreshToken: unless(
+    [true],
+    'QAuth always replaces a refresh token when it is used.',
+    {
+      status: 'changed',
+      detail:
+        'QAuth replaces a refresh token every time it is used, so each app must keep the new one. Using an old one again ends the app’s access.',
+    }
+  ),
   refreshTokenMaxReuse: whenSet({
     status: 'changed',
-    detail: 'QAuth allows no reuse: using a replaced refresh token ends the app’s access.',
+    detail:
+      'QAuth allows no reuse: using a replaced refresh token ends the app’s access.',
   }),
   accessTokenLifespanForImplicitFlow: noImplicitGrant,
   ssoSessionIdleTimeout: whenSet({
@@ -131,13 +153,19 @@ export const REALM_RULES: RuleTable = Object.freeze({
   clientOfflineSessionMaxLifespan: noOfflineSession,
   clientSessionIdleTimeout: clientSession,
   clientSessionMaxLifespan: clientSession,
-  accessCodeLifespan: dropped('An authorization code lasts five minutes in QAuth, in every realm.'),
+  accessCodeLifespan: dropped(
+    'An authorization code lasts five minutes in QAuth, in every realm.'
+  ),
   accessCodeLifespanUserAction: signInTime,
   accessCodeLifespanLogin: signInTime,
   actionTokenGeneratedByAdminLifespan: mailedCode,
   actionTokenGeneratedByUserLifespan: mailedCode,
-  oauth2DeviceCodeLifespan: dropped('`DEVICE_CODE_LIFETIME` sets it for the whole deployment.'),
-  oauth2DevicePollingInterval: dropped('`DEVICE_CODE_INTERVAL` sets it for the whole deployment.'),
+  oauth2DeviceCodeLifespan: dropped(
+    '`DEVICE_CODE_LIFETIME` sets it for the whole deployment.'
+  ),
+  oauth2DevicePollingInterval: dropped(
+    '`DEVICE_CODE_INTERVAL` sets it for the whole deployment.'
+  ),
   passwordCredentialGrantAllowed: dropped('OAuth 2.1 has no password grant.'),
 
   // Accounts and sign-in.
@@ -145,7 +173,10 @@ export const REALM_RULES: RuleTable = Object.freeze({
     status: 'changed',
     detail: `${noUserNames} Tell the people who sign in with a user name today.`,
   }),
-  loginWithEmailAllowed: unless([true], noUserNames, { status: 'changed', detail: noUserNames }),
+  loginWithEmailAllowed: unless([true], noUserNames, {
+    status: 'changed',
+    detail: noUserNames,
+  }),
   duplicateEmailsAllowed: whenSet({
     status: 'needs-operator',
     detail:
@@ -153,12 +184,15 @@ export const REALM_RULES: RuleTable = Object.freeze({
   }),
   resetPasswordAllowed: unless([true], 'QAuth offers a password reset too.', {
     status: 'changed',
-    detail: 'QAuth’s sign-in always offers a password reset, by a code mailed to the person.',
+    detail:
+      'QAuth’s sign-in always offers a password reset, by a code mailed to the person.',
   }),
   editUsernameAllowed: dropped(noUserNames),
   userCacheEnabled: cache,
   realmCacheEnabled: cache,
-  requiredCredentials: dropped('The realm policies’ `signIn.methods` says how people sign in.'),
+  requiredCredentials: dropped(
+    'The realm policies’ `signIn.methods` says how people sign in.'
+  ),
   permanentLockout: whenSet({
     status: 'changed',
     detail:
@@ -174,10 +208,16 @@ export const REALM_RULES: RuleTable = Object.freeze({
   otpPolicyAlgorithm: authenticatorApp(['HmacSHA1']),
   otpPolicyDigits: authenticatorApp([6]),
   otpPolicyPeriod: authenticatorApp([30]),
-  otpPolicyInitialCounter: dropped('QAuth’s authenticator codes are time-based: no counter.'),
-  otpPolicyLookAheadWindow: dropped('QAuth takes the code before and after the current one too.'),
+  otpPolicyInitialCounter: dropped(
+    'QAuth’s authenticator codes are time-based: no counter.'
+  ),
+  otpPolicyLookAheadWindow: dropped(
+    'QAuth takes the code before and after the current one too.'
+  ),
   otpPolicyCodeReusable: dropped('QAuth takes a code once.'),
-  otpSupportedApplications: dropped('A list Keycloak’s pages show. Any authenticator app works.'),
+  otpSupportedApplications: dropped(
+    'A list Keycloak’s pages show. Any authenticator app works.'
+  ),
 
   // Keys.
   privateKey: ownKeys,
@@ -194,7 +234,9 @@ export const REALM_RULES: RuleTable = Object.freeze({
   supportedLocales: translations,
   defaultLocale: translations,
   localizationTexts: translations,
-  browserSecurityHeaders: dropped('QAuth’s pages send security headers of their own.'),
+  browserSecurityHeaders: dropped(
+    'QAuth’s pages send security headers of their own.'
+  ),
   eventsEnabled: events,
   eventsExpiration: events,
   eventsListeners: events,
@@ -225,14 +267,17 @@ export const REALM_RULES: RuleTable = Object.freeze({
   }),
   scimApiEnabled: whenSet({
     status: 'unsupported',
-    detail: 'QAuth has no SCIM API. No issue adds it yet: ADR-018 puts it after 1.0.',
+    detail:
+      'QAuth has no SCIM API. No issue adds it yet: ADR-018 puts it after 1.0.',
   }),
   adminPermissionsEnabled: whenSet({
     status: 'needs-operator',
     detail:
       'Keycloak’s fine-grained admin permissions do not carry over. Give QAuth’s admins their roles in its admin console.',
   }),
-  adminPermissionsClient: dropped('Keycloak’s own client for its admin permissions.'),
+  adminPermissionsClient: dropped(
+    'Keycloak’s own client for its admin permissions.'
+  ),
 
   // Members only an older Keycloak filled.
   protocolMappers: legacy,
@@ -256,7 +301,9 @@ export const REALM_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   cibaExpiresIn: ciba,
   cibaInterval: ciba,
   cibaAuthRequestedUserHint: ciba,
-  parRequestUriLifespan: dropped('QAuth takes no pushed authorization requests yet.'),
+  parRequestUriLifespan: dropped(
+    'QAuth takes no pushed authorization requests yet.'
+  ),
   frontendUrl: whenSet({
     status: 'dropped',
     detail:
@@ -264,7 +311,8 @@ export const REALM_ATTRIBUTE_RULES: RuleTable = Object.freeze({
   }),
   'acr.loa.map': whenSet({
     status: 'needs-operator',
-    detail: 'QAuth has no such map. An app that asks for one of these `acr` values needs a change.',
+    detail:
+      'QAuth has no such map. An app that asks for one of these `acr` values needs a change.',
   }),
   adminEventsExpiration: events,
   realmReusableOtpCode: dropped('QAuth takes a code once.'),
@@ -272,11 +320,15 @@ export const REALM_ATTRIBUTE_RULES: RuleTable = Object.freeze({
     status: 'dropped',
     detail: 'QAuth gives devices its own verification page.',
   }),
-  userProfileEnabled: dropped('Every realm has a user profile in Keycloak 24 to 26, and in QAuth.'),
+  userProfileEnabled: dropped(
+    'Every realm has a user profile in Keycloak 24 to 26, and in QAuth.'
+  ),
 });
 
 /** What becomes of the members of the realm whose names begin alike. */
-export const REALM_PATTERN_RULES: RuleTable = Object.freeze({ 'webAuthnPolicy*': passkeys });
+export const REALM_PATTERN_RULES: RuleTable = Object.freeze({
+  'webAuthnPolicy*': passkeys,
+});
 
 /** The same for the realm's `attributes`. */
 export const REALM_ATTRIBUTE_PATTERN_RULES: RuleTable = Object.freeze({

@@ -20,7 +20,10 @@ import {
   SESSION_COOKIE_NAME,
   type SessionCookieContents,
 } from './session-cookie';
-import { deleteSessionSideRecord, writeSessionSideRecord } from './session-side-record';
+import {
+  deleteSessionSideRecord,
+  writeSessionSideRecord,
+} from './session-side-record';
 
 /** What {@link createBrowserSession} stores for a successful sign-in. */
 export interface BrowserSignIn {
@@ -120,19 +123,24 @@ export async function createBrowserSession(
     // Only a sign-in that took a recovery code says so (#663); the column
     // defaults to false for every other.
     ...(signIn.recoveryCodeUsed === true ? { recoveryCodeUsed: true } : {}),
-    ...(signIn.newCredentialIds !== undefined && signIn.newCredentialIds.length > 0
+    ...(signIn.newCredentialIds !== undefined &&
+    signIn.newCredentialIds.length > 0
       ? { newCredentialIds: signIn.newCredentialIds }
       : {}),
     // Only a sign-in through an upstream provider names one (#1176).
     upstream: signIn.upstream ?? null,
-    ...(signIn.upstream === undefined ? {} : { silentSignIn: signIn.silentSignIn === true }),
+    ...(signIn.upstream === undefined
+      ? {}
+      : { silentSignIn: signIn.silentSignIn === true }),
     assuranceLevel: signIn.assuranceLevel ?? null,
     ipAddress: origin?.ip ?? null,
     userAgent: origin?.userAgent ?? null,
     issuedAt: signIn.issuedAt,
   });
   if (signIn.identifier !== undefined) {
-    await writeSessionSideRecord(fastify, session, { identifier: signIn.identifier });
+    await writeSessionSideRecord(fastify, session, {
+      identifier: signIn.identifier,
+    });
   }
   return session;
 }
@@ -187,7 +195,11 @@ export async function resolveBrowserSession(
     if (cookie.clear) clearSessionCookie(reply);
     return null;
   }
-  const session = await usableSession(fastify, realmId, cookie.contents.activeSessionId);
+  const session = await usableSession(
+    fastify,
+    realmId,
+    cookie.contents.activeSessionId
+  );
   if (session !== null) return session;
   if (cookie.contents.sessionIds.length === 1) {
     // Signature was valid but the session is absent — stale cookie.
@@ -195,7 +207,12 @@ export async function resolveBrowserSession(
     return null;
   }
   // The active session ended, and the cookie lists others (#548).
-  const { active } = await accountsOfCookie(fastify, realmId, cookie.contents, reply);
+  const { active } = await accountsOfCookie(
+    fastify,
+    realmId,
+    cookie.contents,
+    reply
+  );
   return active === null ? null : usableSession(fastify, realmId, active.sid);
 }
 
@@ -226,7 +243,10 @@ async function keepUsableSession(
   fastify: FastifyInstance,
   session: BrowserSession
 ): Promise<boolean> {
-  const user = await fastify.repositories.users.findById(session.realmId, session.userId);
+  const user = await fastify.repositories.users.findById(
+    session.realmId,
+    session.userId
+  );
   let ended: SessionRevokedReason | null = 'account_disabled';
   if (user && accountCredentialRefusal(user, session.createdAt) === null) {
     const lastReset = await fastify.sessionEpochs.lastReset({
@@ -290,7 +310,9 @@ export async function endBrowserSession(
   actor: SessionActor,
   userId?: string
 ): Promise<'ended' | 'already_ended' | 'not_found'> {
-  return (await revokeBrowserSession(fastify, realmId, sid, reason, actor, userId)).outcome;
+  return (
+    await revokeBrowserSession(fastify, realmId, sid, reason, actor, userId)
+  ).outcome;
 }
 
 /**
@@ -359,7 +381,10 @@ export async function endBrowserSessions(
   realmId: string,
   userId: string,
   ending: {
-    readonly reason: Extract<SessionRevokedReason, 'sign_out_everywhere' | 'reset'>;
+    readonly reason: Extract<
+      SessionRevokedReason,
+      'sign_out_everywhere' | 'reset'
+    >;
     readonly exceptSid?: string;
   } = { reason: 'sign_out_everywhere' }
 ): Promise<string[]> {
@@ -489,10 +514,17 @@ async function accountsOfCookie(
   reply: FastifyReply,
   options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<BrowserAccounts> {
-  const { sessions, active } = await liveAccountsOf(fastify, realmId, contents, options);
+  const { sessions, active } = await liveAccountsOf(
+    fastify,
+    realmId,
+    contents,
+    options
+  );
   const unchanged =
-    sessions.length === contents.sessionIds.length && active?.sid === contents.activeSessionId;
-  if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, sessions, active?.sid);
+    sessions.length === contents.sessionIds.length &&
+    active?.sid === contents.activeSessionId;
+  if (!unchanged)
+    await writeBrowserAccounts(fastify, reply, realmId, sessions, active?.sid);
   return { realmId, sessions, active };
 }
 
@@ -503,9 +535,16 @@ async function liveAccountsOf(
   contents: SessionCookieContents,
   options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<BrowserAccounts> {
-  const sessions = await liveListedSessions(fastify, realmId, contents, options);
+  const sessions = await liveListedSessions(
+    fastify,
+    realmId,
+    contents,
+    options
+  );
   const active =
-    sessions.find((session) => session.sid === contents.activeSessionId) ?? sessions[0] ?? null;
+    sessions.find((session) => session.sid === contents.activeSessionId) ??
+    sessions[0] ??
+    null;
   return { realmId, sessions, active };
 }
 
@@ -546,7 +585,9 @@ export async function readBrowserAccounts(
     if (!clear) throw new BrowserAccountsUnknownError();
     return { realmId, sessions: [], active: null };
   }
-  return liveAccountsOf(fastify, realmId, contents, { throwOnStoreError: true });
+  return liveAccountsOf(fastify, realmId, contents, {
+    throwOnStoreError: true,
+  });
 }
 
 /**
@@ -607,7 +648,8 @@ export async function selectBrowserAccount(
 ): Promise<BrowserSession | null> {
   const chosen = accounts.sessions.find((session) => session.sid === sid);
   if (chosen === undefined) return null;
-  if (accounts.active?.sid === sid && accounts.sessions[0]?.sid === sid) return chosen;
+  if (accounts.active?.sid === sid && accounts.sessions[0]?.sid === sid)
+    return chosen;
   await writeBrowserAccounts(
     fastify,
     reply,
@@ -619,7 +661,10 @@ export async function selectBrowserAccount(
 }
 
 /** Why a sign-in ended one of the browser's other sessions (#548). */
-export type DisplacedReason = Extract<SessionRevokedReason, 'reset' | 'browser_limit'>;
+export type DisplacedReason = Extract<
+  SessionRevokedReason,
+  'reset' | 'browser_limit'
+>;
 
 /** What signing a new session in on this browser does to the browser's accounts. */
 export interface AccountAddition {
@@ -668,7 +713,10 @@ export async function addBrowserAccount(
 ): Promise<AccountAddition> {
   const { realmId } = session;
   const raw = readCookie(request, SESSION_COOKIE_NAME);
-  const cookie = raw === undefined ? null : await inspectSessionCookie(fastify, realmId, raw);
+  const cookie =
+    raw === undefined
+      ? null
+      : await inspectSessionCookie(fastify, realmId, raw);
   const listed =
     cookie === null || cookie.contents === null
       ? []
@@ -677,14 +725,17 @@ export async function addBrowserAccount(
   const kept: BrowserSession[] = [session];
   for (const other of listed) {
     if (other.sid === session.sid) continue;
-    if (other.userId === session.userId) displaced.push({ session: other, reason: 'reset' });
+    if (other.userId === session.userId)
+      displaced.push({ session: other, reason: 'reset' });
     else kept.push(other);
   }
   while (kept.length > SESSION_COOKIE_MAX_SESSIONS) {
     // The new session is never the one pushed out: it is the one in use.
     const leastRecent = kept
       .slice(1)
-      .reduce((least, other) => (other.lastSeenAt <= least.lastSeenAt ? other : least));
+      .reduce((least, other) =>
+        other.lastSeenAt <= least.lastSeenAt ? other : least
+      );
     displaced.push({ session: leastRecent, reason: 'browser_limit' });
     kept.splice(kept.indexOf(leastRecent), 1);
   }
@@ -721,7 +772,9 @@ export async function endDisplacedSessions(
         addition.realmId,
         session.sid,
         reason,
-        reason === 'reset' ? { type: 'user', id: session.userId } : SYSTEM_ACTOR,
+        reason === 'reset'
+          ? { type: 'user', id: session.userId }
+          : SYSTEM_ACTOR,
         session.userId
       );
     } catch (error) {
@@ -778,16 +831,20 @@ export async function forgetBrowserSessions(
     if (cookie.clear) clearSessionCookie(reply);
     return { forgotten: [], left: cookie.clear ? 0 : undefined };
   }
-  const forgotten = cookie.contents.sessionIds.filter((sid) => sids.includes(sid));
-  const live = (await liveListedSessions(fastify, realmId, cookie.contents, options)).filter(
-    (session) => !sids.includes(session.sid)
+  const forgotten = cookie.contents.sessionIds.filter((sid) =>
+    sids.includes(sid)
   );
+  const live = (
+    await liveListedSessions(fastify, realmId, cookie.contents, options)
+  ).filter((session) => !sids.includes(session.sid));
   const active =
-    live.find((session) => session.sid === cookie.contents?.activeSessionId) ?? live[0];
+    live.find((session) => session.sid === cookie.contents?.activeSessionId) ??
+    live[0];
   const unchanged =
     live.length === cookie.contents.sessionIds.length &&
     active?.sid === cookie.contents.activeSessionId;
-  if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, live, active?.sid);
+  if (!unchanged)
+    await writeBrowserAccounts(fastify, reply, realmId, live, active?.sid);
   return { forgotten, left: live.length };
 }
 
@@ -907,13 +964,15 @@ export async function signOutAllBrowserAccounts(
         { type: 'user', id: session.userId },
         session.userId
       );
-      if (outcome === 'ended') ended.push({ sid: session.sid, userId: session.userId });
+      if (outcome === 'ended')
+        ended.push({ sid: session.sid, userId: session.userId });
     } catch (error) {
       // The other accounts still end; this one stays in the cookie.
       failure ??= error;
     }
   }
-  if (failure !== undefined) throw new BrowserSignOutIncompleteError(ended, { cause: failure });
+  if (failure !== undefined)
+    throw new BrowserSignOutIncompleteError(ended, { cause: failure });
   clearSessionCookie(reply);
   return ended;
 }

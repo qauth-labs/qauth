@@ -8,7 +8,11 @@
  */
 import type { Page, Request } from '@playwright/test';
 
-import { FORM_ENCODING, type FormContract, type FormStart } from './ceremony.js';
+import {
+  FORM_ENCODING,
+  type FormContract,
+  type FormStart,
+} from './ceremony.js';
 
 // --- Forms --------------------------------------------------------------------------------------
 
@@ -52,7 +56,10 @@ export function readForms({
   csrfName: string;
   html: string | null;
 }): FormFacts[] {
-  const scope = html === null ? document : new DOMParser().parseFromString(html, 'text/html');
+  const scope =
+    html === null
+      ? document
+      : new DOMParser().parseFromString(html, 'text/html');
   const resolve = (value: string | null): string | null => {
     if (value === null) return null;
     try {
@@ -92,10 +99,16 @@ export function readForms({
         .filter(
           (control) =>
             (control.type === 'submit' || control.type === 'image') &&
-            ['formaction', 'formmethod', 'formenctype'].some((name) => control.hasAttribute(name))
+            ['formaction', 'formmethod', 'formenctype'].some((name) =>
+              control.hasAttribute(name)
+            )
         )
         .map((control) => {
-          const text = (control.textContent || control.getAttribute('value') || '')
+          const text = (
+            control.textContent ||
+            control.getAttribute('value') ||
+            ''
+          )
             .replace(/\s+/g, ' ')
             .trim()
             .slice(0, 40);
@@ -132,11 +145,16 @@ export function formProblems(
   const startOf = (resolved: string | null): FormStart | undefined => {
     if (resolved === null) return undefined;
     const url = new URL(resolved);
-    if (url.origin !== origin || url.search !== '' || url.hash !== '') return undefined;
+    if (url.origin !== origin || url.search !== '' || url.hash !== '')
+      return undefined;
     return contract.starts.find((start) => start.path === url.pathname);
   };
   /** Why a form (or, `how`, a button) may not post to `resolved`; undefined when it may. */
-  const target = (written: string, resolved: string | null, how = ''): string | undefined => {
+  const target = (
+    written: string,
+    resolved: string | null,
+    how = ''
+  ): string | undefined => {
     const url = resolved === null ? null : new URL(resolved);
     if (url === null || url.origin !== origin) {
       return `posts to ${resolved ?? written}${how}, off ${origin}`;
@@ -151,22 +169,31 @@ export function formProblems(
   forms.forEach((form, index) => {
     const name = `form ${index + 1}${form.action ? ` (action "${form.action}")` : ''}`;
     const start =
-      form.action === null || form.action.trim() === '' ? undefined : startOf(form.resolvedAction);
+      form.action === null || form.action.trim() === ''
+        ? undefined
+        : startOf(form.resolvedAction);
     if (form.action === null || form.action.trim() === '') {
-      problems.push(`${name} has no action: without JavaScript it posts to the page itself`);
+      problems.push(
+        `${name} has no action: without JavaScript it posts to the page itself`
+      );
     } else if (start === undefined) {
       const wrong = target(form.action, form.resolvedAction);
       if (wrong !== undefined) problems.push(`${name} ${wrong}`);
     }
     if (form.method === null || form.method.trim() === '') {
-      problems.push(`${name} has no method: without one it sends a GET, its CSRF value in the URL`);
+      problems.push(
+        `${name} has no method: without one it sends a GET, its CSRF value in the URL`
+      );
     } else if (form.method.toLowerCase() !== 'post') {
       // A keyword is matched whole: " post " is no method, and the browser sends a GET.
       problems.push(
         `${name} has method "${form.method}": an answer is a POST, and a CSRF value never goes in a URL`
       );
     }
-    if (form.enctype !== null && form.enctype.trim().toLowerCase() !== FORM_ENCODING) {
+    if (
+      form.enctype !== null &&
+      form.enctype.trim().toLowerCase() !== FORM_ENCODING
+    ) {
       problems.push(
         `${name} has enctype "${form.enctype}": the Interaction API takes ${FORM_ENCODING}`
       );
@@ -182,14 +209,20 @@ export function formProblems(
         problems.push(
           `${name} posts to ${start.path}, the ${start.step} step's start, which takes one hidden ` +
             `member "${start.member}" and nothing else; it sends ` +
-            (members.map((member) => `"${member.name}" (${member.type})`).join(', ') || 'nothing')
+            (members
+              .map((member) => `"${member.name}" (${member.type})`)
+              .join(', ') || 'nothing')
         );
       }
     }
     const csrfInputs =
-      start === undefined ? form.csrfInputs.filter((input) => !input.disabled) : [];
+      start === undefined
+        ? form.csrfInputs.filter((input) => !input.disabled)
+        : [];
     if (start === undefined && form.csrfInputs.length > csrfInputs.length) {
-      problems.push(`${name}: its "${csrf.name}" input is disabled, so the form does not send it`);
+      problems.push(
+        `${name}: its "${csrf.name}" input is disabled, so the form does not send it`
+      );
     }
     if (start === undefined && csrfInputs.length === 0) {
       problems.push(
@@ -203,7 +236,9 @@ export function formProblems(
     }
     for (const input of csrfInputs) {
       if (input.type !== 'hidden') {
-        problems.push(`${name}: its "${csrf.name}" input is of type "${input.type}", not hidden`);
+        problems.push(
+          `${name}: its "${csrf.name}" input is of type "${input.type}", not hidden`
+        );
       }
       if (!pattern.test(input.value)) {
         problems.push(
@@ -216,10 +251,19 @@ export function formProblems(
       const wrong =
         submitter.formaction === null
           ? undefined
-          : target(submitter.formaction, submitter.resolvedFormaction, ' (formaction)');
+          : target(
+              submitter.formaction,
+              submitter.resolvedFormaction,
+              ' (formaction)'
+            );
       if (wrong !== undefined) problems.push(`${button}, ${wrong}`);
-      if (submitter.formmethod !== null && submitter.formmethod.toLowerCase() !== 'post') {
-        problems.push(`${button}, has formmethod "${submitter.formmethod}": an answer is a POST`);
+      if (
+        submitter.formmethod !== null &&
+        submitter.formmethod.toLowerCase() !== 'post'
+      ) {
+        problems.push(
+          `${button}, has formmethod "${submitter.formmethod}": an answer is a POST`
+        );
       }
       if (
         submitter.formenctype !== null &&
@@ -284,8 +328,16 @@ export function readInlineCode(html: string | null): string[] {
     'text/x-ecmascript',
     'text/x-javascript',
   ]);
-  const urlAttributes = new Set(['href', 'src', 'action', 'formaction', 'data', 'xlink:href']);
-  const snippet = (text: string) => JSON.stringify(text.replace(/\s+/g, ' ').trim().slice(0, 60));
+  const urlAttributes = new Set([
+    'href',
+    'src',
+    'action',
+    'formaction',
+    'data',
+    'xlink:href',
+  ]);
+  const snippet = (text: string) =>
+    JSON.stringify(text.replace(/\s+/g, ' ').trim().slice(0, 60));
   const found: string[] = [];
   const visit = (scope: ParentNode) => {
     for (const element of Array.from(scope.querySelectorAll('*'))) {
@@ -293,9 +345,16 @@ export function readInlineCode(html: string | null): string[] {
       for (const attribute of Array.from(element.attributes)) {
         const name = attribute.name.toLowerCase();
         if (name.startsWith('on')) {
-          found.push(`an event handler, <${tag} ${name}=${snippet(attribute.value)}>`);
-        } else if (urlAttributes.has(name) && /^\s*javascript:/i.test(attribute.value)) {
-          found.push(`a javascript: URL, <${tag} ${name}=${snippet(attribute.value)}>`);
+          found.push(
+            `an event handler, <${tag} ${name}=${snippet(attribute.value)}>`
+          );
+        } else if (
+          urlAttributes.has(name) &&
+          /^\s*javascript:/i.test(attribute.value)
+        ) {
+          found.push(
+            `a javascript: URL, <${tag} ${name}=${snippet(attribute.value)}>`
+          );
         }
       }
       if (tag === 'script') {
@@ -303,7 +362,9 @@ export function readInlineCode(html: string | null): string[] {
         const src = element.getAttribute('src');
         if (runs.has(type)) {
           if (src === null) {
-            found.push(`an inline <script>: ${snippet(element.textContent ?? '')}`);
+            found.push(
+              `an inline <script>: ${snippet(element.textContent ?? '')}`
+            );
           } else if (/^\s*(?:data|blob|javascript):/i.test(src)) {
             found.push(`a <script src> that is no file: ${snippet(src)}`);
           }
@@ -313,7 +374,11 @@ export function readInlineCode(html: string | null): string[] {
       if (element.shadowRoot) visit(element.shadowRoot);
     }
   };
-  visit(html === null ? document : new DOMParser().parseFromString(html, 'text/html'));
+  visit(
+    html === null
+      ? document
+      : new DOMParser().parseFromString(html, 'text/html')
+  );
   return found;
 }
 
@@ -330,7 +395,10 @@ const LEAKS: readonly (readonly [RegExp, string])[] = [
     'a stack frame',
   ],
   [/\b(?:[A-Z][A-Za-z]*)?(?:Error|Exception): \S/, "an error's raw message"],
-  [/\b(?:SELECT\b[^\n]{0,200}?\bFROM|INSERT INTO|DELETE FROM|UPDATE \S+ SET|DROP TABLE)\b/, 'SQL'],
+  [
+    /\b(?:SELECT\b[^\n]{0,200}?\bFROM|INSERT INTO|DELETE FROM|UPDATE \S+ SET|DROP TABLE)\b/,
+    'SQL',
+  ],
   [
     /\b(?:violates (?:unique|foreign key|not-null|check) constraint|duplicate key value|relation "[^"]*" does not exist)/,
     'a database error',
@@ -346,7 +414,8 @@ const LEAKS: readonly (readonly [RegExp, string])[] = [
  * per kind found, with what matched.
  */
 export function leakProblems(text: string): string[] {
-  const snippet = (match: string) => JSON.stringify(match.replace(/\s+/g, ' ').trim().slice(0, 60));
+  const snippet = (match: string) =>
+    JSON.stringify(match.replace(/\s+/g, ' ').trim().slice(0, 60));
   return LEAKS.flatMap(([pattern, what]) => {
     const match = pattern.exec(text);
     return match === null ? [] : [`shows ${what}: ${snippet(match[0])}`];
@@ -416,7 +485,9 @@ export class RequestLog {
 
   /** The requests after the first `from`, as `foreignRequests` reads them. */
   since(from: number): RequestFacts[] {
-    return this.requests.slice(from).map((request) => factsOf(request, this.page));
+    return this.requests
+      .slice(from)
+      .map((request) => factsOf(request, this.page));
   }
 
   /**

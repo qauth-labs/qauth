@@ -12,7 +12,10 @@ import {
 } from '../../helpers/admin-enrolment';
 import { refuseForbidden } from '../../helpers/interaction';
 import { comesFromRealmOrigin } from '../../helpers/realm-origin';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';
 
 /**
@@ -80,13 +83,22 @@ export default async function (fastify: FastifyInstance) {
       config,
     },
     async (request, reply) => {
-      if (!comesFromRealmOrigin(request.headers, requestRealm(request), 'required')) {
+      if (
+        !comesFromRealmOrigin(
+          request.headers,
+          requestRealm(request),
+          'required'
+        )
+      ) {
         await refuseForbidden(request, 'origin');
       }
       const token =
-        request.validationError === undefined ? (request.body ?? undefined)?.token : undefined;
+        request.validationError === undefined
+          ? (request.body ?? undefined)?.token
+          : undefined;
       const started = await startAdminEnrolment(fastify, request, reply, token);
-      if (started.kind === 'refused') return sendAdminEnrolmentRefused(fastify, request, reply);
+      if (started.kind === 'refused')
+        return sendAdminEnrolmentRefused(fastify, request, reply);
       reply.header('Cache-Control', 'no-store');
       reply.header('Referrer-Policy', 'no-referrer');
       return reply.redirect(ceremonyPagePath(started.id), 303);
@@ -107,7 +119,9 @@ export default async function (fastify: FastifyInstance) {
           result: z
             .string()
             .optional()
-            .describe(`How the enrolment ended: ${ADMIN_ENROLMENT_RESULTS.join(', ')}.`),
+            .describe(
+              `How the enrolment ended: ${ADMIN_ENROLMENT_RESULTS.join(', ')}.`
+            ),
         }),
       },
       config,

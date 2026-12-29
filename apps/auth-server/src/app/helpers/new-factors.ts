@@ -26,7 +26,10 @@ export function newFactorWindowOf(
   fastify: Pick<FastifyInstance, 'policyStore'>,
   realm: RealmRow
 ): number {
-  return fastify.policyStore.ofRealm(realm).policies.accounts.newFactorWindowDays * DAY_MS;
+  return (
+    fastify.policyStore.ofRealm(realm).policies.accounts.newFactorWindowDays *
+    DAY_MS
+  );
 }
 
 /** A credential row's window, as the repositories read it. */
@@ -36,7 +39,9 @@ export interface NewFactorRow {
 
 /** Whether a stored credential is new at `now`: inside the window its binding opened. */
 export function isNewCredential(row: NewFactorRow, now: number): boolean {
-  return row.newUntil !== undefined && row.newUntil !== null && now < row.newUntil;
+  return (
+    row.newUntil !== undefined && row.newUntil !== null && now < row.newUntil
+  );
 }
 
 /**

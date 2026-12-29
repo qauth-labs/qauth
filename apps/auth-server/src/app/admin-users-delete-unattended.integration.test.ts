@@ -7,7 +7,10 @@ import {
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
@@ -20,7 +23,15 @@ import {
   jwtVerify,
   SignJWT,
 } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -79,30 +90,39 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
-const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
-const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const CLIENT_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+const CLIENT_SESSION_ENDED =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 const SESSION_REVOKED = 'urn:qauth:event:user.session_revoked:v1-rc.0';
 const USER_DELETED = 'urn:qauth:event:user.deleted:v1-rc.0';
-const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+const BACKCHANNEL_LOGOUT_EVENT =
+  'http://schemas.openid.net/event/backchannel-logout';
 const REDIRECT_URI = 'https://notes.example/callback';
 /** A public address the fixture DNS hands out, served by a local server. */
 const RECEIVER_ADDRESS = '93.184.215.14';
@@ -150,7 +170,10 @@ interface AuditRow {
   actor_id: string;
   outcome: string;
   approvals: unknown[];
-  masked_diff: { before: Record<string, unknown> | null; after: unknown } | null;
+  masked_diff: {
+    before: Record<string, unknown> | null;
+    after: unknown;
+  } | null;
 }
 
 describe('users.delete by a relying party, unattended (#1090, real containers)', () => {
@@ -161,12 +184,21 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT, ...DELIVERY_SETTINGS },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        ...DELIVERY_SETTINGS,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
-    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
-    clientKey = { privateKey, jwk: { ...(await exportJWK(publicKey)), kid: 'rp-1' } };
+    const { privateKey, publicKey } = await generateKeyPair('ES256', {
+      extractable: true,
+    });
+    clientKey = {
+      privateKey,
+      jwk: { ...(await exportJWK(publicKey)), kid: 'rp-1' },
+    };
     // One person who may approve on the realm, old enough to (#521): a call
     // that needs an approval is then answered `approval_required`, not
     // `approval_unavailable`.
@@ -201,7 +233,8 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
   /** The default realm: the operator realm of a one-realm deployment, where the relying party's users live. */
   async function realmOf(): Promise<{ id: string; issuer: string }> {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
-    if (!realm?.issuer || !realm.isOperator) throw new Error('default realm missing');
+    if (!realm?.issuer || !realm.isOperator)
+      throw new Error('default realm missing');
     return { id: realm.id, issuer: realm.issuer };
   }
 
@@ -209,7 +242,11 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
     const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
+      {
+        name: `other-${randomUUID()}`,
+        issuer: `https://${host}`,
+        enabled: true,
+      },
       host
     );
     return realm.id;
@@ -218,7 +255,10 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
   async function humanApprover(): Promise<void> {
     const realm = await realmOf();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -257,7 +297,10 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     return { userId: created.userId, clientId, clientRowId: created.client.id };
   }
 
-  async function tokenOf(clientId: string, scope = 'qauth:admin:security'): Promise<string> {
+  async function tokenOf(
+    clientId: string,
+    scope = 'qauth:admin:security'
+  ): Promise<string> {
     const realm = await realmOf();
     const now = Math.floor(Date.now() / 1000);
     const assertion = await new SignJWT({})
@@ -275,7 +318,10 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       url: '/oauth/token',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
-        dpop: await dpopProof(key, { method: 'POST', url: `${realm.issuer}/oauth/token` }),
+        dpop: await dpopProof(key, {
+          method: 'POST',
+          url: `${realm.issuer}/oauth/token`,
+        }),
       },
       payload: new URLSearchParams({
         grant_type: 'client_credentials',
@@ -307,19 +353,32 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
   /** The relying party's deletion: by `sub`, `If-Match: *`, no approval and no body. */
   const remove = (realmId: string, sub: string, token: string) =>
-    send('DELETE', `/admin/v1-rc.0/realms/${realmId}/users/${sub}`, token, undefined, {
-      'if-match': '*',
-    });
+    send(
+      'DELETE',
+      `/admin/v1-rc.0/realms/${realmId}/users/${sub}`,
+      token,
+      undefined,
+      {
+        'if-match': '*',
+      }
+    );
 
   /** An account the relying party's users would hold, with no session. */
   async function bareAccount(realmId: string): Promise<string> {
-    return (await app().repositories.users.create({ realmId }, testPrimaryCredential())).id;
+    return (
+      await app().repositories.users.create(
+        { realmId },
+        testPrimaryCredential()
+      )
+    ).id;
   }
 
   /** A client of the realm with the back-channel logout URI given, if any. */
@@ -361,12 +420,17 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       grantTypes: ['authorization_code'],
       enabled: true,
       requirePkce: true,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
     return clientId;
   }
 
   /** Where an authorization request from the browser that holds `cookie` goes. */
-  async function authorize(clientId: string, cookie: string): Promise<LightMyRequestResponse> {
+  async function authorize(
+    clientId: string,
+    cookie: string
+  ): Promise<LightMyRequestResponse> {
     const pkce = pkcePair();
     const response = await app().inject({
       method: 'GET',
@@ -406,12 +470,17 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
 
   /** The logout tokens the receiver got, each verified with the realm's published keys. */
   async function logoutTokens(issuer: string) {
-    const jwks = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const jwks = await app().inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     const keys = createLocalJWKSet(jwks.json<JSONWebKeySet>());
     const tokens = [];
     for (const request of receiver.requests) {
       expect(request.method).toBe('POST');
-      const token = new URLSearchParams(request.body.toString('utf8')).get('logout_token');
+      const token = new URLSearchParams(request.body.toString('utf8')).get(
+        'logout_token'
+      );
       expect(token).toEqual(expect.any(String));
       const { payload } = await jwtVerify(token as string, keys, {
         issuer,
@@ -424,7 +493,11 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     return tokens;
   }
 
-  async function eventsOf(realmId: string, types: readonly string[], subject: string) {
+  async function eventsOf(
+    realmId: string,
+    types: readonly string[],
+    subject: string
+  ) {
     const { rows } = await app().dbPool.query<EventRow>(
       `SELECT type, actor_type, actor_id, subject_id, client_id, data
          FROM events WHERE realm_id = $1 AND type = ANY($2) AND subject_id = $3 ORDER BY seq`,
@@ -433,7 +506,10 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     return rows;
   }
 
-  async function auditRowsOf(realmId: string, actorId: string): Promise<AuditRow[]> {
+  async function auditRowsOf(
+    realmId: string,
+    actorId: string
+  ): Promise<AuditRow[]> {
     const { rows } = await app().dbPool.query<AuditRow>(
       `SELECT actor_kind::text AS actor_kind, actor_id, outcome::text AS outcome, approvals, masked_diff
          FROM admin_audit_log
@@ -467,7 +543,12 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     // The session signs the browser in: only the new app's consent is asked for.
     const signedIn = await authorize(notes, cookie);
     expect(
-      (await readInteractionStep(app(), interactionIdOf(signedIn, 'the authorize request'))).step
+      (
+        await readInteractionStep(
+          app(),
+          interactionIdOf(signedIn, 'the authorize request')
+        )
+      ).step
     ).toBe(stepUrn('consent'));
     const { sid: otherDevice } = await app().sessionService.create({
       realmId: realm.id,
@@ -485,32 +566,48 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
 
     // The relying party that closes the account, another app, both with a
     // back-channel logout URI, and an app without one.
-    const closer = await relyingPartyClient(realm.id, 'https://rp.egress.test/closer/logout');
-    const other = await relyingPartyClient(realm.id, 'https://rp.egress.test/other/logout');
+    const closer = await relyingPartyClient(
+      realm.id,
+      'https://rp.egress.test/closer/logout'
+    );
+    const other = await relyingPartyClient(
+      realm.id,
+      'https://rp.egress.test/other/logout'
+    );
     const silent = await relyingPartyClient(realm.id, null);
     for (const sid of sessions) await served(sid, [closer, other, silent]);
     await fanOutStarted(realm.id);
 
-    const rp = await relyingPartyAccount([{ role: 'account-closer', realmId: realm.id }]);
+    const rp = await relyingPartyAccount([
+      { role: 'account-closer', realmId: realm.id },
+    ]);
     const token = await tokenOf(rp.clientId);
     const done = await remove(realm.id, userId, token);
     expect(done.statusCode, done.body).toBe(204);
     expect(done.body).toBe('');
 
     // The account and its sessions are gone, at once.
-    expect(await app().repositories.users.findById(realm.id, userId)).toBeUndefined();
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeUndefined();
     expect(await liveSessionsOf(userId)).toEqual([]);
 
     // Each client with a URI receives one logout token per ended session,
     // for the account's sub and the session's sid; the app without one
     // receives nothing.
-    await vi.waitFor(() => expect(receiver.requests).toHaveLength(sessions.length * 2), {
-      timeout: 20_000,
-      interval: 200,
-    });
+    await vi.waitFor(
+      () => expect(receiver.requests).toHaveLength(sessions.length * 2),
+      {
+        timeout: 20_000,
+        interval: 200,
+      }
+    );
     const tokens = await logoutTokens(realm.issuer);
     expect(
-      tokens.map(({ url, payload }) => `${url} ${String(payload.aud)} ${String(payload['sid'])}`)
+      tokens.map(
+        ({ url, payload }) =>
+          `${url} ${String(payload.aud)} ${String(payload['sid'])}`
+      )
     ).toEqual(
       expect.arrayContaining(
         sessions.flatMap((sid) => [
@@ -524,11 +621,17 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     expect(receiver.requests).toHaveLength(sessions.length * 2);
     for (const { payload } of tokens) expect(payload.sub).toBe(userId);
     const notices = await eventsOf(realm.id, [CLIENT_SESSION_ENDED], userId);
-    expect(notices.map((notice) => notice.client_id)).not.toContain(silent.clientId);
+    expect(notices.map((notice) => notice.client_id)).not.toContain(
+      silent.clientId
+    );
 
     // The admin events name the service account's client as the actor; the
     // audit row names the service account and lists no approval.
-    const adminEvents = await eventsOf(realm.id, [SESSION_REVOKED, USER_DELETED], userId);
+    const adminEvents = await eventsOf(
+      realm.id,
+      [SESSION_REVOKED, USER_DELETED],
+      userId
+    );
     expect(
       adminEvents
         .filter((event) => event.type === SESSION_REVOKED)
@@ -537,7 +640,10 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     ).toEqual(sessions);
     expect(adminEvents.at(-1)?.type).toBe(USER_DELETED);
     for (const event of adminEvents) {
-      expect(event).toMatchObject({ actor_type: 'client', actor_id: rp.clientId });
+      expect(event).toMatchObject({
+        actor_type: 'client',
+        actor_id: rp.clientId,
+      });
     }
     const audited = await auditRowsOf(realm.id, rp.userId);
     expect(audited).toHaveLength(1);
@@ -554,30 +660,43 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     // The browser that held the session meets the sign-in step.
     const signedOut = await authorize(notes, cookie);
     expect(
-      (await readInteractionStep(app(), interactionIdOf(signedOut, 'the authorize request'))).step
+      (
+        await readInteractionStep(
+          app(),
+          interactionIdOf(signedOut, 'the authorize request')
+        )
+      ).step
     ).toBe(stepUrn('identifier'));
   });
 
   // Acceptance criterion 4: a retry answers as the first call.
   it('answers a second deletion of the same sub as the first, and changes nothing', async () => {
     const realm = await realmOf();
-    const rp = await relyingPartyAccount([{ role: 'account-closer', realmId: realm.id }]);
+    const rp = await relyingPartyAccount([
+      { role: 'account-closer', realmId: realm.id },
+    ]);
     const token = await tokenOf(rp.clientId);
     const userId = await bareAccount(realm.id);
 
     const first = await remove(realm.id, userId, token);
     expect(first.statusCode, first.body).toBe(204);
-    const eventsAfterFirst = await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED], userId);
-    expect(eventsAfterFirst.filter((event) => event.type === USER_DELETED)).toHaveLength(1);
+    const eventsAfterFirst = await eventsOf(
+      realm.id,
+      [USER_DELETED, SESSION_REVOKED],
+      userId
+    );
+    expect(
+      eventsAfterFirst.filter((event) => event.type === USER_DELETED)
+    ).toHaveLength(1);
 
     const again = await remove(realm.id, userId, token);
     expect({ status: again.statusCode, body: again.body }).toEqual({
       status: first.statusCode,
       body: first.body,
     });
-    expect(await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED], userId)).toEqual(
-      eventsAfterFirst
-    );
+    expect(
+      await eventsOf(realm.id, [USER_DELETED, SESSION_REVOKED], userId)
+    ).toEqual(eventsAfterFirst);
 
     // An unknown sub, and another realm's account by its id, answer alike
     // and change nothing.
@@ -588,7 +707,9 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       expect(answer.statusCode, answer.body).toBe(204);
       expect(answer.body).toBe('');
     }
-    expect(await app().repositories.users.findById(elsewhereRealm, elsewhere)).toBeDefined();
+    expect(
+      await app().repositories.users.findById(elsewhereRealm, elsewhere)
+    ).toBeDefined();
 
     // Each call has its audit row; only the first recorded a change.
     const audited = await auditRowsOf(realm.id, rp.userId);
@@ -598,7 +719,11 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       'succeeded',
       'succeeded',
     ]);
-    expect(audited.slice(1).map((row) => row.masked_diff)).toEqual([null, null, null]);
+    expect(audited.slice(1).map((row) => row.masked_diff)).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 
   // Acceptance criterion 1: one without the grant gets 403, and the grant
@@ -608,8 +733,14 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     const userId = await bareAccount(realm.id);
 
     // security-admin holds users.delete, but no unattended deletion.
-    const withoutGrant = await relyingPartyAccount([{ role: 'security-admin', realmId: realm.id }]);
-    const refused = await remove(realm.id, userId, await tokenOf(withoutGrant.clientId));
+    const withoutGrant = await relyingPartyAccount([
+      { role: 'security-admin', realmId: realm.id },
+    ]);
+    const refused = await remove(
+      realm.id,
+      userId,
+      await tokenOf(withoutGrant.clientId)
+    );
     expect(refused.statusCode, refused.body).toBe(403);
     expect(refused.json()).toMatchObject({ code: 'approval_required' });
 
@@ -618,10 +749,16 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       { role: 'account-closer', realmId: await otherRealm() },
       { role: 'security-admin', realmId: realm.id },
     ]);
-    const crossed = await remove(realm.id, userId, await tokenOf(elsewhere.clientId));
+    const crossed = await remove(
+      realm.id,
+      userId,
+      await tokenOf(elsewhere.clientId)
+    );
     expect(crossed.statusCode, crossed.body).toBe(403);
     expect(crossed.json()).toMatchObject({ code: 'approval_required' });
-    expect(await app().repositories.users.findById(realm.id, userId)).toBeDefined();
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeDefined();
 
     // With the grant beside security-admin, every other security operation
     // still needs its approval.
@@ -639,53 +776,68 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
     );
     expect(verify.statusCode, verify.body).toBe(403);
     expect(verify.json()).toMatchObject({ code: 'approval_required' });
-    const { operatorVerifiedAt } = (await app().repositories.users.findById(realm.id, userId)) as {
+    const { operatorVerifiedAt } = (await app().repositories.users.findById(
+      realm.id,
+      userId
+    )) as {
       operatorVerifiedAt: number | null;
     };
     expect(operatorVerifiedAt).toBeNull();
 
     // The deletion itself runs.
     expect((await remove(realm.id, userId, closerToken)).statusCode).toBe(204);
-    expect(await app().repositories.users.findById(realm.id, userId)).toBeUndefined();
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeUndefined();
   });
 
   it("refuses a service account's account, its own included, with 409, as for any caller", async () => {
     const realm = await realmOf();
-    const rp = await relyingPartyAccount([{ role: 'account-closer', realmId: realm.id }]);
+    const rp = await relyingPartyAccount([
+      { role: 'account-closer', realmId: realm.id },
+    ]);
     const token = await tokenOf(rp.clientId);
     const anotherRobot = await relyingPartyAccount([]);
     for (const userId of [rp.userId, anotherRobot.userId]) {
       const refused = await remove(realm.id, userId, token);
       expect(refused.statusCode, refused.body).toBe(409);
       expect(refused.json()).toMatchObject({ code: 'conflict' });
-      expect(await app().repositories.users.findById(realm.id, userId)).toBeDefined();
+      expect(
+        await app().repositories.users.findById(realm.id, userId)
+      ).toBeDefined();
     }
   });
 
   it('runs nothing unattended for a service account whose client registered itself', async () => {
     const realm = await realmOf();
-    const rp = await relyingPartyAccount([{ role: 'account-closer', realmId: realm.id }]);
+    const rp = await relyingPartyAccount([
+      { role: 'account-closer', realmId: realm.id },
+    ]);
     // The token endpoint refuses such a client the admin audience, so the
     // token is minted first, and the client marked as registered at
     // /oauth/register afterwards: the admin API reads the client on every
     // call.
     const token = await tokenOf(rp.clientId);
-    await app().dbPool.query('UPDATE oauth_clients SET dynamic_registered_at = $2 WHERE id = $1', [
-      rp.clientRowId,
-      Date.now(),
-    ]);
+    await app().dbPool.query(
+      'UPDATE oauth_clients SET dynamic_registered_at = $2 WHERE id = $1',
+      [rp.clientRowId, Date.now()]
+    );
     const userId = await bareAccount(realm.id);
     const refused = await remove(realm.id, userId, token);
     expect(refused.statusCode, refused.body).toBe(403);
     expect(refused.json()).toMatchObject({ code: 'approval_required' });
-    expect(await app().repositories.users.findById(realm.id, userId)).toBeDefined();
+    expect(
+      await app().repositories.users.findById(realm.id, userId)
+    ).toBeDefined();
   });
 
   // The two-admin rule (#521): a realm that makes a second admin mandatory
   // for users.delete switches the unattended deletion off.
   it('stands in for nothing where the realm makes a second admin mandatory for users.delete', async () => {
     const realm = await realmOf();
-    const rp = await relyingPartyAccount([{ role: 'account-closer', realmId: realm.id }]);
+    const rp = await relyingPartyAccount([
+      { role: 'account-closer', realmId: realm.id },
+    ]);
     const token = await tokenOf(rp.clientId);
     const userId = await bareAccount(realm.id);
 
@@ -707,7 +859,9 @@ describe('users.delete by a relying party, unattended (#1090, real containers)',
       const refused = await remove(realm.id, userId, token);
       expect(refused.statusCode, refused.body).toBe(403);
       expect(refused.json()).toMatchObject({ code: 'approval_required' });
-      expect(await app().repositories.users.findById(realm.id, userId)).toBeDefined();
+      expect(
+        await app().repositories.users.findById(realm.id, userId)
+      ).toBeDefined();
     } finally {
       await setMandatory([]);
     }

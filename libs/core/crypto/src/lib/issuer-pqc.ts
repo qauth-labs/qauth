@@ -8,7 +8,10 @@ import {
   type PqcAlgorithm,
   type PqcHbsAlgorithm,
 } from './hybrid-constants';
-import { type HybridVerifyClassicalAlgorithm, verifyHybrid } from './hybrid-signing';
+import {
+  type HybridVerifyClassicalAlgorithm,
+  verifyHybrid,
+} from './hybrid-signing';
 import type { MlDsaKey, SigningKey, SlhDsaKey } from './keys';
 
 /**
@@ -40,7 +43,10 @@ export const MAX_PQC_ALGS = 8;
  * for `pqc_hbs_alg`. The issuer chose its own; the operator's signing mode
  * says what this server signs with, never what another issuer may.
  */
-export const ISSUER_PQC_ALGORITHMS = Object.freeze([...PQC_ALGORITHMS, ...PQC_HBS_ALGORITHMS]);
+export const ISSUER_PQC_ALGORITHMS = Object.freeze([
+  ...PQC_ALGORITHMS,
+  ...PQC_HBS_ALGORITHMS,
+]);
 
 /** A post-quantum public key an issuer publishes (`kty: AKP`). */
 export interface PublishedPqcKey {
@@ -66,7 +72,10 @@ export function pqcAlgsOf(value: unknown): readonly string[] | undefined {
   if (
     !Array.isArray(value) ||
     value.length > MAX_PQC_ALGS ||
-    !value.every((entry) => typeof entry === 'string' && entry.length > 0 && entry.length <= 32)
+    !value.every(
+      (entry) =>
+        typeof entry === 'string' && entry.length > 0 && entry.length <= 32
+    )
   ) {
     return undefined;
   }
@@ -94,13 +103,16 @@ export function issuerPqcRequirementOf(
   jwk: Readonly<Record<string, unknown>>
 ): IssuerPqcRequirement {
   const publishedAlgorithms = keys.flatMap(({ kty, alg }): string[] =>
-    kty === 'AKP' && typeof alg === 'string' && (isMlDsaName(alg) || isPqcHbsAlgorithm(alg))
+    kty === 'AKP' &&
+    typeof alg === 'string' &&
+    (isMlDsaName(alg) || isPqcHbsAlgorithm(alg))
       ? [alg]
       : []
   );
   const published = keys.flatMap((candidate): PublishedPqcKey[] => {
     const { kty, kid, alg, pub } = candidate;
-    if (kty !== 'AKP' || typeof alg !== 'string' || typeof pub !== 'string') return [];
+    if (kty !== 'AKP' || typeof alg !== 'string' || typeof pub !== 'string')
+      return [];
     if (!isMlDsaName(alg) && !isPqcHbsAlgorithm(alg)) return [];
     return [{ ...(typeof kid === 'string' ? { kid } : {}), alg, pub }];
   });
@@ -147,7 +159,8 @@ function publishedKeyOf(
   alg: string
 ): PublishedPqcKey | undefined {
   const ofAlg = keys.filter((key) => key.alg === alg);
-  const matches = kid === undefined ? ofAlg : ofAlg.filter((key) => key.kid === kid);
+  const matches =
+    kid === undefined ? ofAlg : ofAlg.filter((key) => key.kid === kid);
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -155,7 +168,9 @@ function publishedKeyOf(
 function headerPqcAlgOf(token: string): unknown {
   try {
     const header: unknown = JSON.parse(
-      new TextDecoder().decode(Buffer.from(token.slice(0, token.indexOf('.')), 'base64url'))
+      new TextDecoder().decode(
+        Buffer.from(token.slice(0, token.indexOf('.')), 'base64url')
+      )
     );
     return typeof header === 'object' && header !== null
       ? (header as Record<string, unknown>)['pqc_alg']
@@ -186,13 +201,20 @@ export async function verifyIssuerPqcSignatures(
   if (!requirement.requiresMlDsa && !requirement.requiresHashBased) return;
   const pqcAlg = signatures.pqcAlg ?? headerPqcAlgOf(token);
   const pqcHbsAlg = signatures.pqcHbsAlg;
-  if (!isPqcAlgorithm(pqcAlg) || (pqcHbsAlg !== undefined && !isPqcHbsAlgorithm(pqcHbsAlg))) {
+  if (
+    !isPqcAlgorithm(pqcAlg) ||
+    (pqcHbsAlg !== undefined && !isPqcHbsAlgorithm(pqcHbsAlg))
+  ) {
     throw new CryptoVerificationError('invalid', {
-      detail: 'the post-quantum signature is of no parameter set this verifier knows',
+      detail:
+        'the post-quantum signature is of no parameter set this verifier knows',
     });
   }
   const enabled = ISSUER_PQC_ALGORITHMS;
-  const mlDsa = (kid: string | undefined, alg: PqcAlgorithm): MlDsaKey | undefined => {
+  const mlDsa = (
+    kid: string | undefined,
+    alg: PqcAlgorithm
+  ): MlDsaKey | undefined => {
     const key = publishedKeyOf(requirement.keys, kid, alg);
     if (key === undefined) return undefined;
     try {
@@ -229,8 +251,12 @@ export async function verifyIssuerPqcSignatures(
       classicalAlgorithms: [options.alg],
       requirePqc: true,
       requirePqcHbs: requirement.requiresHashBased,
-      ...(options.clockTolerance === undefined ? {} : { clockTolerance: options.clockTolerance }),
-      ...(options.currentDate === undefined ? {} : { currentDate: options.currentDate }),
+      ...(options.clockTolerance === undefined
+        ? {}
+        : { clockTolerance: options.clockTolerance }),
+      ...(options.currentDate === undefined
+        ? {}
+        : { currentDate: options.currentDate }),
       enabledSignatureAlgorithms: enabled,
     }
   );

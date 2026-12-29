@@ -26,7 +26,10 @@ export class TemporarilyUnavailableError extends Error {
    * @param retryAfterSeconds - the `Retry-After` value, a whole number of seconds.
    * @param details - structured context for the operator-facing log.
    */
-  constructor(retryAfterSeconds: number, details?: Readonly<Record<string, unknown>>) {
+  constructor(
+    retryAfterSeconds: number,
+    details?: Readonly<Record<string, unknown>>
+  ) {
     super('temporarily_unavailable');
     this.name = 'TemporarilyUnavailableError';
     this.retryAfterSeconds = retryAfterSeconds;

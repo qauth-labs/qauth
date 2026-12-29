@@ -18,7 +18,10 @@ describe('readStatusListEntry (#297, draft-14 §4)', () => {
       const lst = deflateSync(Buffer.from([0xb9, 0xa3])).toString('base64url');
 
       expected.forEach((value, index) => {
-        expect(readStatusListEntry(lst, 1, index)).toEqual({ outcome: 'found', status: value });
+        expect(readStatusListEntry(lst, 1, index)).toEqual({
+          outcome: 'found',
+          status: value,
+        });
       });
     });
 
@@ -27,34 +30,50 @@ describe('readStatusListEntry (#297, draft-14 §4)', () => {
       // [0,1,0,1] → 0 | 1<<2 | 0<<4 | 1<<6 = 0x44
       // [1,2,3,0] → 1 | 2<<2 | 3<<4 | 0<<6 = 0x39
       const expected = [1, 2, 0, 3, 0, 1, 0, 1, 1, 2, 3, 0];
-      const lst = deflateSync(Buffer.from([0xc9, 0x44, 0x39])).toString('base64url');
+      const lst = deflateSync(Buffer.from([0xc9, 0x44, 0x39])).toString(
+        'base64url'
+      );
 
       expected.forEach((value, index) => {
-        expect(readStatusListEntry(lst, 2, index)).toEqual({ outcome: 'found', status: value });
+        expect(readStatusListEntry(lst, 2, index)).toEqual({
+          outcome: 'found',
+          status: value,
+        });
       });
     });
   });
 
   describe.each([1, 2, 4, 8] as const)('at %i bit(s) per entry', (bits) => {
     const maxValue = (1 << bits) - 1;
-    const entries = Array.from({ length: 40 }, (_, index) => index % (maxValue + 1));
+    const entries = Array.from(
+      { length: 40 },
+      (_, index) => index % (maxValue + 1)
+    );
     const lst = encodeStatusList(entries, bits);
 
     it('round-trips every entry', () => {
       entries.forEach((value, index) => {
-        expect(readStatusListEntry(lst, bits, index)).toEqual({ outcome: 'found', status: value });
+        expect(readStatusListEntry(lst, bits, index)).toEqual({
+          outcome: 'found',
+          status: value,
+        });
       });
     });
 
     it('reports an index past the end as out of range', () => {
-      expect(readStatusListEntry(lst, bits, 10_000)).toEqual({ outcome: 'out-of-range' });
+      expect(readStatusListEntry(lst, bits, 10_000)).toEqual({
+        outcome: 'out-of-range',
+      });
     });
   });
 
   it('reports out-of-range rather than reading a neighbouring byte', () => {
     // Exactly one byte of one-bit entries: index 7 is the last valid one.
     const lst = encodeStatusList([0, 0, 0, 0, 0, 0, 0, 1], 1);
-    expect(readStatusListEntry(lst, 1, 7)).toEqual({ outcome: 'found', status: 1 });
+    expect(readStatusListEntry(lst, 1, 7)).toEqual({
+      outcome: 'found',
+      status: 1,
+    });
     expect(readStatusListEntry(lst, 1, 8)).toEqual({ outcome: 'out-of-range' });
   });
 
@@ -66,7 +85,9 @@ describe('readStatusListEntry (#297, draft-14 §4)', () => {
     ['a negative index', encodeStatusList([0], 1), 1, -1],
     ['a fractional index', encodeStatusList([0], 1), 1, 1.5],
   ])('reports %s as unreadable', (_label, lst, bits, idx) => {
-    expect(readStatusListEntry(lst, bits, idx as number)).toEqual({ outcome: 'unreadable' });
+    expect(readStatusListEntry(lst, bits, idx as number)).toEqual({
+      outcome: 'unreadable',
+    });
   });
 
   describe('strict base64url decoding', () => {
@@ -75,7 +96,9 @@ describe('readStatusListEntry (#297, draft-14 §4)', () => {
       // shorter list that answers out-of-range (or the wrong byte) instead of
       // reporting corruption.
       const valid = encodeStatusList([1, 0, 0, 0, 0, 0, 0, 0], 1);
-      expect(readStatusListEntry(`${valid}!!`, 1, 0)).toEqual({ outcome: 'unreadable' });
+      expect(readStatusListEntry(`${valid}!!`, 1, 0)).toEqual({
+        outcome: 'unreadable',
+      });
       expect(readStatusListEntry(valid.replace(/.$/, '='), 1, 0)).toEqual({
         outcome: 'unreadable',
       });
@@ -95,7 +118,9 @@ describe('readStatusListEntry (#297, draft-14 §4)', () => {
 
   describe('decompression bounds', () => {
     it('refuses a payload that is not a zlib stream', () => {
-      expect(readStatusListEntry(Buffer.from([1, 2, 3]).toString('base64url'), 1, 0)).toEqual({
+      expect(
+        readStatusListEntry(Buffer.from([1, 2, 3]).toString('base64url'), 1, 0)
+      ).toEqual({
         outcome: 'unreadable',
       });
     });
@@ -105,7 +130,9 @@ describe('readStatusListEntry (#297, draft-14 §4)', () => {
       // the 16 MiB output bound, and cheap enough for an attacker to mint per
       // credential. The bound is enforced BY zlib, so this test would time out
       // or OOM rather than fail if the guard were applied after the inflate.
-      const bomb = deflateSync(Buffer.alloc(MAX_DECOMPRESSED_STATUS_LIST_BYTES * 4));
+      const bomb = deflateSync(
+        Buffer.alloc(MAX_DECOMPRESSED_STATUS_LIST_BYTES * 4)
+      );
       expect(bomb.length).toBeLessThan(1024 * 1024);
       expect(readStatusListEntry(bomb.toString('base64url'), 1, 0)).toEqual({
         outcome: 'unreadable',
@@ -113,8 +140,13 @@ describe('readStatusListEntry (#297, draft-14 §4)', () => {
     });
 
     it('accepts a large but in-bounds list', () => {
-      const large = deflateSync(Buffer.alloc(1024 * 1024, 0x00)).toString('base64url');
-      expect(readStatusListEntry(large, 1, 8_000_000)).toEqual({ outcome: 'found', status: 0 });
+      const large = deflateSync(Buffer.alloc(1024 * 1024, 0x00)).toString(
+        'base64url'
+      );
+      expect(readStatusListEntry(large, 1, 8_000_000)).toEqual({
+        outcome: 'found',
+        status: 0,
+      });
     });
   });
 });
@@ -124,7 +156,10 @@ describe('isStatusListBitWidth (#297)', () => {
     expect(isStatusListBitWidth(bits)).toBe(true);
   });
 
-  it.each([0, 3, 5, 7, 16, -1, 1.0000001, '1', null, undefined])('rejects %s', (bits) => {
-    expect(isStatusListBitWidth(bits)).toBe(false);
-  });
+  it.each([0, 3, 5, 7, 16, -1, 1.0000001, '1', null, undefined])(
+    'rejects %s',
+    (bits) => {
+      expect(isStatusListBitWidth(bits)).toBe(false);
+    }
+  );
 });

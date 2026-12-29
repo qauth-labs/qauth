@@ -5,7 +5,9 @@ import { z } from 'zod';
 // while the real scorer still runs.
 const { zxcvbnSpy } = vi.hoisted(() => ({ zxcvbnSpy: vi.fn() }));
 vi.mock('zxcvbn', async (importOriginal) => {
-  const actual = (await importOriginal<{ default: (password: string) => unknown }>()).default;
+  const actual = (
+    await importOriginal<{ default: (password: string) => unknown }>()
+  ).default;
   zxcvbnSpy.mockImplementation(actual);
   return { default: zxcvbnSpy };
 });
@@ -49,7 +51,9 @@ describe('createPasswordValidator — l33t substitution bound', () => {
     const enumerate = vi.spyOn(matching, 'enumerate_l33t_subs');
     try {
       validator.validatePasswordStrength(everyL33tCharacter);
-      const mapCounts = enumerate.mock.results.map((result) => result.value.length);
+      const mapCounts = enumerate.mock.results.map(
+        (result) => result.value.length
+      );
 
       expect(mapCounts.length).toBeGreaterThan(0);
       expect(Math.max(...mapCounts)).toBeLessThanOrEqual(16);
@@ -88,10 +92,14 @@ describe('createPasswordValidator — input bounds', () => {
 
   it('rejects a password longer than PASSWORD_MAX_LENGTH without scoring it', () => {
     zxcvbnSpy.mockClear();
-    const result = validator.validatePasswordStrength('a'.repeat(PASSWORD_MAX_LENGTH + 1));
+    const result = validator.validatePasswordStrength(
+      'a'.repeat(PASSWORD_MAX_LENGTH + 1)
+    );
 
     expect(result.valid).toBe(false);
-    expect(result.feedback).toEqual([`Password must be at most ${PASSWORD_MAX_LENGTH} characters`]);
+    expect(result.feedback).toEqual([
+      `Password must be at most ${PASSWORD_MAX_LENGTH} characters`,
+    ]);
     expect(zxcvbnSpy).not.toHaveBeenCalled();
   });
 
@@ -105,11 +113,15 @@ describe('createPasswordValidator — input bounds', () => {
 
   it('scores at most ZXCVBN_MAX_INPUT_LENGTH characters of an accepted password', () => {
     zxcvbnSpy.mockClear();
-    const password = 'correct horse battery staple '.repeat(8).slice(0, PASSWORD_MAX_LENGTH);
+    const password = 'correct horse battery staple '
+      .repeat(8)
+      .slice(0, PASSWORD_MAX_LENGTH);
     validator.validatePasswordStrength(password);
 
     expect(zxcvbnSpy).toHaveBeenCalledTimes(1);
-    expect(String(zxcvbnSpy.mock.calls[0]?.[0]).length).toBe(ZXCVBN_MAX_INPUT_LENGTH);
+    expect(String(zxcvbnSpy.mock.calls[0]?.[0]).length).toBe(
+      ZXCVBN_MAX_INPUT_LENGTH
+    );
   });
 
   it('scores a short password in full', () => {
@@ -145,8 +157,12 @@ describe('passwordSchema', () => {
   const ASTRAL = '\u{1F600}';
 
   it('accepts a password of exactly PASSWORD_MAX_LENGTH code units', () => {
-    expect(passwordSchema.safeParse('a'.repeat(PASSWORD_MAX_LENGTH)).success).toBe(true);
-    expect(passwordSchema.safeParse(ASTRAL.repeat(PASSWORD_MAX_LENGTH / 2)).success).toBe(true);
+    expect(
+      passwordSchema.safeParse('a'.repeat(PASSWORD_MAX_LENGTH)).success
+    ).toBe(true);
+    expect(
+      passwordSchema.safeParse(ASTRAL.repeat(PASSWORD_MAX_LENGTH / 2)).success
+    ).toBe(true);
   });
 
   it('rejects astral characters one code unit pair over the bound, though they are fewer code points', () => {
@@ -178,8 +194,12 @@ describe('passwordSchema', () => {
   });
 
   it('reports one issue, not two, for an over-long password', () => {
-    expect(passwordSchema.safeParse('a'.repeat(100_000)).error?.issues).toHaveLength(1);
-    expect(passwordSchema.min(1).safeParse('a'.repeat(100_000)).error?.issues).toHaveLength(1);
+    expect(
+      passwordSchema.safeParse('a'.repeat(100_000)).error?.issues
+    ).toHaveLength(1);
+    expect(
+      passwordSchema.min(1).safeParse('a'.repeat(100_000)).error?.issues
+    ).toHaveLength(1);
   });
 
   it('keeps maxLength in the JSON Schema it generates', () => {
@@ -199,16 +219,24 @@ describe('createPasswordValidators (#528, #634)', () => {
   it("builds a validator of the policy's minimum length and lowest score", () => {
     const validators = createPasswordValidators();
 
-    expect(validators.forPolicy({ minLength: 8, minScore: 0 }).check(WEAK).valid).toBe(true);
-    expect(validators.forPolicy({ minLength: 8, minScore: 1 }).check(WEAK)).toMatchObject({
+    expect(
+      validators.forPolicy({ minLength: 8, minScore: 0 }).check(WEAK).valid
+    ).toBe(true);
+    expect(
+      validators.forPolicy({ minLength: 8, minScore: 1 }).check(WEAK)
+    ).toMatchObject({
       valid: false,
       reasons: ['too_weak'],
     });
-    expect(validators.forPolicy({ minLength: 15, minScore: 0 }).check(WEAK)).toMatchObject({
+    expect(
+      validators.forPolicy({ minLength: 15, minScore: 0 }).check(WEAK)
+    ).toMatchObject({
       valid: false,
       reasons: ['too_short'],
     });
-    expect(validators.forPolicy({ minLength: 15, minScore: 4 }).check(STRONG).valid).toBe(true);
+    expect(
+      validators.forPolicy({ minLength: 15, minScore: 4 }).check(STRONG).valid
+    ).toBe(true);
   });
 
   it('builds one validator per policy and hands it out again', () => {
@@ -217,8 +245,12 @@ describe('createPasswordValidators (#528, #634)', () => {
     const fifteen = validators.forPolicy({ minLength: 15, minScore: 2 });
 
     expect(validators.forPolicy({ minLength: 15, minScore: 2 })).toBe(fifteen);
-    expect(validators.forPolicy({ minLength: 15, minScore: 3 })).not.toBe(fifteen);
-    expect(validators.forPolicy({ minLength: 12, minScore: 2 })).not.toBe(fifteen);
+    expect(validators.forPolicy({ minLength: 15, minScore: 3 })).not.toBe(
+      fifteen
+    );
+    expect(validators.forPolicy({ minLength: 12, minScore: 2 })).not.toBe(
+      fifteen
+    );
     expect(fifteen.policy).toEqual({ minLength: 15, minScore: 2 });
   });
 
@@ -255,9 +287,9 @@ describe('createPasswordValidators (#528, #634)', () => {
   });
 
   it('keeps no state between two sets of validators', () => {
-    expect(createPasswordValidators().forPolicy(DEFAULT_PASSWORD_POLICY)).not.toBe(
+    expect(
       createPasswordValidators().forPolicy(DEFAULT_PASSWORD_POLICY)
-    );
+    ).not.toBe(createPasswordValidators().forPolicy(DEFAULT_PASSWORD_POLICY));
   });
 });
 
@@ -284,7 +316,10 @@ describe('createPasswordPolicyValidator (#634)', () => {
       reasons: ['too_short'],
       feedback: ['Password must be at least 15 characters'],
     });
-    expect(policy.check(`${STRONG_14}4`)).toMatchObject({ valid: true, score: 4 });
+    expect(policy.check(`${STRONG_14}4`)).toMatchObject({
+      valid: true,
+      score: 4,
+    });
   });
 
   it('refuses 257 UTF-16 code units with too_long, before it normalises or scores anything (acceptance criterion)', () => {
@@ -297,7 +332,9 @@ describe('createPasswordPolicyValidator (#634)', () => {
       expect(policy.check(password)).toEqual({
         valid: false,
         reasons: ['too_long'],
-        feedback: [`Password must be at most ${PASSWORD_MAX_LENGTH} characters`],
+        feedback: [
+          `Password must be at most ${PASSWORD_MAX_LENGTH} characters`,
+        ],
       });
       expect(normalize).not.toHaveBeenCalled();
       expect(zxcvbnSpy).not.toHaveBeenCalled();
@@ -324,7 +361,9 @@ describe('createPasswordPolicyValidator (#634)', () => {
       reasons: ['too_long'],
       feedback: [`Password must be at most ${PASSWORD_MAX_LENGTH} characters`],
     });
-    expect(policy.check('\u0958'.repeat(128))).not.toMatchObject({ reasons: ['too_long'] });
+    expect(policy.check('\u0958'.repeat(128))).not.toMatchObject({
+      reasons: ['too_long'],
+    });
   });
 
   it('refuses an unpaired surrogate as too_weak, and accepts a paired one', () => {
@@ -335,21 +374,30 @@ describe('createPasswordPolicyValidator (#634)', () => {
     expect(policy.check(unpaired)).toEqual({
       valid: false,
       reasons: ['too_weak'],
-      feedback: ['Password is too easy to guess', 'Password contains characters that are not text'],
+      feedback: [
+        'Password is too easy to guess',
+        'Password contains characters that are not text',
+      ],
     });
-    expect(policy.check(`${STRONG_14}4\uDE00`)).toMatchObject({ reasons: ['too_weak'] });
+    expect(policy.check(`${STRONG_14}4\uDE00`)).toMatchObject({
+      reasons: ['too_weak'],
+    });
     expect(policy.check(`${STRONG_14}4\u{1F600}`).valid).toBe(true);
   });
 
   it('does not score a password with an unpaired surrogate', () => {
     zxcvbnSpy.mockClear();
-    expect(policy.check(`${'4@8({[<3'.repeat(12)}\uD83D`)).toMatchObject({ reasons: ['too_weak'] });
+    expect(policy.check(`${'4@8({[<3'.repeat(12)}\uD83D`)).toMatchObject({
+      reasons: ['too_weak'],
+    });
     expect(zxcvbnSpy).not.toHaveBeenCalled();
   });
 
   it('counts the minimum in code points, not code units', () => {
     // 14 code points in 15 code units: still too short.
-    expect(policy.check('Kx9#mQ2$vL7!p\u{1F512}')).toMatchObject({ reasons: ['too_short'] });
+    expect(policy.check('Kx9#mQ2$vL7!p\u{1F512}')).toMatchObject({
+      reasons: ['too_short'],
+    });
     // 15 code points in 16 code units: long enough.
     expect(policy.check('Kx9#mQ2$vL7!pR\u{1F512}').valid).toBe(true);
   });
@@ -374,14 +422,24 @@ describe('createPasswordPolicyValidator (#634)', () => {
       ' telecommunications ',
       '1qaz2wsx3edc4rfv',
     ]) {
-      expect(blocklistOnly.check(entry)).toMatchObject({ valid: false, reasons: ['blocklisted'] });
+      expect(blocklistOnly.check(entry)).toMatchObject({
+        valid: false,
+        reasons: ['blocklisted'],
+      });
     }
-    expect(blocklistOnly.check('telecommunications-tower-near-the-harbour').valid).toBe(true);
-    expect(policy.check('telecommunications-tower-near-the-harbour').valid).toBe(true);
+    expect(
+      blocklistOnly.check('telecommunications-tower-near-the-harbour').valid
+    ).toBe(true);
+    expect(
+      policy.check('telecommunications-tower-near-the-harbour').valid
+    ).toBe(true);
   });
 
   it('refuses a password equal to a context word, and not one that contains it', () => {
-    const blocklistOnly = createPasswordPolicyValidator({ minLength: 8, minScore: 0 });
+    const blocklistOnly = createPasswordPolicyValidator({
+      minLength: 8,
+      minScore: 0,
+    });
     const context = {
       email: 'Margaret.Hamilton@Example.org',
       serviceName: 'Northwind Identity',
@@ -403,15 +461,24 @@ describe('createPasswordPolicyValidator (#634)', () => {
         reasons: ['blocklisted'],
       });
       // The same word is no context word of another account.
-      expect(blocklistOnly.check(word, { email: 'someone@elsewhere.test' }).valid).toBe(true);
+      expect(
+        blocklistOnly.check(word, { email: 'someone@elsewhere.test' }).valid
+      ).toBe(true);
     }
-    expect(blocklistOnly.check('margaret.hamilton and the river boats', context).valid).toBe(true);
-    expect(blocklistOnly.check('northwind identity at the river 1987', context).valid).toBe(true);
+    expect(
+      blocklistOnly.check('margaret.hamilton and the river boats', context)
+        .valid
+    ).toBe(true);
+    expect(
+      blocklistOnly.check('northwind identity at the river 1987', context).valid
+    ).toBe(true);
   });
 
   it('passes the context words to zxcvbn as its user inputs', () => {
     zxcvbnSpy.mockClear();
-    policy.check('margaret hamilton river 1987', { email: 'margaret@example.org' });
+    policy.check('margaret hamilton river 1987', {
+      email: 'margaret@example.org',
+    });
 
     expect(zxcvbnSpy).toHaveBeenCalledWith('margaret hamilton river 1987', [
       'margaret@example.org',
@@ -462,9 +529,15 @@ describe('createPasswordPolicyValidator (#634)', () => {
   it('refuses a minimum below 8 or above 64', () => {
     expect(PASSWORD_MIN_LENGTH_FLOOR).toBe(8);
     expect(PASSWORD_MIN_LENGTH_CEILING).toBe(64);
-    expect(() => createPasswordPolicyValidator({ minLength: 7 })).toThrow(z.ZodError);
-    expect(() => createPasswordPolicyValidator({ minLength: 65 })).toThrow(z.ZodError);
-    expect(createPasswordPolicyValidator({ minLength: 8 }).check('Kx9#mQ2$').valid).toBe(true);
+    expect(() => createPasswordPolicyValidator({ minLength: 7 })).toThrow(
+      z.ZodError
+    );
+    expect(() => createPasswordPolicyValidator({ minLength: 65 })).toThrow(
+      z.ZodError
+    );
+    expect(
+      createPasswordPolicyValidator({ minLength: 8 }).check('Kx9#mQ2$').valid
+    ).toBe(true);
   });
 });
 
@@ -477,12 +550,21 @@ describe('passwordContextWords', () => {
         realmName: 'qauth',
         clientNames: ['Portal', ''],
       })
-    ).toEqual(['ada@example.org', 'ada', 'example.org', 'example', 'qauth', 'portal']);
+    ).toEqual([
+      'ada@example.org',
+      'ada',
+      'example.org',
+      'example',
+      'qauth',
+      'portal',
+    ]);
     expect(passwordContextWords({})).toEqual([]);
   });
 
   it('names the local part before a + tag, and every label of the domain but the last', () => {
-    expect(passwordContextWords({ email: 'grace+billing@mail.navy.example' })).toEqual([
+    expect(
+      passwordContextWords({ email: 'grace+billing@mail.navy.example' })
+    ).toEqual([
       'grace+billing@mail.navy.example',
       'grace+billing',
       'grace',
@@ -499,8 +581,12 @@ describe('normalisation marker (#634)', () => {
 
   it('verifies both spellings in NFC when the credential records the marker', () => {
     expect(composed).not.toBe(decomposed);
-    expect(passwordForVerification(decomposed, PASSWORD_NORMALIZATION_NFC)).toBe(composed);
-    expect(passwordForVerification(composed, PASSWORD_NORMALIZATION_NFC)).toBe(composed);
+    expect(
+      passwordForVerification(decomposed, PASSWORD_NORMALIZATION_NFC)
+    ).toBe(composed);
+    expect(passwordForVerification(composed, PASSWORD_NORMALIZATION_NFC)).toBe(
+      composed
+    );
     expect(normalizePassword(decomposed)).toBe(composed);
   });
 

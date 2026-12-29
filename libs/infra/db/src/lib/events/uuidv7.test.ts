@@ -19,7 +19,9 @@ describe('uuidv7 (#457)', () => {
 
   it('draws fresh random bits each time', () => {
     const now = Date.now();
-    expect(new Set(Array.from({ length: 100 }, () => uuidv7(now))).size).toBe(100);
+    expect(new Set(Array.from({ length: 100 }, () => uuidv7(now))).size).toBe(
+      100
+    );
   });
 
   it('refuses a time outside 48 bits', () => {

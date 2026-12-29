@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { personNameSchema } from './person-name';
 
 describe('personNameSchema', () => {
-  it.each(['Ada', 'Ayşe Nur', "O'Neil-Smith", '山田', 'x'.repeat(255)])('takes %s', (name) => {
-    expect(personNameSchema.safeParse(name).success).toBe(true);
-  });
+  it.each(['Ada', 'Ayşe Nur', "O'Neil-Smith", '山田', 'x'.repeat(255)])(
+    'takes %s',
+    (name) => {
+      expect(personNameSchema.safeParse(name).success).toBe(true);
+    }
+  );
 
   it.each([
     ['nothing', ''],

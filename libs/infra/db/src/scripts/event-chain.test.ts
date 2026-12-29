@@ -25,18 +25,36 @@ describe('parseVerifyChainArgs', () => {
     });
     expect(
       parseVerifyChainArgs(
-        argv(`--realm-id=${REALM_ID}`, '--from-seq=42', `--from-hash=${HASH}`, '--json')
+        argv(
+          `--realm-id=${REALM_ID}`,
+          '--from-seq=42',
+          `--from-hash=${HASH}`,
+          '--json'
+        )
       )
-    ).toEqual({ realmId: REALM_ID, from: { seq: 42n, hash: HASH }, json: true });
+    ).toEqual({
+      realmId: REALM_ID,
+      from: { seq: 42n, hash: HASH },
+      json: true,
+    });
   });
 
   it.each([
     ['no realm', []],
     ['two realms', ['--realm=a', `--realm-id=${REALM_ID}`]],
     ['half a starting point', ['--realm=a', '--from-seq=1']],
-    ['a seq that is not a number', ['--realm=a', '--from-seq=-1', `--from-hash=${HASH}`]],
-    ['a seq past a bigint', ['--realm=a', '--from-seq=9223372036854775808', `--from-hash=${HASH}`]],
-    ['a hash that is not 64 hex digits', ['--realm=a', '--from-seq=1', '--from-hash=abc']],
+    [
+      'a seq that is not a number',
+      ['--realm=a', '--from-seq=-1', `--from-hash=${HASH}`],
+    ],
+    [
+      'a seq past a bigint',
+      ['--realm=a', '--from-seq=9223372036854775808', `--from-hash=${HASH}`],
+    ],
+    [
+      'a hash that is not 64 hex digits',
+      ['--realm=a', '--from-seq=1', '--from-hash=abc'],
+    ],
     ['a realm id that is not a UUID', ['--realm-id=default']],
     ['an unknown flag', ['--realm=a', '--fix']],
   ])('refuses %s', (_label, args) => {
@@ -48,7 +66,12 @@ describe('parseVerifyChainArgs', () => {
 // container suite runs the command and reads these codes.
 describe('VERIFY_CHAIN_EXIT', () => {
   it('gives a break, a usage error and a check that could not run codes of their own', () => {
-    expect(VERIFY_CHAIN_EXIT).toEqual({ verified: 0, broken: 1, usage: 2, cannotRun: 3 });
+    expect(VERIFY_CHAIN_EXIT).toEqual({
+      verified: 0,
+      broken: 1,
+      usage: 2,
+      cannotRun: 3,
+    });
     expect(VERIFY_CHAIN_USAGE).toContain(
       'Exits 0 when the chain verifies, 1 when it\n       breaks, 2 on a usage error, and 3 when the check could not run'
     );
@@ -65,7 +88,9 @@ describe('describeChainReport', () => {
       head: { id: 'e3', seq: 9n, hash: HASH },
     };
     const lines = describeChainReport(report, 'default');
-    expect(lines[0]).toContain('verifies from its start: 3 admin event(s) checked');
+    expect(lines[0]).toContain(
+      'verifies from its start: 3 admin event(s) checked'
+    );
     expect(lines[1]).toBe(`Head: event e3, --from-seq=9 --from-hash=${HASH}`);
   });
 

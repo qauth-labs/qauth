@@ -42,7 +42,9 @@ export interface SessionExpiryJobOptions {
  * Placed on the `web` role: its nodes register the session service, whose
  * cache the tombstones of the ended sessions go to.
  */
-export function createSessionExpiryJob(options: SessionExpiryJobOptions): JobDefinition {
+export function createSessionExpiryJob(
+  options: SessionExpiryJobOptions
+): JobDefinition {
   const { sessions } = options;
   if (sessions === undefined || sessions === null) {
     throw new Error(

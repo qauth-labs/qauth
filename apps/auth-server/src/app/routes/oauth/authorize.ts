@@ -1,5 +1,8 @@
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
-import { ceremonyPagePath, upstreamStartPath } from '@qauth-labs/shared-interaction-contract';
+import {
+  ceremonyPagePath,
+  upstreamStartPath,
+} from '@qauth-labs/shared-interaction-contract';
 import { resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -7,7 +10,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
 import { AUTHORIZE_BODY_LIMIT_BYTES } from '../../constants';
-import { accountChoicesOf, accountChooserStep } from '../../helpers/account-chooser';
+import {
+  accountChoicesOf,
+  accountChooserStep,
+} from '../../helpers/account-chooser';
 import { UNUSABLE_ID_TOKEN_HINT } from '../../helpers/account-decision';
 import { accountPoliciesOf } from '../../helpers/account-policies';
 import {
@@ -16,7 +22,10 @@ import {
   hintedAccountUnavailable,
   verifiedIdTokenHint,
 } from '../../helpers/authorization-account';
-import { actionRefusal, type AuthorizationAction } from '../../helpers/authorization-actions';
+import {
+  actionRefusal,
+  type AuthorizationAction,
+} from '../../helpers/authorization-actions';
 import { authorizeErrorHandler } from '../../helpers/authorization-edge-refusal';
 import {
   sendAuthorizationError,
@@ -36,14 +45,20 @@ import {
   refusalForClient,
 } from '../../helpers/authorization-request';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
-import { type BrowserAccounts, resolveBrowserSession } from '../../helpers/browser-session';
+import {
+  type BrowserAccounts,
+  resolveBrowserSession,
+} from '../../helpers/browser-session';
 import { sendAuthorizationRefusal } from '../../helpers/ceremony-error-page';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
 import type { InteractionRequest } from '../../helpers/interaction-record';
 import { buildRedirectUrl } from '../../helpers/oauth-redirect';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../../helpers/realm-rate-limit';
 import { createPromptRefusal } from '../../helpers/registration';
 import { passkeysAllowed } from '../../helpers/sign-in-policy';
 import {
@@ -150,7 +165,9 @@ export default async function (fastify: FastifyInstance) {
     // OIDC Core §3.1.2.1: read the validated params from the body on POST and
     // the query on GET. The SAME Zod schema (`authorizeQuerySchema`) validates
     // both, so `query` is identically shaped and every check below is unchanged.
-    const asked = (request.method === 'POST' ? request.body : request.query) as AuthorizeQuery;
+    const asked = (
+      request.method === 'POST' ? request.body : request.query
+    ) as AuthorizeQuery;
 
     // The checks that need no user: the client, its redirect URI, the
     // environment policy, the grant and response type, then `dpop_jkt`
@@ -165,7 +182,12 @@ export default async function (fastify: FastifyInstance) {
       return sendAuthorizationRefusal(fastify, request, reply, error);
     }
     if (checked.kind === 'refused') {
-      return sendAuthorizationError(reply, checked.client, asked.redirect_uri, checked.params);
+      return sendAuthorizationError(
+        reply,
+        checked.client,
+        asked.redirect_uri,
+        checked.params
+      );
     }
     const { target } = checked;
 
@@ -175,7 +197,12 @@ export default async function (fastify: FastifyInstance) {
     const idTokenHint =
       asked.prompt === 'create'
         ? null
-        : await verifiedIdTokenHint(fastify, request, target, asked.id_token_hint);
+        : await verifiedIdTokenHint(
+            fastify,
+            request,
+            target,
+            asked.id_token_hint
+          );
     const query: InteractionRequest =
       idTokenHint === null || idTokenHint === UNUSABLE_ID_TOKEN_HINT
         ? asked
@@ -187,14 +214,18 @@ export default async function (fastify: FastifyInstance) {
       query,
       {
         listsAccountAudience:
-          unlistedReservedAudiences(target.client, API_FAMILY_AUDIENCES.account).length === 0,
+          unlistedReservedAudiences(target.client, API_FAMILY_AUDIENCES.account)
+            .length === 0,
       },
-      query.qauth_action !== undefined && (await actionOffered(target, query.qauth_action))
+      query.qauth_action !== undefined &&
+        (await actionOffered(target, query.qauth_action))
     );
-    if (refusedAction !== null) return refuse(request, reply, target, query, refusedAction);
+    if (refusedAction !== null)
+      return refuse(request, reply, target, query, refusedAction);
 
     // `prompt=create` (#640): a registration, whatever session the browser has.
-    if (query.prompt === 'create') return startRegistration(request, reply, target, query);
+    if (query.prompt === 'create')
+      return startRegistration(request, reply, target, query);
 
     // `qauth_link` (#670): the person links an upstream account to theirs,
     // which takes a fresh sign-in to the account whatever session the
@@ -204,9 +235,19 @@ export default async function (fastify: FastifyInstance) {
 
     // What the client alone decides is refused before the browser's accounts
     // are read, so every browser gets the same answer to it.
-    const clientRefusal = await refusalForClient(request, target, query, target.clientEvent);
+    const clientRefusal = await refusalForClient(
+      request,
+      target,
+      query,
+      target.clientEvent
+    );
     if (clientRefusal !== null) {
-      return sendAuthorizationError(reply, target.client, query.redirect_uri, clientRefusal);
+      return sendAuthorizationError(
+        reply,
+        target.client,
+        query.redirect_uri,
+        clientRefusal
+      );
     }
 
     // User authentication: the browser session cookie. An `Authorization`
@@ -229,7 +270,12 @@ export default async function (fastify: FastifyInstance) {
         idTokenHint
       );
       if (decided.kind === 'error') {
-        return sendAuthorizationError(reply, target.client, query.redirect_uri, decided.params);
+        return sendAuthorizationError(
+          reply,
+          target.client,
+          query.redirect_uri,
+          decided.params
+        );
       }
       if (decided.kind === 'chooser') {
         return startChooser(request, reply, target, query, decided.accounts);
@@ -242,7 +288,9 @@ export default async function (fastify: FastifyInstance) {
       request,
       target,
       query,
-      linkTo === undefined && query.qauth_action === undefined ? browserSession : null
+      linkTo === undefined && query.qauth_action === undefined
+        ? browserSession
+        : null
     );
 
     switch (outcome.kind) {
@@ -264,13 +312,27 @@ export default async function (fastify: FastifyInstance) {
             hintedAccountUnavailable(target, query)
           );
         }
-        return sendAuthorizationError(reply, target.client, query.redirect_uri, outcome.params);
+        return sendAuthorizationError(
+          reply,
+          target.client,
+          query.redirect_uri,
+          outcome.params
+        );
       case 'sign_in':
       case 'consent':
         if (outcome.kind === 'sign_in' && linkTo !== undefined) {
-          return startUpstream(request, reply, target, query, outcome, browserSession, linkTo, {
-            link: true,
-          });
+          return startUpstream(
+            request,
+            reply,
+            target,
+            query,
+            outcome,
+            browserSession,
+            linkTo,
+            {
+              link: true,
+            }
+          );
         }
         if (outcome.kind === 'sign_in' && query.qauth_upstream !== undefined) {
           // The request routes to an upstream provider (#639): one the realm
@@ -284,10 +346,25 @@ export default async function (fastify: FastifyInstance) {
             query.qauth_upstream
           );
           if (routed !== undefined) {
-            return startUpstream(request, reply, target, query, outcome, browserSession, routed);
+            return startUpstream(
+              request,
+              reply,
+              target,
+              query,
+              outcome,
+              browserSession,
+              routed
+            );
           }
         }
-        return startCeremony(request, reply, target, query, outcome, browserSession);
+        return startCeremony(
+          request,
+          reply,
+          target,
+          query,
+          outcome,
+          browserSession
+        );
     }
   };
 
@@ -316,7 +393,14 @@ export default async function (fastify: FastifyInstance) {
       accounts.active?.sid ?? null
     );
     if (choices.length === 0) {
-      return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
+      return startCeremony(
+        request,
+        reply,
+        target,
+        query,
+        { kind: 'sign_in' },
+        null
+      );
     }
     const started = await startInteraction(request, reply, {
       request: withoutUpstreamRoute(query),
@@ -344,7 +428,10 @@ export default async function (fastify: FastifyInstance) {
           clientId: target.client.clientId,
         });
       case 'link_wallet':
-        return (await resolveWalletLoginCapabilityIn(fastify, target.realm)) !== undefined;
+        return (
+          (await resolveWalletLoginCapabilityIn(fastify, target.realm)) !==
+          undefined
+        );
     }
   };
 
@@ -399,16 +486,29 @@ export default async function (fastify: FastifyInstance) {
       { linking: options.link === true }
     );
     if ('error' in start) {
-      return sendAuthorizationError(reply, target.client, query.redirect_uri, start.error);
+      return sendAuthorizationError(
+        reply,
+        target.client,
+        query.redirect_uri,
+        start.error
+      );
     }
     const started = await startInteraction(request, reply, {
       request: held,
       ...start,
       ...(options.link === true
-        ? { upstreamLink: { state: 'requested', provider: routed.entry.provider } }
+        ? {
+            upstreamLink: {
+              state: 'requested',
+              provider: routed.entry.provider,
+            },
+          }
         : {}),
     });
-    return reply.redirect(upstreamStartPath(routed.entry.provider, started.id), 302);
+    return reply.redirect(
+      upstreamStartPath(routed.entry.provider, started.id),
+      302
+    );
   };
 
   /**
@@ -449,7 +549,12 @@ export default async function (fastify: FastifyInstance) {
     if ('error' in start) {
       // Only a consent, which is always for a session, can be refused here.
       if (browserSession !== null) {
-        await recordUnshowableConsent(request, target, browserSession, start.error);
+        await recordUnshowableConsent(
+          request,
+          target,
+          browserSession,
+          start.error
+        );
       }
       // Shown on the issuer whoever provisioned the client: the client learns
       // nothing about the accounts of the browser from this error.
@@ -477,7 +582,8 @@ export default async function (fastify: FastifyInstance) {
             reply,
             target.realm,
             held,
-            held.login_hint !== undefined || start.personal?.['login_hint'] !== undefined
+            held.login_hint !== undefined ||
+              start.personal?.['login_hint'] !== undefined
           )
         : null;
     const started = await startInteraction(request, reply, {
@@ -545,7 +651,13 @@ export default async function (fastify: FastifyInstance) {
     const held = withoutUpstreamRoute(query);
     const first =
       passkeyFirst !== undefined
-        ? await passkeyFirst(request, reply, target.realm, held, held.login_hint !== undefined)
+        ? await passkeyFirst(
+            request,
+            reply,
+            target.realm,
+            held,
+            held.login_hint !== undefined
+          )
         : null;
     const started = await startInteraction(request, reply, {
       request: held,

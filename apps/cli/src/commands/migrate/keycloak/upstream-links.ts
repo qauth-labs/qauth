@@ -1,4 +1,8 @@
-import type { KeycloakIdentityProviderMapper, KeycloakRealm, KeycloakUser } from './export-model';
+import type {
+  KeycloakIdentityProviderMapper,
+  KeycloakRealm,
+  KeycloakUser,
+} from './export-model';
 import type { Finding } from './report';
 import { filled } from './values';
 
@@ -31,13 +35,19 @@ export function upstreamAliasOf(alias: string): string | undefined {
  * that can have none, or that would share it with another, is left out: with
  * one alias for two, a person of one could be let in as a person of the other.
  */
-export function upstreamAliasesOf(realm: KeycloakRealm): ReadonlyMap<string, string> {
+export function upstreamAliasesOf(
+  realm: KeycloakRealm
+): ReadonlyMap<string, string> {
   const aliases = (realm.identityProviders ?? []).flatMap(({ alias }) => {
     const name = upstreamAliasOf(alias);
     return name === undefined ? [] : [[alias, name] as const];
   });
   const names = aliases.map(([, name]) => name);
-  return new Map(aliases.filter(([, name]) => names.indexOf(name) === names.lastIndexOf(name)));
+  return new Map(
+    aliases.filter(
+      ([, name]) => names.indexOf(name) === names.lastIndexOf(name)
+    )
+  );
 }
 
 /**
@@ -81,7 +91,9 @@ export const knownIssuerOf = (providerId: string): string | undefined =>
 
 /** The issuers a provider's setting names: Keycloak reads it as a list with commas. */
 export const issuersOf = (setting: string | null | undefined): string[] => [
-  ...new Set((setting ?? '').split(',').flatMap((issuer) => filled(issuer)?.trim() ?? [])),
+  ...new Set(
+    (setting ?? '').split(',').flatMap((issuer) => filled(issuer)?.trim() ?? [])
+  ),
 ];
 
 /**
@@ -89,7 +101,9 @@ export const issuersOf = (setting: string | null | undefined): string[] => [
  * in place of their `sub` (`UsernameTemplateMapper`, whose target is the user
  * name unless it says so).
  */
-export const writesSubject = (mapper: KeycloakIdentityProviderMapper): boolean =>
+export const writesSubject = (
+  mapper: KeycloakIdentityProviderMapper
+): boolean =>
   mapper.identityProviderMapper === 'oidc-username-idp-mapper' &&
   mapper.config?.['target'] === 'BROKER_ID';
 
@@ -157,9 +171,14 @@ export interface ConvertedLink {
 }
 
 /** How the links of the people of `realm` carry over. */
-export function convertLinksOf(realm: KeycloakRealm): (user: KeycloakUser) => ConvertedLink[] {
+export function convertLinksOf(
+  realm: KeycloakRealm
+): (user: KeycloakUser) => ConvertedLink[] {
   const providers = new Map(
-    (realm.identityProviders ?? []).map((provider) => [provider.alias, provider])
+    (realm.identityProviders ?? []).map((provider) => [
+      provider.alias,
+      provider,
+    ])
   );
   const aliases = upstreamAliasesOf(realm);
   const withOtherIds = new Set(
@@ -172,7 +191,8 @@ export function convertLinksOf(realm: KeycloakRealm): (user: KeycloakUser) => Co
     const found = providers.get(provider);
     if (found === undefined) return { kind: 'not in the export' } as const;
     const providerId = filled(found.providerId) ?? '';
-    if (!SUBJECT_PROVIDERS.has(providerId)) return { kind: 'no subject' } as const;
+    if (!SUBJECT_PROVIDERS.has(providerId))
+      return { kind: 'no subject' } as const;
     if (withOtherIds.has(provider)) return { kind: 'another id' } as const;
     const alias = aliases.get(provider);
     if (alias === undefined) return { kind: 'no alias' } as const;

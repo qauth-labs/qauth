@@ -50,7 +50,10 @@ const send = (built: Built, at: RoundResult, code: string, ctx: RoundContext) =>
 
 /** The engine goes on past the stretch with the factor it proved: what the graph calls `continue`. */
 function continued(result: RoundResult) {
-  expect(result).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'otp', 'mfa'] } });
+  expect(result).toMatchObject({
+    kind: 'complete',
+    signIn: { amr: ['pwd', 'otp', 'mfa'] },
+  });
   return { kind: 'continue', body: { verified: 'totp' } };
 }
 
@@ -66,20 +69,35 @@ const FACTOR_STEP = { factorStep: 'served' } as const;
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the offer after the first factor`, () => {
   it('is a recovery code, and stays while no answer comes', async () => {
-    await walk({ events: ['DONE', 'ROUND'], ends: 'offeringRecoveryCode' }, async () => {
-      const { built, at, ctx } = await offered();
-      expect(at).toMatchObject({ kind: 'step', offer: { current: { step: 'recovery_code' } } });
-      return flowAnswer(await built.engine.advance(kept(at), null, ctx));
-    });
+    await walk(
+      { events: ['DONE', 'ROUND'], ends: 'offeringRecoveryCode' },
+      async () => {
+        const { built, at, ctx } = await offered();
+        expect(at).toMatchObject({
+          kind: 'step',
+          offer: { current: { step: 'recovery_code' } },
+        });
+        return flowAnswer(await built.engine.advance(kept(at), null, ctx));
+      }
+    );
   });
 
   it('is the factor alone for a client that cannot serve a code', async () => {
     await walk(
-      { given: { hostedPages: false, ...FACTOR_STEP }, events: ['DONE'], ends: 'factorOffered' },
+      {
+        given: { hostedPages: false, ...FACTOR_STEP },
+        events: ['DONE'],
+        ends: 'factorOffered',
+      },
       async () => {
         const built = build(totpAccount(), { steps: [fakeTotp().handler] });
-        const { at } = await offered(built, context({ serves: [...FIPA_SERVES, 'totp'] }));
-        expect(at).toMatchObject({ offer: { current: { step: 'totp' }, alternatives: [] } });
+        const { at } = await offered(
+          built,
+          context({ serves: [...FIPA_SERVES, 'totp'] })
+        );
+        expect(at).toMatchObject({
+          offer: { current: { step: 'totp' }, alternatives: [] },
+        });
         return flowAnswer(at);
       }
     );
@@ -87,10 +105,18 @@ describe(`${id}, the offer after the first factor`, () => {
 
   it('is the factor alone for an account with no code left', async () => {
     await walk(
-      { given: { codesLeft: 'none', ...FACTOR_STEP }, events: ['DONE'], ends: 'factorOffered' },
+      {
+        given: { codesLeft: 'none', ...FACTOR_STEP },
+        events: ['DONE'],
+        ends: 'factorOffered',
+      },
       async () => {
-        const at = await signIn(build(totpAccount(), { steps: [fakeTotp().handler] }));
-        expect(at).toMatchObject({ offer: { current: { step: 'totp' }, alternatives: [] } });
+        const at = await signIn(
+          build(totpAccount(), { steps: [fakeTotp().handler] })
+        );
+        expect(at).toMatchObject({
+          offer: { current: { step: 'totp' }, alternatives: [] },
+        });
         return flowAnswer(at);
       }
     );
@@ -107,10 +133,18 @@ describe(`${id}, the offer after the first factor`, () => {
 
   it('leaves the factor’s own step to answer', async () => {
     await walk(
-      { given: { ...FACTOR_STEP }, events: ['DONE', 'FACTOR'], ends: 'factorAnswered' },
+      {
+        given: { ...FACTOR_STEP },
+        events: ['DONE', 'FACTOR'],
+        ends: 'factorAnswered',
+      },
       async () => {
         const { built, at, ctx, totp } = await withFactorStep();
-        const done = await built.engine.advance(kept(at), answer('totp', { otp: '123456' }), ctx);
+        const done = await built.engine.advance(
+          kept(at),
+          answer('totp', { otp: '123456' }),
+          ctx
+        );
         expect(totp.verify).toHaveBeenCalledTimes(1);
         return continued(done);
       }
@@ -118,10 +152,13 @@ describe(`${id}, the offer after the first factor`, () => {
   });
 
   it('refuses what is not shaped like a code', async () => {
-    await walk({ events: ['DONE', 'MALFORMED'], ends: 'answerRefused' }, async () => {
-      const { built, at, ctx } = await offered();
-      return flowAnswer(await send(built, at, 'not a code at all!!', ctx));
-    });
+    await walk(
+      { events: ['DONE', 'MALFORMED'], ends: 'answerRefused' },
+      async () => {
+        const { built, at, ctx } = await offered();
+        return flowAnswer(await send(built, at, 'not a code at all!!', ctx));
+      }
+    );
   });
 });
 
@@ -131,7 +168,9 @@ describe(`${id}, a code the person types`, () => {
     await walk({ events: ['DONE', 'CODE'], ends: 'completed' }, async () => {
       const { built, at, set, ctx } = await offered();
       const done = await send(built, at, set[0] as string, ctx);
-      expect(done).toMatchObject({ signIn: { amr: ['pwd'], recoveryCode: true } });
+      expect(done).toMatchObject({
+        signIn: { amr: ['pwd'], recoveryCode: true },
+      });
       expect(built.codes.usedNotices).toHaveLength(1);
       return flowAnswer(done);
     });
@@ -143,13 +182,19 @@ describe(`${id}, a code the person types`, () => {
 
   it('never meets an MFA policy: the person binds a new factor first', async () => {
     await walk(
-      { given: { mfaRequired: true }, events: ['DONE', 'CODE'], ends: 'settingUpFactor' },
+      {
+        given: { mfaRequired: true },
+        events: ['DONE', 'CODE'],
+        ends: 'settingUpFactor',
+      },
       async () => {
         const built = binding();
         built.policy.policy = signInPolicy({ mfa: 'required' });
         const { at, set, ctx } = await offered(built);
         const after = await send(built, at, set[0] as string, ctx);
-        expect(after).toMatchObject({ offer: { current: { step: 'totp_setup' } } });
+        expect(after).toMatchObject({
+          offer: { current: { step: 'totp_setup' } },
+        });
         expect(built.codes.usedNotices).toHaveLength(1);
         return flowAnswer(after);
       }
@@ -158,12 +203,18 @@ describe(`${id}, a code the person types`, () => {
 
   it('is followed by a new authenticator app in place of a disabled one, with no policy', async () => {
     await walk(
-      { given: { totpDisabled: true }, events: ['DONE', 'CODE'], ends: 'settingUpFactor' },
+      {
+        given: { totpDisabled: true },
+        events: ['DONE', 'CODE'],
+        ends: 'settingUpFactor',
+      },
       async () => {
         const built = binding(totpAccount(true));
         const { at, set, ctx } = await offered(built);
         const after = await send(built, at, set[0] as string, ctx);
-        expect(after).toMatchObject({ offer: { current: { step: 'totp_setup' } } });
+        expect(after).toMatchObject({
+          offer: { current: { step: 'totp_setup' } },
+        });
         return flowAnswer(after);
       }
     );
@@ -195,11 +246,16 @@ describe(`${id}, a code the person types`, () => {
       async () => {
         const { built, at, ctx } = await offered();
         const refused = await send(built, at, generateRecoveryCode(), ctx);
-        return flowAnswer(await send(built, refused, generateRecoveryCode(), ctx));
+        return flowAnswer(
+          await send(built, refused, generateRecoveryCode(), ctx)
+        );
       }
     );
     await walk(
-      { events: ['DONE', wrong, 'DONE', 'DONE', 'ROUND', right], ends: 'completed' },
+      {
+        events: ['DONE', wrong, 'DONE', 'DONE', 'ROUND', right],
+        ends: 'completed',
+      },
       async () => {
         const { built, at, set, ctx } = await offered();
         const refused = await send(built, at, generateRecoveryCode(), ctx);
@@ -213,36 +269,65 @@ describe(`${id}, a code the person types`, () => {
     );
   });
 
-  const refusedOnce = ['DONE', { event: 'CODE', then: { answer: 'wrong' } }, 'DONE', 'DONE'];
+  const refusedOnce = [
+    'DONE',
+    { event: 'CODE', then: { answer: 'wrong' } },
+    'DONE',
+    'DONE',
+  ];
 
   it('may be followed by an answer that is no code, or by the factor’s own', async () => {
-    await walk({ events: [...refusedOnce, 'MALFORMED'], ends: 'answerRefused' }, async () => {
-      const { built, at, ctx } = await offered();
-      const refused = await send(built, at, generateRecoveryCode(), ctx);
-      return flowAnswer(await send(built, refused, 'not a code at all!!', ctx));
-    });
     await walk(
-      { given: { ...FACTOR_STEP }, events: [...refusedOnce, 'FACTOR'], ends: 'factorAnswered' },
+      { events: [...refusedOnce, 'MALFORMED'], ends: 'answerRefused' },
+      async () => {
+        const { built, at, ctx } = await offered();
+        const refused = await send(built, at, generateRecoveryCode(), ctx);
+        return flowAnswer(
+          await send(built, refused, 'not a code at all!!', ctx)
+        );
+      }
+    );
+    await walk(
+      {
+        given: { ...FACTOR_STEP },
+        events: [...refusedOnce, 'FACTOR'],
+        ends: 'factorAnswered',
+      },
       async () => {
         const { built, at, ctx } = await withFactorStep();
         const refused = await send(built, at, generateRecoveryCode(), ctx);
         return continued(
-          await built.engine.advance(kept(refused), answer('totp', { otp: '123456' }), ctx)
+          await built.engine.advance(
+            kept(refused),
+            answer('totp', { otp: '123456' }),
+            ctx
+          )
         );
       }
     );
   });
 
   it('is refused like any other at the ceiling, and the person and the operator are told', async () => {
-    const last = { event: 'CODE', then: { answer: 'wrong', ceiling: 'reached' } };
+    const last = {
+      event: 'CODE',
+      then: { answer: 'wrong', ceiling: 'reached' },
+    };
     await walk({ events: ['DONE', last], ends: 'codeRefused' }, async () => {
-      const { built, ctx } = await offered(build(), context({ serves: NO_CHALLENGE }));
+      const { built, ctx } = await offered(
+        build(),
+        context({ serves: NO_CHALLENGE })
+      );
       let refused: RoundResult | undefined;
       for (let attempt = 1; attempt <= 100; attempt += 1) {
         expect(built.codes.ceilingNotices).toEqual([]);
         // Past the longest wait, in a sign-in of its own.
         built.clock.advance(16 * 60_000);
-        refused = await send(built, await signIn(built, ctx), generateRecoveryCode(), ctx);
+        refused = await send(
+          built,
+          await signIn(built, ctx),
+          generateRecoveryCode(),
+          ctx
+        );
       }
       expect(built.codes.ceilingNotices).toHaveLength(1);
       return flowAnswer(refused as RoundResult);
@@ -252,7 +337,10 @@ describe(`${id}, a code the person types`, () => {
   it('is not checked inside the ladder’s wait', async () => {
     const early = { event: 'CODE', then: { ladder: 'inWait' } };
     await walk({ events: ['DONE', early], ends: 'lockedOut' }, async () => {
-      const { built, at, set, ctx } = await offered(build(), context({ serves: NO_CHALLENGE }));
+      const { built, at, set, ctx } = await offered(
+        build(),
+        context({ serves: NO_CHALLENGE })
+      );
       let last = at;
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         last = await send(built, last, generateRecoveryCode(), ctx);
@@ -265,13 +353,16 @@ describe(`${id}, a code the person types`, () => {
   });
 
   it('is not checked while the ladder cannot count it', async () => {
-    await walk({ events: ['DONE', 'CODE', 'FAIL.store'], ends: 'unavailable' }, async () => {
-      const { built, at, set, ctx } = await offered();
-      vi.spyOn(built.ladder, 'reserve').mockImplementation(down);
-      const refused = await send(built, at, set[0] as string, ctx);
-      expect(built.codes.usedNotices).toEqual([]);
-      return flowAnswer(refused);
-    });
+    await walk(
+      { events: ['DONE', 'CODE', 'FAIL.store'], ends: 'unavailable' },
+      async () => {
+        const { built, at, set, ctx } = await offered();
+        vi.spyOn(built.ladder, 'reserve').mockImplementation(down);
+        const refused = await send(built, at, set[0] as string, ctx);
+        expect(built.codes.usedNotices).toEqual([]);
+        return flowAnswer(refused);
+      }
+    );
   });
 
   it('is not taken while the set cannot be read', async () => {
@@ -297,10 +388,15 @@ describe(`${id}, a code the person types`, () => {
 
   it('stays taken when the account cannot be read again', async () => {
     await walk(
-      { events: ['DONE', 'CODE', 'DONE', 'DONE', 'FAIL.store'], ends: 'unavailable' },
+      {
+        events: ['DONE', 'CODE', 'DONE', 'DONE', 'FAIL.store'],
+        ends: 'unavailable',
+      },
       async () => {
         const { built, at, set, ctx } = await offered();
-        onceTaken(built, () => vi.spyOn(built.directory, 'findByUserId').mockImplementation(down));
+        onceTaken(built, () =>
+          vi.spyOn(built.directory, 'findByUserId').mockImplementation(down)
+        );
         const refused = await send(built, at, set[0] as string, ctx);
         expect(built.codes.usedNotices).toHaveLength(1);
         return flowAnswer(refused);
@@ -310,7 +406,11 @@ describe(`${id}, a code the person types`, () => {
 
   it('ends the sign-in of an account disabled since', async () => {
     await walk(
-      { given: { accountChanged: true }, events: ['DONE', 'CODE'], ends: 'ended' },
+      {
+        given: { accountChanged: true },
+        events: ['DONE', 'CODE'],
+        ends: 'ended',
+      },
       async () => {
         const built = build();
         const { at, set, ctx } = await offered(built);
@@ -331,36 +431,60 @@ describe(`${id}, a new set shown before the sign-in completes`, () => {
   const OWED = { factorOwed: false, setOwed: true } as const;
 
   it('is not owed after the password alone', async () => {
-    await walk({ given: { factorOwed: false }, events: [], ends: 'completed' }, async () => {
-      const built = build(passkeyAccount({ others: [] }));
-      const done = await signIn(built);
-      expect(built.codes.store.rows).toEqual([]);
-      return flowAnswer(done);
-    });
+    await walk(
+      { given: { factorOwed: false }, events: [], ends: 'completed' },
+      async () => {
+        const built = build(passkeyAccount({ others: [] }));
+        const done = await signIn(built);
+        expect(built.codes.store.rows).toEqual([]);
+        return flowAnswer(done);
+      }
+    );
   });
 
   it('is shown, and the sign-in completes once the person saved it', async () => {
-    await walk({ given: OWED, events: ['DONE', 'CONFIRM'], ends: 'completed' }, async () => {
-      const { built, ctx } = enrolled();
-      const shown = await provedTotp(built, ctx);
-      expect(shown).toMatchObject({ offer: { current: { step: 'recovery_codes' } } });
-      return flowAnswer(await built.engine.advance(kept(shown), CONFIRMED, ctx));
-    });
+    await walk(
+      { given: OWED, events: ['DONE', 'CONFIRM'], ends: 'completed' },
+      async () => {
+        const { built, ctx } = enrolled();
+        const shown = await provedTotp(built, ctx);
+        expect(shown).toMatchObject({
+          offer: { current: { step: 'recovery_codes' } },
+        });
+        return flowAnswer(
+          await built.engine.advance(kept(shown), CONFIRMED, ctx)
+        );
+      }
+    );
   });
 
   it('is shown anew when no confirmation comes, or when the one shown was replaced', async () => {
-    await walk({ given: OWED, events: ['DONE', 'ROUND'], ends: 'offeringSet' }, async () => {
-      const { built, ctx } = enrolled();
-      return flowAnswer(await built.engine.advance(kept(await provedTotp(built, ctx)), null, ctx));
-    });
-    await walk({ given: OWED, events: ['DONE', 'REPLACED'], ends: 'offeringSet' }, async () => {
-      const { built, ctx } = enrolled();
-      const mine = await provedTotp(built, ctx);
-      await provedTotp(built, ctx);
-      const again = await built.engine.advance(kept(mine), CONFIRMED, ctx);
-      expect(again).not.toMatchObject({ personal: (mine as { personal: object }).personal });
-      return flowAnswer(again);
-    });
+    await walk(
+      { given: OWED, events: ['DONE', 'ROUND'], ends: 'offeringSet' },
+      async () => {
+        const { built, ctx } = enrolled();
+        return flowAnswer(
+          await built.engine.advance(
+            kept(await provedTotp(built, ctx)),
+            null,
+            ctx
+          )
+        );
+      }
+    );
+    await walk(
+      { given: OWED, events: ['DONE', 'REPLACED'], ends: 'offeringSet' },
+      async () => {
+        const { built, ctx } = enrolled();
+        const mine = await provedTotp(built, ctx);
+        await provedTotp(built, ctx);
+        const again = await built.engine.advance(kept(mine), CONFIRMED, ctx);
+        expect(again).not.toMatchObject({
+          personal: (mine as { personal: object }).personal,
+        });
+        return flowAnswer(again);
+      }
+    );
   });
 
   it('gives way to a set the person confirmed in another sign-in', async () => {
@@ -380,26 +504,42 @@ describe(`${id}, a new set shown before the sign-in completes`, () => {
   });
 
   it('needs a confirmation that is true', async () => {
-    await walk({ given: OWED, events: ['DONE', 'MALFORMED'], ends: 'answerRefused' }, async () => {
-      const { built, ctx } = enrolled();
-      const no = answer('recovery_codes', { acknowledged: false });
-      return flowAnswer(await built.engine.advance(kept(await provedTotp(built, ctx)), no, ctx));
-    });
+    await walk(
+      { given: OWED, events: ['DONE', 'MALFORMED'], ends: 'answerRefused' },
+      async () => {
+        const { built, ctx } = enrolled();
+        const no = answer('recovery_codes', { acknowledged: false });
+        return flowAnswer(
+          await built.engine.advance(
+            kept(await provedTotp(built, ctx)),
+            no,
+            ctx
+          )
+        );
+      }
+    );
   });
 
   it('is not written while the store is down', async () => {
-    await walk({ given: OWED, events: ['FAIL.store'], ends: 'unavailable' }, async () => {
-      const { built, ctx } = enrolled();
-      vi.spyOn(built.codes, 'issue').mockImplementation(down);
-      const refused = await provedTotp(built, ctx);
-      expect(built.codes.store.rows).toEqual([]);
-      return flowAnswer(refused);
-    });
+    await walk(
+      { given: OWED, events: ['FAIL.store'], ends: 'unavailable' },
+      async () => {
+        const { built, ctx } = enrolled();
+        vi.spyOn(built.codes, 'issue').mockImplementation(down);
+        const refused = await provedTotp(built, ctx);
+        expect(built.codes.store.rows).toEqual([]);
+        return flowAnswer(refused);
+      }
+    );
   });
 
   it('sends a client that cannot show it to the hosted pages', async () => {
     await walk(
-      { given: { ...OWED, hostedPages: false }, events: [], ends: 'redirected' },
+      {
+        given: { ...OWED, hostedPages: false },
+        events: [],
+        ends: 'redirected',
+      },
       async () => {
         const { built, ctx } = enrolled(FIPA_SERVES);
         return flowAnswer(await provedTotp(built, ctx));

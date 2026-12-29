@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { declaredUpstreamAssertionClient, upstreamAssertionClientOf } from './assertion-client';
+import {
+  declaredUpstreamAssertionClient,
+  upstreamAssertionClientOf,
+} from './assertion-client';
 
 describe('upstreamAssertionClientOf (#1073)', () => {
   it('names the client id, the algorithm and the assertion issuer of a signed client secret', () => {
@@ -24,13 +27,19 @@ describe('upstreamAssertionClientOf (#1073)', () => {
     expect(
       upstreamAssertionClientOf({
         clientId: 'client',
-        clientAuthentication: { method: 'signed_client_secret', signingAlgorithm: 'ES256' },
+        clientAuthentication: {
+          method: 'signed_client_secret',
+          signingAlgorithm: 'ES256',
+        },
       })
     ).toEqual({ clientId: 'client', algorithm: 'ES256' });
     expect(
       upstreamAssertionClientOf({
         clientId: 'client',
-        clientAuthentication: { method: 'private_key_jwt', signingAlgorithm: 'RS256' },
+        clientAuthentication: {
+          method: 'private_key_jwt',
+          signingAlgorithm: 'RS256',
+        },
       })
     ).toEqual({ clientId: 'client', algorithm: 'RS256' });
   });
@@ -66,7 +75,9 @@ describe('declaredUpstreamAssertionClient (#950, #1073)', () => {
       assertionIssuer: 'TEAM123456',
       algorithm: 'ES256',
     });
-    expect(declaredUpstreamAssertionClient(assertions, { servicesId: 'client' })).toEqual({
+    expect(
+      declaredUpstreamAssertionClient(assertions, { servicesId: 'client' })
+    ).toEqual({
       clientId: 'client',
       algorithm: 'ES256',
     });
@@ -74,9 +85,14 @@ describe('declaredUpstreamAssertionClient (#950, #1073)', () => {
 
   it('is undefined for a config no entry is for: the signer signs nothing for it', () => {
     expect(
-      declaredUpstreamAssertionClient(assertions, { servicesId: 'client', clientSecret: 's' })
+      declaredUpstreamAssertionClient(assertions, {
+        servicesId: 'client',
+        clientSecret: 's',
+      })
     ).toBeUndefined();
-    expect(declaredUpstreamAssertionClient([], { servicesId: 'client' })).toBeUndefined();
+    expect(
+      declaredUpstreamAssertionClient([], { servicesId: 'client' })
+    ).toBeUndefined();
   });
 
   it('refuses a client the signer could not sign for, never naming its value', () => {
@@ -97,6 +113,8 @@ describe('declaredUpstreamAssertionClient (#950, #1073)', () => {
     expect(problem({ servicesId: 'client', teamId: 'TEAM\n1' })).toBe(
       'the assertion issuer holds a control character'
     );
-    expect(problem({ servicesId: 'client', teamId: '' })).toBe('the assertion issuer is empty');
+    expect(problem({ servicesId: 'client', teamId: '' })).toBe(
+      'the assertion issuer is empty'
+    );
   });
 });

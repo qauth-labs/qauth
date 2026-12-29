@@ -27,7 +27,11 @@ import {
   realmPolicyPlugin,
   type RealmSecretCipher,
 } from '@qauth-labs/fastify-plugin-realm-policy';
-import { type RealmFile, type RealmFileIssue, safeParseRealmFile } from '@qauth-labs/realm-file';
+import {
+  type RealmFile,
+  type RealmFileIssue,
+  safeParseRealmFile,
+} from '@qauth-labs/realm-file';
 import Fastify from 'fastify';
 
 import { storedClientOf } from '../admin/imports/client-fields';
@@ -121,7 +125,9 @@ export interface SeedCommand {
  * @throws SeedUsageError for an unknown option, a missing file, two files,
  *   or `--rotate` with `--sync`
  */
-export function parseSeedArguments(argv: readonly string[]): SeedCommand | 'help' {
+export function parseSeedArguments(
+  argv: readonly string[]
+): SeedCommand | 'help' {
   let parsed;
   try {
     parsed = parseArgs({
@@ -138,11 +144,16 @@ export function parseSeedArguments(argv: readonly string[]): SeedCommand | 'help
       allowPositionals: true,
     });
   } catch (error) {
-    throw new SeedUsageError(error instanceof Error ? error.message : String(error));
+    throw new SeedUsageError(
+      error instanceof Error ? error.message : String(error)
+    );
   }
   const { values, positionals } = parsed;
   if (values.help === true) return 'help';
-  const paths = [...(values.manifest === undefined ? [] : [values.manifest]), ...positionals];
+  const paths = [
+    ...(values.manifest === undefined ? [] : [values.manifest]),
+    ...positionals,
+  ];
   if (paths.length === 0 || paths[0] === '')
     throw new SeedUsageError('Name the file: --manifest=<path>.');
   if (paths.length > 1) throw new SeedUsageError('Name one file.');
@@ -152,10 +163,16 @@ export function parseSeedArguments(argv: readonly string[]): SeedCommand | 'help
     );
   }
   const secretsPath = values['secrets-file'];
-  if (secretsPath === '') throw new SeedUsageError('Name the file: --secrets-file=<path>.');
+  if (secretsPath === '')
+    throw new SeedUsageError('Name the file: --secrets-file=<path>.');
   return {
     manifestPath: paths[0] as string,
-    mode: values.rotate === true ? 'rotate' : values.sync === true ? 'sync' : 'create',
+    mode:
+      values.rotate === true
+        ? 'rotate'
+        : values.sync === true
+          ? 'sync'
+          : 'create',
     dryRun: values['dry-run'] === true,
     ...(secretsPath === undefined ? {} : { secretsPath }),
   };
@@ -179,7 +196,9 @@ export class SeedFileError extends Error {
 }
 
 /** The `client_id` of the realm's system client, as the auth server reads it. */
-export function systemClientIdOf(environ: Readonly<Record<string, string | undefined>>): string {
+export function systemClientIdOf(
+  environ: Readonly<Record<string, string | undefined>>
+): string {
   return environ['SYSTEM_CLIENT_ID']?.trim() || 'system';
 }
 
@@ -207,9 +226,9 @@ export function parseSeedFile(
   // authorizes each change. A file
   // that lists any is refused, never applied in part; an empty section, as
   // an export of a realm with none writes it, asks for nothing.
-  const unseeded = (['scopes', 'roles', 'groups', 'mappers', 'identityProviders'] as const).filter(
-    (name) => (file[name]?.length ?? 0) > 0
-  );
+  const unseeded = (
+    ['scopes', 'roles', 'groups', 'mappers', 'identityProviders'] as const
+  ).filter((name) => (file[name]?.length ?? 0) > 0);
   if (unseeded.length > 0) {
     throw new SeedFileError(
       unseeded.map((name) => ({
@@ -233,8 +252,14 @@ export function parseSeedFile(
     );
   }
   const entries =
-    (file.clients?.length ?? 0) + (file.cimd_clients?.length ?? 0) + (file.resources?.length ?? 0);
-  if (entries === 0 && file.system_client === undefined && file.policies === undefined) {
+    (file.clients?.length ?? 0) +
+    (file.cimd_clients?.length ?? 0) +
+    (file.resources?.length ?? 0);
+  if (
+    entries === 0 &&
+    file.system_client === undefined &&
+    file.policies === undefined
+  ) {
     throw new SeedFileError([
       {
         pointer: '/clients',
@@ -248,7 +273,9 @@ export function parseSeedFile(
     systemClientIds.add(file.system_client.client_id);
   }
   const clients = file.clients ?? [];
-  const index = clients.findIndex((entry) => systemClientIds.has(entry.client_id));
+  const index = clients.findIndex((entry) =>
+    systemClientIds.has(entry.client_id)
+  );
   if (index >= 0) {
     const systemClientId = clients[index]?.client_id;
     throw new SeedFileError(
@@ -265,9 +292,13 @@ export function parseSeedFile(
 }
 
 /** Record a run that failed, and say whether it is recorded. */
-async function reportFailedRun(record: () => Promise<boolean>, io: SeedIo): Promise<void> {
+async function reportFailedRun(
+  record: () => Promise<boolean>,
+  io: SeedIo
+): Promise<void> {
   try {
-    if (await record()) io.err('The failed run is recorded in the admin audit log.');
+    if (await record())
+      io.err('The failed run is recorded in the admin audit log.');
   } catch (error) {
     io.err(
       `The failed run could not be recorded in the admin audit log: ${
@@ -301,7 +332,8 @@ export interface SecretsFile {
  * @throws when `path` exists or cannot be written
  */
 export function openSecretsFile(path: string | undefined): SecretsFile {
-  const own = path === undefined ? mkdtempSync(join(tmpdir(), 'qauth-seed-')) : undefined;
+  const own =
+    path === undefined ? mkdtempSync(join(tmpdir(), 'qauth-seed-')) : undefined;
   const file = path ?? join(own as string, 'secrets.txt');
   const descriptor = openSync(file, 'wx', 0o600);
   let written = false;
@@ -359,7 +391,10 @@ function warnPkceOff(file: RealmFile, io: SeedIo): void {
 function warnDpopOff(file: RealmFile, io: SeedIo): void {
   for (const entry of file.clients ?? []) {
     const stored = storedClientOf(entry);
-    if (stored.first_party_profile === 'native_backend' && !stored.dpop_bound_access_tokens) {
+    if (
+      stored.first_party_profile === 'native_backend' &&
+      !stored.dpop_bound_access_tokens
+    ) {
       io.err(
         `WARNING: ${entry.client_id}: dpop_bound_access_tokens is false. Its access tokens ` +
           'will be Bearer tokens, not bound to a key of its backend (FiPA §9.5 says they ' +
@@ -381,7 +416,9 @@ function reportRefusals(result: SeedResult, io: SeedIo): boolean {
           .map(
             (r) =>
               `${r.clientId} (${r.reason}` +
-              (r.reason === NOT_PROVISIONED_REASON ? ': --rotate vouches for it' : '') +
+              (r.reason === NOT_PROVISIONED_REASON
+                ? ': --rotate vouches for it'
+                : '') +
               ')'
           )
           .join(', ') +
@@ -399,7 +436,9 @@ function reportRefusals(result: SeedResult, io: SeedIo): boolean {
   }
   // #891: the stored client narrows its client_credentials grant, and the
   // entry would lift that narrowing.
-  const scopesDropped = refused.filter((r) => r.kind === 'client_credentials_scopes_dropped');
+  const scopesDropped = refused.filter(
+    (r) => r.kind === 'client_credentials_scopes_dropped'
+  );
   if (scopesDropped.length > 0) {
     io.err(
       'Refused, and left unchanged: these clients limit the scopes client_credentials may issue ' +
@@ -412,7 +451,9 @@ function reportRefusals(result: SeedResult, io: SeedIo): boolean {
   }
   // #1511: the stored client asks for a stricter sign-in than its realm, and
   // the entry would drop that.
-  const policyDropped = refused.filter((r) => r.kind === 'sign_in_policy_dropped');
+  const policyDropped = refused.filter(
+    (r) => r.kind === 'sign_in_policy_dropped'
+  );
   if (policyDropped.length > 0) {
     io.err(
       'Refused, and left unchanged: these clients have a sign-in policy of their own ' +
@@ -433,7 +474,9 @@ function reportClients(result: SeedResult, io: SeedIo): void {
   const { created, skipped } = result.selection;
   io.out(
     `\nSeeded realm "${realm}": ${created.length} created, ` +
-      (result.mode === 'sync' ? `${converged} synced, ` : `${result.rotated.length} rotated, `) +
+      (result.mode === 'sync'
+        ? `${converged} synced, `
+        : `${result.rotated.length} rotated, `) +
       `${skipped.length} skipped.\n`
   );
 
@@ -445,7 +488,11 @@ function reportClients(result: SeedResult, io: SeedIo): void {
     })),
     ...result.rotated
       .filter((r) => r.clientSecret !== undefined)
-      .map((r) => ({ clientId: r.clientId, secret: r.clientSecret as string, action: 'rotated' })),
+      .map((r) => ({
+        clientId: r.clientId,
+        secret: r.clientSecret as string,
+        action: 'rotated',
+      })),
   ];
   if (withSecret.length > 0) {
     io.out(
@@ -497,7 +544,9 @@ function reportClients(result: SeedResult, io: SeedIo): void {
           : '')
     );
     for (const c of secretless) {
-      io.out(`  ${c.clientId}: ${c.action}, no secret (authenticates with ${c.authenticatesWith})`);
+      io.out(
+        `  ${c.clientId}: ${c.action}, no secret (authenticates with ${c.authenticatesWith})`
+      );
     }
     io.out('');
   }
@@ -512,7 +561,9 @@ function reportClients(result: SeedResult, io: SeedIo): void {
   }
 
   if (result.firstPartyChanges.length > 0) {
-    io.out('First-party profile changed (recorded as client.first_party_changed):');
+    io.out(
+      'First-party profile changed (recorded as client.first_party_changed):'
+    );
     for (const change of result.firstPartyChanges) {
       io.out(
         `  ${change.clientId}` +
@@ -553,13 +604,19 @@ function reportClients(result: SeedResult, io: SeedIo): void {
 }
 
 /** What each `cimd_clients` entry did (#770); whether one was refused. */
-function reportCimdGrants(realm: string, granted: readonly CimdGrantResult[], io: SeedIo): boolean {
+function reportCimdGrants(
+  realm: string,
+  granted: readonly CimdGrantResult[],
+  io: SeedIo
+): boolean {
   if (granted.length === 0) return false;
   io.out(
     `\nCIMD clients in realm "${realm}" (scopes, client_credentials_scopes and audience only; no secret):`
   );
   for (const g of granted) {
-    io.out(`  ${g.clientId}: ${g.status === 'not_cimd' ? 'REFUSED' : g.status}`);
+    io.out(
+      `  ${g.clientId}: ${g.status === 'not_cimd' ? 'REFUSED' : g.status}`
+    );
   }
   io.out('');
   const refused = granted.filter((g) => g.status === 'not_cimd');
@@ -589,7 +646,11 @@ function reportCimdGrants(realm: string, granted: readonly CimdGrantResult[], io
  * What each `resources` entry did (#1087). A change of a resource's scopes or
  * of who may ask for them changes what tokens carry, so every change is named.
  */
-function reportResources(realm: string, results: readonly ResourceSeedResult[], io: SeedIo) {
+function reportResources(
+  realm: string,
+  results: readonly ResourceSeedResult[],
+  io: SeedIo
+) {
   if (results.length === 0) return;
   io.out(`\nProtected resources in realm "${realm}":`);
   for (const r of results) {
@@ -614,14 +675,21 @@ function reportDryRun(result: SeedResult, file: RealmFile, io: SeedIo): void {
     io.out(`  A new secret for: ${converged.join(', ')}`);
   }
   if (result.vouched.length > 0) {
-    io.out(`  Vouched for, as provisioned by the operator: ${result.vouched.join(', ')}`);
+    io.out(
+      `  Vouched for, as provisioned by the operator: ${result.vouched.join(', ')}`
+    );
   }
   if (result.secretRetired.length > 0) {
-    io.out(`  Secret retired (now authenticates without one): ${result.secretRetired.join(', ')}`);
+    io.out(
+      `  Secret retired (now authenticates without one): ${result.secretRetired.join(', ')}`
+    );
   }
-  if (skipped.length > 0) io.out(`  Skipped (already exist): ${skipped.join(', ')}`);
+  if (skipped.length > 0)
+    io.out(`  Skipped (already exist): ${skipped.join(', ')}`);
   const beside = [
-    ...(file.cimd_clients ?? []).map((entry) => `cimd_clients ${entry.client_id}`),
+    ...(file.cimd_clients ?? []).map(
+      (entry) => `cimd_clients ${entry.client_id}`
+    ),
     ...(file.resources ?? []).map((entry) => `resources ${entry.resource}`),
     ...(file.system_client === undefined
       ? []
@@ -634,7 +702,9 @@ function reportDryRun(result: SeedResult, file: RealmFile, io: SeedIo): void {
         beside.join(', ')
     );
   }
-  io.out(`\nRecorded in the admin audit log as realms.imports.plan. Nothing was changed.`);
+  io.out(
+    `\nRecorded in the admin audit log as realms.imports.plan. Nothing was changed.`
+  );
 }
 
 /**
@@ -642,7 +712,11 @@ function reportDryRun(result: SeedResult, file: RealmFile, io: SeedIo): void {
  *
  * @returns the exit code ({@link SEED_EXIT})
  */
-export function reportSeed(result: SeedResult, file: RealmFile, io: SeedIo): number {
+export function reportSeed(
+  result: SeedResult,
+  file: RealmFile,
+  io: SeedIo
+): number {
   let refused = false;
   if (result.status === 'planned') {
     reportDryRun(result, file, io);
@@ -680,7 +754,9 @@ export function reportSeed(result: SeedResult, file: RealmFile, io: SeedIo): num
   for (const warning of result.plan.warnings) io.err(`Warning: ${warning}`);
   // A client --sync left needing a secret it does not hold cannot
   // authenticate: the run is applied, and fails as a refused entry does.
-  return refused || result.needSecret.length > 0 ? SEED_EXIT.failed : SEED_EXIT.done;
+  return refused || result.needSecret.length > 0
+    ? SEED_EXIT.failed
+    : SEED_EXIT.done;
 }
 
 /**
@@ -715,7 +791,10 @@ function readJson(path: string): unknown {
     return JSON.parse(text);
   } catch (error) {
     throw new SeedFileError([
-      { pointer: '', message: `${path} is not JSON: ${(error as Error).message}` },
+      {
+        pointer: '',
+        message: `${path} is not JSON: ${(error as Error).message}`,
+      },
     ]);
   }
 }
@@ -731,7 +810,8 @@ export interface SeedProcessOptions {
 /** Each refused member of the file, on stderr. */
 function reportFileIssues(error: SeedFileError, io: SeedIo): void {
   io.err('The file is not a valid realm file; nothing was written:');
-  for (const issue of error.issues) io.err(`  ${issue.pointer || '/'}: ${issue.message}`);
+  for (const issue of error.issues)
+    io.err(`  ${issue.pointer || '/'}: ${issue.message}`);
 }
 
 /**
@@ -787,7 +867,9 @@ export async function runSeedProcess(
   ) {
     try {
       secrets = openSecretsFile(
-        command.secretsPath === undefined ? undefined : resolve(command.secretsPath)
+        command.secretsPath === undefined
+          ? undefined
+          : resolve(command.secretsPath)
       );
     } catch (error) {
       io.err(
@@ -849,7 +931,8 @@ export async function runSeedProcess(
         file,
         mode: command.mode,
         dryRun: command.dryRun,
-        systemClientId: file.system_client?.client_id ?? systemClientIdOf(environ),
+        systemClientId:
+          file.system_client?.client_id ?? systemClientIdOf(environ),
         isCimdClientId: isCimdClientIdShape,
         run,
       });
@@ -862,15 +945,21 @@ export async function runSeedProcess(
         );
         return SEED_EXIT.failed;
       }
-      io.err(`${SEED_COMMAND}: ${error instanceof Error ? error.message : String(error)}`);
+      io.err(
+        `${SEED_COMMAND}: ${error instanceof Error ? error.message : String(error)}`
+      );
       // A policy document the rules refuse names each field at fault.
       const issues =
         error instanceof UnprocessableContentError
-          ? error.fields.map((field) => ({ ...field, pointer: `/policies${field.pointer}` }))
+          ? error.fields.map((field) => ({
+              ...field,
+              pointer: `/policies${field.pointer}`,
+            }))
           : error instanceof ImportPlanError
             ? error.issues
             : [];
-      for (const issue of issues) io.err(`  ${issue.pointer || '/'}: ${issue.message}`);
+      for (const issue of issues)
+        io.err(`  ${issue.pointer || '/'}: ${issue.message}`);
       io.err('Nothing was changed.');
       await reportFailedRun(
         () =>
@@ -883,7 +972,11 @@ export async function runSeedProcess(
       );
       return SEED_EXIT.failed;
     }
-    return reportSeed(result, file, secrets === undefined ? io : { ...io, secrets });
+    return reportSeed(
+      result,
+      file,
+      secrets === undefined ? io : { ...io, secrets }
+    );
   } finally {
     secrets?.close();
     await server.close();

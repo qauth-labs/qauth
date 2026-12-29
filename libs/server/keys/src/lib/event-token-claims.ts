@@ -26,7 +26,10 @@
  */
 
 /** The token types that are event tokens, whose claims the signer checks. */
-export const EVENT_TOKEN_TYPS: readonly string[] = Object.freeze(['secevent+jwt', 'logout+jwt']);
+export const EVENT_TOKEN_TYPS: readonly string[] = Object.freeze([
+  'secevent+jwt',
+  'logout+jwt',
+]);
 
 /** Whether `typ` is an event token's type (see {@link EVENT_TOKEN_TYPS}). */
 export function isEventTokenTyp(typ: string): boolean {
@@ -34,7 +37,8 @@ export function isEventTokenTyp(typ: string): boolean {
 }
 
 /** The `events` member of a logout token (Back-Channel Logout 1.0 §2.4). */
-export const LOGOUT_TOKEN_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+export const LOGOUT_TOKEN_EVENT =
+  'http://schemas.openid.net/event/backchannel-logout';
 
 /**
  * The claims a logout token may carry, besides the `iss` the signer adds
@@ -104,7 +108,8 @@ export function eventTokenClaimsProblem(
   nowSeconds: number
 ): string | undefined {
   for (const claim of EVENT_TOKEN_REFUSED_CLAIMS) {
-    if (Object.hasOwn(claims, claim)) return `An event token never carries '${claim}'`;
+    if (Object.hasOwn(claims, claim))
+      return `An event token never carries '${claim}'`;
   }
   const events = claims['events'];
   if (!isPlainObject(events) || Object.keys(events).length === 0) {
@@ -126,16 +131,24 @@ export function eventTokenClaimsProblem(
     }
   }
   const names = Object.keys(events);
-  if (names.length !== 1 || names[0] !== LOGOUT_TOKEN_EVENT || !isPlainObject(events[names[0]])) {
+  if (
+    names.length !== 1 ||
+    names[0] !== LOGOUT_TOKEN_EVENT ||
+    !isPlainObject(events[names[0]])
+  ) {
     return "A logout token's 'events' holds the back-channel logout event alone, as an object";
   }
-  if (!isNonEmptyString(claims['aud'])) return "A logout token's 'aud' is one client_id";
+  if (!isNonEmptyString(claims['aud']))
+    return "A logout token's 'aud' is one client_id";
   if (!isNonEmptyString(claims['jti'])) return "A logout token carries a 'jti'";
   const sub = claims['sub'];
   const sid = claims['sid'];
-  if (sub !== undefined && !isNonEmptyString(sub)) return "A logout token's 'sub' is a string";
-  if (sid !== undefined && !isNonEmptyString(sid)) return "A logout token's 'sid' is a string";
-  if (sub === undefined && sid === undefined) return "A logout token carries 'sub' or 'sid'";
+  if (sub !== undefined && !isNonEmptyString(sub))
+    return "A logout token's 'sub' is a string";
+  if (sid !== undefined && !isNonEmptyString(sid))
+    return "A logout token's 'sid' is a string";
+  if (sub === undefined && sid === undefined)
+    return "A logout token carries 'sub' or 'sid'";
   const iat = claims['iat'];
   const exp = claims['exp'];
   if (!Number.isSafeInteger(iat) || !Number.isSafeInteger(exp)) {
@@ -146,7 +159,10 @@ export function eventTokenClaimsProblem(
   if (Math.abs(issued - nowSeconds) > EVENT_TOKEN_CLOCK_SKEW_SECONDS) {
     return "A logout token's 'iat' is the signer's time";
   }
-  if (expires <= issued || expires - issued > LOGOUT_TOKEN_MAX_LIFETIME_SECONDS) {
+  if (
+    expires <= issued ||
+    expires - issued > LOGOUT_TOKEN_MAX_LIFETIME_SECONDS
+  ) {
     return `A logout token's 'exp' is at most ${LOGOUT_TOKEN_MAX_LIFETIME_SECONDS} seconds after its 'iat'`;
   }
   return undefined;

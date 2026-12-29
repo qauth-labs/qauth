@@ -33,7 +33,10 @@ export const INTERACTION_EXPIRY_ROLE = 'web';
 /** What the sweep uses: the Redis client and the event store. */
 export interface InteractionExpiryDependencies {
   readonly redis: FastifyInstance['redis'];
-  readonly events: Pick<FastifyInstance['repositories']['events'], 'emitInOwnTransaction'>;
+  readonly events: Pick<
+    FastifyInstance['repositories']['events'],
+    'emitInOwnTransaction'
+  >;
 }
 
 /** The `interaction.expired` event of one claimed interaction. */
@@ -45,7 +48,9 @@ function expiredEvent(expired: ExpiredInteraction) {
     type: 'urn:qauth:event:interaction.expired:v1-rc.0' as const,
     realm: expired.realmId,
     actor: { type: 'system' as const },
-    ...(userId === null ? {} : { subject: { type: 'user' as const, id: userId } }),
+    ...(userId === null
+      ? {}
+      : { subject: { type: 'user' as const, id: userId } }),
     ...(clientId === null ? {} : { client: { id: clientId } }),
     data: {
       interaction: expired.ref,
@@ -61,7 +66,9 @@ function expiredEvent(expired: ExpiredInteraction) {
 function isEventValidationError(error: unknown): error is EventValidationError {
   return (
     error instanceof EventValidationError ||
-    (error instanceof Error && error.name === 'EventValidationError' && 'problems' in error)
+    (error instanceof Error &&
+      error.name === 'EventValidationError' &&
+      'problems' in error)
   );
 }
 
@@ -88,7 +95,9 @@ function isEventValidationError(error: unknown): error is EventValidationError {
  * logged and dropped instead, and the sweep goes on: one bad record never
  * holds back the rest. Repeating the sweep reports nothing twice.
  */
-export function createInteractionExpiryJob(deps: InteractionExpiryDependencies): JobDefinition {
+export function createInteractionExpiryJob(
+  deps: InteractionExpiryDependencies
+): JobDefinition {
   return defineJob({
     name: INTERACTION_EXPIRY_JOB_NAME,
     role: INTERACTION_EXPIRY_ROLE,

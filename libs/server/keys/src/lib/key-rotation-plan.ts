@@ -85,7 +85,8 @@ export const AUTOMATIC_ROTATION_PURPOSES: readonly KeyPurpose[] = Object.freeze(
  * clock skew between nodes. A process that read its keys just before the
  * switch was written reads them again before the new key signs.
  */
-export const KEY_ACTIVATION_DELAY_MS = 2 * DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS;
+export const KEY_ACTIVATION_DELAY_MS =
+  2 * DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS;
 
 /**
  * The earliest moment a key may have signed, in epoch ms (#551): what an
@@ -106,7 +107,9 @@ export function keySignedSince(
 }
 
 /** What an emergency retirement takes out, and what it ends. See {@link planKeyRetirement}. */
-export interface KeyRetirementPlan<Key extends StoredKeySummary = StoredKeySummary> {
+export interface KeyRetirementPlan<
+  Key extends StoredKeySummary = StoredKeySummary,
+> {
   /** The keys that go: the named one first, then the rest of its hybrid set. */
   readonly retiring: readonly Key[];
   /**
@@ -142,13 +145,18 @@ export function planKeyRetirement<Key extends StoredKeySummary>(
         key.status !== 'compromised'
     ),
   ];
-  const signed = retiring.filter((key) => key.status === 'active' || key.status === 'retired');
+  const signed = retiring.filter(
+    (key) => key.status === 'active' || key.status === 'retired'
+  );
   // Never later than now: an active key whose switch is still ahead may sign
   // already (`keySignedSince`).
   const signedSince =
     signed.length === 0
       ? null
-      : Math.min(now, ...signed.map((key) => keySignedSince(key, activationDelayMs)));
+      : Math.min(
+          now,
+          ...signed.map((key) => keySignedSince(key, activationDelayMs))
+        );
   return { retiring, signedSince };
 }
 
@@ -157,7 +165,9 @@ export function planKeyRetirement<Key extends StoredKeySummary>(
  * has one previous key (`CookieSecrets.previous`). Their next switch waits
  * until the retired key's retention has run, so no cookie loses its key early.
  */
-const ONE_RETIRED_KEY_PURPOSES: readonly KeyPurpose[] = Object.freeze(['cookie_hmac']);
+const ONE_RETIRED_KEY_PURPOSES: readonly KeyPurpose[] = Object.freeze([
+  'cookie_hmac',
+]);
 
 /** The windows of the rotation, in ms. */
 export interface KeyRotationSettings {
@@ -190,7 +200,9 @@ export interface KeyRotationDays {
 }
 
 /** The windows of {@link KeyRotationDays}, in ms. */
-export function keyRotationSettingsFromDays(days: KeyRotationDays): KeyRotationSettings {
+export function keyRotationSettingsFromDays(
+  days: KeyRotationDays
+): KeyRotationSettings {
   const dayMs = days.dayMs ?? DAY_MS;
   return Object.freeze({
     periodMs: days.periodDays * dayMs,
@@ -200,11 +212,12 @@ export function keyRotationSettingsFromDays(days: KeyRotationDays): KeyRotationS
 }
 
 /** The default windows: 90 days, 7 days and 14 days (ADR-019 Decision 9). */
-export const DEFAULT_KEY_ROTATION_SETTINGS: KeyRotationSettings = keyRotationSettingsFromDays({
-  periodDays: DEFAULT_KEY_ROTATION_PERIOD_DAYS,
-  prepublishDays: DEFAULT_KEY_PREPUBLISH_DAYS,
-  retiredRetentionDays: DEFAULT_KEY_RETIRED_RETENTION_DAYS,
-});
+export const DEFAULT_KEY_ROTATION_SETTINGS: KeyRotationSettings =
+  keyRotationSettingsFromDays({
+    periodDays: DEFAULT_KEY_ROTATION_PERIOD_DAYS,
+    prepublishDays: DEFAULT_KEY_PREPUBLISH_DAYS,
+    retiredRetentionDays: DEFAULT_KEY_RETIRED_RETENTION_DAYS,
+  });
 
 /**
  * Check the windows and fill in the activation delay.
@@ -231,7 +244,9 @@ export function resolveKeyRotationSettings(
     }
   }
   if (resolved.periodMs === 0) {
-    throw new InvalidConfigurationError('The key rotation period is longer than zero');
+    throw new InvalidConfigurationError(
+      'The key rotation period is longer than zero'
+    );
   }
   if (resolved.periodMs < resolved.prepublishMs) {
     throw new InvalidConfigurationError(
@@ -356,7 +371,10 @@ export interface PlanKeyRotationInput {
  * previous key out of the ring while its cookies may live. A retired key kept
  * with no end (a replaced cookie key's) holds nothing. `0` for the others.
  */
-function previousKeyHold(purpose: KeyPurpose, keys: readonly StoredKeySummary[]): number {
+function previousKeyHold(
+  purpose: KeyPurpose,
+  keys: readonly StoredKeySummary[]
+): number {
   if (!ONE_RETIRED_KEY_PURPOSES.includes(purpose)) return 0;
   let hold = 0;
   for (const key of keys) {
@@ -369,7 +387,9 @@ function previousKeyHold(purpose: KeyPurpose, keys: readonly StoredKeySummary[])
 export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
   const { purpose, algorithm, keys, settings, now } = input;
   const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
-  const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
+  const inPlace = keys.filter((key) =>
+    shareKeyPlace(definition, key.algorithm, algorithm)
+  );
   const place = placeName(definition, algorithm);
   const active = inPlace.filter((key) => key.status === 'active');
   const [current] = active;
@@ -406,10 +426,15 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
         move: true,
       };
     }
-    if (now < startedAt + settings.periodMs - settings.prepublishMs) return { action: 'none' };
+    if (now < startedAt + settings.periodMs - settings.prepublishMs)
+      return { action: 'none' };
     return {
       action: 'create',
-      activatesAt: Math.max(startedAt + settings.periodMs, now + settings.prepublishMs, hold),
+      activatesAt: Math.max(
+        startedAt + settings.periodMs,
+        now + settings.prepublishMs,
+        hold
+      ),
       algorithm: current.algorithm as KeyAlgorithm,
       move: false,
     };
@@ -449,7 +474,10 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
  * How a key place is named in a refusal: its algorithm, or for the token and
  * event keys' classical place, both of its algorithms (#1245).
  */
-function placeName(definition: KeyPurposeDefinition, algorithm: string): string {
+function placeName(
+  definition: KeyPurposeDefinition,
+  algorithm: string
+): string {
   const leads = leadAlgorithmsOf(definition);
   return leads.length > 1 && isLeadAlgorithm(definition, algorithm)
     ? `'${leads.join("' or '")}'`
@@ -461,11 +489,14 @@ function placeName(definition: KeyPurposeDefinition, algorithm: string): string 
  * algorithm but a set's companions, with EdDSA and ES384 as one place for
  * the token and event keys (#1245). A rotation plans each place once.
  */
-export function keyPlacesOf(definition: KeyPurposeDefinition): readonly KeyAlgorithm[] {
+export function keyPlacesOf(
+  definition: KeyPurposeDefinition
+): readonly KeyAlgorithm[] {
   const places: KeyAlgorithm[] = [];
   for (const algorithm of definition.algorithms) {
     if (isSetCompanion(definition, algorithm)) continue;
-    if (places.some((place) => shareKeyPlace(definition, place, algorithm))) continue;
+    if (places.some((place) => shareKeyPlace(definition, place, algorithm)))
+      continue;
     places.push(algorithm);
   }
   return places;
@@ -547,13 +578,16 @@ export function keyMoveOf(input: KeyMoveInput): KeyMove | undefined {
   if (hybridCompanionsOf(definition).length === 0) return undefined;
   const place = input.place ?? definition.defaultAlgorithm;
   if (!leadsHybridSet(definition, place)) return undefined;
-  const leadPlace = isLeadAlgorithm(definition, place) && leadAlgorithmsOf(definition).length > 1;
+  const leadPlace =
+    isLeadAlgorithm(definition, place) &&
+    leadAlgorithmsOf(definition).length > 1;
   // The token key's lead place moves with hybrid signing off as well (#1195);
   // every other place moves only to a set (#1235).
   const tokenLeadPlace = input.purpose === 'token_signing' && leadPlace;
   if (!tokenLeadPlace && !hybridSigning) return undefined;
   const inPlace = keys.filter(
-    (key) => key.status === 'active' && shareKeyPlace(definition, key.algorithm, place)
+    (key) =>
+      key.status === 'active' && shareKeyPlace(definition, key.algorithm, place)
   );
   const [from] = inPlace;
   if (from === undefined || inPlace.length !== 1) return undefined;
@@ -561,18 +595,27 @@ export function keyMoveOf(input: KeyMoveInput): KeyMove | undefined {
     from.pairId === null
       ? []
       : keys.filter(
-          (key) => key.kid !== from.kid && key.pairId === from.pairId && key.status === from.status
+          (key) =>
+            key.kid !== from.kid &&
+            key.pairId === from.pairId &&
+            key.status === from.status
         );
-  const partner = partners.find((key) => isHybridCompanion(definition, key.algorithm));
-  const hasHashBasedKey = partners.some((key) => isHashBasedCompanion(definition, key.algorithm));
+  const partner = partners.find((key) =>
+    isHybridCompanion(definition, key.algorithm)
+  );
+  const hasHashBasedKey = partners.some((key) =>
+    isHashBasedCompanion(definition, key.algorithm)
+  );
   const algorithm = leadPlace
     ? defaultAlgorithmOf(definition, enabledSignatureAlgorithms)
     : (from.algorithm as KeyAlgorithm);
-  const wantsHashBasedKey = hybridSigning && namesHashBasedSet(enabledSignatureAlgorithms);
+  const wantsHashBasedKey =
+    hybridSigning && namesHashBasedSet(enabledSignatureAlgorithms);
 
   const reasons: KeyMoveReason[] = [];
   if (hybridSigning && partner === undefined) reasons.push('hybrid_set');
-  else if (wantsHashBasedKey && !hasHashBasedKey) reasons.push('hash_based_key');
+  else if (wantsHashBasedKey && !hasHashBasedKey)
+    reasons.push('hash_based_key');
   // Another place changes its classical algorithm only as it moves to a set.
   if (from.algorithm !== algorithm && (tokenLeadPlace || reasons.length > 0)) {
     reasons.unshift('classical_algorithm');
@@ -628,7 +671,8 @@ export function pairCompanionOf(
   // or of the place's own, such as an RS256 token key (#1235).
   const leads = activeKeysOfPlace(definition, keys, place);
   const [lead] = leads;
-  if (lead === undefined || leads.length !== 1 || lead.pairId === null) return undefined;
+  if (lead === undefined || leads.length !== 1 || lead.pairId === null)
+    return undefined;
   const partner = keys.find(
     (key) =>
       key.pairId === lead.pairId &&
@@ -652,7 +696,8 @@ export function pairHasHashBasedKey(
 ): boolean {
   const leads = activeKeysOfPlace(definition, keys, place);
   const [lead] = leads;
-  if (lead === undefined || leads.length !== 1 || lead.pairId === null) return false;
+  if (lead === undefined || leads.length !== 1 || lead.pairId === null)
+    return false;
   return keys.some(
     (key) =>
       key.pairId === lead.pairId &&
@@ -726,9 +771,13 @@ function splitPairRefusal(
 }
 
 /** When every key of `incoming` has been published, or created when unpublished, for `prepublishMs`. */
-function windowEnd(incoming: readonly StoredKeySummary[], prepublishMs: number): number {
+function windowEnd(
+  incoming: readonly StoredKeySummary[],
+  prepublishMs: number
+): number {
   let end = 0;
-  for (const key of incoming) end = Math.max(end, (key.publishAt ?? key.createdAt) + prepublishMs);
+  for (const key of incoming)
+    end = Math.max(end, (key.publishAt ?? key.createdAt) + prepublishMs);
   return end;
 }
 
@@ -807,10 +856,14 @@ export type KeyRotationNowPlan =
  * moment as the new key's `activateAt` (`createPlannedNextKey`), which is
  * how the scheduled rotation knows the key's switch was approved early.
  */
-export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowPlan {
+export function planKeyRotationNow(
+  input: PlanKeyRotationInput
+): KeyRotationNowPlan {
   const { purpose, algorithm, keys, settings, now } = input;
   const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
-  const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
+  const inPlace = keys.filter((key) =>
+    shareKeyPlace(definition, key.algorithm, algorithm)
+  );
   const place = placeName(definition, algorithm);
   const active = inPlace.filter((key) => key.status === 'active');
   const [current] = active;
@@ -835,7 +888,8 @@ export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowP
   const [nextKey] = next;
   if (nextKey === undefined) {
     // A realm that must move to the mode's set (#1195) rotates to it.
-    const move = input.move !== undefined && input.move.from.kid === current.kid;
+    const move =
+      input.move !== undefined && input.move.from.kid === current.kid;
     return {
       action: 'create',
       activatesAt: Math.max(startedAt, hold, now + settings.prepublishMs),
@@ -852,7 +906,10 @@ export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowP
   return {
     action: 'keep',
     keys: incoming,
-    activatesAt: Math.max(startedAt, switchNotBefore(incoming, startedAt, hold, settings)),
+    activatesAt: Math.max(
+      startedAt,
+      switchNotBefore(incoming, startedAt, hold, settings)
+    ),
   };
 }
 
@@ -877,14 +934,18 @@ export interface PlannedKeyRotation {
  * ({@link AUTOMATIC_ROTATION_PURPOSES}), a place with no active key, and keys
  * the job refuses to choose between.
  */
-export function plannedKeyRotation(input: PlanKeyRotationInput): PlannedKeyRotation | null {
+export function plannedKeyRotation(
+  input: PlanKeyRotationInput
+): PlannedKeyRotation | null {
   const { purpose, algorithm, keys, settings, now } = input;
   if (!AUTOMATIC_ROTATION_PURPOSES.includes(purpose)) return null;
   const plan = planKeyRotationNow(input);
   if (plan.action === 'keep') {
     return {
       next: plan.keys,
-      publishAt: Math.max(...plan.keys.map((key) => key.publishAt ?? key.createdAt)),
+      publishAt: Math.max(
+        ...plan.keys.map((key) => key.publishAt ?? key.createdAt)
+      ),
       switchAt: plan.activatesAt,
     };
   }
@@ -892,13 +953,17 @@ export function plannedKeyRotation(input: PlanKeyRotationInput): PlannedKeyRotat
   // A realm that moves to the mode's set (#1195) begins now, whatever the
   // active key's age; any other rotation begins a window before its period
   // ends, or now when that moment has passed.
-  if (plan.move) return { next: [], publishAt: now, switchAt: plan.activatesAt };
+  if (plan.move)
+    return { next: [], publishAt: now, switchAt: plan.activatesAt };
   const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
-  const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
+  const inPlace = keys.filter((key) =>
+    shareKeyPlace(definition, key.algorithm, algorithm)
+  );
   // `create` means the place has exactly one active key.
   const current = inPlace.find((key) => key.status === 'active');
   if (current === undefined) return null;
-  const periodEnd = (current.activateAt ?? current.createdAt) + settings.periodMs;
+  const periodEnd =
+    (current.activateAt ?? current.createdAt) + settings.periodMs;
   const publishAt = Math.max(now, periodEnd - settings.prepublishMs);
   return {
     next: [],

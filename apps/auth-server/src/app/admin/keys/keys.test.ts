@@ -17,10 +17,17 @@ vi.mock('../../../config/env', () => ({
   },
 }));
 
-import { OPERATION_REGISTRY, type RenderInput } from '../../helpers/admin-operations';
+import {
+  OPERATION_REGISTRY,
+  type RenderInput,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import { RealmKeyConflictError } from '../../helpers/realm-key-errors';
-import { type KeyServer, type RealmKeyMetadata, realmKeyVersion } from './key-state';
+import {
+  type KeyServer,
+  type RealmKeyMetadata,
+  realmKeyVersion,
+} from './key-state';
 import {
   adminRealmKeyDetailSchema,
   adminRealmKeysSchema,
@@ -89,7 +96,10 @@ function server(keys: readonly RealmKeyMetadata[]) {
     countFamiliesOfRealmActiveSince,
     server: {
       repositories: {
-        realmPublicKeys: { listMetadata: async () => keys, listByRealm: async () => [] },
+        realmPublicKeys: {
+          listMetadata: async () => keys,
+          listByRealm: async () => [],
+        },
         sessions: { countLiveForRealm },
         refreshTokens: { countFamiliesOfRealmActiveSince },
       },
@@ -100,14 +110,20 @@ function server(keys: readonly RealmKeyMetadata[]) {
 const stateOf = (kid: string, keys: readonly RealmKeyMetadata[]) => {
   const named = keys.find((candidate) => candidate.kid === kid);
   if (named === undefined) throw new Error(`no ${kid}`);
-  return { key: named, keys: keys.filter((other) => other.purpose === named.purpose) };
+  return {
+    key: named,
+    keys: keys.filter((other) => other.purpose === named.purpose),
+  };
 };
 
 /** A call behind the pipeline, which resolved the realm. */
 const call = (keys: readonly RealmKeyMetadata[]): FastifyRequest =>
   ({
     server: server(keys).server,
-    adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: undefined },
+    adminPipeline: {
+      authority: { targetRealm: { id: REALM } },
+      transaction: undefined,
+    },
   }) as unknown as FastifyRequest;
 
 const input = (kid: string) =>
@@ -146,7 +162,9 @@ describe('the key operations (#1510)', () => {
 
   it('gives the KEK rotation no operation: it stays a host command', () => {
     expect(OPERATION_REGISTRY.get('kek.rotate')).toBeUndefined();
-    expect(RESERVED_OPERATIONS.map((entry) => entry.id)).toContain('kek.rotate');
+    expect(RESERVED_OPERATIONS.map((entry) => entry.id)).toContain(
+      'kek.rotate'
+    );
   });
 });
 
@@ -161,15 +179,23 @@ describe('keys.list (#1510)', () => {
 
     expect(adminRealmKeysSchema.parse(answer)).toEqual(answer);
     expect(
-      answer.purposes.map(({ purpose, automaticRotation }) => [purpose, automaticRotation])
+      answer.purposes.map(({ purpose, automaticRotation }) => [
+        purpose,
+        automaticRotation,
+      ])
     ).toEqual(
       expect.arrayContaining([
         ['token_signing', true],
         ['webhook_signing', false],
       ])
     );
-    const tokens = answer.purposes.find(({ purpose }) => purpose === 'token_signing');
-    expect(tokens?.keys.map(({ kid }) => kid)).toEqual(['sig-active', 'sig-pq']);
+    const tokens = answer.purposes.find(
+      ({ purpose }) => purpose === 'token_signing'
+    );
+    expect(tokens?.keys.map(({ kid }) => kid)).toEqual([
+      'sig-active',
+      'sig-pq',
+    ]);
     // One rotation for the set, not one per key: 90 days after it began to
     // sign, its next keys published 7 days before.
     expect(tokens?.rotations).toEqual([
@@ -180,8 +206,13 @@ describe('keys.list (#1510)', () => {
         signsAt: new Date(CREATED + 90 * DAY).toISOString(),
       },
     ]);
-    const subscriptions = answer.purposes.find(({ purpose }) => purpose === 'webhook_signing');
-    expect(subscriptions).toMatchObject({ rotations: [], keys: [{ owner: 'subscription-1' }] });
+    const subscriptions = answer.purposes.find(
+      ({ purpose }) => purpose === 'webhook_signing'
+    );
+    expect(subscriptions).toMatchObject({
+      rotations: [],
+      keys: [{ owner: 'subscription-1' }],
+    });
     expect(answer.hybridSigning).toEqual({
       enabled: true,
       algorithmMode: 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
@@ -195,13 +226,28 @@ describe('keys.list (#1510)', () => {
   });
 
   it('shows no member of a key but those the schema names, whatever a row carries', async () => {
-    const leaky = { ...key(), wrappedDek: 'WRAPPED', kekRef: 'KEK', privateKey: 'PRIVATE' };
-    const answer = await readRealmKeys(server([leaky]).server, REALM, await keySettings(), NOW);
+    const leaky = {
+      ...key(),
+      wrappedDek: 'WRAPPED',
+      kekRef: 'KEK',
+      privateKey: 'PRIVATE',
+    };
+    const answer = await readRealmKeys(
+      server([leaky]).server,
+      REALM,
+      await keySettings(),
+      NOW
+    );
     expect(JSON.stringify(answer)).not.toMatch(/WRAPPED|"KEK"|PRIVATE/);
   });
 
   it('answers a realm with no key', async () => {
-    const answer = await readRealmKeys(server([]).server, REALM, await keySettings(), NOW);
+    const answer = await readRealmKeys(
+      server([]).server,
+      REALM,
+      await keySettings(),
+      NOW
+    );
     expect(answer).toMatchObject({
       purposes: [],
       jwks: { keys: [] },
@@ -238,16 +284,18 @@ describe('keys.get (#1510)', () => {
       { now: NOW, defaultMaxLifespanMs: DAY, activeSince: since - 60_000 },
       undefined
     );
-    expect(world.countFamiliesOfRealmActiveSince).toHaveBeenCalledExactlyOnceWith(
-      REALM,
-      since,
-      NOW,
-      undefined
-    );
+    expect(
+      world.countFamiliesOfRealmActiveSince
+    ).toHaveBeenCalledExactlyOnceWith(REALM, since, NOW, undefined);
   });
 
   it('counts nothing for a next key, which never signed', async () => {
-    const next = key({ kid: 'sig-next', status: 'next', pairId: null, activateAt: null });
+    const next = key({
+      kid: 'sig-next',
+      status: 'next',
+      pairId: null,
+      activateAt: null,
+    });
     const keys = [key({ pairId: null }), next];
     const world = server(keys);
     const answer = await readRealmKeyDetail(
@@ -260,7 +308,12 @@ describe('keys.get (#1510)', () => {
 
     expect(answer).toMatchObject({
       rotatable: false,
-      retirement: { replaced: false, signedSince: null, sessions: 0, refreshFamilies: 0 },
+      retirement: {
+        replaced: false,
+        signedSince: null,
+        sessions: 0,
+        refreshFamilies: 0,
+      },
     });
     expect(world.countLiveForRealm).not.toHaveBeenCalled();
   });
@@ -273,7 +326,11 @@ describe('keys.get (#1510)', () => {
       await keySettings(),
       NOW
     );
-    expect(answer).toMatchObject({ rotatable: false, rotation: null, retirement: null });
+    expect(answer).toMatchObject({
+      rotatable: false,
+      rotation: null,
+      retirement: null,
+    });
   });
 });
 
@@ -281,7 +338,9 @@ describe('the state a key change is filed against (#1510)', () => {
   it('moves with any key of the purpose, and with nothing else', () => {
     const keys = [key(), partner];
     const version = realmKeyVersion(stateOf('sig-active', keys));
-    expect(realmKeyVersion(stateOf('sig-active', [...keys, cookie]))).toBe(version);
+    expect(realmKeyVersion(stateOf('sig-active', [...keys, cookie]))).toBe(
+      version
+    );
     for (const moved of [
       [key({ status: 'retired' }), partner],
       [key(), key({ ...partner, status: 'compromised' })],
@@ -293,10 +352,12 @@ describe('the state a key change is filed against (#1510)', () => {
   });
 
   it('is found in the realm alone', async () => {
-    await expect(loadRotationState(call([key()]), input('kid-of-another-realm'))).rejects.toThrow(
-      NotFoundError
-    );
-    await expect(loadRetirementState(call([key()]), input('gone'))).rejects.toThrow(NotFoundError);
+    await expect(
+      loadRotationState(call([key()]), input('kid-of-another-realm'))
+    ).rejects.toThrow(NotFoundError);
+    await expect(
+      loadRetirementState(call([key()]), input('gone'))
+    ).rejects.toThrow(NotFoundError);
   });
 
   it.each([
@@ -304,15 +365,23 @@ describe('the state a key change is filed against (#1510)', () => {
     ['a retired key', key({ status: 'retired' })],
     ['a compromised key', key({ status: 'compromised' })],
     ['a key its owner rotates', webhook],
-  ])('refuses to rotate %s before anything is filed', async (_what, refused) => {
-    await expect(loadRotationState(call([refused]), input(refused.kid))).rejects.toThrow(
-      RealmKeyConflictError
-    );
-  });
+  ])(
+    'refuses to rotate %s before anything is filed',
+    async (_what, refused) => {
+      await expect(
+        loadRotationState(call([refused]), input(refused.kid))
+      ).rejects.toThrow(RealmKeyConflictError);
+    }
+  );
 
   it('takes a key of plain ML-DSA tokens for a retirement', async () => {
-    const plain = key({ purpose: 'ml_dsa_token_signing', algorithm: 'ML-DSA-65' });
-    await expect(loadRetirementState(call([plain]), input(plain.kid))).resolves.toMatchObject({
+    const plain = key({
+      purpose: 'ml_dsa_token_signing',
+      algorithm: 'ML-DSA-65',
+    });
+    await expect(
+      loadRetirementState(call([plain]), input(plain.kid))
+    ).resolves.toMatchObject({
       key: { kid: plain.kid },
     });
   });
@@ -320,11 +389,14 @@ describe('the state a key change is filed against (#1510)', () => {
   it.each([
     ['a compromised key', key({ status: 'compromised' })],
     ['a key of another purpose', cookie],
-  ])('refuses to retire %s before anything is filed', async (_what, refused) => {
-    await expect(loadRetirementState(call([refused]), input(refused.kid))).rejects.toThrow(
-      RealmKeyConflictError
-    );
-  });
+  ])(
+    'refuses to retire %s before anything is filed',
+    async (_what, refused) => {
+      await expect(
+        loadRetirementState(call([refused]), input(refused.kid))
+      ).rejects.toThrow(RealmKeyConflictError);
+    }
+  );
 });
 
 describe('what an approver is shown of a key change (#1510)', () => {
@@ -344,7 +416,11 @@ describe('what an approver is shown of a key change (#1510)', () => {
 
   it('names the exact key of a rotation, the rest of its purpose, and when the next one signs', async () => {
     const waiting = key({ kid: 'sig-next', status: 'next', activateAt: null });
-    const shown = await rendered('keys.rotate', 'sig-active', [key(), partner, waiting]);
+    const shown = await rendered('keys.rotate', 'sig-active', [
+      key(),
+      partner,
+      waiting,
+    ]);
     expect(shown?.fields?.slice(0, 5)).toEqual([
       { label: 'key id (kid)', value: 'sig-active' },
       { label: 'algorithm', value: 'ES384' },
@@ -366,25 +442,42 @@ describe('what an approver is shown of a key change (#1510)', () => {
     const values = Object.fromEntries(
       (shown?.fields ?? []).map(({ label, value }) => [label, value])
     );
-    expect(values['effect on tokens']).toContain('every token they signed is refused');
-    expect(values['effect on sessions']).toMatch(/used since 2026-11-\d\dT[\d:.]+Z ends/);
+    expect(values['effect on tokens']).toContain(
+      'every token they signed is refused'
+    );
+    expect(values['effect on sessions']).toMatch(
+      /used since 2026-11-\d\dT[\d:.]+Z ends/
+    );
     expect(values['replacement']).toContain('signs in their place at once');
     expect(values['before the next restart']).toContain('JWT_PRIVATE_KEY');
   });
 
   it('says that no session ends with a key that never signed', async () => {
-    const waiting = key({ kid: 'sig-next', status: 'next', pairId: null, activateAt: null });
-    const shown = await rendered('keys.retire', 'sig-next', [key({ pairId: null }), waiting]);
+    const waiting = key({
+      kid: 'sig-next',
+      status: 'next',
+      pairId: null,
+      activateAt: null,
+    });
+    const shown = await rendered('keys.retire', 'sig-next', [
+      key({ pairId: null }),
+      waiting,
+    ]);
     const values = Object.fromEntries(
       (shown?.fields ?? []).map(({ label, value }) => [label, value])
     );
-    expect(values['effect on sessions']).toContain('no session and no refresh token ends');
+    expect(values['effect on sessions']).toContain(
+      'no session and no refresh token ends'
+    );
     expect(values['replacement']).toContain('None is needed');
   });
 
   it('stays inside what an approval can show, for the longest key id', async () => {
     const long = 'k'.repeat(255);
-    const shown = await rendered('keys.retire', long, [key({ kid: long }), partner]);
+    const shown = await rendered('keys.retire', long, [
+      key({ kid: long }),
+      partner,
+    ]);
     for (const { label, value } of shown?.fields ?? []) {
       expect(label.length).toBeLessThanOrEqual(100);
       expect(value.length).toBeLessThanOrEqual(1000);

@@ -39,7 +39,12 @@ const VERIFIED_CLIENT = {
 
 const PARAMS = {
   scopes: [
-    { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+    {
+      scope: 'openid',
+      text: 'Verify your identity',
+      sensitive: false,
+      dangerous: false,
+    },
     { scope: 'notes:read', sensitive: true, dangerous: false },
     {
       scope: 'write:notes',
@@ -99,7 +104,8 @@ function attribute(element: Element, name: string): string | undefined {
 /** The elements of `html` that hold attribute `name`, in document order. */
 function elementsWith(html: string, name: string): Element[] {
   return [...walk(parse(html))].filter(
-    (node): node is Element => isElement(node) && attribute(node, name) !== undefined
+    (node): node is Element =>
+      isElement(node) && attribute(node, name) !== undefined
   );
 }
 
@@ -113,7 +119,10 @@ function only(html: string, name: string): Element {
 /** The text of `node`, as a reader meets it, its runs of white space as one space. */
 function textOf(node: Node): string {
   return [...walk(node)]
-    .filter((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text')
+    .filter(
+      (child): child is DefaultTreeAdapterMap['textNode'] =>
+        child.nodeName === '#text'
+    )
     .map((child) => child.value)
     .join('')
     .replace(/\s+/g, ' ')
@@ -123,7 +132,10 @@ function textOf(node: Node): string {
 /** The words of `node`, each block of it apart: its text nodes joined by a space. */
 function wordsOf(node: Node): string {
   return [...walk(node)]
-    .filter((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text')
+    .filter(
+      (child): child is DefaultTreeAdapterMap['textNode'] =>
+        child.nodeName === '#text'
+    )
     .map((child) => child.value)
     .join(' ')
     .replace(/\s+/g, ' ')
@@ -131,10 +143,16 @@ function wordsOf(node: Node): string {
 }
 
 /** The block that names the client, and the texts in it, in the order a reader meets them. */
-function clientBlock(html: string): { readonly block: Element; readonly texts: string[] } {
+function clientBlock(html: string): {
+  readonly block: Element;
+  readonly texts: string[];
+} {
   const block = only(html, 'data-client');
   const texts = [...walk(block)]
-    .filter((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text')
+    .filter(
+      (child): child is DefaultTreeAdapterMap['textNode'] =>
+        child.nodeName === '#text'
+    )
     .map((child) => child.value.trim())
     .filter((text) => text !== '');
   return { block, texts };
@@ -163,16 +181,24 @@ describe('the consent screen', () => {
     expect(attribute(lead, 'data-client-lead')).toBe('verified');
     expect(textOf(lead)).toBe('app.example.com');
     // The registrable domain is the strong part of the line.
-    expect(html).toMatch(/data-client-lead="verified">.*<strong[^>]*>example\.com<\/strong><\/p>/s);
-    expect(textOf(block)).toContain('The app publishes its details at this address.');
-    expect(textOf(block)).toContain('After your choice you continue to app.example.com');
+    expect(html).toMatch(
+      /data-client-lead="verified">.*<strong[^>]*>example\.com<\/strong><\/p>/s
+    );
+    expect(textOf(block)).toContain(
+      'The app publishes its details at this address.'
+    );
+    expect(textOf(block)).toContain(
+      'After your choice you continue to app.example.com'
+    );
     // No logo: none comes from a URL a client supplied.
     expect(html.slice(html.indexOf('data-client'))).not.toMatch(/<img/);
   });
 
   it('shows the whole client id URL under the domain when the read carries it, as text (#917)', async () => {
     const clientIdUrl = 'https://app.example.com:8443/~alice/client.json?v=2';
-    const html = await page(read({ client: { ...VERIFIED_CLIENT, clientIdUrl } }));
+    const html = await page(
+      read({ client: { ...VERIFIED_CLIENT, clientIdUrl } })
+    );
     const { block, texts } = clientBlock(html);
     expect(texts.slice(0, 2)).toEqual(['app.', 'example.com']);
     expect(textOf(only(html, 'data-client-id-url'))).toBe(
@@ -180,8 +206,12 @@ describe('the consent screen', () => {
     );
     expect(textOf(block)).not.toContain('at this address');
     // After the domain, before where the code goes and the name the app gave itself.
-    expect(texts.indexOf(clientIdUrl)).toBeGreaterThan(texts.indexOf('example.com'));
-    expect(texts.indexOf(clientIdUrl)).toBeLessThan(texts.indexOf('Example Notes'));
+    expect(texts.indexOf(clientIdUrl)).toBeGreaterThan(
+      texts.indexOf('example.com')
+    );
+    expect(texts.indexOf(clientIdUrl)).toBeLessThan(
+      texts.indexOf('Example Notes')
+    );
     // Never a link: whoever publishes the document chose the address.
     expect(html).not.toContain(`href="${clientIdUrl}`);
     expect(elementsWith(await page(read()), 'data-client-id-url')).toEqual([]);
@@ -189,11 +219,20 @@ describe('the consent screen', () => {
 
   it('keeps the shared-hosting warning above the client id URL, however long that is', async () => {
     const clientIdUrl = `https://app.example.com/client.json?${'x'.repeat(1900)}`;
-    const verifiedDomain = { ...VERIFIED_CLIENT.verifiedDomain, sharedHosting: true };
-    const html = await page(read({ client: { ...VERIFIED_CLIENT, verifiedDomain, clientIdUrl } }));
+    const verifiedDomain = {
+      ...VERIFIED_CLIENT.verifiedDomain,
+      sharedHosting: true,
+    };
+    const html = await page(
+      read({ client: { ...VERIFIED_CLIENT, verifiedDomain, clientIdUrl } })
+    );
     expect(html).toContain(clientIdUrl);
-    expect(html.indexOf('data-shared-hosting')).toBeGreaterThan(html.indexOf('data-client-lead'));
-    expect(html.indexOf('data-shared-hosting')).toBeLessThan(html.indexOf('data-client-id-url'));
+    expect(html.indexOf('data-shared-hosting')).toBeGreaterThan(
+      html.indexOf('data-client-lead')
+    );
+    expect(html.indexOf('data-shared-hosting')).toBeLessThan(
+      html.indexOf('data-client-id-url')
+    );
   });
 
   it('renders a client id URL that breaks the contract as plain text', async () => {
@@ -233,7 +272,9 @@ describe('the consent screen', () => {
     const name = texts.indexOf('Example Notes');
     expect(domain).toBe(1);
     expect(name).toBeGreaterThan(domain);
-    expect(textOf(only(html, 'data-declared-name'))).toBe('Name given by the app: Example Notes');
+    expect(textOf(only(html, 'data-declared-name'))).toBe(
+      'Name given by the app: Example Notes'
+    );
     expect(html).toMatch(/<bdi[^>]*>Example Notes<\/bdi>/);
     // Never in the heading, nor in the tab's title.
     expect(html).not.toMatch(/<h1[^>]*>[^<]*Example Notes/);
@@ -242,7 +283,13 @@ describe('the consent screen', () => {
 
   it('names an admin-registered client as verified by the operator', async () => {
     const html = await page(
-      read({ client: { ...VERIFIED_CLIENT, kind: 'admin_registered', declaredName: undefined } })
+      read({
+        client: {
+          ...VERIFIED_CLIENT,
+          kind: 'admin_registered',
+          declaredName: undefined,
+        },
+      })
     );
     expect(textOf(clientBlock(html).block)).toContain(
       'The operator of this service verified this address.'
@@ -263,7 +310,9 @@ describe('the consent screen', () => {
     );
     const { block, texts } = clientBlock(html);
     expect(texts[0]).toBe('Unverified app');
-    expect(attribute(only(html, 'data-client-lead'), 'data-client-lead')).toBe('unverified');
+    expect(attribute(only(html, 'data-client-lead'), 'data-client-lead')).toBe(
+      'unverified'
+    );
     expect(textOf(block)).toContain(
       'This service could not verify who runs this app. Continue only if you trust where it sends you.'
     );
@@ -278,7 +327,11 @@ describe('the consent screen', () => {
   it('shows a loopback redirect as "this device", with a warning', async () => {
     const html = await page(
       read({
-        client: { kind: 'unverified', redirect: { target: 'this_device' }, newClient: false },
+        client: {
+          kind: 'unverified',
+          redirect: { target: 'this_device' },
+          newClient: false,
+        },
       })
     );
     const text = textOf(clientBlock(html).block);
@@ -294,7 +347,10 @@ describe('the consent screen', () => {
   it('names a native app by its scheme', async () => {
     const html = await page(
       read({
-        client: { ...VERIFIED_CLIENT, redirect: { target: 'app', scheme: 'com.example.notes' } },
+        client: {
+          ...VERIFIED_CLIENT,
+          redirect: { target: 'app', scheme: 'com.example.notes' },
+        },
       })
     );
     expect(textOf(only(html, 'data-redirect'))).toBe(
@@ -303,7 +359,9 @@ describe('the consent screen', () => {
   });
 
   it('shows the "Newly registered app" badge while the read says it applies', async () => {
-    const fresh = await page(read({ client: { ...VERIFIED_CLIENT, newClient: true } }));
+    const fresh = await page(
+      read({ client: { ...VERIFIED_CLIENT, newClient: true } })
+    );
     expect(wordsOf(only(fresh, 'data-new-client'))).toBe(
       'Newly registered app It registered itself recently. Check the address above before you allow it.'
     );
@@ -344,7 +402,9 @@ describe('the consent screen', () => {
         },
       })
     );
-    expect(textOf(only(ascii, 'data-client-lead'))).toBe('login.xn--pple-43d.com');
+    expect(textOf(only(ascii, 'data-client-lead'))).toBe(
+      'login.xn--pple-43d.com'
+    );
     // A read that broke the contract and sent the Unicode form is shown in ASCII all the same.
     const unicode = await page(
       read({
@@ -359,8 +419,12 @@ describe('the consent screen', () => {
         },
       })
     );
-    expect(textOf(only(unicode, 'data-client-lead'))).toBe('login.xn--pple-43d.com');
-    expect(textOf(only(unicode, 'data-redirect'))).toContain('xn--pple-43d.com');
+    expect(textOf(only(unicode, 'data-client-lead'))).toBe(
+      'login.xn--pple-43d.com'
+    );
+    expect(textOf(only(unicode, 'data-redirect'))).toContain(
+      'xn--pple-43d.com'
+    );
     expect(unicode).not.toContain('\u0430pple');
   });
 
@@ -379,18 +443,21 @@ describe('the consent screen', () => {
     );
     const lead = only(html, 'data-client-lead');
     expect(textOf(lead)).toBe('evilexample.com');
-    expect([...walk(lead)].filter(isElement).map((element) => element.tagName)).toEqual(['p']);
+    expect(
+      [...walk(lead)].filter(isElement).map((element) => element.tagName)
+    ).toEqual(['p']);
   });
 
   it('renders a name with markup or bidirectional characters as plain text', async () => {
     const name = '<img src=x onerror=alert(1)>Notes\u202Eexe.txt\u2066';
-    const html = await page(read({ client: { ...VERIFIED_CLIENT, declaredName: name } }));
+    const html = await page(
+      read({ client: { ...VERIFIED_CLIENT, declaredName: name } })
+    );
     const declared = only(html, 'data-declared-name');
     // The markup is text: no element came of it.
-    expect([...walk(declared)].filter(isElement).map((element) => element.tagName)).toEqual([
-      'p',
-      'bdi',
-    ]);
+    expect(
+      [...walk(declared)].filter(isElement).map((element) => element.tagName)
+    ).toEqual(['p', 'bdi']);
     expect(html).not.toMatch(/<img/);
     // The override and the isolate are written out, so they reorder nothing.
     expect(textOf(declared)).toBe(
@@ -421,7 +488,9 @@ describe('the consent screen', () => {
     );
     const { block, texts } = clientBlock(html);
     expect(texts[0]).toBe('https://rp.example.org');
-    expect(textOf(block)).toContain('Verified through a federation this service trusts.');
+    expect(textOf(block)).toContain(
+      'Verified through a federation this service trusts.'
+    );
     expect(textOf(block)).toContain(
       'Trust mark https://trust.example.org/marks/certified from https://trust.example.org'
     );
@@ -448,7 +517,9 @@ describe('the consent screen', () => {
       'Change and delete your notes High risk write:notes'
     );
     expect(
-      elementsWith(html, 'data-dangerous').map((scope) => attribute(scope, 'data-scope'))
+      elementsWith(html, 'data-dangerous').map((scope) =>
+        attribute(scope, 'data-scope')
+      )
     ).toEqual(['write:notes']);
     expect(html).toContain(
       'High-risk access lets the app make changes or act for you. Allow it only if you expect it.'
@@ -464,12 +535,18 @@ describe('the consent screen', () => {
   });
 
   it('shows the token audience: the resources named by the app, the operator’s, or the app', async () => {
-    const resources = await page(read({ params: { resources: ['https://notes.example.com/'] } }));
+    const resources = await page(
+      read({ params: { resources: ['https://notes.example.com/'] } })
+    );
     expect(elementsWith(resources, 'data-resource').map(textOf)).toEqual([
       'https://notes.example.com/ (named by the app)',
     ]);
     const audience = await page(
-      read({ params: { audience: ['https://api.example.com', 'urn:example:billing'] } })
+      read({
+        params: {
+          audience: ['https://api.example.com', 'urn:example:billing'],
+        },
+      })
     );
     expect(elementsWith(audience, 'data-audience').map(textOf)).toEqual([
       'https://api.example.com',
@@ -480,7 +557,9 @@ describe('the consent screen', () => {
   });
 
   it('says an AI agent is one, in QAuth’s words, and how long it may keep working', async () => {
-    const lifespan = await page(read({ params: { agent: { max_lifespan: 93_600 } } }));
+    const lifespan = await page(
+      read({ params: { agent: { max_lifespan: 93_600 } } })
+    );
     expect(wordsOf(only(lifespan, 'data-agent'))).toBe(
       'This app is an AI agent. It may keep working until you revoke it, or until 1 day and 2 hours after you signed in, whichever comes first.'
     );
@@ -493,30 +572,44 @@ describe('the consent screen', () => {
 
   it('posts Allow and Deny from one form, with the step’s CSRF value and the remember box', async () => {
     const html = await page(read());
-    const answering = forms(html).filter((form) => form.includes(`value="${CONSENT}"`));
+    const answering = forms(html).filter((form) =>
+      form.includes(`value="${CONSENT}"`)
+    );
     expect(answering).toHaveLength(1);
     const form = answering[0] as string;
     expect(form).toContain(`action="${ANSWER}"`);
     expect(form).toContain('method="post"');
     expect(form).toMatch(/enctype="application\/x-www-form-urlencoded"/i);
-    expect(form).toContain('name="csrf" value="Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0"');
+    expect(form).toContain(
+      'name="csrf" value="Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0"'
+    );
     // Sent as a plain form, never by the script.
     expect(form).not.toContain('data-answer');
     const button = (value: string) =>
-      new RegExp(`<button type="submit" value="${value}"[^>]*name="decision">`).exec(form)?.[0];
-    expect(form).toMatch(/<button type="submit" value="deny"[^>]*name="decision">Deny<\/button>/);
-    expect(form).toMatch(/<button type="submit" value="allow"[^>]*name="decision">Allow<\/button>/);
+      new RegExp(
+        `<button type="submit" value="${value}"[^>]*name="decision">`
+      ).exec(form)?.[0];
+    expect(form).toMatch(
+      /<button type="submit" value="deny"[^>]*name="decision">Deny<\/button>/
+    );
+    expect(form).toMatch(
+      /<button type="submit" value="allow"[^>]*name="decision">Allow<\/button>/
+    );
     // The same size: neither is the smaller choice.
     expect(button('deny')).toContain('min-h-9 px-4 py-1.5 text-sm');
     expect(button('allow')).toContain('min-h-9 px-4 py-1.5 text-sm');
     // Deny comes first and has the same size as Allow: no smaller, hidden or disabled choice.
-    expect(form.indexOf('value="deny"')).toBeLessThan(form.indexOf('value="allow"'));
+    expect(form.indexOf('value="deny"')).toBeLessThan(
+      form.indexOf('value="allow"')
+    );
     expect(form).not.toMatch(/<button[^>]*(disabled|hidden|size)=/);
     const box = /<input[^>]*name="remember"[^>]*>/.exec(form)?.[0] ?? '';
     expect(box).toContain('type="checkbox"');
     expect(box).toContain('value="true"');
     expect(box).toContain('checked=""');
-    expect(form).toMatch(/<label[^>]*for="consent-remember"[^>]*>.*Remember this decision/s);
+    expect(form).toMatch(
+      /<label[^>]*for="consent-remember"[^>]*>.*Remember this decision/s
+    );
   });
 
   it('leaves "Remember this decision" unchecked when the read says so', async () => {
@@ -526,17 +619,29 @@ describe('the consent screen', () => {
   });
 
   it('offers the account switches the read offers, and names the account once the script reads it', async () => {
-    const html = await page(read({ alternatives: ['identifier', 'add_account'] }));
-    expect(html).toMatch(/<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>Signed in as <strong/);
-    const notYou = forms(html).filter((form) => form.includes(`value="${urn('identifier')}"`));
+    const html = await page(
+      read({ alternatives: ['identifier', 'add_account'] })
+    );
+    expect(html).toMatch(
+      /<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>Signed in as <strong/
+    );
+    const notYou = forms(html).filter((form) =>
+      form.includes(`value="${urn('identifier')}"`)
+    );
     expect(notYou).toHaveLength(1);
     expect(notYou[0]).toContain('>Not you? Sign out</button>');
-    const another = forms(html).filter((form) => form.includes(`value="${urn('add_account')}"`));
+    const another = forms(html).filter((form) =>
+      form.includes(`value="${urn('add_account')}"`)
+    );
     expect(another[0]).toContain('>Use another account</button>');
     // The script that fills in the account, from the realm origin.
-    expect(html).toContain('<script src="/ui/assets/sign-in-S1gN1nHa.js" defer=""></script>');
+    expect(html).toContain(
+      '<script src="/ui/assets/sign-in-S1gN1nHa.js" defer=""></script>'
+    );
     // And the one that holds Allow back while the page is not in front of the person.
-    expect(html).toContain('<script src="/ui/assets/consent-C0ns3ntA.js" defer=""></script>');
+    expect(html).toContain(
+      '<script src="/ui/assets/consent-C0ns3ntA.js" defer=""></script>'
+    );
 
     const none = await page(read());
     expect(none).not.toContain('Not you?');
@@ -549,7 +654,9 @@ describe('the consent screen', () => {
     const html = await page(read({ client }));
     expect(clientBlock(html).texts[1]).toBe('example.com');
     expect(elementsWith(html, 'data-redirect')).toEqual([]);
-    expect(forms(html).some((form) => form.includes('value="allow"'))).toBe(true);
+    expect(forms(html).some((form) => form.includes('value="allow"'))).toBe(
+      true
+    );
   });
 
   it('shows the error page for a read that holds no params of its step', async () => {

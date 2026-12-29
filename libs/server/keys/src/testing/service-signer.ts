@@ -5,11 +5,17 @@ import type { JWK } from 'jose';
 
 import { createInProcessSigner } from '../lib/in-process-signer';
 import { createKeyFactory } from '../lib/key-factory';
-import { createPublishedKeyReader, type PublishedKeyReader } from '../lib/published-keys';
+import {
+  createPublishedKeyReader,
+  type PublishedKeyReader,
+} from '../lib/published-keys';
 import type { Signer } from '../lib/signer';
 import { KEK_A, localProvider } from './keks';
 import { createMemoryKeyStore } from './memory-key-store';
-import { createMemorySignerStore, type MemorySignerStore } from './memory-signer-store';
+import {
+  createMemorySignerStore,
+  type MemorySignerStore,
+} from './memory-signer-store';
 import { testCertificateFor } from './test-certificate';
 
 /**
@@ -51,7 +57,9 @@ export async function createServiceSigner(
   options: { readonly hybrid?: boolean } = {}
 ): Promise<ServiceSigner> {
   const hybrid = options.hybrid === true;
-  const enabled = hybrid ? (['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const) : (['EdDSA'] as const);
+  const enabled = hybrid
+    ? (['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const)
+    : (['EdDSA'] as const);
   const keys = createMemoryKeyStore();
   const kekProvider = localProvider({ KEK: KEK_A });
   const factory = createKeyFactory({
@@ -76,8 +84,12 @@ export async function createServiceSigner(
     realmId: SERVICE_REALM,
     purpose: 'oid4vp_request_signing',
   });
-  const store = createMemorySignerStore(keys, { [SERVICE_REALM]: SERVICE_ISSUER });
-  store.upstreamClients.set(`${SERVICE_REALM}/${SERVICE_PROVIDER}`, { clientId: 'qauth-rp' });
+  const store = createMemorySignerStore(keys, {
+    [SERVICE_REALM]: SERVICE_ISSUER,
+  });
+  store.upstreamClients.set(`${SERVICE_REALM}/${SERVICE_PROVIDER}`, {
+    clientId: 'qauth-rp',
+  });
   const signer = createInProcessSigner({
     store,
     kekProvider,
@@ -90,6 +102,8 @@ export async function createServiceSigner(
     store,
     publishedKeys: createPublishedKeyReader(store, { now: () => SERVICE_NOW }),
     webhookSecret: defined(webhook).secret as string,
-    verifierChain: [testCertificateFor(publicKeyOf(defined(verifier).publicJwk))],
+    verifierChain: [
+      testCertificateFor(publicKeyOf(defined(verifier).publicJwk)),
+    ],
   };
 }

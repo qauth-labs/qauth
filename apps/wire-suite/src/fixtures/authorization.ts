@@ -1,7 +1,11 @@
 import { randomBytes } from 'node:crypto';
 
 import type { SeededClient } from '../config';
-import { type AuthorizationResponse, Browser, type BrowserCredentials } from '../helpers/browser';
+import {
+  type AuthorizationResponse,
+  Browser,
+  type BrowserCredentials,
+} from '../helpers/browser';
 import { call, operationUrl } from '../helpers/operations';
 import { createPkcePair, type PkcePair } from '../helpers/pkce';
 import { basicAuthorization, confidentialClient } from './clients';
@@ -104,7 +108,9 @@ export async function consentedBrowser(): Promise<SignedInBrowser> {
   const session = await newBrowser();
   const response = await authorizeAs(session, authorizationRequest());
   if (!response.params.get('code')) {
-    throw new Error(`the first authorization returned no code: ${response.url.href}`);
+    throw new Error(
+      `the first authorization returned no code: ${response.url.href}`
+    );
   }
   return session;
 }
@@ -128,7 +134,8 @@ export async function issueCode(
   const request = authorizationRequest(overrides);
   const response = await authorizeAs(session, request);
   const code = response.params.get('code');
-  if (!code) throw new Error(`the authorization returned no code: ${response.url.href}`);
+  if (!code)
+    throw new Error(`the authorization returned no code: ${response.url.href}`);
   return { code, request, response };
 }
 
@@ -185,14 +192,20 @@ export type TokenResponse = Record<string, unknown> & {
  *
  * @throws when the status is not 200 or the body is not a JSON object with an `access_token`
  */
-export async function readTokenResponse(response: Response): Promise<TokenResponse> {
+export async function readTokenResponse(
+  response: Response
+): Promise<TokenResponse> {
   const text = await response.text();
   if (response.status !== 200) {
-    throw new Error(`the token endpoint answered ${response.status}: ${text.slice(0, 500)}`);
+    throw new Error(
+      `the token endpoint answered ${response.status}: ${text.slice(0, 500)}`
+    );
   }
   const body = JSON.parse(text) as Record<string, unknown>;
   if (typeof body['access_token'] !== 'string') {
-    throw new Error(`the token response has no access_token: ${text.slice(0, 500)}`);
+    throw new Error(
+      `the token response has no access_token: ${text.slice(0, 500)}`
+    );
   }
   return body as TokenResponse;
 }

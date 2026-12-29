@@ -69,7 +69,8 @@ export const approval = defineStep({
     operation: object(
       {
         id: matching(z.string().min(3).max(128), OPERATION_ID_PATTERN).meta({
-          description: 'The operation id of the admin API, such as `keys.rotate`.',
+          description:
+            'The operation id of the admin API, such as `keys.rotate`.',
         }),
         headline: displayText(
           'server',
@@ -89,7 +90,11 @@ export const approval = defineStep({
       {
         type: constant('quote', 'Quoted text, never part of the operation.'),
         source: constant('requester', 'Who wrote it: the requester.'),
-        text: displayText('declared', 4000, `The requester's words. ${ESCAPE_RULE}`),
+        text: displayText(
+          'declared',
+          4000,
+          `The requester's words. ${ESCAPE_RULE}`
+        ),
       },
       'The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none.'
     ).optional(),

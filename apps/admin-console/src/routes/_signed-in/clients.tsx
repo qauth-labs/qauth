@@ -17,7 +17,11 @@ import {
   useClientStatusName,
   useEnvironmentName,
 } from '../../components/clients';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { FIELD_CLASS } from '../../components/realm-policy';
 import { SdkEmptyState } from '../../components/sdk-empty-state';
 import { usersHref } from '../../components/users';
@@ -53,7 +57,11 @@ export const Route = createFileRoute('/_signed-in/clients')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.clients.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.clients.title')) },
+      ],
+    };
   },
   component: ClientsPage,
 });
@@ -64,7 +72,10 @@ function ClientsPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="clients">
-      <section aria-labelledby="clients-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="clients-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="clients-heading"
           heading={t('admin.clients.heading')}
@@ -73,7 +84,10 @@ function ClientsPage() {
         {data.kind === 'shown' ? (
           <ClientsScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.clients.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.clients.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -114,7 +128,9 @@ function ClientsScreen({
         <SdkEmptyState
           screen={EMPTY_STATE}
           values={{
-            ...(data.realm.issuer === null ? {} : { issuer: data.realm.issuer }),
+            ...(data.realm.issuer === null
+              ? {}
+              : { issuer: data.realm.issuer }),
             realmId: data.realm.id,
           }}
         />
@@ -123,22 +139,40 @@ function ClientsScreen({
           <ClientSearch data={data} view={view} />
           {data.clients.length === 0 ? (
             <Text>
-              {searched ? t('admin.clients.none-match') : t('admin.clients.none-on-page')}
+              {searched
+                ? t('admin.clients.none-match')
+                : t('admin.clients.none-on-page')}
             </Text>
           ) : (
-            <ClientList clients={data.clients} ceiling={data.ceiling} view={view} />
+            <ClientList
+              clients={data.clients}
+              ceiling={data.ceiling}
+              view={view}
+            />
           )}
           {data.read > data.clients.length ? (
             <Text className="text-muted-foreground text-sm">
-              {t('admin.clients.filtered-page', { count: data.read - data.clients.length })}
+              {t('admin.clients.filtered-page', {
+                count: data.read - data.clients.length,
+              })}
             </Text>
           ) : null}
-          <nav aria-label={t('admin.clients.pages')} className="flex flex-wrap gap-4">
+          <nav
+            aria-label={t('admin.clients.pages')}
+            className="flex flex-wrap gap-4"
+          >
             {data.firstPage ? null : (
-              <Link href={usersHref(view, '/clients', query)}>{t('admin.clients.first-page')}</Link>
+              <Link href={usersHref(view, '/clients', query)}>
+                {t('admin.clients.first-page')}
+              </Link>
             )}
             {data.nextCursor === null ? null : (
-              <Link href={usersHref(view, '/clients', { ...query, cursor: data.nextCursor })}>
+              <Link
+                href={usersHref(view, '/clients', {
+                  ...query,
+                  cursor: data.nextCursor,
+                })}
+              >
                 {t('admin.clients.next-page')}
               </Link>
             )}
@@ -150,7 +184,13 @@ function ClientsScreen({
 }
 
 /** The search box and the filters: a `GET` form to this page. */
-function ClientSearch({ data, view }: { readonly data: ShownClients; readonly view: ConsoleView }) {
+function ClientSearch({
+  data,
+  view,
+}: {
+  readonly data: ShownClients;
+  readonly view: ConsoleView;
+}) {
   const { t } = useTranslator();
   const kindName = useClientKindName();
   const statusName = useClientStatusName();
@@ -198,7 +238,9 @@ function ClientSearch({ data, view }: { readonly data: ShownClients; readonly vi
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-status`}>{t('admin.clients.filter.status')}</Label>
+          <Label htmlFor={`${id}-status`}>
+            {t('admin.clients.filter.status')}
+          </Label>
           <select
             id={`${id}-status`}
             name="status"
@@ -215,11 +257,16 @@ function ClientSearch({ data, view }: { readonly data: ShownClients; readonly vi
         </div>
       </div>
       <div className="flex flex-wrap gap-4">
-        <button type="submit" className={buttonVariants({ variant: 'outline' })}>
+        <button
+          type="submit"
+          className={buttonVariants({ variant: 'outline' })}
+        >
           {t('admin.clients.search.submit')}
         </button>
         {Object.keys(filters).length === 0 ? null : (
-          <Link href={usersHref(view, '/clients')}>{t('admin.clients.search.clear')}</Link>
+          <Link href={usersHref(view, '/clients')}>
+            {t('admin.clients.search.clear')}
+          </Link>
         )}
       </div>
     </form>
@@ -246,7 +293,9 @@ function ClientList({
       {clients.map((client) => {
         const status = clientStatusOf(client);
         const environment =
-          ceiling === null ? client.environment : stricterEnvironment(client.environment, ceiling);
+          ceiling === null
+            ? client.environment
+            : stricterEnvironment(client.environment, ceiling);
         return (
           <li
             key={client.id}
@@ -255,7 +304,10 @@ function ClientList({
             className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
           >
             <div className="flex min-w-0 flex-col gap-0.5">
-              <Link href={usersHref(view, clientPath(client.id))} className="font-medium">
+              <Link
+                href={usersHref(view, clientPath(client.id))}
+                className="font-medium"
+              >
                 {client.name}
               </Link>
               <code className="text-muted-foreground font-mono text-xs wrap-anywhere">
@@ -271,7 +323,9 @@ function ClientList({
               <br />
               {client.lastUsedAt === null
                 ? t('admin.clients.never-used')
-                : t('admin.clients.last-used', { time: time(client.lastUsedAt) })}
+                : t('admin.clients.last-used', {
+                    time: time(client.lastUsedAt),
+                  })}
             </p>
           </li>
         );

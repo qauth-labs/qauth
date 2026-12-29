@@ -54,7 +54,12 @@ scenarios:
     signIn: false
     open: '{passkeyApp}/'
     setup:
-      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+      - run:
+          [
+            node,
+            apps/ui-checks/scripts/new-passkey.mjs,
+            dist/ui-checks/passkey.json,
+          ]
   # A second admin declines.
   declines:
     given:
@@ -77,7 +82,12 @@ scenarios:
     signIn: false
     open: '{passkeyApp}/'
     setup:
-      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+      - run:
+          [
+            node,
+            apps/ui-checks/scripts/new-passkey.mjs,
+            dist/ui-checks/passkey.json,
+          ]
   # A link that cannot be used. The stub has no start, so the walk opens the address the server sends to.
   refusedLink:
     given:

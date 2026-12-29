@@ -11,7 +11,15 @@ import { randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { DbClient } from '../db';
 import { realms } from '../schema/core';
@@ -87,7 +95,10 @@ describe("users.delete's functions (real Postgres, #681)", () => {
       {
         providerType: 'password',
         externalSub: `${randomUUID()}@example.com`,
-        credentialData: { password_hash: '$argon2id$hash', email_verified: true },
+        credentialData: {
+          password_hash: '$argon2id$hash',
+          email_verified: true,
+        },
       }
     );
   }
@@ -122,7 +133,10 @@ describe("users.delete's functions (real Postgres, #681)", () => {
     );
   }
 
-  async function countOf(table: (typeof ACCOUNT_TABLES)[number], userId: string): Promise<number> {
+  async function countOf(
+    table: (typeof ACCOUNT_TABLES)[number],
+    userId: string
+  ): Promise<number> {
     const { rows } = await pool().query<{ count: number }>(
       `SELECT count(*)::int AS count FROM ${table} WHERE user_id = $1`,
       [userId]
@@ -131,7 +145,9 @@ describe("users.delete's functions (real Postgres, #681)", () => {
   }
 
   /** Run `work` in one transaction, as the admin pipeline runs a handler. */
-  async function inTransaction<T>(work: (tx: DbClient) => Promise<T>): Promise<T> {
+  async function inTransaction<T>(
+    work: (tx: DbClient) => Promise<T>
+  ): Promise<T> {
     return db().transaction(async (tx) => work(tx));
   }
 
@@ -166,16 +182,22 @@ describe("users.delete's functions (real Postgres, #681)", () => {
     const users = createUsersRepository(db());
 
     await inTransaction(async (tx) => {
-      expect(await users.lockForDeletion(realmId, randomUUID(), tx)).toBe(false);
+      expect(await users.lockForDeletion(realmId, randomUUID(), tx)).toBe(
+        false
+      );
       expect(await users.deleteAccount(realmId, randomUUID(), tx)).toBe(false);
-      expect(await users.lockForDeletion(realmId, elsewhere.id, tx)).toBe(false);
+      expect(await users.lockForDeletion(realmId, elsewhere.id, tx)).toBe(
+        false
+      );
       expect(await users.deleteAccount(realmId, elsewhere.id, tx)).toBe(false);
     });
     expect(await users.findById(otherRealm, elsewhere.id)).toBeDefined();
 
     // Deleted once: the second call finds nothing.
     const once = await account(realmId);
-    await inTransaction(async (tx) => users.deleteAccount(realmId, once.id, tx));
+    await inTransaction(async (tx) =>
+      users.deleteAccount(realmId, once.id, tx)
+    );
     await inTransaction(async (tx) => {
       expect(await users.lockForDeletion(realmId, once.id, tx)).toBe(false);
       expect(await users.deleteAccount(realmId, once.id, tx)).toBe(false);
@@ -194,8 +216,12 @@ describe("users.delete's functions (real Postgres, #681)", () => {
     const users = createUsersRepository(db());
 
     await inTransaction(async (tx) => {
-      expect(await users.lockForDeletion(operator, created.userId, tx)).toBe(true);
-      expect(await users.deleteAccount(operator, created.userId, tx)).toBe(false);
+      expect(await users.lockForDeletion(operator, created.userId, tx)).toBe(
+        true
+      );
+      expect(await users.deleteAccount(operator, created.userId, tx)).toBe(
+        false
+      );
     });
     expect(await users.findById(operator, created.userId)).toMatchObject({
       isServiceAccount: true,
@@ -214,15 +240,19 @@ describe("users.delete's functions (real Postgres, #681)", () => {
     });
     const users = createUsersRepository(db());
 
-    expect(await inTransaction(async (tx) => users.deleteAccount(realmId, admin.id, tx))).toBe(
-      false
-    );
+    expect(
+      await inTransaction(async (tx) =>
+        users.deleteAccount(realmId, admin.id, tx)
+      )
+    ).toBe(false);
     expect(await users.findById(realmId, admin.id)).toBeDefined();
 
     await grants.revoke(realmId, grant.id);
-    expect(await inTransaction(async (tx) => users.deleteAccount(realmId, admin.id, tx))).toBe(
-      true
-    );
+    expect(
+      await inTransaction(async (tx) =>
+        users.deleteAccount(realmId, admin.id, tx)
+      )
+    ).toBe(true);
     expect(await users.findById(realmId, admin.id)).toBeUndefined();
   });
 
@@ -277,7 +307,9 @@ describe("users.delete's functions (real Postgres, #681)", () => {
     const realmId = await realm('delete-5');
     const doomed = await account(realmId);
     const users = createUsersRepository(db());
-    await inTransaction(async (tx) => users.deleteAccount(realmId, doomed.id, tx));
+    await inTransaction(async (tx) =>
+      users.deleteAccount(realmId, doomed.id, tx)
+    );
     expect(await createRealmsRepository(db()).findById(realmId)).toBeDefined();
   });
 });

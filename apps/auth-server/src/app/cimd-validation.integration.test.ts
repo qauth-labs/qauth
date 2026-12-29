@@ -6,7 +6,15 @@ import {
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -40,23 +48,29 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 // The production client's network edges: the fixture network while a test
 // sets one, the real ones otherwise.
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const real = actual['NODE_TRANSPORT'] as EgressTransport;
-  const current = (): EgressTransport => network.current ?? real;
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const VALIDATE = '/developer/v1-rc.1/cimd/validate';
 /** The most validations one developer may make per window in this suite. */
@@ -122,10 +136,12 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
     await resetE2eState(booted.app);
     net.dns.clear();
     net.dns.set('client.egress.test', [PUBLIC_ADDRESS]);
-    for (const { host, address } of [PRIVATE, LOOPBACK, LINK_LOCAL]) net.dns.set(host, [address]);
+    for (const { host, address } of [PRIVATE, LOOPBACK, LINK_LOCAL])
+      net.dns.set(host, [address]);
     // A name with one public and one private address: refused all the same.
     net.dns.set('mixed.egress.test', [PUBLIC_ADDRESS, PRIVATE.address]);
-    for (const server of [publicServer, ...refusedServers]) server.requests.length = 0;
+    for (const server of [publicServer, ...refusedServers])
+      server.requests.length = 0;
     publicServer.handler = (_req, _body, res) => {
       res.writeHead(200, {
         'content-type': 'application/json',
@@ -153,10 +169,16 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
   /** The developer portal's token of a new, verified account. */
   async function developerToken(): Promise<string> {
     const email = `cimd-${++accounts}-${Date.now()}@example.com`;
-    return developerPortalToken(app(), await registerPasswordAccount(app(), email));
+    return developerPortalToken(
+      app(),
+      await registerPasswordAccount(app(), email)
+    );
   }
 
-  function validate(url: string, token?: string): Promise<LightMyRequestResponse> {
+  function validate(
+    url: string,
+    token?: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: VALIDATE,
@@ -187,7 +209,9 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
           code: 'fetch_address_not_public',
           severity: 'error',
           field: 'url',
-          message: expect.stringMatching(/not public: a private, loopback, link-local/),
+          message: expect.stringMatching(
+            /not public: a private, loopback, link-local/
+          ),
         }),
       ]);
       for (const server of [publicServer, ...refusedServers])
@@ -216,7 +240,9 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
     expect(publicServer.requests).toHaveLength(PER_DEVELOPER);
     // Another developer has a count of their own.
-    expect((await validate(DOCUMENT_URL, await developerToken())).statusCode).toBe(200);
+    expect(
+      (await validate(DOCUMENT_URL, await developerToken())).statusCode
+    ).toBe(200);
   });
 
   it('answers findings only: never the document, its members or its headers', async () => {
@@ -224,13 +250,21 @@ describe('the CIMD validator of the developer API (#604, real containers)', () =
 
     expect(response.statusCode, response.body).toBe(200);
     expect(publicServer.requests).toHaveLength(1);
-    expect(publicServer.requests[0]?.headers['accept']).toContain('application/json');
-    const body = response.json<{ verdict: string; findings: { code: string; field: string }[] }>();
+    expect(publicServer.requests[0]?.headers['accept']).toContain(
+      'application/json'
+    );
+    const body = response.json<{
+      verdict: string;
+      findings: { code: string; field: string }[];
+    }>();
     expect(Object.keys(body).sort()).toEqual(['findings', 'verdict']);
     expect(body.verdict).toBe('refused');
     expect(body.findings).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: 'redirect_uri_fragment', field: 'redirect_uris[0]' }),
+        expect.objectContaining({
+          code: 'redirect_uri_fragment',
+          field: 'redirect_uris[0]',
+        }),
       ])
     );
     expect(response.body).not.toContain(MARKER);

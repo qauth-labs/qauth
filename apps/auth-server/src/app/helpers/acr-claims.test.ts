@@ -20,7 +20,9 @@ describe('resolveAcrClaims (#237, ADR-004/ADR-010)', () => {
   });
 
   it('emits an acr claim for a high-assurance authentication', () => {
-    expect(resolveAcrClaims('high')).toEqual({ acr: 'http://eidas.europa.eu/LoA/high' });
+    expect(resolveAcrClaims('high')).toEqual({
+      acr: 'http://eidas.europa.eu/LoA/high',
+    });
   });
 
   it('emits NO acr claim for a password login', () => {
@@ -42,7 +44,10 @@ describe('resolveAcrClaims (#237, ADR-004/ADR-010)', () => {
   it.each([
     ['an unknown level', 'medium'],
     ['an upper-cased level', 'HIGH'],
-    ['a rendered acr value stored by mistake', 'http://eidas.europa.eu/LoA/high'],
+    [
+      'a rendered acr value stored by mistake',
+      'http://eidas.europa.eu/LoA/high',
+    ],
     ['an empty string', ''],
   ])(
     'emits no acr claim for %s — an assertion QAuth cannot read is one it must not make',
@@ -67,7 +72,9 @@ describe('resolveAcrClaims (#237, ADR-004/ADR-010)', () => {
     // validation must not turn a valid issuance into a 500.
     envMock.ACR_VALUE_STYLE = 'eidas-saml';
     try {
-      expect(resolveAcrClaims('high')).toEqual({ acr: 'http://eidas.europa.eu/LoA/high' });
+      expect(resolveAcrClaims('high')).toEqual({
+        acr: 'http://eidas.europa.eu/LoA/high',
+      });
     } finally {
       envMock.ACR_VALUE_STYLE = 'eidas-uri';
     }
@@ -86,9 +93,12 @@ describe('toStoredAssuranceLevel (#237)', () => {
     ['an unknown level', 'medium'],
     ['a boolean', true],
     ['an object', { level: 'high' }],
-  ])('stores NULL for %s so "no assurance" has one representation', (_label, level) => {
-    expect(toStoredAssuranceLevel(level)).toBeNull();
-  });
+  ])(
+    'stores NULL for %s so "no assurance" has one representation',
+    (_label, level) => {
+      expect(toStoredAssuranceLevel(level)).toBeNull();
+    }
+  );
 
   it('never stores low — NULL is the only unassured value the column may hold', () => {
     // The database CHECK constraint enforces the same rule; this keeps the

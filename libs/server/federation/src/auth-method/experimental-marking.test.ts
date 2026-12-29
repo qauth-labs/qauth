@@ -47,12 +47,19 @@ function exportedDeclarations(source: string): { name: string; doc: string }[] {
 describe('the AuthMethod contract is marked experimental', () => {
   const files = MODULE_DIRECTORIES.flatMap((directory) =>
     readdirSync(directory)
-      .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && file !== 'index.ts')
+      .filter(
+        (file) =>
+          file.endsWith('.ts') &&
+          !file.endsWith('.test.ts') &&
+          file !== 'index.ts'
+      )
       .map((file) => join(directory, file))
   );
 
   it('finds the modules it is asserting about', () => {
-    expect(files.map((file) => file.slice(file.lastIndexOf('src'))).sort()).toEqual([
+    expect(
+      files.map((file) => file.slice(file.lastIndexOf('src'))).sort()
+    ).toEqual([
       'src/auth-method/contract.ts',
       'src/auth-method/plugin-loader.ts',
       'src/auth-method/plugin-manifest.ts',
@@ -63,7 +70,9 @@ describe('the AuthMethod contract is marked experimental', () => {
     const unmarked: string[] = [];
     let declarations = 0;
     for (const file of files) {
-      for (const { name, doc } of exportedDeclarations(readFileSync(file, 'utf8'))) {
+      for (const { name, doc } of exportedDeclarations(
+        readFileSync(file, 'utf8')
+      )) {
         declarations += 1;
         if (!/@experimental\b/.test(doc)) unmarked.push(`${file}: ${name}`);
       }

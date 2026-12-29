@@ -7,7 +7,11 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { dpopProof, type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
+import {
+  dpopProof,
+  type DpopTestKey,
+  dpopTestKey,
+} from '../testing/admin-dpop';
 import {
   clientAssertionFields,
   type ClientAssertionKey,
@@ -157,7 +161,9 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
   function locationOf(response: LightMyRequestResponse): string {
     expect([302, 303], response.body).toContain(response.statusCode);
     const location = String(response.headers['location']);
-    return location.startsWith(`${ORIGIN}/`) ? location.slice(ORIGIN.length) : location;
+    return location.startsWith(`${ORIGIN}/`)
+      ? location.slice(ORIGIN.length)
+      : location;
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
@@ -219,19 +225,29 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
     const view = await read(signIn.id);
     expect(view.step).toBe(WEBAUTHN_GET);
     const request = view.params?.[WEBAUTHN_GET];
-    if (request === undefined) throw new Error('the webauthn_get step carries no options');
+    if (request === undefined)
+      throw new Error('the webauthn_get step carries no options');
     return passkey.assert(
-      { challenge: String(request['challenge']), rpId: String(request['rpId']) },
+      {
+        challenge: String(request['challenge']),
+        rpId: String(request['rpId']),
+      },
       options
     );
   }
 
   /** The code a finished interaction's redirect carries, through the recovery set and consent. */
-  async function codeOf(signIn: SignIn, response: LightMyRequestResponse): Promise<string> {
+  async function codeOf(
+    signIn: SignIn,
+    response: LightMyRequestResponse
+  ): Promise<string> {
     let current = response;
     let location = formAnswerTarget(current);
     // The first sign-in that proves the passkey shows the account its recovery set.
-    if (!location.startsWith(REDIRECT_URI) && (await read(signIn.id)).step === RECOVERY_CODES) {
+    if (
+      !location.startsWith(REDIRECT_URI) &&
+      (await read(signIn.id)).step === RECOVERY_CODES
+    ) {
       current = await answer(signIn, RECOVERY_CODES, { acknowledged: 'true' });
       location = formAnswerTarget(current);
     }
@@ -259,7 +275,10 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
     key: DpopTestKey
   ): Promise<LightMyRequestResponse> {
     if (consoleKey === undefined) throw new Error('no client key');
-    const proof = await dpopProof(key, { method: 'POST', url: `${realm.issuer}/oauth/token` });
+    const proof = await dpopProof(key, {
+      method: 'POST',
+      url: `${realm.issuer}/oauth/token`,
+    });
     return server().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -301,7 +320,10 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
       token_type: string;
     }>();
     // A viewer grant reaches the read class only: the write scopes are withheld.
-    expect(body).toMatchObject({ scope: 'openid qauth:admin:read', token_type: 'DPoP' });
+    expect(body).toMatchObject({
+      scope: 'openid qauth:admin:read',
+      token_type: 'DPoP',
+    });
     expect(decodeJwtClaims(body.access_token)).toMatchObject({
       sub: userId,
       aud: ADMIN,
@@ -316,7 +338,9 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
       key
     );
     expect(refreshed.statusCode, refreshed.body).toBe(200);
-    expect(refreshed.json()).toMatchObject({ scope: 'openid qauth:admin:read' });
+    expect(refreshed.json()).toMatchObject({
+      scope: 'openid qauth:admin:read',
+    });
   });
 
   it('signs in no one with a passkey that did not verify the user', async () => {
@@ -324,7 +348,9 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
     await admin('unverified-admin@example.test', passkey);
     const signIn = await authorize();
     const refused = await answer(signIn, WEBAUTHN_GET, {
-      webauthn_response: await assertion(signIn, passkey, { userVerified: false }),
+      webauthn_response: await assertion(signIn, passkey, {
+        userVerified: false,
+      }),
     });
     // The step stays: no code, so no token of any scope.
     expect(refused.statusCode, refused.body).toBe(303);

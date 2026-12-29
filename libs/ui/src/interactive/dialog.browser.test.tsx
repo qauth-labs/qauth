@@ -51,8 +51,12 @@ async function pressBackdrop() {
 describe('Dialog', () => {
   it('is a modal dialog named by its title', async () => {
     await openPage();
-    await expect.element(page.getByRole('dialog', { name: 'Test dialog' })).toBeVisible();
-    await expect.element(page.getByRole('heading', { name: 'Test dialog' })).toBeVisible();
+    await expect
+      .element(page.getByRole('dialog', { name: 'Test dialog' }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: 'Test dialog' }))
+      .toBeVisible();
     // Nothing behind it takes a press or the focus.
     expect(opener.element().closest('[inert]')).not.toBeNull();
   });
@@ -74,7 +78,9 @@ describe('Dialog', () => {
         </>
       ),
     });
-    await expect.element(page.getByRole('button', { name: 'Second' })).toHaveFocus();
+    await expect
+      .element(page.getByRole('button', { name: 'Second' }))
+      .toHaveFocus();
   });
 
   it('cycles Tab and Shift+Tab inside it', async () => {
@@ -135,7 +141,10 @@ describe('Dialog', () => {
 
   describe('alertdialog', () => {
     it('is an alert dialog named by its title and described by its body', async () => {
-      await openPage({ variant: 'alertdialog', children: <p>This cannot be undone.</p> });
+      await openPage({
+        variant: 'alertdialog',
+        children: <p>This cannot be undone.</p>,
+      });
       await expect
         .element(page.getByRole('alertdialog', { name: 'Test dialog' }))
         .toHaveAccessibleDescription('This cannot be undone.');
@@ -149,7 +158,9 @@ describe('Dialog', () => {
       const dialog = page.getByRole('alertdialog');
       await expect.element(dialog).toBeVisible();
       // The press took focus off the dialog; its focus scope brings it back.
-      await expect.poll(() => dialog.element().contains(document.activeElement)).toBe(true);
+      await expect
+        .poll(() => dialog.element().contains(document.activeElement))
+        .toBe(true);
       await userEvent.keyboard('{Escape}');
       await expect.element(dialog).not.toBeInTheDocument();
       expect(onClose).toHaveBeenCalledOnce();

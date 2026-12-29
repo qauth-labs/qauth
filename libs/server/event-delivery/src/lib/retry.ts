@@ -51,20 +51,28 @@ export function checkRetrySchedule(schedule: RetrySchedule): RetrySchedule {
     ['initialDelayMs', initialDelayMs],
     ['maxDelayMs', maxDelayMs],
   ] as const) {
-    if (!Number.isSafeInteger(value) || value < 1 || value > MAX_RETRY_DELAY_MS) {
+    if (
+      !Number.isSafeInteger(value) ||
+      value < 1 ||
+      value > MAX_RETRY_DELAY_MS
+    ) {
       throw new TypeError(
         `retry schedule: ${name} must be a whole number of milliseconds from 1 to ${MAX_RETRY_DELAY_MS}`
       );
     }
   }
   if (maxDelayMs < initialDelayMs) {
-    throw new TypeError('retry schedule: maxDelayMs must be at least initialDelayMs');
+    throw new TypeError(
+      'retry schedule: maxDelayMs must be at least initialDelayMs'
+    );
   }
   if (!Number.isFinite(multiplier) || multiplier < 1) {
     throw new TypeError('retry schedule: multiplier must be at least 1');
   }
   if (!Number.isFinite(jitter) || jitter < 0 || jitter >= 1) {
-    throw new TypeError('retry schedule: jitter must be from 0 up to but not including 1');
+    throw new TypeError(
+      'retry schedule: jitter must be from 0 up to but not including 1'
+    );
   }
   return Object.freeze({ initialDelayMs, maxDelayMs, multiplier, jitter });
 }
@@ -81,7 +89,9 @@ export function retryDelayMs(
   random: () => number = Math.random
 ): number {
   if (!Number.isSafeInteger(failedAttempt) || failedAttempt < 1) {
-    throw new TypeError('retryDelayMs: the failed attempt must be a whole number from 1');
+    throw new TypeError(
+      'retryDelayMs: the failed attempt must be a whole number from 1'
+    );
   }
   const base = Math.min(
     schedule.maxDelayMs,

@@ -17,7 +17,10 @@ import {
 import { accountOperation } from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import type { EngineMailer } from '../../helpers/engine-mail';
-import { createServerLadderParts, passwordFailureClearing } from '../../helpers/password-attempts';
+import {
+  createServerLadderParts,
+  passwordFailureClearing,
+} from '../../helpers/password-attempts';
 import { requestRealm } from '../../helpers/request-realm';
 import { inactiveSubjectError } from '../../helpers/token-subject';
 import { tokenUserIdOf } from './token-subject';
@@ -36,8 +39,10 @@ import { tokenUserIdOf } from './token-subject';
  * `accounts.allowSelfDeletion` is off keeps deletions for an admin.
  */
 
-const goes = (member: keyof typeof DELETION_PREVIEW_MAXIMA, description: string) =>
-  z.int().min(0).max(DELETION_PREVIEW_MAXIMA[member]).meta({ description });
+const goes = (
+  member: keyof typeof DELETION_PREVIEW_MAXIMA,
+  description: string
+) => z.int().min(0).max(DELETION_PREVIEW_MAXIMA[member]).meta({ description });
 
 /** What goes, as the contract's `DeletionPreview` states it. */
 const deletionPreviewSchema = z.strictObject({
@@ -51,7 +56,10 @@ const deletionPreviewSchema = z.strictObject({
     'credentials',
     'Sign-in methods that go: the password, each passkey, TOTP, the recovery codes as one, and each linked account or wallet.'
   ),
-  clients: goes('clients', 'Developer clients the account owns, which go with it.'),
+  clients: goes(
+    'clients',
+    'Developer clients the account owns, which go with it.'
+  ),
   apiKeys: goes('apiKeys', 'API keys of those clients, which stop working.'),
 });
 
@@ -82,7 +90,9 @@ export function registerAccountDeletionRoutes(
   const deps = {
     mailer,
     clearPasswordFailures: passwordFailureClearing(
-      createServerLadderParts(fastify, { notices: mailer.passwordDisabledNotices })
+      createServerLadderParts(fastify, {
+        notices: mailer.passwordDisabledNotices,
+      })
     ),
   };
   const preview = accountOperation({
@@ -135,7 +145,12 @@ export function registerAccountDeletionRoutes(
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      const deleted = await deleteOwnAccount(fastify, request, deps, ownerOf(request));
+      const deleted = await deleteOwnAccount(
+        fastify,
+        request,
+        deps,
+        ownerOf(request)
+      );
       switch (deleted.kind) {
         case 'deleted':
           reply.code(204);

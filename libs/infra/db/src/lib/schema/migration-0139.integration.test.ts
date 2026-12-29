@@ -68,7 +68,9 @@ describe('migration 0139 — oauth_clients.unused_since (seed-then-migrate)', ()
   async function seedRealm(): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     return defined(realm).id;
   }
 
@@ -102,9 +104,10 @@ describe('migration 0139 — oauth_clients.unused_since (seed-then-migrate)', ()
     const consented = await seedClient(realm, 'consented', 'cimd');
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      realm,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [realm]
+    );
     await db().query(
       `INSERT INTO oauth_consents (user_id, oauth_client_id, realm_id) VALUES ($1, $2, $3)`,
       [defined(user).id, consented, realm]

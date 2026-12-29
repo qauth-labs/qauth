@@ -108,9 +108,13 @@ const USER_NAME_MAX_LENGTH = 256;
 const userHandleSchema = z
   .string()
   .regex(/^[A-Za-z0-9_-]{2,86}$/, 'must be the base64url form of 1 to 64 bytes')
-  .refine((handle) => Buffer.from(handle, 'base64url').toString('base64url') === handle, {
-    message: 'must be canonical base64url without padding',
-  });
+  .refine(
+    (handle) =>
+      Buffer.from(handle, 'base64url').toString('base64url') === handle,
+    {
+      message: 'must be canonical base64url without padding',
+    }
+  );
 
 /** What {@link WebAuthnProvider.startRegistration} takes. */
 export interface StartRegistrationInput {
@@ -237,11 +241,17 @@ export type WebAuthnRawClaims = {
 export interface WebAuthnProvider extends CredentialProvider {
   readonly type: typeof WEBAUTHN_PROVIDER_TYPE;
   /** Start a registration: store the ceremony state, return the creation options. */
-  startRegistration(input: StartRegistrationInput): Promise<CreationOptionsJSON>;
+  startRegistration(
+    input: StartRegistrationInput
+  ): Promise<CreationOptionsJSON>;
   /** Check a registration answer and return the credential to store. */
-  finishRegistration(input: FinishRegistrationInput): Promise<WebAuthnEnrolment>;
+  finishRegistration(
+    input: FinishRegistrationInput
+  ): Promise<WebAuthnEnrolment>;
   /** Start an authentication: store the ceremony state, return the request options. */
-  startAuthentication(input: StartAuthenticationInput): Promise<RequestOptionsJSON>;
+  startAuthentication(
+    input: StartAuthenticationInput
+  ): Promise<RequestOptionsJSON>;
   /**
    * Check an assertion against the stored credential and its transaction.
    *
@@ -277,7 +287,9 @@ export function generateWebAuthnUserHandle(
  * Create the WebAuthn {@link CredentialProvider}. One instance serves every
  * realm; the realm's RP ID and origins arrive with each ceremony.
  */
-export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebAuthnProvider {
+export function createWebAuthnProvider(
+  deps: WebAuthnProviderDependencies
+): WebAuthnProvider {
   const now = deps.now ?? Date.now;
   const randomBytes = deps.randomBytes ?? nodeRandomBytes;
 
@@ -296,12 +308,19 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
       options.notAfter ?? Number.POSITIVE_INFINITY
     );
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= started) {
-      throw new Error('A WebAuthn ceremony cannot start after the time its answer is due');
+      throw new Error(
+        'A WebAuthn ceremony cannot start after the time its answer is due'
+      );
     }
     const nonce = Buffer.from(randomBytes(WEBAUTHN_CHALLENGE_BYTES));
-    const bytes = options.deriveChallenge === undefined ? nonce : options.deriveChallenge(nonce);
+    const bytes =
+      options.deriveChallenge === undefined
+        ? nonce
+        : options.deriveChallenge(nonce);
     if (!Buffer.isBuffer(bytes) || bytes.length < MIN_CHALLENGE_BYTES) {
-      throw new Error(`A derived WebAuthn challenge needs at least ${MIN_CHALLENGE_BYTES} bytes`);
+      throw new Error(
+        `A derived WebAuthn challenge needs at least ${MIN_CHALLENGE_BYTES} bytes`
+      );
     }
     const challenge = bytes.toString('base64url');
     await deps.challenges.begin(
@@ -318,22 +337,31 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
     ceremony: WebAuthnCeremonyState['ceremony']
   ): Promise<WebAuthnCeremonyState> {
     const stored = await deps.challenges.take(transactionId);
-    if (stored === undefined) throw new WebAuthnRejection('challenge-unavailable');
+    if (stored === undefined)
+      throw new WebAuthnRejection('challenge-unavailable');
     const parsed = webauthnCeremonyStateSchema.safeParse(stored);
     if (!parsed.success) {
-      throw new WebAuthnRejection('challenge-unavailable', { cause: parsed.error });
+      throw new WebAuthnRejection('challenge-unavailable', {
+        cause: parsed.error,
+      });
     }
-    if (parsed.data.expiresAt <= now()) throw new WebAuthnRejection('challenge-unavailable');
-    if (parsed.data.ceremony !== ceremony) throw new WebAuthnRejection('ceremony-mismatch');
+    if (parsed.data.expiresAt <= now())
+      throw new WebAuthnRejection('challenge-unavailable');
+    if (parsed.data.ceremony !== ceremony)
+      throw new WebAuthnRejection('ceremony-mismatch');
     return parsed.data;
   }
 
   return {
     type: WEBAUTHN_PROVIDER_TYPE,
 
-    async startRegistration(input: StartRegistrationInput): Promise<CreationOptionsJSON> {
+    async startRegistration(
+      input: StartRegistrationInput
+    ): Promise<CreationOptionsJSON> {
       if (input.purpose === 'approval') {
-        throw new Error('An approval is a WebAuthn authentication, never a registration');
+        throw new Error(
+          'An approval is a WebAuthn authentication, never a registration'
+        );
       }
       const rpId = input.rp.id;
       const origins = ceremonyOrigins(input.origins, rpId);
@@ -356,7 +384,10 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
           displayName: boundedName(input.user.displayName),
         },
         challenge,
-        pubKeyCredParams: WEBAUTHN_ALGORITHMS.map((alg) => ({ type: 'public-key' as const, alg })),
+        pubKeyCredParams: WEBAUTHN_ALGORITHMS.map((alg) => ({
+          type: 'public-key' as const,
+          alg,
+        })),
         timeout: WEBAUTHN_CEREMONY_TIMEOUT_MS,
         excludeCredentials: descriptors(input.excludeCredentials),
         authenticatorSelection: {
@@ -371,13 +402,18 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
       };
     },
 
-    async finishRegistration(input: FinishRegistrationInput): Promise<WebAuthnEnrolment> {
+    async finishRegistration(
+      input: FinishRegistrationInput
+    ): Promise<WebAuthnEnrolment> {
       const state = await takeCeremony(input.transactionId, 'registration');
       const response = registrationResponseSchema.safeParse(input.response);
       if (!response.success) {
-        throw new WebAuthnRejection('malformed-response', { cause: response.error });
+        throw new WebAuthnRejection('malformed-response', {
+          cause: response.error,
+        });
       }
-      if (state.userHandle === undefined) throw new WebAuthnRejection('challenge-unavailable');
+      if (state.userHandle === undefined)
+        throw new WebAuthnRejection('challenge-unavailable');
 
       const verified = await deps.verifier.verifyRegistration({
         response: response.data,
@@ -412,7 +448,9 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
       };
     },
 
-    async startAuthentication(input: StartAuthenticationInput): Promise<RequestOptionsJSON> {
+    async startAuthentication(
+      input: StartAuthenticationInput
+    ): Promise<RequestOptionsJSON> {
       const origins = ceremonyOrigins(input.origins, input.rpId);
       const allow = descriptors(input.allowCredentials);
       if (input.purpose !== 'sign-in' && allow.length === 0) {
@@ -422,8 +460,13 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
       }
       // An approval's challenge binds the operation it approves, and only an
       // approval's may be derived (ADR-014 §14).
-      if ((input.purpose === 'approval') !== (input.deriveChallenge !== undefined)) {
-        throw new Error('A WebAuthn approval, and only an approval, derives its challenge');
+      if (
+        (input.purpose === 'approval') !==
+        (input.deriveChallenge !== undefined)
+      ) {
+        throw new Error(
+          'A WebAuthn approval, and only an approval, derives its challenge'
+        );
       }
 
       const { challenge, timeoutMs } = await beginCeremony(
@@ -448,7 +491,9 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
         rpId: input.rpId,
         timeout: timeoutMs,
         allowCredentials: allow,
-        userVerification: requiresUserVerification(input.purpose) ? 'required' : 'preferred',
+        userVerification: requiresUserVerification(input.purpose)
+          ? 'required'
+          : 'preferred',
       };
     },
 
@@ -464,15 +509,21 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
       // First, before anything is checked: a failed answer burns the challenge too.
       const state = await takeCeremony(transactionId, 'authentication');
 
-      const stored = webauthnCredentialDataSchema.safeParse(credential.credentialData);
+      const stored = webauthnCredentialDataSchema.safeParse(
+        credential.credentialData
+      );
       if (!stored.success) {
         throw new Error(
           `WebAuthnProvider.verify received a malformed credential_data: ${stored.error.message}`
         );
       }
-      const response = authenticationResponseSchema.safeParse(parsedInput.data.response);
+      const response = authenticationResponseSchema.safeParse(
+        parsedInput.data.response
+      );
       if (!response.success) {
-        throw new WebAuthnRejection('malformed-response', { cause: response.error });
+        throw new WebAuthnRejection('malformed-response', {
+          cause: response.error,
+        });
       }
 
       const allowed = state.allowCredentialIds ?? [];
@@ -483,7 +534,8 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
         throw new WebAuthnRejection('credential-mismatch');
       }
       // A credential created under another RP ID cannot answer this one.
-      if (stored.data.rp_id !== state.rpId) throw new WebAuthnRejection('rp-id-mismatch');
+      if (stored.data.rp_id !== state.rpId)
+        throw new WebAuthnRejection('rp-id-mismatch');
 
       const verified = await deps.verifier.verifyAssertion({
         response: response.data,
@@ -491,7 +543,10 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
         expectedOrigins: state.origins,
         expectedRpId: state.rpId,
         requireUserVerification: requiresUserVerification(state.purpose),
-        credential: { id: credential.externalSub, publicKey: stored.data.public_key },
+        credential: {
+          id: credential.externalSub,
+          publicKey: stored.data.public_key,
+        },
       });
 
       // WebAuthn Level 3 §7.2 step 6: when the account was not named before
@@ -499,7 +554,8 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
       // there; when it is there, it must be this credential's.
       if (
         (allowed.length === 0 && verified.userHandle === undefined) ||
-        (verified.userHandle !== undefined && verified.userHandle !== stored.data.user_handle)
+        (verified.userHandle !== undefined &&
+          verified.userHandle !== stored.data.user_handle)
       ) {
         throw new WebAuthnRejection('user-handle-mismatch');
       }
@@ -516,9 +572,16 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
         backup_eligible: verified.backupEligible,
         backed_up: verified.backedUp,
         sign_count: verified.signCount,
-        sign_counter_regressed: signCounterRegressed(stored.data.sign_count, verified.signCount),
+        sign_counter_regressed: signCounterRegressed(
+          stored.data.sign_count,
+          verified.signCount
+        ),
       };
-      return { externalSub: credential.externalSub, assuranceLevel: 'low', rawClaims };
+      return {
+        externalSub: credential.externalSub,
+        assuranceLevel: 'low',
+        rawClaims,
+      };
     },
 
     extractAttributes(): UserAttribute[] {
@@ -534,8 +597,13 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
  * must be greater than the stored one. Otherwise the authenticator may have
  * been cloned. Both zero means the authenticator keeps no counter.
  */
-export function signCounterRegressed(storedCount: number, presentedCount: number): boolean {
-  return (storedCount > 0 || presentedCount > 0) && presentedCount <= storedCount;
+export function signCounterRegressed(
+  storedCount: number,
+  presentedCount: number
+): boolean {
+  return (
+    (storedCount > 0 || presentedCount > 0) && presentedCount <= storedCount
+  );
 }
 
 /**
@@ -565,7 +633,9 @@ function assertTransactionId(transactionId: string): void {
     transactionId.length === 0 ||
     transactionId.length > 512
   ) {
-    throw new Error('A WebAuthn ceremony needs a transaction id of 1 to 512 characters');
+    throw new Error(
+      'A WebAuthn ceremony needs a transaction id of 1 to 512 characters'
+    );
   }
 }
 
@@ -577,7 +647,8 @@ function assertTransactionId(transactionId: string): void {
  * the user their request was wrong.
  */
 function ceremonyOrigins(origins: readonly string[], rpId: string): string[] {
-  if (origins.length === 0) throw new Error('A WebAuthn ceremony needs at least one origin');
+  if (origins.length === 0)
+    throw new Error('A WebAuthn ceremony needs at least one origin');
   const normalised = new Set<string>();
   for (const origin of origins) {
     let value: string;
@@ -585,12 +656,17 @@ function ceremonyOrigins(origins: readonly string[], rpId: string): string[] {
       value = normaliseWebAuthnOrigin(origin);
     } catch (error) {
       if (!(error instanceof InvalidWebAuthnOriginError)) throw error;
-      throw new Error(`The origin "${origin}" is not a WebAuthn origin: ${error.message}`, {
-        cause: error,
-      });
+      throw new Error(
+        `The origin "${origin}" is not a WebAuthn origin: ${error.message}`,
+        {
+          cause: error,
+        }
+      );
     }
     if (!isWebAuthnOriginForRpId(value, rpId)) {
-      throw new Error(`The origin "${value}" cannot run a ceremony for the RP ID "${rpId}"`);
+      throw new Error(
+        `The origin "${value}" cannot run a ceremony for the RP ID "${rpId}"`
+      );
     }
     normalised.add(value);
   }

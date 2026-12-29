@@ -23,14 +23,18 @@ const READ: Interaction = {
   expiresAt: '2030-01-01T10:04:30Z',
 };
 
-const field = () => document.querySelector('input[name="user_code"]') as HTMLInputElement;
+const field = () =>
+  document.querySelector('input[name="user_code"]') as HTMLInputElement;
 
 /** The page with the script run on it, its field focused, holding `value` when the script starts. */
 async function run(value = ''): Promise<HTMLInputElement> {
   document.body.innerHTML = renderToString(
     createElement(I18nProvider, {
       locale: 'en',
-      children: createElement(DeviceCodeScreen, { interactionId: ID, interaction: READ }),
+      children: createElement(DeviceCodeScreen, {
+        interactionId: ID,
+        interaction: READ,
+      }),
     })
   );
   if (value !== '') await userEvent.fill(field(), value);
@@ -49,15 +53,18 @@ afterEach(() => {
 });
 
 describe('the device code script (#661)', () => {
-  it.each(['wdjbmjht', 'WDJBMJHT', 'wdjb-mjht', 'Wdjb mJht', 'w d j b - m j h t'])(
-    'writes %j as the device shows it',
-    async (typed) => {
-      const input = await run();
-      await type(typed);
-      expect(input.value).toBe('WDJB-MJHT');
-      expect(input.selectionStart).toBe(9);
-    }
-  );
+  it.each([
+    'wdjbmjht',
+    'WDJBMJHT',
+    'wdjb-mjht',
+    'Wdjb mJht',
+    'w d j b - m j h t',
+  ])('writes %j as the device shows it', async (typed) => {
+    const input = await run();
+    await type(typed);
+    expect(input.value).toBe('WDJB-MJHT');
+    expect(input.selectionStart).toBe(9);
+  });
 
   it('puts the dash in once the second group starts, and takes it out again', async () => {
     const input = await run();
@@ -104,13 +111,16 @@ describe('the device code script (#661)', () => {
   });
 
   // A browser holds `minlength` against typing alone, never against a value a script wrote.
-  it.each(['wdjb', 'wdjbmjh', '--------'])('leaves %j refused: too few letters', async (typed) => {
-    const input = await run();
-    await type(typed);
-    expect(input.checkValidity()).toBe(false);
-    await type('wdjbmjht'.slice(input.value.replaceAll('-', '').length));
-    expect(input.checkValidity()).toBe(true);
-  });
+  it.each(['wdjb', 'wdjbmjh', '--------'])(
+    'leaves %j refused: too few letters',
+    async (typed) => {
+      const input = await run();
+      await type(typed);
+      expect(input.checkValidity()).toBe(false);
+      await type('wdjbmjht'.slice(input.value.replaceAll('-', '').length));
+      expect(input.checkValidity()).toBe(true);
+    }
+  );
 
   it('waits for an input method to finish composing, then groups what it wrote', async () => {
     const input = await run();

@@ -261,7 +261,9 @@ The config form has **alias**, **description**, **publish**, and a **JSON** tab 
 {
   "alias": "qauth-basic",
   "description": "QAuth OP - Basic OP certification (dynamic registration)",
-  "server": { "discoveryUrl": "https://auth.example.com/.well-known/openid-configuration" },
+  "server": {
+    "discoveryUrl": "https://auth.example.com/.well-known/openid-configuration"
+  },
   "client": { "dynamicRegistration": true }
 }
 ```
@@ -274,7 +276,9 @@ The config form has **alias**, **description**, **publish**, and a **JSON** tab 
 {
   "alias": "qauth-basic",
   "description": "QAuth OP - Basic OP certification (static client)",
-  "server": { "discoveryUrl": "https://auth.example.com/.well-known/openid-configuration" },
+  "server": {
+    "discoveryUrl": "https://auth.example.com/.well-known/openid-configuration"
+  },
   "client": { "client_id": "<client_id>", "client_secret": "<client_secret>" }
 }
 ```

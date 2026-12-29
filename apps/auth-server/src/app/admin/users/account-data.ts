@@ -7,7 +7,10 @@ import { readPage } from '../../api-conventions/cursor';
 import type { Page } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
-import { clientDisplay, type ClientDisplaySource } from '../../helpers/client-display';
+import {
+  clientDisplay,
+  type ClientDisplaySource,
+} from '../../helpers/client-display';
 import {
   type ConsentTransaction,
   type ConsentWithClient,
@@ -79,7 +82,8 @@ export const adminUserClientSchema = consentClientSchema
 export const adminUserSessionClientSchema = adminUserClientSchema
   .extend({
     firstSeenAt: timestamp.meta({
-      description: 'When the session first signed the account in to the client.',
+      description:
+        'When the session first signed the account in to the client.',
     }),
   })
   .meta({ id: 'AdminUserSessionClient' });
@@ -87,28 +91,43 @@ export const adminUserSessionClientSchema = adminUserClientSchema
 /** One live session of an account, as `users.sessions.list` pages it. */
 export const adminUserSessionSchema = z
   .object({
-    sessionId: z.uuid().meta({ description: 'The session: the sid its ID tokens carry.' }),
+    sessionId: z
+      .uuid()
+      .meta({ description: 'The session: the sid its ID tokens carry.' }),
     kind: z.enum(['browser', 'registration', 'reset', 'app_sign_in']).meta({
       description:
         "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it.",
     }),
-    signedInAt: timestamp.meta({ description: 'When the account authenticated (auth_time).' }),
+    signedInAt: timestamp.meta({
+      description: 'When the account authenticated (auth_time).',
+    }),
     createdAt: timestamp,
     lastSeenAt: timestamp.meta({
       description:
         'When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL.',
     }),
-    expiresAt: timestamp.meta({ description: 'When the session ends at the latest.' }),
+    expiresAt: timestamp.meta({
+      description: 'When the session ends at the latest.',
+    }),
     methods: z.array(z.string()).meta({
-      description: 'How the account authenticated: the amr its ID tokens carry.',
+      description:
+        'How the account authenticated: the amr its ID tokens carry.',
     }),
     assuranceLevel: z.enum(['substantial', 'high']).nullable().meta({
-      description: 'The assurance level the sign-in reached; null when none was asked for.',
+      description:
+        'The assurance level the sign-in reached; null when none was asked for.',
     }),
-    ipAddress: z.string().nullable().meta({ description: 'The client address of the sign-in.' }),
-    userAgent: z.string().nullable().meta({ description: 'The User-Agent of the sign-in.' }),
+    ipAddress: z
+      .string()
+      .nullable()
+      .meta({ description: 'The client address of the sign-in.' }),
+    userAgent: z
+      .string()
+      .nullable()
+      .meta({ description: 'The User-Agent of the sign-in.' }),
     clients: z.array(adminUserSessionClientSchema).meta({
-      description: 'The clients the session signed the account in to, oldest first.',
+      description:
+        'The clients the session signed the account in to, oldest first.',
     }),
   })
   .meta({ id: 'AdminUserSession' });
@@ -118,7 +137,9 @@ export const adminUserConsentSchema = z
   .object({
     id: z.uuid(),
     client: adminUserClientSchema,
-    scopes: z.array(z.string()).meta({ description: 'The scopes the account granted the client.' }),
+    scopes: z
+      .array(z.string())
+      .meta({ description: 'The scopes the account granted the client.' }),
     resourceScopes: z.record(z.string(), z.array(z.string())).meta({
       description:
         'The scopes granted for each resource (RFC 8707) the consent named, by resource URI.',
@@ -134,19 +155,23 @@ export const adminUserConsentSchema = z
 export const adminUserLinkedAccountSchema = z
   .object({
     id: z.uuid().meta({
-      description: 'The credential of the link, which users.linkedAccounts.delete names.',
+      description:
+        'The credential of the link, which users.linkedAccounts.delete names.',
     }),
     kind: z.enum(['upstream', 'wallet']).meta({
       description:
         'upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding.',
     }),
-    provider: z.string().meta({ description: "The provider's type, such as oidc_example." }),
+    provider: z
+      .string()
+      .meta({ description: "The provider's type, such as oidc_example." }),
     providerName: z.string().nullable().meta({
       description:
         "The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds.",
     }),
     primary: z.boolean().meta({
-      description: "Whether it is the account's primary identity: the one that created it.",
+      description:
+        "Whether it is the account's primary identity: the one that created it.",
     }),
     disabled: z.boolean(),
     createdAt: timestamp.meta({ description: 'When the account was linked.' }),
@@ -173,13 +198,18 @@ export const USER_EXPORT_FORMAT = 'qauth-user-export/1-rc.0';
 export const adminUserExportSchema = z
   .object({
     format: z.literal(USER_EXPORT_FORMAT).meta({
-      description: 'The format of this document, a release candidate until QAuth 1.0.0.',
+      description:
+        'The format of this document, a release candidate until QAuth 1.0.0.',
     }),
     exportedAt: timestamp,
     realmId: z.uuid(),
     account: adminUserDetailSchema,
-    consents: z.array(adminUserConsentSchema).meta({ description: 'Newest first.' }),
-    linkedAccounts: z.array(adminUserLinkedAccountSchema).meta({ description: 'By id.' }),
+    consents: z
+      .array(adminUserConsentSchema)
+      .meta({ description: 'Newest first.' }),
+    linkedAccounts: z
+      .array(adminUserLinkedAccountSchema)
+      .meta({ description: 'By id.' }),
   })
   .meta({
     id: 'AdminUserExport',
@@ -189,7 +219,9 @@ export const adminUserExportSchema = z
 
 export type AdminUserSession = z.infer<typeof adminUserSessionSchema>;
 export type AdminUserConsent = z.infer<typeof adminUserConsentSchema>;
-export type AdminUserLinkedAccount = z.infer<typeof adminUserLinkedAccountSchema>;
+export type AdminUserLinkedAccount = z.infer<
+  typeof adminUserLinkedAccountSchema
+>;
 export type AdminUserClient = z.infer<typeof adminUserClientSchema>;
 export type AdminUserExport = z.infer<typeof adminUserExportSchema>;
 
@@ -205,7 +237,10 @@ export async function requireAccount(
   userId: string,
   tx: DataTransaction
 ): Promise<void> {
-  if ((await server.repositories.users.findById(realmId, userId, tx)) === undefined) {
+  if (
+    (await server.repositories.users.findById(realmId, userId, tx)) ===
+    undefined
+  ) {
     throw new NotFoundError('User', userId);
   }
 }
@@ -229,7 +264,11 @@ export async function requireEndableAccount(
   tx: DataTransaction
 ): Promise<void> {
   await requireAccount(server, realmId, userId, tx);
-  const grants = await server.repositories.adminGrants.listByUser(realmId, userId, tx);
+  const grants = await server.repositories.adminGrants.listByUser(
+    realmId,
+    userId,
+    tx
+  );
   if (grants.some((grant) => grant.revokedAt === null)) {
     throw new AccountAdministrationConflictError('administrator_sessions');
   }
@@ -237,7 +276,8 @@ export async function requireEndableAccount(
 
 /** A client, named by the client display rules from what the server stored of it. */
 export function displayedClient(source: ClientDisplaySource): AdminUserClient {
-  const { kind, verifiedDomain, declaredName, newClient } = clientDisplay(source);
+  const { kind, verifiedDomain, declaredName, newClient } =
+    clientDisplay(source);
   return {
     client_id: source.clientId,
     kind,
@@ -289,7 +329,11 @@ export async function sessionClientsOf(
   const named = new Map<string, AdminUserClient>();
   // One read per client, not per session: a page's sessions share a few.
   for (const [id, detail] of served) {
-    const client = await server.repositories.oauthClients.findById(realmId, id, tx);
+    const client = await server.repositories.oauthClients.findById(
+      realmId,
+      id,
+      tx
+    );
     named.set(
       id,
       displayedClient(
@@ -342,8 +386,14 @@ export async function pageAccountSessionsForAdmin(
       list: page.list,
       limit: page.limit,
       cursor: page.cursor,
-      position: (row: ListedSessionRow) => ({ at: row.session.lastSeenAt, id: row.session.id }),
-      item: ({ session, clients: served }: ListedSessionRow): AdminUserSession => ({
+      position: (row: ListedSessionRow) => ({
+        at: row.session.lastSeenAt,
+        id: row.session.id,
+      }),
+      item: ({
+        session,
+        clients: served,
+      }: ListedSessionRow): AdminUserSession => ({
         sessionId: session.id,
         kind: session.kind,
         signedInAt: rfc3339(session.authTime),
@@ -390,7 +440,11 @@ export async function pageAccountSessionsForAdmin(
 export async function pageAccountConsentsForAdmin(
   server: DataServer,
   account: { readonly realmId: string; readonly userId: string },
-  page: { readonly list: string; readonly limit: number; readonly cursor: string | undefined },
+  page: {
+    readonly list: string;
+    readonly limit: number;
+    readonly cursor: string | undefined;
+  },
   tx: DataTransaction
 ): Promise<Page<AdminUserConsent>> {
   await requireAccount(server, account.realmId, account.userId, tx);
@@ -448,16 +502,21 @@ export function linkedAccountsOf(
 export async function pageLinkedAccountsForAdmin(
   server: DataServer,
   account: { readonly realmId: string; readonly userId: string },
-  page: { readonly list: string; readonly limit: number; readonly cursor: string | undefined },
+  page: {
+    readonly list: string;
+    readonly limit: number;
+    readonly cursor: string | undefined;
+  },
   tx: DataTransaction
 ): Promise<Page<AdminUserLinkedAccount>> {
   const { realmId, userId } = account;
   await requireAccount(server, realmId, userId, tx);
-  const credentials = await server.repositories.userCredentials.listSummariesByUserIds(
-    realmId,
-    [userId],
-    tx
-  );
+  const credentials =
+    await server.repositories.userCredentials.listSummariesByUserIds(
+      realmId,
+      [userId],
+      tx
+    );
   const linked = linkedAccountsOf(
     credentials.map((row) => ({
       id: row.id,
@@ -473,12 +532,17 @@ export async function pageLinkedAccountsForAdmin(
       list: page.list,
       limit: page.limit,
       cursor: page.cursor,
-      position: (item: AdminUserLinkedAccount) => ({ at: Date.parse(item.createdAt), id: item.id }),
+      position: (item: AdminUserLinkedAccount) => ({
+        at: Date.parse(item.createdAt),
+        id: item.id,
+      }),
       item: (item: AdminUserLinkedAccount) => item,
     },
     async (keyset) =>
       linked
-        .filter((item) => keyset.after === undefined || item.id > keyset.after.id)
+        .filter(
+          (item) => keyset.after === undefined || item.id > keyset.after.id
+        )
         .slice(0, keyset.limit)
   );
 }
@@ -501,7 +565,11 @@ export async function exportAccount(
   const { attributes } = read;
   const [fields, consents, names] = await Promise.all([
     profileFieldsOf(server, realmId, tx),
-    server.repositories.oauthConsents.listActiveForUserWithClient(realmId, userId, tx),
+    server.repositories.oauthConsents.listActiveForUserWithClient(
+      realmId,
+      userId,
+      tx
+    ),
     upstreamProviderNames(server, realmId, tx),
   ]);
   return {
@@ -516,7 +584,8 @@ export async function exportAccount(
         value: attribute.value,
         source: attribute.source,
         verified: attribute.verified,
-        expiresAt: attribute.expiresAt === null ? null : rfc3339(attribute.expiresAt),
+        expiresAt:
+          attribute.expiresAt === null ? null : rfc3339(attribute.expiresAt),
       })),
       profile: accountProfileOf(fields, attributes),
     },

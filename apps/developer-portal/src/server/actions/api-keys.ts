@@ -1,7 +1,11 @@
 import { createServerFn } from '@tanstack/react-start';
 
 import type { CreateApiKeyInput } from '../auth-server-client';
-import { createApiKeyHandler, listApiKeysHandler, revokeApiKeyHandler } from './api-keys.server';
+import {
+  createApiKeyHandler,
+  listApiKeysHandler,
+  revokeApiKeyHandler,
+} from './api-keys.server';
 
 /**
  * Server functions for the static developer API-key surface (ADR-008 §6,
@@ -49,7 +53,9 @@ export function normalizeCreateApiKeyInput(data: unknown): {
     data === null ||
     typeof (data as { clientId?: unknown }).clientId !== 'string'
   ) {
-    throw new Error('Invalid input: expected { clientId: string, name: string }');
+    throw new Error(
+      'Invalid input: expected { clientId: string, name: string }'
+    );
   }
   const d = data as Record<string, unknown>;
   if (typeof d['name'] !== 'string' || d['name'].trim().length === 0) {
@@ -70,14 +76,19 @@ export const createApiKeyFn = createServerFn({ method: 'POST' })
 // Revoke (idempotent soft-delete)
 // ---------------------------------------------------------------------------
 
-export function normalizeRevokeInput(data: unknown): { clientId: string; keyId: string } {
+export function normalizeRevokeInput(data: unknown): {
+  clientId: string;
+  keyId: string;
+} {
   if (
     typeof data !== 'object' ||
     data === null ||
     typeof (data as { clientId?: unknown }).clientId !== 'string' ||
     typeof (data as { keyId?: unknown }).keyId !== 'string'
   ) {
-    throw new Error('Invalid input: expected { clientId: string, keyId: string }');
+    throw new Error(
+      'Invalid input: expected { clientId: string, keyId: string }'
+    );
   }
   const d = data as { clientId: string; keyId: string };
   return { clientId: d.clientId, keyId: d.keyId };

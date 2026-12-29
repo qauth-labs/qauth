@@ -73,15 +73,27 @@ export type ClientTab = (typeof CLIENT_TABS)[number];
 export type ClientEnvironment = AdminSchemas.AdminClient['environment'];
 
 /** The environments, the laxest first: a later one is stricter. */
-export const ENVIRONMENTS: readonly ClientEnvironment[] = ['development', 'staging', 'production'];
+export const ENVIRONMENTS: readonly ClientEnvironment[] = [
+  'development',
+  'staging',
+  'production',
+];
 
 /** The stricter of two environments: what a realm's ceiling makes of a client's (ADR-008 §2). */
-export function stricterEnvironment(a: ClientEnvironment, b: ClientEnvironment): ClientEnvironment {
+export function stricterEnvironment(
+  a: ClientEnvironment,
+  b: ClientEnvironment
+): ClientEnvironment {
   return ENVIRONMENTS.indexOf(a) >= ENVIRONMENTS.indexOf(b) ? a : b;
 }
 
 /** What kind of client it is, as the list shows and filters it. */
-export type ClientKind = 'confidential' | 'public' | 'machine' | 'agent' | 'cimd';
+export type ClientKind =
+  | 'confidential'
+  | 'public'
+  | 'machine'
+  | 'agent'
+  | 'cimd';
 
 export const CLIENT_KINDS: readonly ClientKind[] = [
   'confidential',
@@ -112,7 +124,11 @@ export function clientKindOf(client: AdminSchemas.AdminClient): ClientKind {
 /** Whether a client obtains tokens: suspended by an operator, switched off by its owner, or enabled. */
 export type ClientStatus = 'enabled' | 'disabled' | 'suspended';
 
-export const CLIENT_STATUSES: readonly ClientStatus[] = ['enabled', 'disabled', 'suspended'];
+export const CLIENT_STATUSES: readonly ClientStatus[] = [
+  'enabled',
+  'disabled',
+  'suspended',
+];
 
 export function clientStatusOf(client: AdminSchemas.AdminClient): ClientStatus {
   if (client.suspended) return 'suspended';
@@ -136,7 +152,9 @@ export function clientFiltersOf(url: URL | undefined): ClientFilters {
   const status = url?.searchParams.get('status');
   return {
     ...(q === undefined || q === '' ? {} : { q: q.slice(0, SEARCH_MAX) }),
-    ...(kind !== null && kind !== undefined && (CLIENT_KINDS as readonly string[]).includes(kind)
+    ...(kind !== null &&
+    kind !== undefined &&
+    (CLIENT_KINDS as readonly string[]).includes(kind)
       ? { kind: kind as ClientKind }
       : {}),
     ...(status !== null &&
@@ -148,7 +166,10 @@ export function clientFiltersOf(url: URL | undefined): ClientFilters {
 }
 
 /** Whether `client` passes the kind and status filters; the search is the admin API's (`q`). */
-export function clientMatches(client: AdminSchemas.AdminClient, filters: ClientFilters): boolean {
+export function clientMatches(
+  client: AdminSchemas.AdminClient,
+  filters: ClientFilters
+): boolean {
   return (
     (filters.kind === undefined || clientKindOf(client) === filters.kind) &&
     (filters.status === undefined || clientStatusOf(client) === filters.status)
@@ -197,7 +218,8 @@ export interface AdvertisedGrants {
 
 export const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 export const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
-export const TOKEN_EXCHANGE_GRANT = 'urn:ietf:params:oauth:grant-type:token-exchange';
+export const TOKEN_EXCHANGE_GRANT =
+  'urn:ietf:params:oauth:grant-type:token-exchange';
 
 /** What a change on the client screens did, as a page loaded after it says (`?done=`). */
 export type ClientsDone =
@@ -252,7 +274,11 @@ export type ClientsView =
 
 /** A list of a client's tab, a page at a time: shown, or refused or failed. */
 export type ClientTabPage<Item> =
-  | { readonly kind: 'shown'; readonly items: readonly Item[]; readonly nextCursor: string | null }
+  | {
+      readonly kind: 'shown';
+      readonly items: readonly Item[];
+      readonly nextCursor: string | null;
+    }
   | ListFailure;
 
 /** What a client's tab shows beside the client. */
@@ -290,7 +316,10 @@ export type ClientTabData =
  */
 export interface ServiceAccountRoles {
   readonly held:
-    | { readonly kind: 'shown'; readonly roles: readonly AdminSchemas.AdminRealmRoleReference[] }
+    | {
+        readonly kind: 'shown';
+        readonly roles: readonly AdminSchemas.AdminRealmRoleReference[];
+      }
     | ListFailure;
   /**
    * The realm's roles, for a client that may be given one ({@link takesServiceRoles}); `null` when
@@ -357,11 +386,14 @@ export interface NewClientView {
 type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
 
 /** A UUID, as the admin API names a client. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(value: string | null | undefined): string | undefined {
-  return value !== null && value !== undefined && /^[\x21-\x7e]{1,512}$/.test(value)
+  return value !== null &&
+    value !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(value)
     ? value
     : undefined;
 }
@@ -377,25 +409,32 @@ function doneOf(url: URL | undefined): ClientsDone | null {
 /** The tab `?tab=` names, Settings by default. */
 export function clientTabOf(url: URL | undefined): ClientTab {
   const tab = url?.searchParams.get('tab');
-  return tab !== null && tab !== undefined && (CLIENT_TABS as readonly string[]).includes(tab)
+  return tab !== null &&
+    tab !== undefined &&
+    (CLIENT_TABS as readonly string[]).includes(tab)
     ? (tab as ClientTab)
     : 'settings';
 }
 
 /** The realm's limits (`realms.get`), or `null` when the admin API refuses the realm to this admin. */
-async function limitsOf(admin: Admin, realmId: string): Promise<RealmClientLimits | null> {
+async function limitsOf(
+  admin: Admin,
+  realmId: string
+): Promise<RealmClientLimits | null> {
   try {
     const { policies } = (await admin.realms.get({ path: { realmId } })).data;
     return {
       ceiling: policies.posture.maxEnvironmentLaxity,
       accessTokenLifespanSeconds: policies.tokens.accessTokenLifespanSeconds,
-      developmentAccessTokenLifespanSeconds: policies.tokens.developmentAccessTokenLifespanSeconds,
+      developmentAccessTokenLifespanSeconds:
+        policies.tokens.developmentAccessTokenLifespanSeconds,
       refreshTokenLifespanSeconds: policies.tokens.refreshTokenLifespanSeconds,
       signIn: policies.signIn,
     };
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
-    if (!isRealmRefused(error)) logged(error, 'the console could not read the realm’s limits');
+    if (!isRealmRefused(error))
+      logged(error, 'the console could not read the realm’s limits');
     return null;
   }
 }
@@ -411,7 +450,10 @@ async function grantsOf(signedIn: Awaited<ReturnType<typeof requireSignedIn>>) {
 
 /** A tab's list, or why not. */
 async function tabPage<Item>(
-  read: () => Promise<{ readonly items: readonly Item[]; readonly nextCursor: string | null }>,
+  read: () => Promise<{
+    readonly items: readonly Item[];
+    readonly nextCursor: string | null;
+  }>,
   what: string
 ): Promise<ClientTabPage<Item>> {
   try {
@@ -438,7 +480,10 @@ export function takesSecret(client: AdminSchemas.AdminClient): boolean {
 export function takesServiceRoles(
   client: Pick<AdminSchemas.AdminClient, 'grantTypes' | 'metadataDocument'>
 ): boolean {
-  return client.metadataDocument === null && client.grantTypes.includes('client_credentials');
+  return (
+    client.metadataDocument === null &&
+    client.grantTypes.includes('client_credentials')
+  );
 }
 
 /** The roles a client holds as itself, or why the admin API did not answer them. */
@@ -447,10 +492,14 @@ async function heldServiceRoles(
   path: { readonly realmId: string; readonly clientId: string }
 ): Promise<ServiceAccountRoles['held']> {
   try {
-    const { roles } = (await admin.clients.serviceAccountRoles.list({ path })).data;
+    const { roles } = (await admin.clients.serviceAccountRoles.list({ path }))
+      .data;
     return { kind: 'shown', roles };
   } catch (error) {
-    return failureOf(error, 'the console could not read the client’s service-account roles');
+    return failureOf(
+      error,
+      'the console could not read the client’s service-account roles'
+    );
   }
 }
 
@@ -475,7 +524,9 @@ export async function loadClients(): Promise<ClientsView> {
     return {
       kind: 'shown',
       realm: view.selected,
-      clients: page.data.items.filter((client) => clientMatches(client, filters)),
+      clients: page.data.items.filter((client) =>
+        clientMatches(client, filters)
+      ),
       read: page.data.items.length,
       nextCursor: page.data.nextCursor,
       firstPage: cursor === undefined,
@@ -498,7 +549,12 @@ export async function loadNewClient(): Promise<NewClientView> {
     limitsOf(signedIn.admin, realmId),
     grantsOf(signedIn),
   ]);
-  return { realm: view.selected, limits, grants, security: securityOf(CLIENTS_OPERATIONS) };
+  return {
+    realm: view.selected,
+    limits,
+    grants,
+    security: securityOf(CLIENTS_OPERATIONS),
+  };
 }
 
 /** What `tab` shows of `client`. */
@@ -515,7 +571,9 @@ async function tabDataOf(
       return {
         tab,
         logo:
-          client.metadataDocument === null ? await loadClientLogo(admin, realmId, client.id) : null,
+          client.metadataDocument === null
+            ? await loadClientLogo(admin, realmId, client.id)
+            : null,
       };
     case 'credentials':
       return {
@@ -528,8 +586,10 @@ async function tabDataOf(
           : null,
       };
     case 'sessions': {
-      const sessionsCursor = cursorOf(url?.searchParams.get('sessions')) ?? null;
-      const familiesCursor = cursorOf(url?.searchParams.get('families')) ?? null;
+      const sessionsCursor =
+        cursorOf(url?.searchParams.get('sessions')) ?? null;
+      const familiesCursor =
+        cursorOf(url?.searchParams.get('families')) ?? null;
       const [sessions, families] = await Promise.all([
         tabPage(
           async () =>
@@ -538,7 +598,9 @@ async function tabDataOf(
                 path,
                 query: {
                   limit: LIST_LIMIT,
-                  ...(sessionsCursor === null ? {} : { cursor: sessionsCursor }),
+                  ...(sessionsCursor === null
+                    ? {}
+                    : { cursor: sessionsCursor }),
                 },
               })
             ).data,
@@ -551,7 +613,9 @@ async function tabDataOf(
                 path,
                 query: {
                   limit: LIST_LIMIT,
-                  ...(familiesCursor === null ? {} : { cursor: familiesCursor }),
+                  ...(familiesCursor === null
+                    ? {}
+                    : { cursor: familiesCursor }),
                 },
               })
             ).data,
@@ -580,7 +644,12 @@ async function tabDataOf(
     case 'mappers':
       return {
         tab,
-        mappers: await loadMappersPanel(admin, realmId, { client_id: client.client_id }, url),
+        mappers: await loadMappersPanel(
+          admin,
+          realmId,
+          { client_id: client.client_id },
+          url
+        ),
       };
     default:
       return { tab };
@@ -623,7 +692,8 @@ export async function loadClient(clientId: string): Promise<ClientView> {
     };
   } catch (error) {
     // The realm selector offers only realms the admin reaches: a 404 here is the client's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the client');
   }
 }

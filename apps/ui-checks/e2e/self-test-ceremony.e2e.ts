@@ -28,7 +28,11 @@ const FLOW = parseFlow(
 const STEP_PAGE = `/ui/interaction/${FIXTURE_INTERACTION}`;
 
 /** The budget the stack spike's password page set (ADR-020 §6): 52 KiB, 1 KiB of script, 6 requests. */
-const SPIKE_BUDGET: Budget = { transferBytes: 53_248, scriptBytes: 1024, requests: 6 };
+const SPIKE_BUDGET: Budget = {
+  transferBytes: 53_248,
+  scriptBytes: 1024,
+  requests: 6,
+};
 
 /** Runs `body` against a fixture origin of its own, closed afterwards. */
 async function withFixture(
@@ -84,11 +88,16 @@ test.describe('the fixture password flow, with JavaScript off', () => {
   });
 
   test("fails once the form's action is removed", async ({ noJs }) => {
-    const editPasswordPage = (html: string) => html.replace(/ action="[^"]*"/, '');
+    const editPasswordPage = (html: string) =>
+      html.replace(/ action="[^"]*"/, '');
     await withFixture({ editPasswordPage }, async (fixture) => {
       const message = await failureOf(noJs.run(FLOW, fixture.origin));
-      expect(message).toContain('flows/password.json, step 1 (goto /ui/interaction/');
-      expect(message).toContain('form 1 has no action: without JavaScript it posts to the page');
+      expect(message).toContain(
+        'flows/password.json, step 1 (goto /ui/interaction/'
+      );
+      expect(message).toContain(
+        'form 1 has no action: without JavaScript it posts to the page'
+      );
       expect(fixture.answers).toEqual([]);
     });
   });
@@ -102,24 +111,34 @@ test.describe('the fixture password flow, with JavaScript off', () => {
     });
   });
 
-  test('fails a form without a method, or one that sends GET', async ({ noJs }) => {
+  test('fails a form without a method, or one that sends GET', async ({
+    noJs,
+  }) => {
     for (const [method, expected] of [
       ['', 'has no method'],
       [' method="get"', 'has method "get": an answer is a POST'],
     ] as const) {
-      const editPasswordPage = (html: string) => html.replace(' method="post"', method);
+      const editPasswordPage = (html: string) =>
+        html.replace(' method="post"', method);
       await withFixture({ editPasswordPage }, async (fixture) => {
-        expect(await failureOf(noJs.run(FLOW, fixture.origin))).toContain(expected);
+        expect(await failureOf(noJs.run(FLOW, fixture.origin))).toContain(
+          expected
+        );
       });
     }
   });
 
   test('fails a form that posts to another origin', async ({ noJs }) => {
     const editPasswordPage = (html: string) =>
-      html.replace(/ action="[^"]*"/, ' action="http://third-party.test/answer"');
+      html.replace(
+        / action="[^"]*"/,
+        ' action="http://third-party.test/answer"'
+      );
     await withFixture({ editPasswordPage }, async (fixture) => {
       const message = await failureOf(noJs.run(FLOW, fixture.origin));
-      expect(message).toContain(`posts to http://third-party.test/answer, off ${fixture.origin}`);
+      expect(message).toContain(
+        `posts to http://third-party.test/answer, off ${fixture.origin}`
+      );
     });
   });
 
@@ -128,8 +147,12 @@ test.describe('the fixture password flow, with JavaScript off', () => {
     const flow = { ...FLOW, steps: FLOW.steps.slice(0, 3) };
     await withFixture({ failAnswers: true }, async (fixture) => {
       const message = await failureOf(noJs.run(flow, fixture.origin));
-      expect(message).toContain('flows/password.json, step 3 (submit "Sign in")');
-      expect(message).toContain('answered 500: a page of the ceremony answers 2xx');
+      expect(message).toContain(
+        'flows/password.json, step 3 (submit "Sign in")'
+      );
+      expect(message).toContain(
+        'answered 500: a page of the ceremony answers 2xx'
+      );
       expect(fixture.answers).toEqual(['failed']);
     });
   });
@@ -150,19 +173,25 @@ test.describe('the fixture password flow, with JavaScript off', () => {
     });
   });
 
-  test('fails a CSRF input that is not hidden, or holds no CSRF value', async ({ noJs }) => {
+  test('fails a CSRF input that is not hidden, or holds no CSRF value', async ({
+    noJs,
+  }) => {
     for (const [edit, expected] of [
       [
-        (html: string) => html.replace('type="hidden" name="csrf"', 'type="text" name="csrf"'),
+        (html: string) =>
+          html.replace('type="hidden" name="csrf"', 'type="text" name="csrf"'),
         'is of type "text", not hidden',
       ],
       [
-        (html: string) => html.replace(/name="csrf" value="[^"]*"/, 'name="csrf" value="x"'),
+        (html: string) =>
+          html.replace(/name="csrf" value="[^"]*"/, 'name="csrf" value="x"'),
         'is not a CSRF value of the contract',
       ],
     ] as const) {
       await withFixture({ editPasswordPage: edit }, async (fixture) => {
-        expect(await failureOf(noJs.run(FLOW, fixture.origin))).toContain(expected);
+        expect(await failureOf(noJs.run(FLOW, fixture.origin))).toContain(
+          expected
+        );
       });
     }
   });
@@ -181,24 +210,42 @@ test.describe('the no-JavaScript visit', () => {
       const message = await failureOf(
         noJs.visit(`${origin}/ui/third-party`, 'fixture/third-party')
       );
-      expect(message).toContain(`requests http://third-party.test/style.css, off ${origin}`);
-      expect(message).toContain(`requests http://third-party.test/pixel.png, off ${origin}`);
+      expect(message).toContain(
+        `requests http://third-party.test/style.css, off ${origin}`
+      );
+      expect(message).toContain(
+        `requests http://third-party.test/pixel.png, off ${origin}`
+      );
     });
   });
 
-  test('fails a page that sends the browser to another origin', async ({ noJs }) => {
+  test('fails a page that sends the browser to another origin', async ({
+    noJs,
+  }) => {
     await withFixture({}, async ({ origin, elsewhere }) => {
-      const message = await failureOf(noJs.visit(`${origin}/ui/leaves`, 'fixture/leaves'));
-      expect(message).toContain(`lands on ${elsewhere}/ui/signed-in, off ${origin}`);
-      expect(message).toContain(`sends the browser to ${elsewhere}/ui/signed-in, off ${origin}`);
+      const message = await failureOf(
+        noJs.visit(`${origin}/ui/leaves`, 'fixture/leaves')
+      );
+      expect(message).toContain(
+        `lands on ${elsewhere}/ui/signed-in, off ${origin}`
+      );
+      expect(message).toContain(
+        `sends the browser to ${elsewhere}/ui/signed-in, off ${origin}`
+      );
     });
   });
 
-  test('fails inline script, and leaves a data block alone', async ({ noJs }) => {
+  test('fails inline script, and leaves a data block alone', async ({
+    noJs,
+  }) => {
     await withFixture({}, async ({ origin }) => {
       const message = await failureOf(noJs.visit(`${origin}/ui/inline-script`));
-      expect(message).toContain('an inline <script>: "document.documentElement.dataset.inline');
-      expect(message).toContain('an event handler, <button onclick="history.back()">');
+      expect(message).toContain(
+        'an inline <script>: "document.documentElement.dataset.inline'
+      );
+      expect(message).toContain(
+        'an event handler, <button onclick="history.back()">'
+      );
       expect(message).not.toContain('a data block');
     });
   });
@@ -230,7 +277,9 @@ test.describe('the no-JavaScript visit', () => {
 test.describe('the size check, JavaScript on', () => {
   test.use({ bypassCSP: true });
 
-  test('passes the password step within the budget the spike set', async ({ page }) => {
+  test('passes the password step within the budget the spike set', async ({
+    page,
+  }) => {
     await withFixture({}, async ({ origin }) => {
       const size = await checkSize(page, `${origin}${STEP_PAGE}`, {
         id: 'fixture/password',
@@ -255,11 +304,15 @@ test.describe('the size check, JavaScript on', () => {
       expect(message).toMatch(
         /fixture\/password transfers [\d,]+ bytes, over its budget of 500 bytes in size-budget\.json/
       );
-      expect(message).toContain('fixture/password makes 2 requests, over its budget of 1');
+      expect(message).toContain(
+        'fixture/password makes 2 requests, over its budget of 1'
+      );
     });
   });
 
-  test('measures a page that needs JavaScript, its script included', async ({ page }) => {
+  test('measures a page that needs JavaScript, its script included', async ({
+    page,
+  }) => {
     await withFixture({}, async ({ origin }) => {
       const size = await checkSize(page, `${origin}/ui/passkey`, {
         id: 'fixture/passkey',
@@ -287,17 +340,28 @@ test.describe('the size check, JavaScript on', () => {
           budget: SPIKE_BUDGET,
         })
       );
-      expect(message).toContain(`requests http://third-party.test/pixel.png, off ${origin}`);
+      expect(message).toContain(
+        `requests http://third-party.test/pixel.png, off ${origin}`
+      );
     });
   });
 
-  test('fails a page that sends the browser to another origin', async ({ page }) => {
+  test('fails a page that sends the browser to another origin', async ({
+    page,
+  }) => {
     await withFixture({}, async ({ origin, elsewhere }) => {
       const message = await failureOf(
-        checkSize(page, `${origin}/ui/leaves`, { id: 'fixture/leaves', budget: SPIKE_BUDGET })
+        checkSize(page, `${origin}/ui/leaves`, {
+          id: 'fixture/leaves',
+          budget: SPIKE_BUDGET,
+        })
       );
-      expect(message).toContain(`lands on ${elsewhere}/ui/signed-in, off ${origin}`);
-      expect(message).toContain(`sends the browser to ${elsewhere}/ui/signed-in, off ${origin}`);
+      expect(message).toContain(
+        `lands on ${elsewhere}/ui/signed-in, off ${origin}`
+      );
+      expect(message).toContain(
+        `sends the browser to ${elsewhere}/ui/signed-in, off ${origin}`
+      );
     });
   });
 
@@ -327,7 +391,9 @@ test.describe('the size check, JavaScript on', () => {
         })
       );
       expect(message).toContain('the HTML holds an inline <script>');
-      expect(message).toContain('the HTML holds an event handler, <button onclick=');
+      expect(message).toContain(
+        'the HTML holds an event handler, <button onclick='
+      );
     });
   });
 });

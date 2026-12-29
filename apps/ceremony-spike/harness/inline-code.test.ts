@@ -8,7 +8,10 @@ const page = (head: string, body = '') =>
 describe('listInlineCode', () => {
   it('finds nothing in a page that loads its script as a file', () => {
     const code = listInlineCode(
-      page('<script type="module" src="/ui/assets/personal-D8YbvrmN.js"></script>', '<p>Hi</p>')
+      page(
+        '<script type="module" src="/ui/assets/personal-D8YbvrmN.js"></script>',
+        '<p>Hi</p>'
+      )
     );
     expect(code.scripts).toEqual([]);
     expect(code.styles).toEqual([]);
@@ -17,7 +20,10 @@ describe('listInlineCode', () => {
 
   it('finds an inline script, classic or module', () => {
     const code = listInlineCode(
-      page('<script>self.$_TSR={}</script>', '<script type="module">import("/x.js")</script>')
+      page(
+        '<script>self.$_TSR={}</script>',
+        '<script type="module">import("/x.js")</script>'
+      )
     );
     expect(code.scripts.map((s) => [s.kind, s.snippet])).toEqual([
       ['inline-script', 'self.$_TSR={}'],
@@ -31,7 +37,9 @@ describe('listInlineCode', () => {
   });
 
   it('counts a script URL that is not a file from the origin', () => {
-    const code = listInlineCode(page('<script src="data:text/javascript;base64,Ly8="></script>'));
+    const code = listInlineCode(
+      page('<script src="data:text/javascript;base64,Ly8="></script>')
+    );
     expect(code.scripts).toEqual([
       expect.objectContaining({ kind: 'script-url', at: 'script[src]' }),
     ]);
@@ -40,7 +48,10 @@ describe('listInlineCode', () => {
 
   it('counts event handlers and javascript: URLs as inline script', () => {
     const code = listInlineCode(
-      page('', '<button onclick="go()">Go</button><a href=" JavaScript:go()">Go</a>')
+      page(
+        '',
+        '<button onclick="go()">Go</button><a href=" JavaScript:go()">Go</a>'
+      )
     );
     expect(code.scripts.map((s) => [s.kind, s.at])).toEqual([
       ['event-handler', 'button[onclick]'],
@@ -59,7 +70,9 @@ describe('listInlineCode', () => {
 
   it('counts type values that run as script, whatever their case', () => {
     const code = listInlineCode(
-      page('<script type="TEXT/JavaScript">a()</script><script type="importmap">{}</script>')
+      page(
+        '<script type="TEXT/JavaScript">a()</script><script type="importmap">{}</script>'
+      )
     );
     expect(code.scripts).toHaveLength(2);
   });
@@ -76,7 +89,9 @@ describe('listInlineCode', () => {
   });
 
   it('looks inside a template', () => {
-    const code = listInlineCode(page('', '<template><script>a()</script></template>'));
+    const code = listInlineCode(
+      page('', '<template><script>a()</script></template>')
+    );
     expect(code.scripts).toHaveLength(1);
   });
 });

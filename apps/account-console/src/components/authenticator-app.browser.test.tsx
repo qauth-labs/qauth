@@ -7,7 +7,10 @@ import type { ActionResult } from '../server/account-actions';
 import { qrCodePathOf } from '../server/qr-code';
 import { type ActionPost, ResumedAction } from './account-action';
 import { AuthenticatorAppPage } from './authenticator-app';
-import type { ConsoleAuthenticatorApp, TotpSetUp } from './authenticator-app-data';
+import type {
+  ConsoleAuthenticatorApp,
+  TotpSetUp,
+} from './authenticator-app-data';
 import { PREVIEW_RECOVERY_CODES } from './recovery-codes-data';
 
 const en = translatorFor('en');
@@ -22,7 +25,9 @@ const SET_UP: TotpSetUp = {
 const OFF: ConsoleAuthenticatorApp = { enabled: false };
 const ON: ConsoleAuthenticatorApp = { enabled: true };
 
-beforeEach(() => window.history.replaceState(null, '', '/security/authenticator-app'));
+beforeEach(() =>
+  window.history.replaceState(null, '', '/security/authenticator-app')
+);
 
 /** The action route answering each post with the next of `results`, and what it was sent. */
 function answering(...results: ActionResult[]) {
@@ -41,13 +46,18 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
-const inEnglish = (node: React.ReactNode) => <I18nProvider locale="en">{node}</I18nProvider>;
+const inEnglish = (node: React.ReactNode) => (
+  <I18nProvider locale="en">{node}</I18nProvider>
+);
 
 const renderPage = async (app: ConsoleAuthenticatorApp = OFF) =>
   await render(inEnglish(<AuthenticatorAppPage app={app} csrf="check" />));
 
 /** The page under the shell's resume, which reads `result` back for `?resume=`. */
-async function renderResumed(result: ActionResult, app: ConsoleAuthenticatorApp = OFF) {
+async function renderResumed(
+  result: ActionResult,
+  app: ConsoleAuthenticatorApp = OFF
+) {
   window.history.replaceState(
     null,
     '',
@@ -69,7 +79,9 @@ const restartButton = button(en.t('account.totp.set-up.restart'));
 const removeButton = button(en.t('account.totp.remove.button'));
 const doneButton = button(en.t('account.recovery-codes.sheet.done'));
 const dialog = page.getByRole('alertdialog');
-const confirmRemoval = dialog.getByRole('button', { name: en.t('account.totp.remove.confirm') });
+const confirmRemoval = dialog.getByRole('button', {
+  name: en.t('account.totp.remove.confirm'),
+});
 const codeField = page.getByLabelText(en.t('account.totp.set-up.code'));
 
 /** Type `code` in the first code's field and send it. */
@@ -85,11 +97,18 @@ const codes = find('[data-codes]');
 const outcome = find('[data-totp-outcome]');
 const outcomeText = () => outcome()?.textContent;
 const keyText = () => document.querySelector('[data-totp-key]')?.textContent;
-const status = () => document.querySelector('[data-totp-status]')?.getAttribute('data-totp-status');
+const status = () =>
+  document
+    .querySelector('[data-totp-status]')
+    ?.getAttribute('data-totp-status');
 
 describe('setting up an authenticator app', () => {
   it('starts a set-up and shows its QR code, its key and the first code’s field', async () => {
-    const bodies = answering({ kind: 'done', name: 'totp.enrol', data: SET_UP });
+    const bodies = answering({
+      kind: 'done',
+      name: 'totp.enrol',
+      data: SET_UP,
+    });
     const { container } = await renderPage();
     await userEvent.click(setUpButton);
     await expect.poll(keyText).toBe(SECRET);
@@ -99,22 +118,32 @@ describe('setting up an authenticator app', () => {
     const qr = container.querySelector('svg[data-qr-code]');
     expect(qr?.getAttribute('role')).toBe('img');
     expect(qr?.getAttribute('aria-label')).toBe(en.t('account.totp.set-up.qr'));
-    expect(qr?.getAttribute('viewBox')).toBe(`0 0 ${SET_UP.qr?.size} ${SET_UP.qr?.size}`);
+    expect(qr?.getAttribute('viewBox')).toBe(
+      `0 0 ${SET_UP.qr?.size} ${SET_UP.qr?.size}`
+    );
     expect(qr?.querySelector('path')?.getAttribute('d')).toBe(SET_UP.qr?.path);
     // Set up is gone: the set-up's first line takes the focus.
     await expect.poll(() => document.activeElement).toBe(setUpStart());
     await expect.element(codeField).toHaveAttribute('inputmode', 'numeric');
-    await expect.element(codeField).toHaveAttribute('autocomplete', 'one-time-code');
+    await expect
+      .element(codeField)
+      .toHaveAttribute('autocomplete', 'one-time-code');
     // No image address, and no link, carries the secret.
     expect(container.querySelector('img')).toBeNull();
     expect(container.innerHTML).not.toContain('otpauth:');
-    expect([...container.querySelectorAll('a')].some((link) => link.href.includes(SECRET))).toBe(
-      false
-    );
+    expect(
+      [...container.querySelectorAll('a')].some((link) =>
+        link.href.includes(SECRET)
+      )
+    ).toBe(false);
   });
 
   it('says a code that is not six digits under the field, and sends nothing', async () => {
-    const bodies = answering({ kind: 'done', name: 'totp.enrol', data: SET_UP });
+    const bodies = answering({
+      kind: 'done',
+      name: 'totp.enrol',
+      data: SET_UP,
+    });
     await renderPage();
     await userEvent.click(setUpButton);
     await submitCode('12 34');
@@ -129,7 +158,12 @@ describe('setting up an authenticator app', () => {
   it('says a wrong code under the field, keeps the same key, and takes the code with spaces out', async () => {
     const bodies = answering(
       { kind: 'done', name: 'totp.enrol', data: SET_UP },
-      { kind: 'refused', status: 400, code: 'invalid_code', name: 'totp.confirm' }
+      {
+        kind: 'refused',
+        status: 400,
+        code: 'invalid_code',
+        name: 'totp.confirm',
+      }
     );
     await renderPage();
     await userEvent.click(setUpButton);
@@ -137,7 +171,10 @@ describe('setting up an authenticator app', () => {
     await expect
       .poll(() => find('#totp-code-error')()?.textContent)
       .toBe(en.t('account.totp.set-up.wrong-code'));
-    expect(bodies[1]).toMatchObject({ name: 'totp.confirm', input: { code: '123456' } });
+    expect(bodies[1]).toMatchObject({
+      name: 'totp.confirm',
+      input: { code: '123456' },
+    });
     await expect.element(codeField).toHaveAttribute('aria-invalid', 'true');
     await expect.element(codeField).toHaveValue('');
     await expect.element(codeField).toHaveFocus();
@@ -150,7 +187,10 @@ describe('setting up an authenticator app', () => {
       {
         kind: 'done',
         name: 'totp.confirm',
-        data: { enabledAt: '2026-12-21T09:31:00Z', recoveryCodes: PREVIEW_RECOVERY_CODES },
+        data: {
+          enabledAt: '2026-12-21T09:31:00Z',
+          recoveryCodes: PREVIEW_RECOVERY_CODES,
+        },
       }
     );
     const { container } = await renderPage();
@@ -158,7 +198,9 @@ describe('setting up an authenticator app', () => {
     await submitCode('123456');
     await expect
       .poll(outcomeText)
-      .toBe(`${en.t('account.totp.added')} ${en.t('account.totp.added.recovery-codes')}`);
+      .toBe(
+        `${en.t('account.totp.added')} ${en.t('account.totp.added.recovery-codes')}`
+      );
     expect(panel()).toBeNull();
     expect(container.innerHTML).not.toContain(SECRET);
     expect(status()).toBe('on');
@@ -186,7 +228,11 @@ describe('setting up an authenticator app', () => {
   it('says the app is added, and moves the focus there, with no codes for a later factor', async () => {
     answering(
       { kind: 'done', name: 'totp.enrol', data: SET_UP },
-      { kind: 'done', name: 'totp.confirm', data: { enabledAt: '2026-12-21T09:31:00Z' } }
+      {
+        kind: 'done',
+        name: 'totp.confirm',
+        data: { enabledAt: '2026-12-21T09:31:00Z' },
+      }
     );
     await renderPage();
     await userEvent.click(setUpButton);
@@ -200,8 +246,17 @@ describe('setting up an authenticator app', () => {
     for (const code of ['insufficient_user_authentication', 'not_found']) {
       const bodies = answering(
         { kind: 'done', name: 'totp.enrol', data: SET_UP },
-        { kind: 'refused', status: code === 'not_found' ? 404 : 401, code, name: 'totp.confirm' },
-        { kind: 'done', name: 'totp.enrol', data: { ...SET_UP, secret: 'A'.repeat(32) } }
+        {
+          kind: 'refused',
+          status: code === 'not_found' ? 404 : 401,
+          code,
+          name: 'totp.confirm',
+        },
+        {
+          kind: 'done',
+          name: 'totp.enrol',
+          data: { ...SET_UP, secret: 'A'.repeat(32) },
+        }
       );
       const screen = await renderPage();
       await userEvent.click(setUpButton);
@@ -252,23 +307,37 @@ describe('setting up an authenticator app', () => {
   it('gives the focus back to the code’s field after a refusal that leaves the set-up open', async () => {
     answering(
       { kind: 'done', name: 'totp.enrol', data: SET_UP },
-      { kind: 'refused', status: 503, code: 'service_unavailable', name: 'totp.confirm' }
+      {
+        kind: 'refused',
+        status: 503,
+        code: 'service_unavailable',
+        name: 'totp.confirm',
+      }
     );
     await renderPage();
     await userEvent.click(setUpButton);
     await submitCode('123456');
     await expect
       .poll(() => panel()?.textContent)
-      .toContain(en.t('account.action.refused', { errorCode: 'service_unavailable' }));
+      .toContain(
+        en.t('account.action.refused', { errorCode: 'service_unavailable' })
+      );
     await expect.element(codeField).toHaveFocus();
     await expect.element(codeField).toHaveValue('123456');
   });
 
   it('says why a set-up cannot start', async () => {
-    answering({ kind: 'refused', status: 409, code: 'conflict', name: 'totp.enrol' });
+    answering({
+      kind: 'refused',
+      status: 409,
+      code: 'conflict',
+      name: 'totp.enrol',
+    });
     const { container } = await renderPage();
     await userEvent.click(setUpButton);
-    await expect.poll(() => container.textContent).toContain(en.t('account.totp.conflict'));
+    await expect
+      .poll(() => container.textContent)
+      .toContain(en.t('account.totp.conflict'));
     expect(panel()).toBeNull();
   });
 
@@ -283,10 +352,16 @@ describe('setting up an authenticator app', () => {
 
 describe('removing the authenticator app', () => {
   it('asks first in an alert dialog, removes it, says so and moves the focus there', async () => {
-    const bodies = answering({ kind: 'done', name: 'totp.remove', data: { removed: true } });
+    const bodies = answering({
+      kind: 'done',
+      name: 'totp.remove',
+      data: { removed: true },
+    });
     await renderPage(ON);
     await userEvent.click(removeButton);
-    await expect.element(dialog).toMatchTextContent(en.t('account.totp.remove.body'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.totp.remove.body'));
     expect(dialog.element().getAttribute('aria-labelledby')).toBeTruthy();
     await userEvent.click(confirmRemoval);
     await expect.poll(outcomeText).toBe(en.t('account.totp.removed'));
@@ -302,7 +377,10 @@ describe('removing the authenticator app', () => {
       {
         kind: 'done',
         name: 'totp.confirm',
-        data: { enabledAt: '2026-12-21T09:31:00Z', recoveryCodes: PREVIEW_RECOVERY_CODES },
+        data: {
+          enabledAt: '2026-12-21T09:31:00Z',
+          recoveryCodes: PREVIEW_RECOVERY_CODES,
+        },
       },
       { kind: 'done', name: 'totp.remove', data: { removed: true } }
     );
@@ -322,7 +400,9 @@ describe('removing the authenticator app', () => {
     const bodies = answering();
     await renderPage(ON);
     await userEvent.click(removeButton);
-    await userEvent.click(dialog.getByRole('button', { name: en.t('account.totp.remove.cancel') }));
+    await userEvent.click(
+      dialog.getByRole('button', { name: en.t('account.totp.remove.cancel') })
+    );
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(removeButton).toHaveFocus();
     expect(bodies).toEqual([]);
@@ -338,12 +418,17 @@ describe('removing the authenticator app', () => {
     await renderPage(ON);
     await userEvent.click(removeButton);
     await userEvent.click(confirmRemoval);
-    await expect.element(dialog).toMatchTextContent(en.t('account.totp.second-factor-required'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.totp.second-factor-required'));
     expect(status()).toBe('on');
   });
 
   it('finishes a removal that waited for a new sign-in, on the page it came back to', async () => {
-    await renderResumed({ kind: 'done', name: 'totp.remove', data: { removed: true } }, ON);
+    await renderResumed(
+      { kind: 'done', name: 'totp.remove', data: { removed: true } },
+      ON
+    );
     await expect.poll(outcomeText).toBe(en.t('account.totp.removed'));
     expect(status()).toBe('off');
   });

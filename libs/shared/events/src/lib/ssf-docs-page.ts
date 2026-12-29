@@ -26,7 +26,8 @@ const eventsPageLink = (definition: EventTypeDefinition) =>
   `[${code(definition.name)}](/reference/events/#${headingAnchor(typeHeading(definition))})`;
 
 /** The anchor of a QAuth-defined event's section on this page. */
-const qauthEventAnchor = (event: SsfEventDefinition) => headingAnchor(event.name);
+const qauthEventAnchor = (event: SsfEventDefinition) =>
+  headingAnchor(event.name);
 
 function ssfEventCell(uri: string): string {
   const event = ssfEventDefinition(uri);
@@ -47,7 +48,8 @@ function subjectCell(definition: EventTypeDefinition): string {
     case 'realm':
       return 'the realm, `uri` with its issuer';
     default:
-      if (definition.subject === 'client') return 'the client, `uri` or `opaque`';
+      if (definition.subject === 'client')
+        return 'the client, `uri` or `opaque`';
       // With a session, see the Subjects section: the user, or the user
       // and the session the event names.
       return mapping?.session === undefined
@@ -61,7 +63,8 @@ function deliveredCell(definition: EventTypeDefinition): string {
   if (mapping?.subject === 'key' || mapping?.subject === 'realm') {
     return 'every stream of the realm that requested it';
   }
-  if (mapping?.clientOnly) return 'the stream of the event’s client, when it added the subject';
+  if (mapping?.clientOnly)
+    return 'the stream of the event’s client, when it added the subject';
   return 'every stream that added the subject';
 }
 
@@ -69,11 +72,15 @@ const json = (value: unknown) => code(JSON.stringify(value));
 
 function memberSource(name: string, source: SsfMemberSource): string {
   if ('value' in source) return `${code(name)}: ${json(source.value)}`;
-  const present = source.whenPresent === true ? ', sent only when the event carries it' : '';
-  if (source.map === undefined) return `${code(name)}: ${code(`data.${source.data}`)}${present}`;
+  const present =
+    source.whenPresent === true ? ', sent only when the event carries it' : '';
+  if (source.map === undefined)
+    return `${code(name)}: ${code(`data.${source.data}`)}${present}`;
   const entries = Object.entries(source.map);
   if (entries.every(([, value]) => typeof value === 'string')) {
-    const listed = entries.map(([key, value]) => `${code(key)} → ${json(value)}`).join(', ');
+    const listed = entries
+      .map(([key, value]) => `${code(key)} → ${json(value)}`)
+      .join(', ');
     return `${code(name)}: by ${code(`data.${source.data}`)} (${listed})${present}`;
   }
   return `${code(name)}: by ${code(`data.${source.data}`)}${present}`;
@@ -109,21 +116,34 @@ function mappingTable(definitions: readonly EventTypeDefinition[]): string {
 
 function notesList(definitions: readonly EventTypeDefinition[]): string {
   const notes = definitions
-    .filter((definition) => ssfMappingOf(definition) !== undefined && definition.ssfNote)
-    .map((definition) => `- ${eventsPageLink(definition)}: ${definition.ssfNote}`);
+    .filter(
+      (definition) =>
+        ssfMappingOf(definition) !== undefined && definition.ssfNote
+    )
+    .map(
+      (definition) => `- ${eventsPageLink(definition)}: ${definition.ssfNote}`
+    );
   return ['Notes on the mapping:', notes.join('\n')].join('\n\n');
 }
 
 function unmappedTable(definitions: readonly EventTypeDefinition[]): string {
-  const lines = ['| QAuth event type | Why it has no SSF event |', '| --- | --- |'];
+  const lines = [
+    '| QAuth event type | Why it has no SSF event |',
+    '| --- | --- |',
+  ];
   for (const definition of definitions) {
     if (definition.ssf !== 'none') continue;
-    lines.push(`| ${eventsPageLink(definition)} | ${tableCell(definition.ssfNote ?? '')} |`);
+    lines.push(
+      `| ${eventsPageLink(definition)} | ${tableCell(definition.ssfNote ?? '')} |`
+    );
   }
   return lines.join('\n');
 }
 
-function qauthEventSection(event: SsfEventDefinition, definitions: readonly EventTypeDefinition[]) {
+function qauthEventSection(
+  event: SsfEventDefinition,
+  definitions: readonly EventTypeDefinition[]
+) {
   const from = definitions
     .filter((definition) => ssfMappingOf(definition)?.event === event.uri)
     .map(eventsPageLink);
@@ -151,7 +171,9 @@ function qauthEventSection(event: SsfEventDefinition, definitions: readonly Even
 }
 
 /** Render the whole page. */
-export function renderSsfEventsPage(definitions: readonly EventTypeDefinition[]): string {
+export function renderSsfEventsPage(
+  definitions: readonly EventTypeDefinition[]
+): string {
   const sections = [
     `---
 title: SSF events

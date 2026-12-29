@@ -36,7 +36,11 @@ const PACKAGE_NAME = '@qauth-labs/server-federation';
 function findLibRoot(): string {
   const candidates: string[] = [];
 
-  for (let directory = resolve(process.cwd()); ; directory = dirname(directory)) {
+  for (
+    let directory = resolve(process.cwd());
+    ;
+    directory = dirname(directory)
+  ) {
     candidates.push(directory, join(directory, 'libs', 'server', 'federation'));
     if (directory === parse(directory).root) break;
   }
@@ -46,7 +50,9 @@ function findLibRoot(): string {
 
     if (!existsSync(manifest)) continue;
 
-    const { name } = JSON.parse(readFileSync(manifest, 'utf8')) as { name?: string };
+    const { name } = JSON.parse(readFileSync(manifest, 'utf8')) as {
+      name?: string;
+    };
 
     if (name === PACKAGE_NAME) return candidate;
   }
@@ -81,14 +87,18 @@ function libRelative(path: string): string {
 }
 
 const sourceFiles = typeScriptFilesUnder(SRC_ROOT);
-const productionFiles = sourceFiles.filter((path) => !path.endsWith('.test.ts'));
+const productionFiles = sourceFiles.filter(
+  (path) => !path.endsWith('.test.ts')
+);
 
 /** Relative import specifiers of one module (`import`, `export`, `import(...)`). */
 function relativeImportsOf(path: string): string[] {
   const source = readFileSync(path, 'utf8');
   const specifiers: string[] = [];
 
-  for (const match of source.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]*)['"]/g)) {
+  for (const match of source.matchAll(
+    /(?:from|import)\s*\(?\s*['"](\.[^'"]*)['"]/g
+  )) {
     specifiers.push(match[1] ?? '');
   }
 
@@ -104,7 +114,9 @@ describe('test-support boundary', () => {
 
   it('keeps credential-minting fixtures out of the shipped source tree', () => {
     const misplaced = sourceFiles
-      .filter((path) => /\.(fixture|fixtures|mock|mocks|test-support)\.ts$/.test(path))
+      .filter((path) =>
+        /\.(fixture|fixtures|mock|mocks|test-support)\.ts$/.test(path)
+      )
       .map(libRelative);
 
     expect(misplaced).toEqual([]);

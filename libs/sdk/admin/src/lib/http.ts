@@ -60,7 +60,10 @@ async function asksForNonce(response: Response): Promise<boolean> {
   }
 }
 
-function signalOf(timeoutMs: number, signal: AbortSignal | undefined): AbortSignal {
+function signalOf(
+  timeoutMs: number,
+  signal: AbortSignal | undefined
+): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs);
   return signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
 }
@@ -78,14 +81,17 @@ export async function sendWithProof(
     const proof = await dpopProof(key, {
       method: request.method,
       url: request.url,
-      ...(request.accessToken === undefined ? {} : { accessToken: request.accessToken }),
+      ...(request.accessToken === undefined
+        ? {}
+        : { accessToken: request.accessToken }),
       ...(nonce === undefined ? {} : { nonce }),
     });
     const made = request.body === undefined ? undefined : await request.body();
     const body = made?.text;
     secrets.push(proof, ...(made?.secrets ?? []));
     const headers: Record<string, string> = { ...request.headers, dpop: proof };
-    if (request.accessToken !== undefined) headers['authorization'] = `DPoP ${request.accessToken}`;
+    if (request.accessToken !== undefined)
+      headers['authorization'] = `DPoP ${request.accessToken}`;
     const response = await context.fetch(request.url, {
       method: request.method,
       headers,
@@ -96,7 +102,12 @@ export async function sendWithProof(
       signal: signalOf(context.timeoutMs, request.signal),
     });
     const fresh = context.nonces.remember(request.url, response.headers);
-    if (attempt === 0 && fresh !== undefined && fresh !== nonce && (await asksForNonce(response))) {
+    if (
+      attempt === 0 &&
+      fresh !== undefined &&
+      fresh !== nonce &&
+      (await asksForNonce(response))
+    ) {
       nonce = fresh;
       await response.body?.cancel();
       continue;

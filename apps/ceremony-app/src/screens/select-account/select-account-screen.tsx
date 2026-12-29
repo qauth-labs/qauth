@@ -31,7 +31,10 @@ import { IDENTIFIER_STEP } from '../sign-in/steps';
  *   of a list that could not be loaded, with "Try again", and the one of a
  *   sign-in that has ended, which leaves nothing else to press.
  */
-export function SelectAccountScreen({ interactionId, interaction }: ScreenProps) {
+export function SelectAccountScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t } = useTranslator();
   return (
     <div className="flex flex-col gap-6" data-chooser="">
@@ -65,12 +68,21 @@ export function SelectAccountScreen({ interactionId, interaction }: ScreenProps)
         <span>{t('ceremony.select-account.failed.description')}</span>
         <a
           href={startPagePath(interactionId)}
-          className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-1 w-fit' })}
+          className={buttonVariants({
+            variant: 'outline',
+            size: 'sm',
+            className: 'mt-1 w-fit',
+          })}
         >
           {t('ceremony.select-account.failed.retry')}
         </a>
       </Alert>
-      <Alert variant="error" title={t('ceremony.error.ended.title')} data-chooser-ended="" hidden>
+      <Alert
+        variant="error"
+        title={t('ceremony.error.ended.title')}
+        data-chooser-ended=""
+        hidden
+      >
         <span>{t('ceremony.error.ended.description')}</span>
         <span>{t('ceremony.error.ended.action')}</span>
       </Alert>
@@ -93,11 +105,21 @@ export function SelectAccountScreen({ interactionId, interaction }: ScreenProps)
               variant="ghost"
               className="w-full flex-col items-start gap-0.5 px-4 py-3 text-start"
             >
-              <strong className="text-foreground wrap-anywhere" dir="auto" data-row="identifier" />
-              <span className="text-muted-foreground font-normal" data-row="current">
+              <strong
+                className="text-foreground wrap-anywhere"
+                dir="auto"
+                data-row="identifier"
+              />
+              <span
+                className="text-muted-foreground font-normal"
+                data-row="current"
+              >
                 {t('ceremony.select-account.state.current')}
               </span>
-              <span className="text-muted-foreground font-normal" data-row="signed-in">
+              <span
+                className="text-muted-foreground font-normal"
+                data-row="signed-in"
+              >
                 {t('ceremony.select-account.state.signed-in')}
               </span>
             </Button>
@@ -116,7 +138,11 @@ export function SelectAccountScreen({ interactionId, interaction }: ScreenProps)
         </li>
       </template>
       <div data-chooser-open="" data-chooser-another="">
-        <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+        <PathForm
+          interactionId={interactionId}
+          interaction={interaction}
+          step={IDENTIFIER_STEP}
+        >
           {t('ceremony.sign-in.add-account')}
         </PathForm>
       </div>

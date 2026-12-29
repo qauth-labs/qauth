@@ -24,14 +24,21 @@ const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const CHANGE = 'urn:qauth:event:admin.change_applied:v1-rc.0';
 const RETIRED = 'urn:qauth:event:user.retired:v1-rc.0';
 
-const type = (name: string, category: 'user' | 'admin'): AdminSchemas.AdminEventType => ({
+const type = (
+  name: string,
+  category: 'user' | 'admin'
+): AdminSchemas.AdminEventType => ({
   type: name,
   title: name,
   description: name,
   category,
   severity: 'info',
 });
-const CATALOG = [type(SIGNED_IN, 'user'), type(SIGNED_OUT, 'user'), type(CHANGE, 'admin')];
+const CATALOG = [
+  type(SIGNED_IN, 'user'),
+  type(SIGNED_OUT, 'user'),
+  type(CHANGE, 'admin'),
+];
 
 const webhook = (
   fields: Partial<AdminSchemas.AdminWebhookSubscription> = {}
@@ -62,7 +69,9 @@ const draft = (fields: Partial<WebhookDraft> = {}): WebhookDraft => ({
 describe('what is wrong with the form', () => {
   it('takes a destination, and an event type or a category', () => {
     expect(webhookProblems(draft())).toEqual({});
-    expect(webhookProblems(draft({ every: true, categories: ['admin'], types: [] }))).toEqual({});
+    expect(
+      webhookProblems(draft({ every: true, categories: ['admin'], types: [] }))
+    ).toEqual({});
   });
 
   it('refuses a destination the admin API would, before any approval', () => {
@@ -106,7 +115,10 @@ describe('what a new webhook sends', () => {
     expect(
       webhookCreateBodyOf(
         trimmedWebhook(
-          draft({ url: ' https://HOOKS.example/a/../qauth ', types: [CHANGE, SIGNED_IN] })
+          draft({
+            url: ' https://HOOKS.example/a/../qauth ',
+            types: [CHANGE, SIGNED_IN],
+          })
         ),
         CATALOG
       )
@@ -121,7 +133,12 @@ describe('what a new webhook sends', () => {
   it('names every event of the ticked categories, whatever types were picked before', () => {
     expect(
       webhookCreateBodyOf(
-        draft({ every: true, categories: ['admin'], description: 'Audit', enabled: false }),
+        draft({
+          every: true,
+          categories: ['admin'],
+          description: 'Audit',
+          enabled: false,
+        }),
         CATALOG
       )
     ).toEqual({
@@ -138,7 +155,11 @@ describe('what a change sends', () => {
   it('is nothing for a form nobody changed', () => {
     for (const held of [
       webhook(),
-      webhook({ eventTypes: 'all', categories: ['admin', 'user'], description: null }),
+      webhook({
+        eventTypes: 'all',
+        categories: ['admin', 'user'],
+        description: null,
+      }),
       // Wider categories than its types need: nobody asked to narrow them.
       webhook({ categories: ['user', 'admin'] }),
       webhook({ eventTypes: [RETIRED] }),
@@ -150,19 +171,33 @@ describe('what a change sends', () => {
   it('names only what changed', () => {
     const held = webhook();
     const before = webhookDraftOf(held);
-    expect(webhookPatchOf(held, { ...before, enabled: false }, CATALOG)).toEqual({
+    expect(
+      webhookPatchOf(held, { ...before, enabled: false }, CATALOG)
+    ).toEqual({
       enabled: false,
     });
-    expect(webhookPatchOf(held, { ...before, description: '' }, CATALOG)).toEqual({
+    expect(
+      webhookPatchOf(held, { ...before, description: '' }, CATALOG)
+    ).toEqual({
       description: null,
     });
-    expect(webhookPatchOf(held, { ...before, url: 'https://other.example' }, CATALOG)).toEqual({
+    expect(
+      webhookPatchOf(held, { ...before, url: 'https://other.example' }, CATALOG)
+    ).toEqual({
       url: 'https://other.example/',
     });
-    expect(webhookPatchOf(held, { ...before, types: [SIGNED_IN, SIGNED_OUT] }, CATALOG)).toEqual({
+    expect(
+      webhookPatchOf(
+        held,
+        { ...before, types: [SIGNED_IN, SIGNED_OUT] },
+        CATALOG
+      )
+    ).toEqual({
       eventTypes: [SIGNED_IN, SIGNED_OUT],
     });
-    expect(webhookPatchOf(held, { ...before, types: [SIGNED_IN, CHANGE] }, CATALOG)).toEqual({
+    expect(
+      webhookPatchOf(held, { ...before, types: [SIGNED_IN, CHANGE] }, CATALOG)
+    ).toEqual({
       eventTypes: [SIGNED_IN, CHANGE],
       categories: ['user', 'admin'],
     });
@@ -171,46 +206,82 @@ describe('what a change sends', () => {
   it('moves between every event and picked ones', () => {
     const every = webhook({ eventTypes: 'all', categories: ['user', 'admin'] });
     expect(
-      webhookPatchOf(every, { ...webhookDraftOf(every), every: false, types: [CHANGE] }, CATALOG)
+      webhookPatchOf(
+        every,
+        { ...webhookDraftOf(every), every: false, types: [CHANGE] },
+        CATALOG
+      )
     ).toEqual({ eventTypes: [CHANGE], categories: ['admin'] });
     expect(
-      webhookPatchOf(every, { ...webhookDraftOf(every), categories: ['user'] }, CATALOG)
+      webhookPatchOf(
+        every,
+        { ...webhookDraftOf(every), categories: ['user'] },
+        CATALOG
+      )
     ).toEqual({ categories: ['user'] });
     const picked = webhook();
-    expect(webhookPatchOf(picked, { ...webhookDraftOf(picked), every: true }, CATALOG)).toEqual({
+    expect(
+      webhookPatchOf(
+        picked,
+        { ...webhookDraftOf(picked), every: true },
+        CATALOG
+      )
+    ).toEqual({
       eventTypes: 'all',
     });
   });
 
   it('keeps the stored categories when the catalog cannot say a type’s', () => {
-    const held = webhook({ eventTypes: [SIGNED_IN, CHANGE], categories: ['user', 'admin'] });
-    expect(webhookPatchOf(held, { ...webhookDraftOf(held), types: [SIGNED_IN] }, null)).toEqual({
+    const held = webhook({
+      eventTypes: [SIGNED_IN, CHANGE],
+      categories: ['user', 'admin'],
+    });
+    expect(
+      webhookPatchOf(
+        held,
+        { ...webhookDraftOf(held), types: [SIGNED_IN] },
+        null
+      )
+    ).toEqual({
       eventTypes: [SIGNED_IN],
     });
-    expect(eventsOf(draft({ types: [RETIRED] }), CATALOG, ['admin']).categories).toEqual(['admin']);
+    expect(
+      eventsOf(draft({ types: [RETIRED] }), CATALOG, ['admin']).categories
+    ).toEqual(['admin']);
   });
 });
 
 describe('which way a change of the events moves', () => {
-  const picked = (...types: string[]) => ({ eventTypes: types, categories: ['user'] as const });
+  const picked = (...types: string[]) => ({
+    eventTypes: types,
+    categories: ['user'] as const,
+  });
   const every = (...categories: ('user' | 'admin')[]) => ({
     eventTypes: 'all' as const,
     categories,
   });
 
   it('tightens only when no event is sent that was not', () => {
-    expect(eventsDirection(picked(SIGNED_IN, SIGNED_OUT), picked(SIGNED_IN), CATALOG)).toBe(
+    expect(
+      eventsDirection(picked(SIGNED_IN, SIGNED_OUT), picked(SIGNED_IN), CATALOG)
+    ).toBe('tightening');
+    expect(eventsDirection(every('user'), picked(SIGNED_IN), CATALOG)).toBe(
       'tightening'
     );
-    expect(eventsDirection(every('user'), picked(SIGNED_IN), CATALOG)).toBe('tightening');
-    expect(eventsDirection(every('user', 'admin'), every('admin'), CATALOG)).toBe('tightening');
+    expect(
+      eventsDirection(every('user', 'admin'), every('admin'), CATALOG)
+    ).toBe('tightening');
   });
 
   it('loosens for one more type, a swap, or every type to come', () => {
-    expect(eventsDirection(picked(SIGNED_IN), picked(SIGNED_OUT), CATALOG)).toBe('loosening');
-    expect(eventsDirection(picked(SIGNED_IN, SIGNED_OUT), every('user'), CATALOG)).toBe(
+    expect(
+      eventsDirection(picked(SIGNED_IN), picked(SIGNED_OUT), CATALOG)
+    ).toBe('loosening');
+    expect(
+      eventsDirection(picked(SIGNED_IN, SIGNED_OUT), every('user'), CATALOG)
+    ).toBe('loosening');
+    expect(eventsDirection(every('user'), picked(SIGNED_IN), null)).toBe(
       'loosening'
     );
-    expect(eventsDirection(every('user'), picked(SIGNED_IN), null)).toBe('loosening');
   });
 });

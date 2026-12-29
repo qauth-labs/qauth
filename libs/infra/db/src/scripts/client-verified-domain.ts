@@ -57,15 +57,19 @@ export const VERIFIED_DOMAIN_USAGE =
  * neither of `--domain` and `--clear` are given, or an unknown flag is, so
  * the caller prints the usage instead of guessing.
  */
-export function parseVerifiedDomainArgs(argv: readonly string[]): VerifiedDomainArgs | null {
+export function parseVerifiedDomainArgs(
+  argv: readonly string[]
+): VerifiedDomainArgs | null {
   let realm: string | undefined;
   let clientId: string | undefined;
   let domain: string | undefined;
   let clear = false;
   for (const arg of argv.slice(2)) {
     if (arg.startsWith('--realm=')) realm = arg.slice('--realm='.length);
-    else if (arg.startsWith('--client-id=')) clientId = arg.slice('--client-id='.length);
-    else if (arg.startsWith('--domain=')) domain = arg.slice('--domain='.length);
+    else if (arg.startsWith('--client-id='))
+      clientId = arg.slice('--client-id='.length);
+    else if (arg.startsWith('--domain='))
+      domain = arg.slice('--domain='.length);
     else if (arg === '--clear') clear = true;
     else return null;
   }
@@ -155,7 +159,12 @@ export async function setClientVerifiedDomain(
         verifiedDomain: oauthClients.verifiedDomain,
       })
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realm.id), eq(oauthClients.clientId, args.clientId)))
+      .where(
+        and(
+          eq(oauthClients.realmId, realm.id),
+          eq(oauthClients.clientId, args.clientId)
+        )
+      )
       .limit(1)
       .for('update');
     if (!client) return { status: 'client_not_found' as const };
@@ -168,7 +177,10 @@ export async function setClientVerifiedDomain(
         return { status: 'cimd_client' as const, clientId: client.clientId };
       }
       if (!client.provisionedByOperator) {
-        return { status: 'not_operator_provisioned' as const, clientId: client.clientId };
+        return {
+          status: 'not_operator_provisioned' as const,
+          clientId: client.clientId,
+        };
       }
     }
 
@@ -197,14 +209,20 @@ export async function setClientVerifiedDomain(
     // generic of its own; at run time it is the same node-postgres database
     // and transaction the repository takes.
     const operator = operatorUser();
-    await createEventsRepository(db as unknown as Database).emit(tx as unknown as DbTransaction, {
-      type: 'urn:qauth:event:client.verified_domain_changed:v1-rc.0',
-      realm: realm.id,
-      actor: { type: 'operator_cli', ...(operator === undefined ? {} : { id: operator }) },
-      subject: { type: 'client', id: client.clientId },
-      client: { id: client.clientId },
-      data: { from: previous, to: verifiedDomain },
-    });
+    await createEventsRepository(db as unknown as Database).emit(
+      tx as unknown as DbTransaction,
+      {
+        type: 'urn:qauth:event:client.verified_domain_changed:v1-rc.0',
+        realm: realm.id,
+        actor: {
+          type: 'operator_cli',
+          ...(operator === undefined ? {} : { id: operator }),
+        },
+        subject: { type: 'client', id: client.clientId },
+        client: { id: client.clientId },
+        data: { from: previous, to: verifiedDomain },
+      }
+    );
 
     return {
       status: verifiedDomain === null ? ('cleared' as const) : ('set' as const),

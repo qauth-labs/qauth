@@ -21,12 +21,19 @@ export class ForbiddenError extends Error {
   readonly code = 'FORBIDDEN';
   readonly requiredScope?: string;
 
-  constructor(message = 'Forbidden', options: { requiredScope?: string | readonly string[] } = {}) {
+  constructor(
+    message = 'Forbidden',
+    options: { requiredScope?: string | readonly string[] } = {}
+  ) {
     super(message);
     this.name = 'ForbiddenError';
     const { requiredScope } = options;
-    const scope = typeof requiredScope === 'string' ? requiredScope : requiredScope?.join(' ');
-    this.requiredScope = scope === undefined || scope.length === 0 ? undefined : scope;
+    const scope =
+      typeof requiredScope === 'string'
+        ? requiredScope
+        : requiredScope?.join(' ');
+    this.requiredScope =
+      scope === undefined || scope.length === 0 ? undefined : scope;
     // Ensure proper prototype chain for instanceof checks
     Object.setPrototypeOf(this, ForbiddenError.prototype);
     // Maintains proper stack trace for where our error was thrown (only available on V8)

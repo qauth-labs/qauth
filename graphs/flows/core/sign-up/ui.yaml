@@ -218,7 +218,8 @@ nodes:
   codeHint:
     type: text
     component: Text
-    text: { key: SignUp.code.hint, params: { length: length, minutes: minutes } }
+    text:
+      { key: SignUp.code.hint, params: { length: length, minutes: minutes } }
     in: [offeringCode, codeRefused]
     source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
   verifyButton:
@@ -269,7 +270,8 @@ nodes:
   accountLine:
     type: text
     component: Text
-    text: { key: SignUp.newPassword.account, params: { identifier: identifier } }
+    text:
+      { key: SignUp.newPassword.account, params: { identifier: identifier } }
     in: [offeringNewPassword, newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
   refusedAlert:

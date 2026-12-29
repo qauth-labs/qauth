@@ -20,8 +20,14 @@ export default mergeConfig(
     },
     resolve: {
       alias: [
-        { find: /^@qauth-labs\/plugin-sdk$/, replacement: source('./src/index.ts') },
-        { find: /^@qauth-labs\/plugin-sdk\/host$/, replacement: source('./src/host.ts') },
+        {
+          find: /^@qauth-labs\/plugin-sdk$/,
+          replacement: source('./src/index.ts'),
+        },
+        {
+          find: /^@qauth-labs\/plugin-sdk\/host$/,
+          replacement: source('./src/host.ts'),
+        },
         {
           find: /^@qauth-labs\/plugin-sdk\/testing$/,
           replacement: source('./src/testing/index.ts'),

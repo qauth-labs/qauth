@@ -1,4 +1,8 @@
-import { AdminApiError, type AdminSchemas, isSecurityOperation } from '@qauth-labs/admin';
+import {
+  AdminApiError,
+  type AdminSchemas,
+  isSecurityOperation,
+} from '@qauth-labs/admin';
 import { redirect } from '@tanstack/react-router';
 
 import { SIGNED_OUT_PATH } from './console-auth';
@@ -30,18 +34,23 @@ import { currentRequest } from './request-context';
 export const LIST_LIMIT = 200;
 
 /** A UUID, as the admin API names a role. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The custom role the page opens the editor of (`?edit=<role id>`), or `null`. */
 function editedRoleOf(url: URL | undefined): string | null {
   const id = url?.searchParams.get('edit');
-  return id !== null && id !== undefined && UUID_PATTERN.test(id) ? id.toLowerCase() : null;
+  return id !== null && id !== undefined && UUID_PATTERN.test(id)
+    ? id.toLowerCase()
+    : null;
 }
 
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(url: URL | undefined): string | undefined {
   const cursor = url?.searchParams.get('cursor');
-  return cursor !== null && cursor !== undefined && /^[\x21-\x7e]{1,512}$/.test(cursor)
+  return cursor !== null &&
+    cursor !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(cursor)
     ? cursor
     : undefined;
 }
@@ -58,7 +67,9 @@ export type SecurityMap = Readonly<Record<string, boolean>>;
 
 /** {@link SecurityMap} of `operations`: `isSecurityOperation`, which reads the admin API document. */
 export function securityOf(operations: readonly string[]): SecurityMap {
-  return Object.fromEntries(operations.map((id) => [id, isSecurityOperation(id)]));
+  return Object.fromEntries(
+    operations.map((id) => [id, isSecurityOperation(id)])
+  );
 }
 
 /** An admin account as the admins screen shows it. */
@@ -196,7 +207,9 @@ export async function loadAdmins(): Promise<AdminsView> {
       realm: view.selected,
       admins: page.data.items.map((account) => ({
         ...account,
-        approvesNow: account.approvesFrom !== null && Date.parse(account.approvesFrom) <= now,
+        approvesNow:
+          account.approvesFrom !== null &&
+          Date.parse(account.approvesFrom) <= now,
       })),
       nextCursor: page.data.nextCursor,
       customRoles,
@@ -258,14 +271,20 @@ export async function loadServiceAccounts(): Promise<ServiceAccountsView> {
         for (let read = 0; read < 10 && next !== null; read += 1) {
           const admins = await admin.admins.list({
             path: { realmId },
-            query: { limit: LIST_LIMIT, ...(next === undefined ? {} : { cursor: next }) },
+            query: {
+              limit: LIST_LIMIT,
+              ...(next === undefined ? {} : { cursor: next }),
+            },
           });
-          for (const account of admins.data.items) byAccount.set(account.id, account.grants);
+          for (const account of admins.data.items)
+            byAccount.set(account.id, account.grants);
           next = admins.data.nextCursor;
         }
         return byAccount;
       }),
-      readable(async () => (await admin.realms.get({ path: { realmId } })).data),
+      readable(
+        async () => (await admin.realms.get({ path: { realmId } })).data
+      ),
       readable(async () => {
         const roles = await admin.adminRoles.list({
           path: { realmId },

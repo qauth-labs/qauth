@@ -33,9 +33,19 @@ import {
 } from '@qauth-labs/server-keys/custody';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  type TestContext,
+} from 'vitest';
 
-import { type StartedVault, startVaultContainer } from '../testing/vault-container';
+import {
+  type StartedVault,
+  startVaultContainer,
+} from '../testing/vault-container';
 import { VaultHttpError } from './errors';
 import { parseKekRef } from './kek-ref';
 import { formatCiphertext } from './transit';
@@ -83,7 +93,11 @@ function writeFile(value: string): string {
   return path;
 }
 
-async function admin(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>) {
+async function admin(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: Record<string, unknown>
+) {
   return (await vault.admin(method, path, body)) as {
     data?: Record<string, unknown>;
     auth?: Record<string, unknown>;
@@ -91,12 +105,17 @@ async function admin(method: 'GET' | 'POST', path: string, body?: Record<string,
 }
 
 /** A derived Transit key and the README's policy for it, under the policy name `name`. */
-async function createKey(name: string, options: { derived?: boolean } = {}): Promise<void> {
+async function createKey(
+  name: string,
+  options: { derived?: boolean } = {}
+): Promise<void> {
   await admin('POST', `transit/keys/${name}`, {
     type: 'aes256-gcm96',
     derived: options.derived ?? true,
   });
-  await admin('POST', `sys/policies/acl/signer-${name}`, { policy: guidePolicy(name) });
+  await admin('POST', `sys/policies/acl/signer-${name}`, {
+    policy: guidePolicy(name),
+  });
 }
 
 /** A token with only the signer policy of key `name`, written to a file. */
@@ -119,7 +138,12 @@ async function signerToken(
 async function signerRole(
   name: string,
   options: { ttl?: string; maxTtl?: string } = {}
-): Promise<{ role: string; roleId: string; secretId: string; secretIdFile: string }> {
+): Promise<{
+  role: string;
+  roleId: string;
+  secretId: string;
+  secretIdFile: string;
+}> {
   const role = `signer-${name}-${next++}`;
   await admin('POST', `auth/approle/role/${role}`, {
     token_policies: [`signer-${name}`],
@@ -132,7 +156,9 @@ async function signerRole(
     (await admin('GET', `auth/approle/role/${role}/role-id`)).data?.['role_id']
   );
   const secretId = String(
-    (await admin('POST', `auth/approle/role/${role}/secret-id`)).data?.['secret_id']
+    (await admin('POST', `auth/approle/role/${role}/secret-id`)).data?.[
+      'secret_id'
+    ]
   );
   return { role, roleId, secretId, secretIdFile: writeFile(secretId) };
 }
@@ -154,7 +180,9 @@ function provider(env: Record<string, string>): KekProvider {
  * imports this package by name and calls its `createKekProvider`, as the
  * signer's wiring and `auth-server:keys:rewrap` do.
  */
-async function loadedProvider(env: Record<string, string>): Promise<KekProvider> {
+async function loadedProvider(
+  env: Record<string, string>
+): Promise<KekProvider> {
   return loadKekProvider(
     {
       env: {
@@ -190,18 +218,24 @@ function rewrapStore(rows: StoredKey[]): KekRewrapStore<null> {
     },
     async countByKekRef() {
       const counts = new Map<string, number>();
-      for (const row of rows) counts.set(row.kekRef, (counts.get(row.kekRef) ?? 0) + 1);
+      for (const row of rows)
+        counts.set(row.kekRef, (counts.get(row.kekRef) ?? 0) + 1);
       return [...counts].map(([kekRef, count]) => ({ kekRef, rows: count }));
     },
     async listByKekRef(kekRef, afterId, limit) {
       return rows
-        .filter((row) => row.kekRef === kekRef && (afterId === null || row.id > afterId))
+        .filter(
+          (row) =>
+            row.kekRef === kekRef && (afterId === null || row.id > afterId)
+        )
         .sort((a, b) => (a.id < b.id ? -1 : 1))
         .slice(0, limit)
         .map(({ id, realmId, kid }) => ({ id, realmId, kid }));
     },
     async getWrappedKey(realmId, kid) {
-      const row = rows.find((each) => each.realmId === realmId && each.kid === kid);
+      const row = rows.find(
+        (each) => each.realmId === realmId && each.kid === kid
+      );
       return row === undefined ? undefined : { ...row };
     },
     async replaceWrappedDek(realmId, kid, change) {
@@ -238,10 +272,15 @@ async function storedKey(
   };
 }
 
-const OPERATOR = { kind: 'break_glass', operatingSystemUser: 'qauth-ops' } as const;
+const OPERATOR = {
+  kind: 'break_glass',
+  operatingSystemUser: 'qauth-ops',
+} as const;
 
 /** The host command's own approval of a `kek.rotate`, recording each digest it is consumed for. */
-function rotationApproval(consumed: Buffer[]): ApprovedOperation<KekRotateOperation, null> {
+function rotationApproval(
+  consumed: Buffer[]
+): ApprovedOperation<KekRotateOperation, null> {
   return {
     id: randomUUID(),
     operation: KEK_ROTATE_OPERATION,
@@ -253,14 +292,20 @@ function rotationApproval(consumed: Buffer[]): ApprovedOperation<KekRotateOperat
   };
 }
 
-async function expectCode(promise: Promise<unknown>, code: KeyCustodyErrorCode): Promise<Error> {
+async function expectCode(
+  promise: Promise<unknown>,
+  code: KeyCustodyErrorCode
+): Promise<Error> {
   const error = await promise.then(
     () => {
       throw new Error(`expected ${code}, but the call succeeded`);
     },
     (reason: unknown) => reason
   );
-  expect(isKeyCustodyError(error, code), `expected ${code}, got ${String(error)}`).toBe(true);
+  expect(
+    isKeyCustodyError(error, code),
+    `expected ${code}, got ${String(error)}`
+  ).toBe(true);
   return error as Error;
 }
 
@@ -313,7 +358,10 @@ describe('the KEK provider contract against a Vault dev server', () => {
   runKekProviderContract({
     name: 'vault (dev server, AppRole, the README policy)',
     createProvider: () =>
-      provider({ KEK_VAULT_ROLE_ID: role.roleId, KEK_VAULT_SECRET_ID_FILE: role.secretIdFile }),
+      provider({
+        KEK_VAULT_ROLE_ID: role.roleId,
+        KEK_VAULT_SECRET_ID_FILE: role.secretIdFile,
+      }),
     describe,
     it: live,
   });
@@ -323,24 +371,36 @@ describe('vault against a Vault dev server', () => {
   live(
     'wraps under the context, and a wrong context makes Vault refuse the ciphertext',
     async () => {
-      const kek = provider({ KEK_VAULT_TOKEN_FILE: (await signerToken(KEY)).file });
+      const kek = provider({
+        KEK_VAULT_TOKEN_FILE: (await signerToken(KEY)).file,
+      });
       const dek = randomBytes(32);
 
       const { wrapped, kekRef } = await kek.wrap(Buffer.from(dek), AAD);
 
       expect(kekRef).toBe(`vault:transit/keys/${KEY}#v1`);
-      const ciphertext = formatCiphertext(parseKekRef(kekRef)?.version ?? 0, wrapped);
+      const ciphertext = formatCiphertext(
+        parseKekRef(kekRef)?.version ?? 0,
+        wrapped
+      );
       const opened = await admin('POST', `transit/decrypt/${KEY}`, {
         ciphertext,
         context: encodeKeyAad(AAD).toString('base64'),
       });
-      expect(Buffer.from(String(opened.data?.['plaintext']), 'base64')).toEqual(dek);
+      expect(Buffer.from(String(opened.data?.['plaintext']), 'base64')).toEqual(
+        dek
+      );
       await expect(
         admin('POST', `transit/decrypt/${KEY}`, {
           ciphertext,
-          context: encodeKeyAad({ ...AAD, realmId: randomUUID() }).toString('base64'),
+          context: encodeKeyAad({ ...AAD, realmId: randomUUID() }).toString(
+            'base64'
+          ),
         })
-      ).rejects.toMatchObject({ status: 400, errors: ['cipher: message authentication failed'] });
+      ).rejects.toMatchObject({
+        status: 400,
+        errors: ['cipher: message authentication failed'],
+      });
       await expectCode(
         kek.unwrap(wrapped, { ...AAD, kid: 'another-kid' }, kekRef),
         'KEY_DECRYPTION_FAILED'
@@ -348,26 +408,34 @@ describe('vault against a Vault dev server', () => {
     }
   );
 
-  live('refuses a Transit key that is not derived, whose context Vault would ignore', async () => {
-    await createKey('plain-kek', { derived: false });
-    const plaintext = randomBytes(32).toString('base64');
-    const sealed = await admin('POST', 'transit/encrypt/plain-kek', {
-      plaintext,
-      context: encodeKeyAad(AAD).toString('base64'),
-    });
-    const elsewhere = await admin('POST', 'transit/decrypt/plain-kek', {
-      ciphertext: sealed.data?.['ciphertext'],
-      context: encodeKeyAad({ ...AAD, realmId: randomUUID() }).toString('base64'),
-    });
-    expect(elsewhere.data?.['plaintext']).toBe(plaintext);
+  live(
+    'refuses a Transit key that is not derived, whose context Vault would ignore',
+    async () => {
+      await createKey('plain-kek', { derived: false });
+      const plaintext = randomBytes(32).toString('base64');
+      const sealed = await admin('POST', 'transit/encrypt/plain-kek', {
+        plaintext,
+        context: encodeKeyAad(AAD).toString('base64'),
+      });
+      const elsewhere = await admin('POST', 'transit/decrypt/plain-kek', {
+        ciphertext: sealed.data?.['ciphertext'],
+        context: encodeKeyAad({ ...AAD, realmId: randomUUID() }).toString(
+          'base64'
+        ),
+      });
+      expect(elsewhere.data?.['plaintext']).toBe(plaintext);
 
-    const kek = provider({
-      KEK_VAULT_TRANSIT_KEY: 'plain-kek',
-      KEK_VAULT_TOKEN_FILE: (await signerToken('plain-kek')).file,
-    });
-    const error = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-    expect(String(error.cause)).toMatch(/is not derived/);
-  });
+      const kek = provider({
+        KEK_VAULT_TRANSIT_KEY: 'plain-kek',
+        KEK_VAULT_TOKEN_FILE: (await signerToken('plain-kek')).file,
+      });
+      const error = await expectCode(
+        kek.wrap(randomBytes(32), AAD),
+        'KEK_ACCESS_DENIED'
+      );
+      expect(String(error.cause)).toMatch(/is not derived/);
+    }
+  );
 
   live('cannot create a missing key under the README policy', async () => {
     await admin('POST', 'sys/policies/acl/signer-missing-kek', {
@@ -386,7 +454,9 @@ describe('vault against a Vault dev server', () => {
         context: encodeKeyAad(AAD).toString('base64'),
       })
     ).rejects.toMatchObject({ status: 403 });
-    await expect(admin('GET', 'transit/keys/missing-kek')).rejects.toBeInstanceOf(VaultHttpError);
+    await expect(
+      admin('GET', 'transit/keys/missing-kek')
+    ).rejects.toBeInstanceOf(VaultHttpError);
   });
 
   live(
@@ -406,7 +476,9 @@ describe('vault against a Vault dev server', () => {
 
       const current = (await kek.health()).kekRef;
       expect(current).toBe('vault:transit/keys/rotating-kek#v2');
-      expect(Buffer.from(await kek.unwrap(stored.wrapped, AAD, stored.kekRef))).toEqual(dek);
+      expect(
+        Buffer.from(await kek.unwrap(stored.wrapped, AAD, stored.kekRef))
+      ).toEqual(dek);
 
       // The KEK rotation of #545, for one row: unwrap under the stored kekRef,
       // wrap again, and store the new pair, in a restarted signer.
@@ -416,12 +488,23 @@ describe('vault against a Vault dev server', () => {
       opened.fill(0);
       expect(rewrapped.kekRef).toBe(current);
 
-      await admin('POST', 'transit/keys/rotating-kek/config', { min_decryption_version: 2 });
+      await admin('POST', 'transit/keys/rotating-kek/config', {
+        min_decryption_version: 2,
+      });
 
-      await expectCode(kek.unwrap(stored.wrapped, AAD, stored.kekRef), 'KEK_UNKNOWN_REF');
-      expect(Buffer.from(await kek.unwrap(rewrapped.wrapped, AAD, rewrapped.kekRef))).toEqual(dek);
       await expectCode(
-        kek.unwrap(rewrapped.wrapped, AAD, 'vault:transit/keys/rotating-kek#v9'),
+        kek.unwrap(stored.wrapped, AAD, stored.kekRef),
+        'KEK_UNKNOWN_REF'
+      );
+      expect(
+        Buffer.from(await kek.unwrap(rewrapped.wrapped, AAD, rewrapped.kekRef))
+      ).toEqual(dek);
+      await expectCode(
+        kek.unwrap(
+          rewrapped.wrapped,
+          AAD,
+          'vault:transit/keys/rotating-kek#v9'
+        ),
         'KEK_UNKNOWN_REF'
       );
     }
@@ -492,25 +575,38 @@ describe('vault against a Vault dev server', () => {
         failures: [],
         complete: true,
       });
-      expect(report.kekRefs).toEqual([{ kekRef: v2, rows: 12, current: true, opens: true }]);
+      expect(report.kekRefs).toEqual([
+        { kekRef: v2, rows: 12, current: true, opens: true },
+      ]);
       expect(consumed).toEqual([
         operationDigest(
-          kekRotationOperation({ from: v1, to: v2, requester: OPERATOR, nonce: approval.nonce })
+          kekRotationOperation({
+            from: v1,
+            to: v2,
+            requester: OPERATOR,
+            nonce: approval.nonce,
+          })
         ),
       ]);
-      expect(audits).toMatchObject([{ approvalId: approval.id, from: v1, to: v2, rows: 12 }]);
+      expect(audits).toMatchObject([
+        { approvalId: approval.id, from: v1, to: v2, rows: 12 },
+      ]);
       for (const [index, row] of rows.entries()) {
         // Only the wrapped data key changed.
         expect(row.kekRef).toBe(v2);
         expect(row.ciphertext).toEqual(defined(before[index]).ciphertext);
         expect(row.iv).toEqual(defined(before[index]).iv);
         expect(row.aadVersion).toBe(defined(before[index]).aadVersion);
-        expect(row.wrappedDek.equals(defined(before[index]).wrappedDek)).toBe(false);
+        expect(row.wrappedDek.equals(defined(before[index]).wrappedDek)).toBe(
+          false
+        );
       }
 
       // Once Vault decrypts version 2 alone, a restarted signer opens every
       // re-wrapped key, and a wrap left on version 1 no longer opens.
-      await admin('POST', 'transit/keys/rewrap-kek/config', { min_decryption_version: 2 });
+      await admin('POST', 'transit/keys/rewrap-kek/config', {
+        min_decryption_version: 2,
+      });
       const restarted = await loadedProvider(env);
       for (const row of rows) {
         const material = await openKeyMaterial(restarted, row, row);
@@ -521,9 +617,9 @@ describe('vault against a Vault dev server', () => {
         openKeyMaterial(restarted, defined(before[0]), defined(before[0])),
         'KEK_UNKNOWN_REF'
       );
-      expect(await createKekRewrap({ store, kekProvider: restarted }).census()).toEqual([
-        { kekRef: v2, rows: 12, current: true, opens: true },
-      ]);
+      expect(
+        await createKekRewrap({ store, kekProvider: restarted }).census()
+      ).toEqual([{ kekRef: v2, rows: 12, current: true, opens: true }]);
     },
     60_000
   );
@@ -549,12 +645,17 @@ describe('vault against a Vault dev server', () => {
       const before = { ...rows[0] };
 
       await admin('POST', 'transit/keys/trimmed-kek/rotate');
-      await admin('POST', 'transit/keys/trimmed-kek/config', { min_decryption_version: 2 });
+      await admin('POST', 'transit/keys/trimmed-kek/config', {
+        min_decryption_version: 2,
+      });
 
       const consumed: Buffer[] = [];
       const audits: KekRotationRecord[] = [];
       await expect(
-        createKekRewrap({ store: rewrapStore(rows), kekProvider: kek }).rewrapAll({
+        createKekRewrap({
+          store: rewrapStore(rows),
+          kekProvider: kek,
+        }).rewrapAll({
           from: v1,
           to: v2,
           approval: rotationApproval(consumed),
@@ -576,7 +677,10 @@ describe('vault against a Vault dev server', () => {
   live(
     'renews a token from a file before it expires, so an idle signer keeps it',
     async () => {
-      const { token, file } = await signerToken(KEY, { ttl: '6s', maxTtl: '1m' });
+      const { token, file } = await signerToken(KEY, {
+        ttl: '6s',
+        maxTtl: '1m',
+      });
       const kek = provider({ KEK_VAULT_TOKEN_FILE: file });
       const { wrapped, kekRef } = await kek.wrap(randomBytes(32), AAD);
 
@@ -628,7 +732,9 @@ describe('vault against a Vault dev server', () => {
       const { token, file } = await signerToken(KEY);
       const kek = provider({ KEK_VAULT_TOKEN_FILE: file });
       const realmId = randomUUID();
-      const key = await generateKeyMaterial('EdDSA', { enabledSignatureAlgorithms: ['EdDSA'] });
+      const key = await generateKeyMaterial('EdDSA', {
+        enabledSignatureAlgorithms: ['EdDSA'],
+      });
       const identity = {
         realmId,
         purpose: 'token_signing',
@@ -641,7 +747,9 @@ describe('vault against a Vault dev server', () => {
       const store: SignerKeyStore = {
         findRealmIssuer: async () => 'https://issuer.example.test',
         listKeys: async (realm, filter) =>
-          realm === realmId && filter.purpose === 'token_signing' && filter.scopeId === null
+          realm === realmId &&
+          filter.purpose === 'token_signing' &&
+          filter.scopeId === null
             ? [
                 {
                   kid: key.kid,
@@ -680,21 +788,26 @@ describe('vault against a Vault dev server', () => {
             exp: Math.floor(now / 1000) + 300,
           },
         });
-      expect(typeof (await sign(provider({ KEK_VAULT_TOKEN_FILE: file })))).toBe('string');
+      expect(
+        typeof (await sign(provider({ KEK_VAULT_TOKEN_FILE: file })))
+      ).toBe('string');
 
       await admin('POST', 'auth/token/revoke', { token });
 
       const errors = [
         await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED'),
-        await expectCode(sign(provider({ KEK_VAULT_TOKEN_FILE: file })), 'KEK_ACCESS_DENIED'),
+        await expectCode(
+          sign(provider({ KEK_VAULT_TOKEN_FILE: file })),
+          'KEK_ACCESS_DENIED'
+        ),
       ];
       const health = await kek.health();
       expect(health).toMatchObject({ ok: false, provider: 'vault' });
       expect(health.reason).toMatch(/^KEK_ACCESS_DENIED: .*Vault answered 403/);
       for (const error of errors) {
-        expect(`${error.message} ${String(error.cause)} ${JSON.stringify(error)}`).not.toContain(
-          token
-        );
+        expect(
+          `${error.message} ${String(error.cause)} ${JSON.stringify(error)}`
+        ).not.toContain(token);
       }
       expect(JSON.stringify(health)).not.toContain(token);
     }
@@ -712,11 +825,14 @@ describe('vault against a Vault dev server', () => {
         KEK_VAULT_SECRET_ID_FILE: role.secretIdFile,
       });
 
-      const error = await expectCode(kek.wrap(randomBytes(32), AAD), 'KEK_ACCESS_DENIED');
-      expect(String(error.cause)).toContain('invalid role or secret ID');
-      expect(`${error.message} ${String(error.cause)} ${JSON.stringify(error)}`).not.toContain(
-        role.secretId
+      const error = await expectCode(
+        kek.wrap(randomBytes(32), AAD),
+        'KEK_ACCESS_DENIED'
       );
+      expect(String(error.cause)).toContain('invalid role or secret ID');
+      expect(
+        `${error.message} ${String(error.cause)} ${JSON.stringify(error)}`
+      ).not.toContain(role.secretId);
     }
   );
 });

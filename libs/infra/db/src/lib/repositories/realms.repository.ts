@@ -49,7 +49,8 @@ import { returnedRow } from './returned-row';
 export type Realm = InferSelectModel<typeof realms>;
 
 /** A realm id's form: a call with any other id finds no realm. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The realm columns only the repository's policy seed and `writePolicies`
@@ -86,7 +87,10 @@ export type NewRealm = Omit<
  * `realms_policies_version` raises the counter when such a write changes one.
  */
 export type UpdateRealm = Partial<
-  Omit<NewRealm, 'id' | 'createdAt' | 'webauthnRpId' | 'webauthnRpIdLockedAt' | 'isOperator'>
+  Omit<
+    NewRealm,
+    'id' | 'createdAt' | 'webauthnRpId' | 'webauthnRpIdLockedAt' | 'isOperator'
+  >
 > & {
   updatedAt?: number;
 };
@@ -152,15 +156,20 @@ export interface RealmPoliciesWrite {
 }
 
 /** The policy columns of a realm row, which only the repository's seed and `writePolicies` set. */
-type RealmPolicyColumnsOfRow = Pick<InferInsertModel<typeof realms>, RealmPolicyColumnKey>;
+type RealmPolicyColumnsOfRow = Pick<
+  InferInsertModel<typeof realms>,
+  RealmPolicyColumnKey
+>;
 
 /** The keys of {@link RealmPolicyColumnKey}: `seeded` drops them from its input, and `update` refuses them. */
-const REALM_POLICY_COLUMN_KEYS: readonly RealmPolicyColumnKey[] = Object.freeze([
-  'policies',
-  'policySchemaVersion',
-  'policiesVersion',
-  ...REALM_POLICY_COLUMNS.map((entry) => entry.column),
-]);
+const REALM_POLICY_COLUMN_KEYS: readonly RealmPolicyColumnKey[] = Object.freeze(
+  [
+    'policies',
+    'policySchemaVersion',
+    'policiesVersion',
+    ...REALM_POLICY_COLUMNS.map((entry) => entry.column),
+  ]
+);
 
 /**
  * A copy of `data` without the realm's policy columns: a caller the types do
@@ -183,7 +192,9 @@ function withoutPolicyColumns<T extends object>(data: T): T {
  */
 function refusePolicyColumns(data: object): void {
   const named = REALM_POLICY_COLUMN_KEYS.filter(
-    (key) => Object.hasOwn(data, key) && (data as Record<string, unknown>)[key] !== undefined
+    (key) =>
+      Object.hasOwn(data, key) &&
+      (data as Record<string, unknown>)[key] !== undefined
   );
   if (named.length > 0) {
     throw new TypeError(
@@ -193,15 +204,16 @@ function refusePolicyColumns(data: object): void {
 }
 
 /** The database constraint behind each rule (migration 0056). */
-const SANDBOX_RULE_BY_CONSTRAINT: Readonly<Record<string, SandboxPairingRule>> = {
-  idx_realms_sandbox_of_realm_id: 'one_sandbox',
-  realms_sandbox_of_sandbox: 'sandbox_of_sandbox',
-  realms_sandbox_of_operator: 'operator',
-  realms_sandbox_not_operator: 'operator',
-  realms_sandbox_not_self: 'self',
-  realms_sandbox_pairing_permanent: 'permanent',
-  realms_sandbox_ceiling: 'ceiling',
-};
+const SANDBOX_RULE_BY_CONSTRAINT: Readonly<Record<string, SandboxPairingRule>> =
+  {
+    idx_realms_sandbox_of_realm_id: 'one_sandbox',
+    realms_sandbox_of_sandbox: 'sandbox_of_sandbox',
+    realms_sandbox_of_operator: 'operator',
+    realms_sandbox_not_operator: 'operator',
+    realms_sandbox_not_self: 'self',
+    realms_sandbox_pairing_permanent: 'permanent',
+    realms_sandbox_ceiling: 'ceiling',
+  };
 
 /** The foreign key from a sandbox to its live realm (`ON DELETE RESTRICT`). */
 const SANDBOX_OF_REALM_FK = 'realms_sandbox_of_realm_id_realms_id_fk';
@@ -264,7 +276,11 @@ const PROVISIONING_LOCK = 'qauth:realm-provisioning';
 /**
  * Realms repository interface extending BaseRepository with additional methods
  */
-export interface RealmsRepository extends BaseRepository<Realm, NewRealm, UpdateRealm> {
+export interface RealmsRepository extends BaseRepository<
+  Realm,
+  NewRealm,
+  UpdateRealm
+> {
   /**
    * Find a realm by name
    */
@@ -393,7 +409,11 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * is neither the primary host nor a parent domain of it
    * @throws NotFoundError if the realm does not exist
    */
-  setWebAuthnRpId(realmId: string, rpId: string | null, tx?: DbClient): Promise<Realm>;
+  setWebAuthnRpId(
+    realmId: string,
+    rpId: string | null,
+    tx?: DbClient
+  ): Promise<Realm>;
 
   /**
    * Set or clear the realm's operator flag (ADR-019 Decision 7, #510): the
@@ -410,7 +430,11 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * @throws SandboxPairingError (`operator`) if the realm is a sandbox realm
    *   or has one (#554)
    */
-  setOperator(realmId: string, isOperator: boolean, tx?: DbClient): Promise<Realm>;
+  setOperator(
+    realmId: string,
+    isOperator: boolean,
+    tx?: DbClient
+  ): Promise<Realm>;
 
   /**
    * Lock the realm's passkey RP ID for an enrolment, and return the RP ID to
@@ -428,7 +452,10 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * @throws RealmWithoutIssuerError if the RP ID is the primary host and the
    * realm has no issuer yet
    */
-  lockRpIdForEnrolment(tx: DbTransaction, realmId: string): Promise<RpIdEnrolmentLock>;
+  lockRpIdForEnrolment(
+    tx: DbTransaction,
+    realmId: string
+  ): Promise<RpIdEnrolmentLock>;
 
   /**
    * Take the realm provisioning lock until `tx` ends: a transaction-scoped
@@ -484,7 +511,10 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * check takes, so a session, code, token or client inserted for the realm
    * does not wait while the fill or a policy update holds the row.
    */
-  lockPolicyRecord(realmId: string, tx: DbClient): Promise<RealmPolicyRecord | undefined>;
+  lockPolicyRecord(
+    realmId: string,
+    tx: DbClient
+  ): Promise<RealmPolicyRecord | undefined>;
 
   /**
    * Advance the realm's version, `policies_version`, for a change of the
@@ -502,14 +532,22 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * @throws InvalidRealmHostError if the host cannot be a realm host
    * @throws UniqueConstraintError if any realm already has the host, of either kind
    */
-  addEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<RealmHost>;
+  addEndpointHost(
+    realmId: string,
+    host: string,
+    tx?: DbClient
+  ): Promise<RealmHost>;
 
   /**
    * Remove an endpoint host from a realm. A primary host is never removed.
    *
    * @returns true if the realm had the host as an endpoint host
    */
-  removeEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<boolean>;
+  removeEndpointHost(
+    realmId: string,
+    host: string,
+    tx?: DbClient
+  ): Promise<boolean>;
 
   /**
    * The hosts of a realm (#694): its primary host first, then its endpoint
@@ -535,7 +573,10 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
  * Normalise a host for a lookup or a removal, where a value that cannot be a
  * host simply matches no row.
  */
-function normaliseForMatch(host: string, kind?: 'endpoint'): string | undefined {
+function normaliseForMatch(
+  host: string,
+  kind?: 'endpoint'
+): string | undefined {
   try {
     return normaliseRealmHost(host, kind);
   } catch (error) {
@@ -586,13 +627,22 @@ function assertIssuerOnPrimaryHost(issuer: string, primaryHost: string): void {
     throw new BadRequestError('Realm issuer must not have a query or fragment');
   }
   if (url.username !== '' || url.password !== '') {
-    throw new BadRequestError('Realm issuer must not carry a user name or password');
+    throw new BadRequestError(
+      'Realm issuer must not carry a user name or password'
+    );
   }
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLocalhost(url.hostname))) {
-    throw new BadRequestError('Realm issuer must use https; plain http is for localhost only');
+  if (
+    url.protocol !== 'https:' &&
+    !(url.protocol === 'http:' && isLocalhost(url.hostname))
+  ) {
+    throw new BadRequestError(
+      'Realm issuer must use https; plain http is for localhost only'
+    );
   }
   if (normaliseForMatch(url.host) !== primaryHost) {
-    throw new BadRequestError("Realm issuer's host is not the realm's primary host");
+    throw new BadRequestError(
+      "Realm issuer's host is not the realm's primary host"
+    );
   }
 }
 
@@ -606,7 +656,9 @@ function assertEventRetention(data: Partial<EventRetentionPolicy>): void {
     adminEventRetentionDays: data.adminEventRetentionDays,
   });
   if (problems.length > 0) {
-    throw new BadRequestError(`Realm event retention is out of range: ${problems.join('; ')}`);
+    throw new BadRequestError(
+      `Realm event retention is out of range: ${problems.join('; ')}`
+    );
   }
 }
 
@@ -646,7 +698,9 @@ function assertDynamicRegistrationScopes(data: {
 }): void {
   const scopes = data.dynamicRegistrationAllowedScopes;
   if (scopes === undefined) return;
-  const reserved = reservedQauthScopesIn(scopes.filter((scope) => typeof scope === 'string'));
+  const reserved = reservedQauthScopesIn(
+    scopes.filter((scope) => typeof scope === 'string')
+  );
   if (reserved.length > 0) {
     throw new BadRequestError(
       `Realm dynamic_registration_allowed_scopes must not hold a scope in the "qauth:" namespace, which is reserved for QAuth's own scopes: ${reserved.join(', ')}`
@@ -665,7 +719,10 @@ async function insertRealmWithHost(
     'realms: creating the realm'
   );
   const realmHost = returnedRow(
-    await tx.insert(realmHosts).values({ host, realmId: realm.id, kind: 'primary' }).returning(),
+    await tx
+      .insert(realmHosts)
+      .values({ host, realmId: realm.id, kind: 'primary' })
+      .returning(),
     'realms: creating the primary host'
   );
   return { realm, host: realmHost };
@@ -674,7 +731,10 @@ async function insertRealmWithHost(
 /** Map a duplicate key to {@link UniqueConstraintError}; rethrow anything else. */
 function rethrowUnique(error: unknown, fallbackConstraint: string): never {
   if (isUniqueConstraintError(error)) {
-    throw new UniqueConstraintError(extractConstraintName(error) || fallbackConstraint, error);
+    throw new UniqueConstraintError(
+      extractConstraintName(error) || fallbackConstraint,
+      error
+    );
   }
   throw error;
 }
@@ -707,7 +767,9 @@ export function createRealmsRepository(
   // Split once, so a seed without a column-backed field fails the boot rather
   // than the first realm's creation.
   const policyColumnsSeed =
-    policySeed === undefined ? undefined : splitRealmPolicies(policySeed.document);
+    policySeed === undefined
+      ? undefined
+      : splitRealmPolicies(policySeed.document);
 
   /**
    * A new realm's row: the seeds, overridden by what the creator set. The
@@ -727,7 +789,10 @@ export function createRealmsRepository(
     }
     if (policySeed !== undefined && policyColumnsSeed !== undefined) {
       const { columns, members } = structuredClone(policyColumnsSeed);
-      for (const [column, value] of Object.entries(columns) as [keyof typeof columns, never][]) {
+      for (const [column, value] of Object.entries(columns) as [
+        keyof typeof columns,
+        never,
+      ][]) {
         row[column] = value;
       }
       row.policies = members;
@@ -758,7 +823,8 @@ export function createRealmsRepository(
         return returnedRow(rows, 'realms.create');
       } catch (error) {
         if (isUniqueConstraintError(error)) {
-          const constraint = extractConstraintName(error) || 'realms_name_unique';
+          const constraint =
+            extractConstraintName(error) || 'realms_name_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
@@ -774,7 +840,11 @@ export function createRealmsRepository(
      */
     async findById(id: string, tx?: DbClient): Promise<Realm | undefined> {
       const invoker = tx ?? defaultDb;
-      const [realm] = await invoker.select().from(realms).where(eq(realms.id, id)).limit(1);
+      const [realm] = await invoker
+        .select()
+        .from(realms)
+        .where(eq(realms.id, id))
+        .limit(1);
       return realm;
     },
 
@@ -803,11 +873,18 @@ export function createRealmsRepository(
      */
     async findByName(name: string, tx?: DbClient): Promise<Realm | undefined> {
       const invoker = tx ?? defaultDb;
-      const [realm] = await invoker.select().from(realms).where(eq(realms.name, name)).limit(1);
+      const [realm] = await invoker
+        .select()
+        .from(realms)
+        .where(eq(realms.name, name))
+        .limit(1);
       return realm;
     },
 
-    async findByHost(host: string, tx?: DbClient): Promise<RealmWithHost | undefined> {
+    async findByHost(
+      host: string,
+      tx?: DbClient
+    ): Promise<RealmWithHost | undefined> {
       const normalised = normaliseForMatch(host);
       if (normalised === undefined) return undefined;
       const invoker = tx ?? defaultDb;
@@ -820,10 +897,17 @@ export function createRealmsRepository(
       return row;
     },
 
-    async findByIssuer(issuer: string, tx?: DbClient): Promise<Realm | undefined> {
+    async findByIssuer(
+      issuer: string,
+      tx?: DbClient
+    ): Promise<Realm | undefined> {
       if (typeof issuer !== 'string' || issuer.length === 0) return undefined;
       const invoker = tx ?? defaultDb;
-      const [realm] = await invoker.select().from(realms).where(eq(realms.issuer, issuer)).limit(1);
+      const [realm] = await invoker
+        .select()
+        .from(realms)
+        .where(eq(realms.issuer, issuer))
+        .limit(1);
       return realm;
     },
 
@@ -898,7 +982,10 @@ export function createRealmsRepository(
       }
     },
 
-    async findSandboxOf(liveRealmId: string, tx?: DbClient): Promise<Realm | undefined> {
+    async findSandboxOf(
+      liveRealmId: string,
+      tx?: DbClient
+    ): Promise<Realm | undefined> {
       const [realm] = await (tx ?? defaultDb)
         .select()
         .from(realms)
@@ -948,7 +1035,12 @@ export function createRealmsRepository(
           const [primary] = await innerTx
             .select()
             .from(realmHosts)
-            .where(and(eq(realmHosts.realmId, realmId), eq(realmHosts.kind, 'primary')))
+            .where(
+              and(
+                eq(realmHosts.realmId, realmId),
+                eq(realmHosts.kind, 'primary')
+              )
+            )
             .limit(1);
           if (primary) {
             if (primary.host !== host) {
@@ -960,7 +1052,10 @@ export function createRealmsRepository(
           }
 
           const realmHost = returnedRow(
-            await innerTx.insert(realmHosts).values({ host, realmId, kind: 'primary' }).returning(),
+            await innerTx
+              .insert(realmHosts)
+              .values({ host, realmId, kind: 'primary' })
+              .returning(),
             'realms.assignIssuer'
           );
           return { realm, host: realmHost };
@@ -980,7 +1075,11 @@ export function createRealmsRepository(
       return realm;
     },
 
-    async setOperator(realmId: string, isOperator: boolean, tx?: DbClient): Promise<Realm> {
+    async setOperator(
+      realmId: string,
+      isOperator: boolean,
+      tx?: DbClient
+    ): Promise<Realm> {
       try {
         const [realm] = await (tx ?? defaultDb)
           .update(realms)
@@ -1004,8 +1103,13 @@ export function createRealmsRepository(
       }
     },
 
-    async setWebAuthnRpId(realmId: string, rpId: string | null, tx?: DbClient): Promise<Realm> {
-      const normalised = rpId === null ? null : normaliseRealmHost(rpId, 'primary');
+    async setWebAuthnRpId(
+      realmId: string,
+      rpId: string | null,
+      tx?: DbClient
+    ): Promise<Realm> {
+      const normalised =
+        rpId === null ? null : normaliseRealmHost(rpId, 'primary');
       const invoker = tx ?? defaultDb;
       // A savepoint inside an outer transaction, as in assignIssuer. The row
       // lock orders this against a first enrolment's lock: whichever comes
@@ -1022,7 +1126,10 @@ export function createRealmsRepository(
         }
         if (current.webauthnRpId === normalised) return current;
 
-        const primaryHost = resolveRpId({ issuer: current.issuer, webauthnRpId: null });
+        const primaryHost = resolveRpId({
+          issuer: current.issuer,
+          webauthnRpId: null,
+        });
         if (normalised !== null && !rpIdCoversHost(normalised, primaryHost)) {
           throw new BadRequestError(
             "Realm's passkey RP ID must be its primary host or a parent domain of it"
@@ -1030,7 +1137,10 @@ export function createRealmsRepository(
         }
         if (current.webauthnRpIdLockedAt !== null) {
           // NULL and the primary host spelled out are the same RP ID.
-          if (resolveRpId({ ...current, webauthnRpId: normalised }) === resolveRpId(current)) {
+          if (
+            resolveRpId({ ...current, webauthnRpId: normalised }) ===
+            resolveRpId(current)
+          ) {
             return current;
           }
           throw new BadRequestError(
@@ -1046,7 +1156,10 @@ export function createRealmsRepository(
       });
     },
 
-    async lockRpIdForEnrolment(tx: DbTransaction, realmId: string): Promise<RpIdEnrolmentLock> {
+    async lockRpIdForEnrolment(
+      tx: DbTransaction,
+      realmId: string
+    ): Promise<RpIdEnrolmentLock> {
       // The first enrolment's UPDATE holds the row until `tx` ends. A
       // concurrent first enrolment waits on it, then re-reads the committed row
       // (READ COMMITTED), matches nothing, and reads the lock below. A realm
@@ -1062,14 +1175,20 @@ export function createRealmsRepository(
         return { rpId: resolveRpId(locked), lockedAt: now, lockedNow: true };
       }
 
-      const [current] = await tx.select().from(realms).where(eq(realms.id, realmId)).limit(1);
+      const [current] = await tx
+        .select()
+        .from(realms)
+        .where(eq(realms.id, realmId))
+        .limit(1);
       if (!current) {
         throw new NotFoundError('Realm', realmId);
       }
       if (current.webauthnRpIdLockedAt === null) {
         // Only a snapshot older than the other enrolment's commit gets here,
         // which READ COMMITTED does not take.
-        throw new Error('Realm passkey RP ID lock was not visible after a lost race');
+        throw new Error(
+          'Realm passkey RP ID lock was not visible after a lost race'
+        );
       }
       return {
         rpId: resolveRpId(current),
@@ -1089,8 +1208,13 @@ export function createRealmsRepository(
       write: RealmPoliciesWrite,
       tx?: DbClient
     ): Promise<Realm | undefined> {
-      if (!Number.isSafeInteger(write.expectedVersion) || write.expectedVersion < 0) {
-        throw new TypeError('writePolicies: expectedVersion is a whole number, 0 or more');
+      if (
+        !Number.isSafeInteger(write.expectedVersion) ||
+        write.expectedVersion < 0
+      ) {
+        throw new TypeError(
+          'writePolicies: expectedVersion is a whole number, 0 or more'
+        );
       }
       const { columns, members } = splitRealmPolicies(write.document);
       assertDynamicRegistrationScopes(columns);
@@ -1106,7 +1230,12 @@ export function createRealmsRepository(
             policiesVersion: write.expectedVersion + 1,
             updatedAt: Date.now(),
           })
-          .where(and(eq(realms.id, realmId), eq(realms.policiesVersion, write.expectedVersion)))
+          .where(
+            and(
+              eq(realms.id, realmId),
+              eq(realms.policiesVersion, write.expectedVersion)
+            )
+          )
           .returning();
         return realm;
       } catch (error) {
@@ -1125,7 +1254,10 @@ export function createRealmsRepository(
       return rows.map(realmPolicyRecord);
     },
 
-    async lockPolicyRecord(realmId: string, tx: DbClient): Promise<RealmPolicyRecord | undefined> {
+    async lockPolicyRecord(
+      realmId: string,
+      tx: DbClient
+    ): Promise<RealmPolicyRecord | undefined> {
       const [realm] = await tx
         .select()
         .from(realms)
@@ -1137,11 +1269,18 @@ export function createRealmsRepository(
     async advanceVersion(realmId: string, tx: DbClient): Promise<void> {
       await tx
         .update(realms)
-        .set({ policiesVersion: sql`${realms.policiesVersion} + 1`, updatedAt: Date.now() })
+        .set({
+          policiesVersion: sql`${realms.policiesVersion} + 1`,
+          updatedAt: Date.now(),
+        })
         .where(and(eq(realms.id, realmId), sql`${realms.policiesVersion} > 0`));
     },
 
-    async addEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<RealmHost> {
+    async addEndpointHost(
+      realmId: string,
+      host: string,
+      tx?: DbClient
+    ): Promise<RealmHost> {
       const normalised = normaliseRealmHost(host, 'endpoint');
       const invoker = tx ?? defaultDb;
       try {
@@ -1155,7 +1294,11 @@ export function createRealmsRepository(
       }
     },
 
-    async removeEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<boolean> {
+    async removeEndpointHost(
+      realmId: string,
+      host: string,
+      tx?: DbClient
+    ): Promise<boolean> {
       const normalised = normaliseForMatch(host, 'endpoint');
       if (normalised === undefined) return false;
       if (!UUID_PATTERN.test(realmId)) return false;
@@ -1178,7 +1321,8 @@ export function createRealmsRepository(
       // the enum's declaration or a collation.
       const rank = (row: RealmHost) => (row.kind === 'primary' ? 0 : 1);
       return rows.sort(
-        (a, b) => rank(a) - rank(b) || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0)
+        (a, b) =>
+          rank(a) - rank(b) || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0)
       );
     },
 
@@ -1253,7 +1397,8 @@ export function createRealmsRepository(
         return realm;
       } catch (error) {
         if (isUniqueConstraintError(error)) {
-          const constraint = extractConstraintName(error) || 'realms_name_unique';
+          const constraint =
+            extractConstraintName(error) || 'realms_name_unique';
           throw new UniqueConstraintError(constraint, error);
         }
         throw error;
@@ -1276,7 +1421,9 @@ export function createRealmsRepository(
       try {
         // The delete cascades to every row the realm holds.
         const { rows } = await withLongStatement(defaultDb, tx, (invoker) =>
-          invoker.execute<{ id: string }>(sql`select "id" from "realms_delete"(${id}::uuid)`)
+          invoker.execute<{ id: string }>(
+            sql`select "id" from "realms_delete"(${id}::uuid)`
+          )
         );
         return rows.length > 0;
       } catch (error) {

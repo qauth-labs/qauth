@@ -1,6 +1,11 @@
 import { assert, describe, expect, it } from 'vitest';
 
-import { COLOR_TOKENS, contrastFailures, readTokens, STATIC_TOKENS } from './read-tokens';
+import {
+  COLOR_TOKENS,
+  contrastFailures,
+  readTokens,
+  STATIC_TOKENS,
+} from './read-tokens';
 import tokenFile from './tokens.json';
 
 describe('the token file', () => {
@@ -35,7 +40,8 @@ describe('the token file', () => {
     const paths = new Set(COLOR_TOKENS.map((t) => t.path));
     for (const token of COLOR_TOKENS) {
       for (const rule of token.contrast) {
-        for (const bg of rule.on) expect(paths.has(bg), `${token.path} on ${bg}`).toBe(true);
+        for (const bg of rule.on)
+          expect(paths.has(bg), `${token.path} on ${bg}`).toBe(true);
       }
     }
   });
@@ -43,16 +49,25 @@ describe('the token file', () => {
   it('declares a contrast floor for every text colour', () => {
     const text = COLOR_TOKENS.filter((t) => t.path.startsWith('color.text.'));
     expect(text.length).toBeGreaterThan(0);
-    for (const token of text) expect(token.contrast.length, token.path).toBeGreaterThan(0);
+    for (const token of text)
+      expect(token.contrast.length, token.path).toBeGreaterThan(0);
   });
 });
 
 describe('reading the token file', () => {
   it('refuses a colour component that is not a finite number', () => {
     const broken = structuredClone(tokenFile) as unknown as {
-      color: { text: { body: { $extensions: { mode: { dark: { components: unknown[] } } } } } };
+      color: {
+        text: {
+          body: { $extensions: { mode: { dark: { components: unknown[] } } } };
+        };
+      };
     };
-    broken.color.text.body.$extensions.mode.dark.components = [0.75, 0.008, 'none'];
+    broken.color.text.body.$extensions.mode.dark.components = [
+      0.75,
+      0.008,
+      'none',
+    ];
     expect(() => readTokens(broken)).toThrow(/finite numbers/);
   });
 
@@ -67,7 +82,9 @@ describe('reading the token file', () => {
     const [rule] = broken.color.text.body.$extensions['dev.qauth.ui'].contrast;
     assert.isDefined(rule);
     rule.on.push('{color.line.border}');
-    expect(() => contrastFailures(readTokens(broken).colors)).toThrow(/translucent/);
+    expect(() => contrastFailures(readTokens(broken).colors)).toThrow(
+      /translucent/
+    );
   });
 });
 
@@ -89,13 +106,18 @@ describe('contrast', () => {
     const failures = contrastFailures(readTokens(lowered).colors);
     expect(failures.length).toBeGreaterThan(0);
     expect(
-      failures.every((f) => f.mode === 'light' && f.foreground === 'color.text.muted-foreground')
+      failures.every(
+        (f) =>
+          f.mode === 'light' && f.foreground === 'color.text.muted-foreground'
+      )
     ).toBe(true);
   });
 
   it('fails in dark mode alone when only the dark value is lowered', () => {
     const lowered = structuredClone(tokenFile) as typeof tokenFile;
-    lowered.color.brand.highlight.$extensions.mode.dark.components = [0.3, 0.15, 195];
+    lowered.color.brand.highlight.$extensions.mode.dark.components = [
+      0.3, 0.15, 195,
+    ];
     const failures = contrastFailures(readTokens(lowered).colors);
     expect(failures.map((f) => `${f.mode} ${f.foreground}`)).toContain(
       'dark color.brand.highlight'

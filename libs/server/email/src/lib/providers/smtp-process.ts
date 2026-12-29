@@ -4,9 +4,18 @@ import { setPriority } from 'node:os';
 import { dirname, join } from 'node:path';
 import tls from 'node:tls';
 
-import { hostFamily, inheritedDescriptors, opensslSetup } from '@qauth-labs/server-egress';
+import {
+  hostFamily,
+  inheritedDescriptors,
+  opensslSetup,
+} from '@qauth-labs/server-egress';
 
-import { SMTP_PROCESS_TAG, type SmtpJob, type SmtpReply, type SmtpRequest } from './smtp-session';
+import {
+  SMTP_PROCESS_TAG,
+  type SmtpJob,
+  type SmtpReply,
+  type SmtpRequest,
+} from './smtp-session';
 
 /**
  * The SMTP processes: each mail's name lookup, TLS handshake and SMTP session
@@ -31,20 +40,24 @@ export interface SmtpProcessLimits {
   readonly deadlineMs: number;
 }
 
-export const DEFAULT_SMTP_PROCESS_LIMITS: Readonly<SmtpProcessLimits> = Object.freeze({
-  maxProcesses: 12,
-  maxProcessesPerFamily: 4,
-  maxWaiting: 400,
-  maxWaitingPerFamily: 100,
-  deadlineMs: 60_000,
-});
+export const DEFAULT_SMTP_PROCESS_LIMITS: Readonly<SmtpProcessLimits> =
+  Object.freeze({
+    maxProcesses: 12,
+    maxProcessesPerFamily: 4,
+    maxWaiting: 400,
+    maxWaitingPerFamily: 100,
+    deadlineMs: 60_000,
+  });
 
 /** What one mail does in its process. Started at the first call. */
 export interface SmtpProcess {
   /** The addresses of `hostname`, from the system's resolver. */
   lookup(hostname: string): Promise<readonly { readonly address: string }[]>;
   /** Send one mail. `onSession` gets the key exchange group once TLS is up. */
-  send(job: Omit<SmtpJob, 'tls'>, onSession: (group: string | undefined) => void): Promise<void>;
+  send(
+    job: Omit<SmtpJob, 'tls'>,
+    onSession: (group: string | undefined) => void
+  ): Promise<void>;
 }
 
 export interface SmtpProcesses {
@@ -89,19 +102,25 @@ function parseReply(line: string): SmtpReply | undefined {
   switch (type) {
     case 'addresses':
       return Array.isArray(addresses) &&
-        addresses.every((entry) => typeof entry === 'string' && isIP(entry) !== 0)
+        addresses.every(
+          (entry) => typeof entry === 'string' && isIP(entry) !== 0
+        )
         ? { type, addresses: addresses as string[] }
         : undefined;
     case 'session':
       if (group === undefined) return { type };
-      return typeof group === 'string' && GROUP_NAME.test(group) ? { type, group } : undefined;
+      return typeof group === 'string' && GROUP_NAME.test(group)
+        ? { type, group }
+        : undefined;
     case 'sent':
       return { type };
     case 'failed':
       return typeof message === 'string'
         ? {
             type,
-            message: message.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').slice(0, MAX_MESSAGE_LENGTH),
+            message: message
+              .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+              .slice(0, MAX_MESSAGE_LENGTH),
           }
         : undefined;
     default:
@@ -123,8 +142,15 @@ class SmtpChild implements SmtpProcess {
     );
   }
 
-  send(job: Omit<SmtpJob, 'tls'>, onSession: (group: string | undefined) => void): Promise<void> {
-    const openssl = opensslSetup(process.execArgv, process.env['NODE_OPTIONS'], process.env);
+  send(
+    job: Omit<SmtpJob, 'tls'>,
+    onSession: (group: string | undefined) => void
+  ): Promise<void> {
+    const openssl = opensslSetup(
+      process.execArgv,
+      process.env['NODE_OPTIONS'],
+      process.env
+    );
     const setup: SmtpJob['tls'] = {
       ca: openssl.opensslStore ? [] : tls.getCACertificates('default'),
       ...(openssl.certFile === undefined ? {} : { certFile: openssl.certFile }),
@@ -134,14 +160,19 @@ class SmtpChild implements SmtpProcess {
       maxVersion: tls.DEFAULT_MAX_VERSION,
     };
     let inSession = false;
-    return this.request({ type: 'send', job: { ...job, tls: setup } }, (reply) => {
-      if (reply.type === 'session' && !inSession) {
-        inSession = true;
-        onSession(reply.group);
-        return 'more';
+    return this.request(
+      { type: 'send', job: { ...job, tls: setup } },
+      (reply) => {
+        if (reply.type === 'session' && !inSession) {
+          inSession = true;
+          onSession(reply.group);
+          return 'more';
+        }
+        return reply.type === 'sent' && inSession
+          ? { value: undefined }
+          : undefined;
       }
-      return reply.type === 'sent' && inSession ? { value: undefined } : undefined;
-    });
+    );
   }
 
   /** End the process, at once when it is still at work, and wait until it has exited. */
@@ -163,11 +194,14 @@ class SmtpChild implements SmtpProcess {
       };
       this.onReply = (reply) => {
         if (reply instanceof Error) return settle(() => reject(reply));
-        if (reply.type === 'failed') return settle(() => reject(new Error(reply.message)));
+        if (reply.type === 'failed')
+          return settle(() => reject(new Error(reply.message)));
         const taken = take(reply);
         if (taken === 'more') return;
         if (taken === undefined) {
-          return settle(() => reject(new Error('the SMTP process sent an invalid answer')));
+          return settle(() =>
+            reject(new Error('the SMTP process sent an invalid answer'))
+          );
         }
         settle(() => resolve(taken.value));
       };
@@ -176,7 +210,11 @@ class SmtpChild implements SmtpProcess {
   }
 
   private start(): ChildProcess {
-    const { flags } = opensslSetup(process.execArgv, process.env['NODE_OPTIONS'], process.env);
+    const { flags } = opensslSetup(
+      process.execArgv,
+      process.env['NODE_OPTIONS'],
+      process.env
+    );
     const child = spawn(
       process.execPath,
       [
@@ -202,7 +240,8 @@ class SmtpChild implements SmtpProcess {
         if (child.pid === undefined) resolve();
       });
     });
-    const lost = (): void => this.onReply?.(new Error('the SMTP process ended without an answer'));
+    const lost = (): void =>
+      this.onReply?.(new Error('the SMTP process ended without an answer'));
     child.once('error', lost);
     child.once('close', lost);
     // A process that has gone tells through 'close', not through its pipes.
@@ -219,24 +258,34 @@ class SmtpChild implements SmtpProcess {
         return;
       }
       pending += chunk;
-      for (let end = pending.indexOf('\n'); end !== -1; end = pending.indexOf('\n')) {
+      for (
+        let end = pending.indexOf('\n');
+        end !== -1;
+        end = pending.indexOf('\n')
+      ) {
         const reply = parseReply(pending.slice(0, end));
         pending = pending.slice(end + 1);
-        this.onReply?.(reply ?? new Error('the SMTP process sent an invalid answer'));
+        this.onReply?.(
+          reply ?? new Error('the SMTP process sent an invalid answer')
+        );
       }
     });
     return child;
   }
 }
 
-export function createSmtpProcesses(limits: Partial<SmtpProcessLimits> = {}): SmtpProcesses {
+export function createSmtpProcesses(
+  limits: Partial<SmtpProcessLimits> = {}
+): SmtpProcesses {
   const bounds = { ...DEFAULT_SMTP_PROCESS_LIMITS, ...limits };
   let running = 0;
   const runningBy = new Map<string, number>();
-  const queue: Array<{ readonly family: string; readonly begin: () => void }> = [];
+  const queue: Array<{ readonly family: string; readonly begin: () => void }> =
+    [];
 
   const hasRoom = (family: string): boolean =>
-    running < bounds.maxProcesses && (runningBy.get(family) ?? 0) < bounds.maxProcessesPerFamily;
+    running < bounds.maxProcesses &&
+    (runningBy.get(family) ?? 0) < bounds.maxProcessesPerFamily;
   const take = (family: string): void => {
     running += 1;
     runningBy.set(family, (runningBy.get(family) ?? 0) + 1);
@@ -258,7 +307,10 @@ export function createSmtpProcesses(limits: Partial<SmtpProcessLimits> = {}): Sm
       return Promise.resolve();
     }
     const ahead = queue.filter((waiting) => waiting.family === family).length;
-    if (queue.length >= bounds.maxWaiting || ahead >= bounds.maxWaitingPerFamily) {
+    if (
+      queue.length >= bounds.maxWaiting ||
+      ahead >= bounds.maxWaitingPerFamily
+    ) {
       return Promise.reject(new Error('too many mails are waiting to be sent'));
     }
     return new Promise((resolve, reject) => {
@@ -287,7 +339,9 @@ export function createSmtpProcesses(limits: Partial<SmtpProcessLimits> = {}): Sm
       const timer = setTimeout(
         () =>
           deadline.abort(
-            new Error(`ETIMEDOUT: the mail was not sent within ${bounds.deadlineMs / 1000} s`)
+            new Error(
+              `ETIMEDOUT: the mail was not sent within ${bounds.deadlineMs / 1000} s`
+            )
           ),
         bounds.deadlineMs
       );
@@ -298,7 +352,8 @@ export function createSmtpProcesses(limits: Partial<SmtpProcessLimits> = {}): Sm
           const late = new Promise<never>((_resolve, reject) => {
             const fail = (): void => reject(deadline.signal.reason as Error);
             if (deadline.signal.aborted) fail();
-            else deadline.signal.addEventListener('abort', fail, { once: true });
+            else
+              deadline.signal.addEventListener('abort', fail, { once: true });
           });
           return await Promise.race([work(child), late]);
         } finally {

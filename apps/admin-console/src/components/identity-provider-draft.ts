@@ -19,7 +19,9 @@ import type { AdminSchemas } from '@qauth-labs/admin';
 
 type Oidc = AdminSchemas.AdminUpstreamProviderOidc;
 export type AuthMethod = Oidc['token_endpoint_auth_method'];
-export type SigningAlgorithm = NonNullable<Oidc['token_endpoint_auth_signing_alg']>;
+export type SigningAlgorithm = NonNullable<
+  Oidc['token_endpoint_auth_signing_alg']
+>;
 export type IdTokenAlgorithm = Oidc['idTokenSigningAlgorithms'][number];
 export type BuiltInIcon = Extract<
   AdminSchemas.AdminUpstreamProviderIconChangeInput,
@@ -33,7 +35,11 @@ export const AUTH_METHODS: readonly AuthMethod[] = [
   'private_key_jwt',
 ];
 /** The algorithms of an assertion of `private_key_jwt`, the default first. */
-export const SIGNING_ALGORITHMS: readonly SigningAlgorithm[] = ['RS256', 'ES256', 'EdDSA'];
+export const SIGNING_ALGORITHMS: readonly SigningAlgorithm[] = [
+  'RS256',
+  'ES256',
+  'EdDSA',
+];
 /** The algorithms an ID token may be signed with. */
 export const ID_TOKEN_ALGORITHMS: readonly IdTokenAlgorithm[] = [
   'RS256',
@@ -153,7 +159,9 @@ export const NEW_PROVIDER: ProviderDraft = {
 };
 
 /** The form of a stored provider. One whose settings nobody can read starts them from nothing. */
-export function draftOf(provider: AdminSchemas.AdminUpstreamProvider): ProviderDraft {
+export function draftOf(
+  provider: AdminSchemas.AdminUpstreamProvider
+): ProviderDraft {
   const { oidc } = provider;
   return {
     ...NEW_PROVIDER,
@@ -205,7 +213,8 @@ export const scopesOf = (draft: Pick<ProviderDraft, 'scopes'>): string[] => [
 ];
 
 /** Whether the method sends a client secret. */
-export const sendsSecret = (method: AuthMethod): boolean => method !== 'private_key_jwt';
+export const sendsSecret = (method: AuthMethod): boolean =>
+  method !== 'private_key_jwt';
 
 /** Why the change needs the client secret, or `null` when it needs none. */
 export type SecretNeed =
@@ -218,21 +227,33 @@ export type SecretNeed =
  * Whether, and why, `draft` needs a client secret entered, as the admin API asks for one. A
  * provider whose secret is still to be entered, such as an imported one, may change without it.
  */
-export function secretNeedOf(before: Oidc | null, draft: ProviderDraft): SecretNeed | null {
+export function secretNeedOf(
+  before: Oidc | null,
+  draft: ProviderDraft
+): SecretNeed | null {
   if (!sendsSecret(draft.method)) return null;
-  if (before === null || !sendsSecret(before.token_endpoint_auth_method)) return 'none-stored';
+  if (before === null || !sendsSecret(before.token_endpoint_auth_method))
+    return 'none-stored';
   const token = draft.manual ? draft.token : null;
-  return before.issuer === draft.issuer && (before.endpoints?.token ?? null) === token
+  return before.issuer === draft.issuer &&
+    (before.endpoints?.token ?? null) === token
     ? null
     : 'moved';
 }
 
 /** Whether `draft` makes the stored provider another one, which ends its links. */
-export function trustChanges(before: Oidc | null, draft: ProviderDraft): boolean {
+export function trustChanges(
+  before: Oidc | null,
+  draft: ProviderDraft
+): boolean {
   if (before === null) return true;
   const { endpoints } = before;
-  if (before.issuer !== draft.issuer || (endpoints !== null) !== draft.manual) return true;
-  return endpoints !== null && (endpoints.jwks !== draft.jwks || endpoints.token !== draft.token);
+  if (before.issuer !== draft.issuer || (endpoints !== null) !== draft.manual)
+    return true;
+  return (
+    endpoints !== null &&
+    (endpoints.jwks !== draft.jwks || endpoints.token !== draft.token)
+  );
 }
 
 /** What is wrong with a field of the form. */
@@ -271,7 +292,8 @@ export type DraftField =
  * its review and not after its approval.
  */
 export function isHttpsAddress(value: string): boolean {
-  if (value.length > URL_MAX_LENGTH || !/^[\x21-\x5b\x5d-\x7e]+$/.test(value)) return false;
+  if (value.length > URL_MAX_LENGTH || !/^[\x21-\x5b\x5d-\x7e]+$/.test(value))
+    return false;
   if (value.includes('#')) return false;
   const written = /^https:\/\/([^/?#]+)/i.exec(value)?.[1]?.toLowerCase();
   try {
@@ -304,20 +326,28 @@ export function draftProblems(
   draft: ProviderDraft,
   context: { readonly before: Oidc | null; readonly taken?: readonly string[] }
 ): Partial<Readonly<Record<DraftField, DraftProblem>>> {
-  const problems: Partial<Record<DraftField, DraftProblem>> = { ...displayProblems(draft) };
+  const problems: Partial<Record<DraftField, DraftProblem>> = {
+    ...displayProblems(draft),
+  };
   if (context.taken !== undefined) {
     if (!isAlias(draft.alias)) problems.alias = 'alias';
-    else if (context.taken.includes(`oidc_${draft.alias}`)) problems.alias = 'alias-taken';
+    else if (context.taken.includes(`oidc_${draft.alias}`))
+      problems.alias = 'alias-taken';
   }
-  if (!isHttpsAddress(draft.issuer) || draft.issuer.includes('?')) problems.issuer = 'issuer';
+  if (!isHttpsAddress(draft.issuer) || draft.issuer.includes('?'))
+    problems.issuer = 'issuer';
   if (draft.clientId === '' || draft.clientId.length > CLIENT_ID_MAX_LENGTH) {
     problems.clientId = 'client-id';
   }
   const need = secretNeedOf(context.before, draft);
   if (sendsSecret(draft.method)) {
     if (draft.secret === '') {
-      if (need !== null) problems.secret = need === 'moved' ? 'secret-moved' : 'secret-needed';
-    } else if (draft.secret.length > SECRET_MAX_LENGTH || CONTROL.test(draft.secret)) {
+      if (need !== null)
+        problems.secret = need === 'moved' ? 'secret-moved' : 'secret-needed';
+    } else if (
+      draft.secret.length > SECRET_MAX_LENGTH ||
+      CONTROL.test(draft.secret)
+    ) {
       problems.secret = 'secret';
     }
   }
@@ -333,9 +363,11 @@ export function draftProblems(
     for (const endpoint of ['authorization', 'token', 'jwks'] as const) {
       if (!isHttpsAddress(draft[endpoint])) problems[endpoint] = 'url';
     }
-    if (draft.userinfo !== '' && !isHttpsAddress(draft.userinfo)) problems.userinfo = 'url';
+    if (draft.userinfo !== '' && !isHttpsAddress(draft.userinfo))
+      problems.userinfo = 'url';
   }
-  if (draft.idTokenAlgorithms.length === 0) problems.idTokenAlgorithms = 'algorithms';
+  if (draft.idTokenAlgorithms.length === 0)
+    problems.idTokenAlgorithms = 'algorithms';
   return problems;
 }
 
@@ -358,7 +390,9 @@ function iconOf(
 
 /** The algorithms the form names, in the admin API's order. */
 const algorithmsOf = (draft: ProviderDraft): IdTokenAlgorithm[] =>
-  ID_TOKEN_ALGORITHMS.filter((algorithm) => draft.idTokenAlgorithms.includes(algorithm));
+  ID_TOKEN_ALGORITHMS.filter((algorithm) =>
+    draft.idTokenAlgorithms.includes(algorithm)
+  );
 
 /** The body of a new provider (`upstreamProviders.create`), its client secret sealed first. */
 export function createBodyOf(
@@ -396,11 +430,14 @@ export function createBodyOf(
       idTokenSigningAlgorithms: algorithmsOf(draft),
       fetchUserinfo: draft.fetchUserinfo,
     },
-    ...(sealedSecret === null ? {} : { clientSecret: { sealed: sealedSecret } }),
+    ...(sealedSecret === null
+      ? {}
+      : { clientSecret: { sealed: sealedSecret } }),
   };
 }
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** The settings a patch sets of a generic provider: the members the form changes, or `undefined`. */
 function oidcPatchOf(
@@ -423,7 +460,9 @@ function oidcPatchOf(
   if (!same(before?.scopes, scopes)) patch.scopes = scopes;
   if (draft.manual) {
     const held = before?.endpoints ?? null;
-    const endpoints: NonNullable<AdminSchemas.AdminUpstreamProviderOidcPatchInput['endpoints']> = {
+    const endpoints: NonNullable<
+      AdminSchemas.AdminUpstreamProviderOidcPatchInput['endpoints']
+    > = {
       ...(held?.authorization === draft.authorization
         ? {}
         : { authorization: draft.authorization }),
@@ -444,7 +483,12 @@ function oidcPatchOf(
     patch.responseMode = draft.responseMode;
   }
   const algorithms = algorithmsOf(draft);
-  if (!same([...(before?.idTokenSigningAlgorithms ?? [])].sort(), [...algorithms].sort())) {
+  if (
+    !same(
+      [...(before?.idTokenSigningAlgorithms ?? [])].sort(),
+      [...algorithms].sort()
+    )
+  ) {
     patch.idTokenSigningAlgorithms = algorithms;
   }
   if ((before?.fetchUserinfo ?? false) !== draft.fetchUserinfo) {
@@ -468,7 +512,8 @@ export function patchOf(
   readonly unlinks: boolean;
 } {
   const patch: AdminSchemas.AdminUpstreamProviderPatchInput = {};
-  if (draft.displayName !== provider.displayName) patch.displayName = draft.displayName;
+  if (draft.displayName !== provider.displayName)
+    patch.displayName = draft.displayName;
   const icon = iconOf(draft.icon);
   const held = provider.icon?.kind === 'builtin' ? provider.icon.name : null;
   if (
@@ -479,18 +524,29 @@ export function patchOf(
     patch.icon = icon;
   }
   if (draft.hidden !== provider.hidden) patch.hidden = draft.hidden;
-  if (draft.marksVerified !== provider.marksVerified) patch.marksVerified = draft.marksVerified;
-  if (provider.kind === 'plugin') return { patch, needsSeal: false, unlinks: false };
+  if (draft.marksVerified !== provider.marksVerified)
+    patch.marksVerified = draft.marksVerified;
+  if (provider.kind === 'plugin')
+    return { patch, needsSeal: false, unlinks: false };
   const oidc = oidcPatchOf(provider.oidc, draft);
   if (oidc !== undefined) patch.oidc = oidc;
   const unlinks =
-    oidc !== undefined && trustChanges(provider.oidc, draft) && provider.linkedCredentials > 0;
+    oidc !== undefined &&
+    trustChanges(provider.oidc, draft) &&
+    provider.linkedCredentials > 0;
   if (unlinks) patch.unlinkCredentials = true;
-  return { patch, needsSeal: sendsSecret(draft.method) && draft.secret !== '', unlinks };
+  return {
+    patch,
+    needsSeal: sendsSecret(draft.method) && draft.secret !== '',
+    unlinks,
+  };
 }
 
 /** The redirect URI a provider of `type` has on the realm of `issuer`: what the operator registers. */
-export function redirectUriOf(issuer: string | null, type: string): string | null {
+export function redirectUriOf(
+  issuer: string | null,
+  type: string
+): string | null {
   if (issuer === null) return null;
   try {
     return `${new URL(issuer).origin}/upstream/${type}/callback`;

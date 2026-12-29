@@ -15,7 +15,15 @@
  */
 import { MAX_UPSTREAM_MAPPERS_PER_PROVIDER } from '@qauth-labs/shared-claim-mappers';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -28,11 +36,18 @@ import {
 
 const CORP = { providerType: 'oidc_corp' } as const;
 const PLUGIN = { pluginId: 'corp-sso' } as const;
-const BINDING = { package: '@example/qauth-plugin-corp-sso', type: 'corp_sso' } as const;
+const BINDING = {
+  package: '@example/qauth-plugin-corp-sso',
+  type: 'corp_sso',
+} as const;
 const FIELDS = new Set(['department', 'locale']);
 const DEPARTMENT = {
   name: 'Department',
-  definition: { claim: ['org', 'unit'], attribute: 'department', transform: 'trim' },
+  definition: {
+    claim: ['org', 'unit'],
+    attribute: 'department',
+    transform: 'trim',
+  },
 };
 
 describe('upstream provider mappers (real Postgres, #713)', () => {
@@ -132,14 +147,27 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
     expect(await refusal('costCentre', FIELDS)).toMatchObject({
       ok: false,
       reason: 'invalid',
-      problems: [{ path: ['definition', 'attribute'], code: 'unknown_attribute' }],
+      problems: [
+        { path: ['definition', 'attribute'], code: 'unknown_attribute' },
+      ],
     });
     // Refused even where a schema held such a field.
-    for (const attribute of ['sub', 'email', 'roles', 'groups', 'emailVerified']) {
-      expect(await refusal(attribute, new Set([attribute])), attribute).toMatchObject({
+    for (const attribute of [
+      'sub',
+      'email',
+      'roles',
+      'groups',
+      'emailVerified',
+    ]) {
+      expect(
+        await refusal(attribute, new Set([attribute])),
+        attribute
+      ).toMatchObject({
         ok: false,
         reason: 'invalid',
-        problems: [{ path: ['definition', 'attribute'], code: 'reserved_attribute' }],
+        problems: [
+          { path: ['definition', 'attribute'], code: 'reserved_attribute' },
+        ],
       });
     }
     expect(await repo.listByProvider(alpha, CORP)).toEqual([]);
@@ -147,13 +175,20 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
 
   it('attaches a mapper only to a provider its realm has', async () => {
     const alpha = await realm('alpha');
-    for (const provider of [{ providerType: 'oidc_other' }, { pluginId: 'other' }]) {
-      expect(await repo.create(alpha, provider, DEPARTMENT, FIELDS)).toMatchObject({
+    for (const provider of [
+      { providerType: 'oidc_other' },
+      { pluginId: 'other' },
+    ]) {
+      expect(
+        await repo.create(alpha, provider, DEPARTMENT, FIELDS)
+      ).toMatchObject({
         ok: false,
         reason: 'not_found',
       });
     }
-    expect(await repo.create('not-a-uuid', CORP, DEPARTMENT, FIELDS)).toMatchObject({
+    expect(
+      await repo.create('not-a-uuid', CORP, DEPARTMENT, FIELDS)
+    ).toMatchObject({
       ok: false,
       reason: 'not_found',
     });
@@ -168,10 +203,18 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
       reason: 'name_taken',
     });
     for (let index = 1; index < MAX_UPSTREAM_MAPPERS_PER_PROVIDER; index += 1) {
-      await created(alpha, CORP, { ...DEPARTMENT, name: `Department ${index}` });
+      await created(alpha, CORP, {
+        ...DEPARTMENT,
+        name: `Department ${index}`,
+      });
     }
     expect(
-      await repo.create(alpha, CORP, { ...DEPARTMENT, name: 'One too many' }, FIELDS)
+      await repo.create(
+        alpha,
+        CORP,
+        { ...DEPARTMENT, name: 'One too many' },
+        FIELDS
+      )
     ).toMatchObject({ ok: false, reason: 'limit_reached' });
 
     // Paged in the order they apply.
@@ -194,15 +237,27 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
       name: 'Language',
       definition: { claim: ['locale'], attribute: 'locale' },
     };
-    const write = (provider: typeof CORP | typeof PLUGIN, version: number, settings = change) =>
-      repo.update(alpha, provider, mapper.id, settings, FIELDS, version);
-    expect(await write(CORP, 2)).toMatchObject({ ok: false, reason: 'not_found' });
-    expect(await write(PLUGIN, 1)).toMatchObject({ ok: false, reason: 'not_found' });
+    const write = (
+      provider: typeof CORP | typeof PLUGIN,
+      version: number,
+      settings = change
+    ) => repo.update(alpha, provider, mapper.id, settings, FIELDS, version);
+    expect(await write(CORP, 2)).toMatchObject({
+      ok: false,
+      reason: 'not_found',
+    });
+    expect(await write(PLUGIN, 1)).toMatchObject({
+      ok: false,
+      reason: 'not_found',
+    });
     expect(await write(CORP, 1, { ...change, name: 'Taken' })).toMatchObject({
       ok: false,
       reason: 'name_taken',
     });
-    expect(await write(CORP, 1)).toMatchObject({ ok: true, mapper: { ...change, version: 2 } });
+    expect(await write(CORP, 1)).toMatchObject({
+      ok: true,
+      mapper: { ...change, version: 2 },
+    });
 
     expect(await repo.delete(alpha, CORP, mapper.id, 1)).toBe(false);
     expect(await repo.delete(alpha, PLUGIN, mapper.id, 2)).toBe(false);
@@ -214,7 +269,10 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
     const alpha = await realm('alpha');
     await created(alpha, CORP);
     const own = await created(alpha, PLUGIN);
-    await createRealmUpstreamProvidersRepository(database().db).delete(alpha, CORP.providerType);
+    await createRealmUpstreamProvidersRepository(database().db).delete(
+      alpha,
+      CORP.providerType
+    );
     expect(await repo.listByProvider(alpha, CORP)).toEqual([]);
     expect(await repo.listByProvider(alpha, PLUGIN)).toEqual([own]);
   });
@@ -223,7 +281,10 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
     const alpha = await realm('alpha');
     const beta = await realm('beta');
     const plugins = createRealmAuthMethodPluginsRepository(database().db);
-    const save = (binding: { package: string; type: string }, version: number) =>
+    const save = (
+      binding: { package: string; type: string },
+      version: number
+    ) =>
       plugins.save(
         alpha,
         PLUGIN.pluginId,
@@ -237,10 +298,14 @@ describe('upstream provider mappers (real Postgres, #713)', () => {
     expect(await save(BINDING, 1)).toMatchObject({ version: 2 });
     expect(await repo.listByProvider(alpha, PLUGIN)).toEqual([own]);
     // A write over a version the row is not at writes and removes nothing.
-    expect(await save({ ...BINDING, package: '@example/another' }, 1)).toBeUndefined();
+    expect(
+      await save({ ...BINDING, package: '@example/another' }, 1)
+    ).toBeUndefined();
     expect(await repo.listByProvider(alpha, PLUGIN)).toEqual([own]);
 
-    expect(await save({ ...BINDING, package: '@example/another' }, 2)).toMatchObject({
+    expect(
+      await save({ ...BINDING, package: '@example/another' }, 2)
+    ).toMatchObject({
       version: 3,
     });
     expect(await repo.listByProvider(alpha, PLUGIN)).toEqual([]);

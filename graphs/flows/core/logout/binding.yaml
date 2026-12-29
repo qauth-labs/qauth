@@ -182,7 +182,10 @@ events:
     - click: { role: button, name: '{press}' }
 
 states:
-  showingStep: { url: '{ceremonyApp}/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU' }
+  showingStep:
+    {
+      url: '{ceremonyApp}/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU',
+    }
 
 nodes:
   confirmPage: { role: main }

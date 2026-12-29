@@ -52,7 +52,9 @@ class LineCollector {
   readonly problems: ScopeLineProblem[] = [];
 
   add(pointer: string, field: RenderedField): void {
-    const cut = [field.value, field.before].some((text) => text !== undefined && !fitsLine(text));
+    const cut = [field.value, field.before].some(
+      (text) => text !== undefined && !fitsLine(text)
+    );
     if (cut) {
       this.problems.push({
         pointer,
@@ -79,19 +81,28 @@ class LineCollector {
 const textLine = (scope: string, text: string): string => `${scope} — ${text}`;
 
 /** Each listed client, a line for each, or the line for every client. */
-function addClients(lines: LineCollector, clients: AdminScope['clients'], label: string): void {
+function addClients(
+  lines: LineCollector,
+  clients: AdminScope['clients'],
+  label: string
+): void {
   if (clients === ANY_CLIENT) {
     lines.add('/clients', { label: 'open to', value: ANY_CLIENT_LINE });
     return;
   }
-  clients.forEach((clientId, index) => lines.add(`/clients/${index}`, { label, value: clientId }));
+  clients.forEach((clientId, index) =>
+    lines.add(`/clients/${index}`, { label, value: clientId })
+  );
 }
 
 /**
  * The lines of an addition, after `headerLines` lines: the scope, each of its
  * consent texts, and the clients it is open to, each whole.
  */
-export function scopeCreateLines(body: unknown, headerLines: number): ScopeLines {
+export function scopeCreateLines(
+  body: unknown,
+  headerLines: number
+): ScopeLines {
   const named = (typeof body === 'object' && body !== null ? body : {}) as {
     scope?: unknown;
     text?: unknown;
@@ -105,9 +116,14 @@ export function scopeCreateLines(body: unknown, headerLines: number): ScopeLines
     value: scope,
   });
   if (typeof named.text === 'object' && named.text !== null) {
-    for (const [locale, text] of Object.entries(named.text as Record<string, unknown>)) {
+    for (const [locale, text] of Object.entries(
+      named.text as Record<string, unknown>
+    )) {
       if (typeof text !== 'string') continue;
-      lines.add('/text', { label: `consent text (${locale})`, value: textLine(scope, text) });
+      lines.add('/text', {
+        label: `consent text (${locale})`,
+        value: textLine(scope, text),
+      });
     }
   }
   if (named.clients === ANY_CLIENT || Array.isArray(named.clients)) {
@@ -129,7 +145,10 @@ export function scopeChangeLines(
 ): ScopeLines {
   const lines = new LineCollector();
   const scope = state.scope;
-  lines.add('/scope', { label: state.system ? 'system scope' : 'scope', value: scope });
+  lines.add('/scope', {
+    label: state.system ? 'system scope' : 'scope',
+    value: scope,
+  });
 
   const sensitive = next.sensitive === true;
   if (state.sensitive !== sensitive) {
@@ -148,9 +167,14 @@ export function scopeChangeLines(
     }
   }
   for (const [locale, text] of Object.entries(next.text)) {
-    const before = Object.hasOwn(state.text, locale) ? state.text[locale] : undefined;
+    const before = Object.hasOwn(state.text, locale)
+      ? state.text[locale]
+      : undefined;
     if (before === undefined) {
-      lines.add('/text', { label: `consent text added (${locale})`, value: textLine(scope, text) });
+      lines.add('/text', {
+        label: `consent text added (${locale})`,
+        value: textLine(scope, text),
+      });
     } else if (before !== text) {
       lines.add('/text', {
         label: `consent text (${locale})`,
@@ -182,7 +206,10 @@ export function scopeChangeLines(
     }
     to.forEach((clientId, index) => {
       if (!from.includes(clientId)) {
-        lines.add(`/clients/${index}`, { label: 'client added', value: clientId });
+        lines.add(`/clients/${index}`, {
+          label: 'client added',
+          value: clientId,
+        });
       }
     });
   }
@@ -190,7 +217,11 @@ export function scopeChangeLines(
 }
 
 /** A list, whole when it fits a line, or how many entries it holds. */
-function listLine(label: string, values: readonly string[], noun: string): RenderedField {
+function listLine(
+  label: string,
+  values: readonly string[],
+  noun: string
+): RenderedField {
   const whole = values.join(' ');
   return { label, value: fitsLine(whole) ? whole : `${values.length} ${noun}` };
 }
@@ -202,7 +233,10 @@ function listLine(label: string, values: readonly string[], noun: string): Rende
  */
 export function scopeDeleteLines(state: AdminScope): readonly RenderedField[] {
   return [
-    { label: state.sensitive ? 'scope, sensitive' : 'scope', value: state.scope },
+    {
+      label: state.sensitive ? 'scope, sensitive' : 'scope',
+      value: state.scope,
+    },
     state.clients === ANY_CLIENT
       ? { label: 'open to', value: ANY_CLIENT_LINE }
       : listLine('open to', state.clients, 'clients'),

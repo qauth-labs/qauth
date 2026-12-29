@@ -1,5 +1,9 @@
 import type { PermissionRegistry } from './admin-permissions';
-import { BUILT_IN_ROLE_NAMES, type BuiltInRole, type BuiltInRoleName } from './admin-roles';
+import {
+  BUILT_IN_ROLE_NAMES,
+  type BuiltInRole,
+  type BuiltInRoleName,
+} from './admin-roles';
 
 /**
  * The admin permission catalog as the admin console reads it (#679): its role

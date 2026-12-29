@@ -28,7 +28,8 @@ export const RECORDS_ROUTE_BASE = '/reference/records';
  * not render (see `remark-rewrite-record-links.ts`), and by the record page
  * template for its "view source" link.
  */
-export const GITHUB_REPO_BLOB_BASE = 'https://github.com/qauth-labs/qauth/blob/main';
+export const GITHUB_REPO_BLOB_BASE =
+  'https://github.com/qauth-labs/qauth/blob/main';
 
 /** Site route for a `records` collection entry, given its collection id (e.g. `adr/001-jwt-key-management`). */
 export function routeForRecordId(id: string): string {
@@ -49,9 +50,12 @@ export function routeForRecordId(id: string): string {
  * entry's `id` and the route this function computes for its own source
  * path always agree.
  */
-export function recordRouteForRepoPath(repoRelativePath: string): string | undefined {
+export function recordRouteForRepoPath(
+  repoRelativePath: string
+): string | undefined {
   const posixPath = repoRelativePath.replace(/\\/g, '/');
-  if (!posixPath.startsWith('docs/') || !posixPath.endsWith('.md')) return undefined;
+  if (!posixPath.startsWith('docs/') || !posixPath.endsWith('.md'))
+    return undefined;
   const withoutDocsPrefix = posixPath.slice('docs/'.length, -'.md'.length);
   const subdir = withoutDocsPrefix.split('/')[0];
   if (!subdir || !isRecordSubdir(subdir)) return undefined;
@@ -124,7 +128,9 @@ export const RECORDS: Record<RecordSubdir, RecordSummary[]> = {
  * the ADR-009 drift re-check anchor.
  */
 export function findRecord(id: string): RecordSummary {
-  const found = [...RECORDS.adr, ...RECORDS.security].find((record) => record.id === id);
+  const found = [...RECORDS.adr, ...RECORDS.security].find(
+    (record) => record.id === id
+  );
   if (!found) throw new Error(`records: no entry with id "${id}"`);
   return found;
 }

@@ -21,17 +21,24 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * does.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 const SESSION_COOKIE = '__Host-qauth-session';
 const PATH = '/profile';
 
-async function signedIn(options: { readonly locales?: readonly string[] } = {}) {
+async function signedIn(
+  options: { readonly locales?: readonly string[] } = {}
+) {
   const setup = await createSignedInApp(options);
   await setup.browser.signIn();
   const csrf = () =>
-    csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+    csrfValue(
+      TEST_SESSION_SECRET,
+      setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+    );
   const update = async (input: unknown) => {
     const response = await setup.browser.fetch('/actions/account', {
       method: 'POST',
@@ -60,7 +67,10 @@ async function signedIn(options: { readonly locales?: readonly string[] } = {}) 
         origin: over.origin ?? CONSOLE_ORIGIN,
         'content-type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({ csrf: over.csrf ?? csrf(), locale }).toString(),
+      body: new URLSearchParams({
+        csrf: over.csrf ?? csrf(),
+        locale,
+      }).toString(),
     });
   return { ...setup, update, page, choose };
 }
@@ -70,9 +80,12 @@ async function firstEtag(realm: Awaited<ReturnType<typeof signedIn>>['realm']) {
   const token = realm
     .issuedTokens()
     .find((candidate) => candidate.startsWith('fake-access-token-'));
-  const response = await realm.fetch('https://id.example/account/v1-rc.1/profile', {
-    headers: { authorization: `Bearer ${token}` },
-  });
+  const response = await realm.fetch(
+    'https://id.example/account/v1-rc.1/profile',
+    {
+      headers: { authorization: `Bearer ${token}` },
+    }
+  );
   return response.headers.get('etag') ?? '';
 }
 
@@ -105,7 +118,10 @@ describe('the profile page', () => {
 
   it('fails with its error state when the account API answers a profile it cannot read', async () => {
     const { page, realm } = await signedIn();
-    realm.setProfile(PERSON_SUBJECT, { fields: [], groups: undefined as never });
+    realm.setProfile(PERSON_SUBJECT, {
+      fields: [],
+      groups: undefined as never,
+    });
     const { html } = await page();
     expect(html).toContain('data-section-state="error"');
     expect(html).not.toContain('cannot read');
@@ -116,7 +132,10 @@ describe('a change of the details', () => {
   it('saves the changed values under the version the page read, and answers the next', async () => {
     const { update, realm, page } = await signedIn();
     const etag = await firstEtag(realm);
-    const result = await update({ etag, fields: { nickname: 'Countess', website: null } });
+    const result = await update({
+      etag,
+      fields: { nickname: 'Countess', website: null },
+    });
     expect(result).toMatchObject({ kind: 'done', name: 'profile.update' });
     const { data } = result as { readonly data: ConsoleProfile };
     expect(data.etag).not.toBe(etag);
@@ -129,7 +148,9 @@ describe('a change of the details', () => {
         body: { fields: { nickname: 'Countess', website: null } },
       },
     ]);
-    expect((await page()).html).toMatch(/<input[^>]*id="profile-nickname"[^>]*value="Countess"/);
+    expect((await page()).html).toMatch(
+      /<input[^>]*id="profile-nickname"[^>]*value="Countess"/
+    );
     // Another person's profile is as it was.
     expect(realm.profileOf(OTHER_SUBJECT)).toEqual(FAKE_PROFILE);
   });
@@ -138,7 +159,10 @@ describe('a change of the details', () => {
     const { update, realm } = await signedIn();
     const etag = await firstEtag(realm);
     expect(
-      await update({ etag, fields: { website: 'example', department: 'Sales', nobody: 'a' } })
+      await update({
+        etag,
+        fields: { website: 'example', department: 'Sales', nobody: 'a' },
+      })
     ).toEqual({
       kind: 'refused',
       status: 422,
@@ -170,15 +194,27 @@ describe('a change of the details', () => {
     const { update, realm } = await signedIn();
     const names = Array.from({ length: 64 }, (_, at) => `detail${at}`);
     const field = FAKE_PROFILE.fields[1];
-    if (field === undefined) throw new Error('the fake profile has a second field');
+    if (field === undefined)
+      throw new Error('the fake profile has a second field');
     realm.setProfile(PERSON_SUBJECT, {
       fields: names.map((name) => ({ ...field, name, maxLength: 255 })),
       groups: [],
     });
-    const fields = Object.fromEntries(names.map((name) => [name, 'ü'.repeat(255)]));
-    expect(await update({ etag: await firstEtag(realm), fields })).toMatchObject({ kind: 'done' });
-    for (const input of [undefined, { fields: { nickname: 'a' } }, { etag: '"a"', fields: {} }]) {
-      expect(await update(input)).toMatchObject({ kind: 'refused', status: 400 });
+    const fields = Object.fromEntries(
+      names.map((name) => [name, 'ü'.repeat(255)])
+    );
+    expect(
+      await update({ etag: await firstEtag(realm), fields })
+    ).toMatchObject({ kind: 'done' });
+    for (const input of [
+      undefined,
+      { fields: { nickname: 'a' } },
+      { etag: '"a"', fields: {} },
+    ]) {
+      expect(await update(input)).toMatchObject({
+        kind: 'refused',
+        status: 400,
+      });
     }
   });
 });
@@ -187,7 +223,9 @@ describe('the language of the console', () => {
   const LOCALES = ['en', PSEUDO_LOCALE];
 
   it('is the person’s choice from then on, in each of their sessions, and no cookie holds it', async () => {
-    const { page, choose, browser, newBrowser } = await signedIn({ locales: LOCALES });
+    const { page, choose, browser, newBrowser } = await signedIn({
+      locales: LOCALES,
+    });
     const { html } = await page();
     expect(html).toContain('data-profile-language');
     expect(html).toMatch(/<html[^>]* lang="en"/);
@@ -199,9 +237,13 @@ describe('the language of the console', () => {
     const lang = new RegExp(`<html[^>]* lang="${PSEUDO_LOCALE}"`);
     expect((await page()).html).toMatch(lang);
     // The browser's own language gives way to the choice.
-    expect((await page('/', { headers: { 'accept-language': 'en' } })).html).toMatch(lang);
+    expect(
+      (await page('/', { headers: { 'accept-language': 'en' } })).html
+    ).toMatch(lang);
     const other = newBrowser();
-    expect(await (await other.fetch('/signed-out')).text()).toMatch(/<html[^>]* lang="en"/);
+    expect(await (await other.fetch('/signed-out')).text()).toMatch(
+      /<html[^>]* lang="en"/
+    );
     await other.signIn();
     expect(await (await other.fetch('/')).text()).toMatch(lang);
     // And it can be chosen back.
@@ -211,7 +253,9 @@ describe('the language of the console', () => {
 
   it('is taken from the console’s own pages alone, with the check value, for an installed one', async () => {
     const { page, choose, browser } = await signedIn({ locales: LOCALES });
-    expect((await choose(PSEUDO_LOCALE, { origin: 'https://other.example' })).status).toBe(403);
+    expect(
+      (await choose(PSEUDO_LOCALE, { origin: 'https://other.example' })).status
+    ).toBe(403);
     expect((await choose(PSEUDO_LOCALE, { csrf: 'another' })).status).toBe(403);
     expect((await choose('de')).status).toBe(400);
     expect((await browser.fetch('/actions/language')).status).toBe(404);
@@ -224,6 +268,8 @@ describe('the language of the console', () => {
   it('offers no choice while one language is installed', async () => {
     const { choose, page } = await signedIn();
     expect((await choose('en')).status).toBe(404);
-    expect((await page()).html).not.toContain(en.t('account.profile.language.intro'));
+    expect((await page()).html).not.toContain(
+      en.t('account.profile.language.intro')
+    );
   });
 });

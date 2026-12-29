@@ -20,7 +20,8 @@ export interface SearchGroup {
 }
 
 /** The page of a client, by its record id. */
-const clientPage = (recordId: string) => `/clients/${encodeURIComponent(recordId)}`;
+const clientPage = (recordId: string) =>
+  `/clients/${encodeURIComponent(recordId)}`;
 
 /**
  * The groups of an answer, in the order the developer API gives them and with

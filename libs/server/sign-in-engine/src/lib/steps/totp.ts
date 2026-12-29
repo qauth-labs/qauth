@@ -4,7 +4,11 @@ import {
   type LadderSettlement,
   NOTHING_DUE,
 } from '../hooks';
-import type { AccountDirectory, SignInAccount, TotpCredentials } from '../ports';
+import type {
+  AccountDirectory,
+  SignInAccount,
+  TotpCredentials,
+} from '../ports';
 import { fromStore, SignInStoreUnavailableError } from '../store';
 import type { StepHandler, StepVerdict } from './handler';
 
@@ -26,7 +30,9 @@ const REFUSED: StepVerdict = Object.freeze({
 
 /** Whether `account` holds a TOTP it can use: bound and not disabled. */
 export function holdsUsableTotp(account: SignInAccount): boolean {
-  return account.factors.some((factor) => factor.type === 'totp' && !factor.disabled);
+  return account.factors.some(
+    (factor) => factor.type === 'totp' && !factor.disabled
+  );
 }
 
 /** Whether `account` holds a TOTP, a disabled one included: it owes it after its first factor. */
@@ -60,7 +66,9 @@ export function holdsTotp(account: SignInAccount): boolean {
  * Settling, the notice and the hard action never change the answer: the
  * attempt is already counted as a failure, so one that fails is reported.
  */
-export function createTotpStep(deps: TotpStepDependencies): StepHandler<'totp'> {
+export function createTotpStep(
+  deps: TotpStepDependencies
+): StepHandler<'totp'> {
   const report = (port: string, error: unknown) => {
     try {
       deps.onReportFailure?.(new SignInStoreUnavailableError(port, error));
@@ -93,7 +101,8 @@ export function createTotpStep(deps: TotpStepDependencies): StepHandler<'totp'> 
     factor: 'totp',
     usableBy: holdsUsableTotp,
     params: () => ({ digits: 6 }),
-    personal: ({ identifier }) => (identifier === undefined ? {} : { identifier }),
+    personal: ({ identifier }) =>
+      identifier === undefined ? {} : { identifier },
     async verify({ realmId, clientId, transaction }, read) {
       const userId = transaction.subject;
       // A second factor follows a first one: the engine never asks for it before.
@@ -115,15 +124,22 @@ export function createTotpStep(deps: TotpStepDependencies): StepHandler<'totp'> 
       if (kind === 'refused') {
         const settled = await settle(reservation, 'failure');
         if (transaction.verified.some((step) => step.step === 'password')) {
-          await afterRefusal(() => deps.totp.failedAfterPassword({ realmId, userId, clientId }));
+          await afterRefusal(() =>
+            deps.totp.failedAfterPassword({ realmId, userId, clientId })
+          );
         }
         if (settled.ceilingReached) {
-          await afterRefusal(() => deps.totp.ceilingReached({ realmId, userId }));
+          await afterRefusal(() =>
+            deps.totp.ceilingReached({ realmId, userId })
+          );
         }
         return REFUSED;
       }
       if (kind !== 'accepted') {
-        throw new SignInStoreUnavailableError('totp', new Error('not a verification'));
+        throw new SignInStoreUnavailableError(
+          'totp',
+          new Error('not a verification')
+        );
       }
       await settle(reservation, 'success');
       const account = await fromStore('accounts', () =>

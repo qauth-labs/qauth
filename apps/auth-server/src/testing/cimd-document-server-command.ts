@@ -22,7 +22,10 @@ import { request } from 'node:https';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { createCimdDocumentCertificates, startCimdDocumentServer } from './cimd-document-server';
+import {
+  createCimdDocumentCertificates,
+  startCimdDocumentServer,
+} from './cimd-document-server';
 
 /** How long `start` and `stop` wait for the server, in milliseconds. */
 const DEADLINE_MS = 15_000;
@@ -34,7 +37,11 @@ interface Target {
 }
 
 /** The status the server answers with, or `undefined` when nothing listens there. */
-function ask(target: Target, method: 'GET' | 'POST', path: string): Promise<number | undefined> {
+function ask(
+  target: Target,
+  method: 'GET' | 'POST',
+  path: string
+): Promise<number | undefined> {
   return new Promise((resolve, reject) => {
     const req = request(
       {
@@ -51,7 +58,9 @@ function ask(target: Target, method: 'GET' | 'POST', path: string): Promise<numb
         res.on('end', () => resolve(res.statusCode));
       }
     );
-    req.on('timeout', () => req.destroy(new Error('the document server does not answer')));
+    req.on('timeout', () =>
+      req.destroy(new Error('the document server does not answer'))
+    );
     req.on('error', (error: NodeJS.ErrnoException) =>
       error.code === 'ECONNREFUSED' ? resolve(undefined) : reject(error)
     );
@@ -61,7 +70,10 @@ function ask(target: Target, method: 'GET' | 'POST', path: string): Promise<numb
 
 async function waitUntil(target: Target, answers: boolean): Promise<void> {
   const deadline = Date.now() + DEADLINE_MS;
-  while (((await ask(target, 'GET', '/valid/ready.json')) === 200) !== answers) {
+  while (
+    ((await ask(target, 'GET', '/valid/ready.json')) === 200) !==
+    answers
+  ) {
     if (Date.now() > deadline) {
       throw new Error(
         `no ${answers ? 'answer from' : 'end of'} the document server at ${target.address}:${target.port}`
@@ -72,7 +84,8 @@ async function waitUntil(target: Target, answers: boolean): Promise<void> {
 }
 
 function writeCertificates(directory: string, address: string): void {
-  const { ca, certificate, privateKey } = createCimdDocumentCertificates(address);
+  const { ca, certificate, privateKey } =
+    createCimdDocumentCertificates(address);
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'ca.pem'), ca);
   writeFileSync(join(directory, 'server.pem'), certificate);
@@ -81,11 +94,19 @@ function writeCertificates(directory: string, address: string): void {
 
 async function run(): Promise<void> {
   const [command, directory, address, port] = process.argv.slice(2);
-  if (command === 'certificates' && directory !== undefined && address !== undefined) {
+  if (
+    command === 'certificates' &&
+    directory !== undefined &&
+    address !== undefined
+  ) {
     writeCertificates(directory, address);
     return;
   }
-  if (directory === undefined || address === undefined || !/^[1-9][0-9]{0,4}$/.test(port ?? '')) {
+  if (
+    directory === undefined ||
+    address === undefined ||
+    !/^[1-9][0-9]{0,4}$/.test(port ?? '')
+  ) {
     throw new Error(
       'usage: certificates <directory> <address> | start|stop <directory> <address> <port>'
     );
@@ -96,8 +117,18 @@ async function run(): Promise<void> {
     case 'start': {
       if ((await ask(target, 'GET', '/valid/ready.json')) !== undefined) return;
       // The same runtime, with the loader tsx gave this process, running on its own.
-      const args = [...process.execArgv, __filename, 'serve', directory, address, String(port)];
-      spawn(process.execPath, args, { detached: true, stdio: 'ignore' }).unref();
+      const args = [
+        ...process.execArgv,
+        __filename,
+        'serve',
+        directory,
+        address,
+        String(port),
+      ];
+      spawn(process.execPath, args, {
+        detached: true,
+        stdio: 'ignore',
+      }).unref();
       await waitUntil(target, true);
       return;
     }

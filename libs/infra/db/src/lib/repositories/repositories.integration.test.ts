@@ -22,12 +22,27 @@
 import { randomUUID } from 'node:crypto';
 
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
-import type { DbClient, RefreshToken, RefreshTokensRepository } from '../../types';
+import type {
+  DbClient,
+  RefreshToken,
+  RefreshTokensRepository,
+} from '../../types';
 import { oauthClients, oauthConsents, refreshTokens } from '../schema';
 import {
   CONSENT_MAX_RESOURCES,
@@ -94,7 +109,11 @@ describe('repository integration (real Postgres)', () => {
     return users.create({ realmId }, testPrimaryCredential());
   }
 
-  async function seedCredential(realmId: string, userId: string, email = 'user@example.com') {
+  async function seedCredential(
+    realmId: string,
+    userId: string,
+    email = 'user@example.com'
+  ) {
     const credentials = createUserCredentialsRepository(db().database.db);
     return credentials.create({
       userId,
@@ -121,7 +140,11 @@ describe('repository integration (real Postgres)', () => {
   // --- the secrets of a client whose authentication method changes -----------
 
   describe('oauth clients: a change of authentication method retires the secrets', () => {
-    type Method = 'none' | 'private_key_jwt' | 'client_secret_basic' | 'client_secret_post';
+    type Method =
+      | 'none'
+      | 'private_key_jwt'
+      | 'client_secret_basic'
+      | 'client_secret_post';
     const WRITES = ['update', 'updateByAdmin', 'updateByImport'] as const;
 
     async function secretClient(realmId: string) {
@@ -138,29 +161,41 @@ describe('repository integration (real Postgres)', () => {
       });
     }
 
-    it.each(WRITES)('%s: no old secret comes back with a secret method', async (write) => {
-      const realm = await seedRealm();
-      const client = await secretClient(realm.id);
-      const clients = createOAuthClientsRepository(db().database.db);
-      const secrets = createOAuthClientSecretsRepository(db().database.db);
-      await db().database.db.transaction((tx) =>
-        secrets.add(
-          { realmId: realm.id, clientId: client.id, secretHash: 'second-hash', label: 'Second' },
-          tx
-        )
-      );
-      const move = (tokenEndpointAuthMethod: Method) =>
-        clients[write](realm.id, client.id, { tokenEndpointAuthMethod });
+    it.each(WRITES)(
+      '%s: no old secret comes back with a secret method',
+      async (write) => {
+        const realm = await seedRealm();
+        const client = await secretClient(realm.id);
+        const clients = createOAuthClientsRepository(db().database.db);
+        const secrets = createOAuthClientSecretsRepository(db().database.db);
+        await db().database.db.transaction((tx) =>
+          secrets.add(
+            {
+              realmId: realm.id,
+              clientId: client.id,
+              secretHash: 'second-hash',
+              label: 'Second',
+            },
+            tx
+          )
+        );
+        const move = (tokenEndpointAuthMethod: Method) =>
+          clients[write](realm.id, client.id, { tokenEndpointAuthMethod });
 
-      const away = await move('private_key_jwt');
-      expect(away.clientSecretHash).not.toBe('first-hash');
-      expect(await secrets.listByClient(realm.id, client.id)).toEqual([]);
+        const away = await move('private_key_jwt');
+        expect(away.clientSecretHash).not.toBe('first-hash');
+        expect(await secrets.listByClient(realm.id, client.id)).toEqual([]);
 
-      const back = await move('client_secret_post');
-      const held = await secrets.listByClient(realm.id, client.id);
-      expect(held.map((secret) => secret.secretHash)).toEqual([back.clientSecretHash]);
-      expect(['first-hash', 'second-hash']).not.toContain(back.clientSecretHash);
-    });
+        const back = await move('client_secret_post');
+        const held = await secrets.listByClient(realm.id, client.id);
+        expect(held.map((secret) => secret.secretHash)).toEqual([
+          back.clientSecretHash,
+        ]);
+        expect(['first-hash', 'second-hash']).not.toContain(
+          back.clientSecretHash
+        );
+      }
+    );
 
     it('retires what a client moved away before kept, when it returns', async () => {
       const realm = await seedRealm();
@@ -179,25 +214,32 @@ describe('repository integration (real Postgres)', () => {
       });
 
       const held = await secrets.listByClient(realm.id, client.id);
-      expect(held.map((secret) => secret.secretHash)).not.toContain('first-hash');
+      expect(held.map((secret) => secret.secretHash)).not.toContain(
+        'first-hash'
+      );
     });
 
-    it.each(WRITES)('%s: a change between two secret methods keeps the secret', async (write) => {
-      const realm = await seedRealm();
-      const client = await secretClient(realm.id);
-      const clients = createOAuthClientsRepository(db().database.db);
-      const secrets = createOAuthClientSecretsRepository(db().database.db);
+    it.each(WRITES)(
+      '%s: a change between two secret methods keeps the secret',
+      async (write) => {
+        const realm = await seedRealm();
+        const client = await secretClient(realm.id);
+        const clients = createOAuthClientsRepository(db().database.db);
+        const secrets = createOAuthClientSecretsRepository(db().database.db);
 
-      const updated = await clients[write](realm.id, client.id, {
-        name: 'Renamed',
-        tokenEndpointAuthMethod: 'client_secret_post',
-      });
+        const updated = await clients[write](realm.id, client.id, {
+          name: 'Renamed',
+          tokenEndpointAuthMethod: 'client_secret_post',
+        });
 
-      expect(updated.clientSecretHash).toBe('first-hash');
-      expect(
-        (await secrets.listByClient(realm.id, client.id)).map((secret) => secret.secretHash)
-      ).toEqual(['first-hash']);
-    });
+        expect(updated.clientSecretHash).toBe('first-hash');
+        expect(
+          (await secrets.listByClient(realm.id, client.id)).map(
+            (secret) => secret.secretHash
+          )
+        ).toEqual(['first-hash']);
+      }
+    );
   });
 
   // --- authorization-code single-use (CAS) ---------------------------------
@@ -250,7 +292,10 @@ describe('repository integration (real Postgres)', () => {
         expiresAt: Date.now() + 60_000,
       });
 
-      const results = await Promise.allSettled([codes.markUsed(code.id), codes.markUsed(code.id)]);
+      const results = await Promise.allSettled([
+        codes.markUsed(code.id),
+        codes.markUsed(code.id),
+      ]);
       const fulfilled = results.filter((r) => r.status === 'fulfilled');
       const rejected = results.filter((r) => r.status === 'rejected');
 
@@ -324,10 +369,14 @@ describe('repository integration (real Postgres)', () => {
       await seedCode('other-client-code', user.id, clientB.id);
       await seedCode('other-user-code', other.id, clientA.id);
 
-      expect(await codes.invalidateForUserAndClient(user.id, clientA.id)).toBe(1);
+      expect(await codes.invalidateForUserAndClient(user.id, clientA.id)).toBe(
+        1
+      );
 
       expect(await codes.findByCode(realm.id, 'pair-code')).toBeUndefined();
-      expect(await codes.findByCode(realm.id, 'other-client-code')).toBeDefined();
+      expect(
+        await codes.findByCode(realm.id, 'other-client-code')
+      ).toBeDefined();
       expect(await codes.findByCode(realm.id, 'other-user-code')).toBeDefined();
     });
 
@@ -357,7 +406,12 @@ describe('repository integration (real Postgres)', () => {
           'consent revocation': () =>
             db().database.db.transaction(async (tx) => {
               await codes.invalidateForUserAndClient(user.id, client.id, tx);
-              await tokens.revokeAllForUserAndClient(user.id, client.id, 'consent_revoked', tx);
+              await tokens.revokeAllForUserAndClient(
+                user.id,
+                client.id,
+                'consent_revoked',
+                tx
+              );
             }),
         }[kind];
 
@@ -524,11 +578,20 @@ describe('repository integration (real Postgres)', () => {
       await seedToken(user.id, client.id, 'i'.repeat(64), familyId);
       await seedToken(user.id, client.id, 'j'.repeat(64), familyId);
       // An unrelated family that must remain untouched.
-      const other = await seedToken(user.id, client.id, 'k'.repeat(64), 'fam-2', {
-        familyId: undefined,
-      });
+      const other = await seedToken(
+        user.id,
+        client.id,
+        'k'.repeat(64),
+        'fam-2',
+        {
+          familyId: undefined,
+        }
+      );
 
-      const revokedCount = await tokens.revokeFamily(familyId, 'replay_detected');
+      const revokedCount = await tokens.revokeFamily(
+        familyId,
+        'replay_detected'
+      );
       expect(revokedCount).toBe(3);
 
       // All three in the family are revoked with the reason recorded.
@@ -537,9 +600,11 @@ describe('repository integration (real Postgres)', () => {
         .from(refreshTokens)
         .where(eq(refreshTokens.familyId, familyId));
       expect(familyRows).toHaveLength(3);
-      expect(familyRows.every((r) => r.revoked && r.revokedReason === 'replay_detected')).toBe(
-        true
-      );
+      expect(
+        familyRows.every(
+          (r) => r.revoked && r.revokedReason === 'replay_detected'
+        )
+      ).toBe(true);
 
       // The other family is still active.
       const otherRow = await db()
@@ -556,14 +621,22 @@ describe('repository integration (real Postgres)', () => {
       const tokens = createRefreshTokensRepository(db().database.db);
       const past = Date.now() - 60_000;
       const future = Date.now() + 600_000;
-      const family = async (rows: ReadonlyArray<readonly [string, number, boolean]>) => {
+      const family = async (
+        rows: ReadonlyArray<readonly [string, number, boolean]>
+      ) => {
         let familyId: string | undefined;
         for (const [tokenHash, expiresAt, revoked] of rows) {
-          const row = await seedToken(user.id, client.id, tokenHash, familyId as string, {
-            familyId,
-            expiresAt,
-            revoked,
-          });
+          const row = await seedToken(
+            user.id,
+            client.id,
+            tokenHash,
+            familyId as string,
+            {
+              familyId,
+              expiresAt,
+              revoked,
+            }
+          );
           familyId = row.familyId;
         }
         return familyId as string;
@@ -602,7 +675,8 @@ describe('repository integration (real Postgres)', () => {
       expect(await left(revoked)).toEqual(['e'.repeat(64), 'f'.repeat(64)]);
       // The kept ancestor is what replay detection reads.
       expect(
-        (await tokens.findByTokenHashIncludingRevoked(realm.id, 'c'.repeat(64)))?.revoked
+        (await tokens.findByTokenHashIncludingRevoked(realm.id, 'c'.repeat(64)))
+          ?.revoked
       ).toBe(true);
     });
 
@@ -617,7 +691,12 @@ describe('repository integration (real Postgres)', () => {
           familyId: undefined,
         })
       ).familyId;
-      const rotated = await seedToken(user.id, client.id, 'b'.repeat(64), familyId);
+      const rotated = await seedToken(
+        user.id,
+        client.id,
+        'b'.repeat(64),
+        familyId
+      );
 
       // The rotated predecessor was already revoked as 'rotated' during normal use.
       await tokens.revoke(rotated.id, 'rotated');
@@ -641,15 +720,26 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
 
-      const token = await seedToken(user.id, client.id, 'c'.repeat(64), 'fam-y', {
-        familyId: undefined,
-      });
+      const token = await seedToken(
+        user.id,
+        client.id,
+        'c'.repeat(64),
+        'fam-y',
+        {
+          familyId: undefined,
+        }
+      );
       await tokens.revoke(token.id, 'rotated');
 
       // Liveness-filtered lookup hides it (replay must not pass the happy path)...
-      expect(await tokens.findByTokenHash(realm.id, 'c'.repeat(64))).toBeUndefined();
+      expect(
+        await tokens.findByTokenHash(realm.id, 'c'.repeat(64))
+      ).toBeUndefined();
       // ...but the replay-detection lookup still finds the revoked row.
-      const replayRow = await tokens.findByTokenHashIncludingRevoked(realm.id, 'c'.repeat(64));
+      const replayRow = await tokens.findByTokenHashIncludingRevoked(
+        realm.id,
+        'c'.repeat(64)
+      );
       expect(replayRow?.id).toBe(token.id);
       expect(replayRow?.revoked).toBe(true);
     });
@@ -661,8 +751,12 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
 
-      await seedToken(userA.id, client.id, 'd'.repeat(64), 'fam-a', { familyId: undefined });
-      await seedToken(userB.id, client.id, 'e'.repeat(64), 'fam-b', { familyId: undefined });
+      await seedToken(userA.id, client.id, 'd'.repeat(64), 'fam-a', {
+        familyId: undefined,
+      });
+      await seedToken(userB.id, client.id, 'e'.repeat(64), 'fam-b', {
+        familyId: undefined,
+      });
 
       await tokens.revokeAllForUser(userA.id, 'logout');
 
@@ -675,10 +769,16 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
-      const read = await seedToken(user.id, client.id, 'f'.repeat(64), 'fam-x', {
-        familyId: undefined,
-        expiresAt: Date.now() - 1,
-      });
+      const read = await seedToken(
+        user.id,
+        client.id,
+        'f'.repeat(64),
+        'fam-x',
+        {
+          familyId: undefined,
+          expiresAt: Date.now() - 1,
+        }
+      );
 
       await tokens.revokeAllForUser(user.id, 'logout');
 
@@ -694,15 +794,23 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
-      const token = await seedToken(user.id, client.id, 'r'.repeat(64), 'fam-race', {
-        familyId: undefined,
-      });
+      const token = await seedToken(
+        user.id,
+        client.id,
+        'r'.repeat(64),
+        'fam-race',
+        {
+          familyId: undefined,
+        }
+      );
 
       // Each attempt runs in its own transaction, as rotation does, so the
       // second UPDATE blocks on the first's row lock and then re-evaluates
       // `revoked = false` against the committed row.
       const attempt = () =>
-        db().database.db.transaction((tx) => tokens.revokeIfActive(token.id, 'rotated', tx));
+        db().database.db.transaction((tx) =>
+          tokens.revokeIfActive(token.id, 'rotated', tx)
+        );
       const results = await Promise.all([attempt(), attempt()]);
 
       expect(results.filter((row) => row !== undefined)).toHaveLength(1);
@@ -714,15 +822,23 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
-      const token = await seedToken(user.id, client.id, 's'.repeat(64), 'fam-cas', {
-        familyId: undefined,
-      });
+      const token = await seedToken(
+        user.id,
+        client.id,
+        's'.repeat(64),
+        'fam-cas',
+        {
+          familyId: undefined,
+        }
+      );
 
       expect(await tokens.revokeIfActive(token.id, 'rotated')).toMatchObject({
         revoked: true,
         revokedReason: 'rotated',
       });
-      expect(await tokens.revokeIfActive(token.id, 'rotated-again')).toBeUndefined();
+      expect(
+        await tokens.revokeIfActive(token.id, 'rotated-again')
+      ).toBeUndefined();
 
       const [row] = await db()
         .database.db.select()
@@ -739,15 +855,31 @@ describe('repository integration (real Postgres)', () => {
       const otherClient = await seedClient(realm.id, 'client-untouched');
       const tokens = createRefreshTokensRepository(db().database.db);
 
-      await seedToken(user.id, client.id, 'm'.repeat(64), 'fam-m', { familyId: undefined });
-      await seedToken(user.id, client.id, 'n'.repeat(64), 'fam-n', { familyId: undefined });
-      const alreadyRevoked = await seedToken(user.id, client.id, 'o'.repeat(64), 'fam-o', {
+      await seedToken(user.id, client.id, 'm'.repeat(64), 'fam-m', {
         familyId: undefined,
       });
+      await seedToken(user.id, client.id, 'n'.repeat(64), 'fam-n', {
+        familyId: undefined,
+      });
+      const alreadyRevoked = await seedToken(
+        user.id,
+        client.id,
+        'o'.repeat(64),
+        'fam-o',
+        {
+          familyId: undefined,
+        }
+      );
       await tokens.revoke(alreadyRevoked.id, 'rotated');
-      const untouched = await seedToken(user.id, otherClient.id, 'p'.repeat(64), 'fam-p', {
-        familyId: undefined,
-      });
+      const untouched = await seedToken(
+        user.id,
+        otherClient.id,
+        'p'.repeat(64),
+        'fam-p',
+        {
+          familyId: undefined,
+        }
+      );
 
       const revokedCount = await tokens.revokeAllForUserAndClient(
         user.id,
@@ -828,7 +960,11 @@ describe('repository integration (real Postgres)', () => {
       [
         'revokeAllForUserAndClient',
         (tokens: RefreshTokensRepository, parent: RefreshToken) =>
-          tokens.revokeAllForUserAndClient(parent.userId, parent.oauthClientId, 'consent_revoked'),
+          tokens.revokeAllForUserAndClient(
+            parent.userId,
+            parent.oauthClientId,
+            'consent_revoked'
+          ),
       ],
       [
         'revokeAllForUser',
@@ -838,7 +974,10 @@ describe('repository integration (real Postgres)', () => {
       [
         'revokeAllForClient',
         (tokens: RefreshTokensRepository, parent: RefreshToken) =>
-          tokens.revokeAllForClient(parent.oauthClientId, 'first_party_profile_removed'),
+          tokens.revokeAllForClient(
+            parent.oauthClientId,
+            'first_party_profile_removed'
+          ),
       ],
     ] as const) {
       it(`${name} reaches the child of a rotation that is in flight (race)`, async () => {
@@ -846,9 +985,15 @@ describe('repository integration (real Postgres)', () => {
         const user = await seedUser(realm.id);
         const client = await seedClient(realm.id);
         const tokens = createRefreshTokensRepository(db().database.db);
-        const parent = await seedToken(user.id, client.id, 't'.repeat(64), 'fam-in-flight', {
-          familyId: undefined,
-        });
+        const parent = await seedToken(
+          user.id,
+          client.id,
+          't'.repeat(64),
+          'fam-in-flight',
+          {
+            familyId: undefined,
+          }
+        );
 
         const rotation = await startRotation(parent, 'u'.repeat(64));
         const revocation = revoke(tokens, parent);
@@ -921,14 +1066,19 @@ describe('repository integration (real Postgres)', () => {
         );
         if (Number(defined(rows[0]).waiting) >= count) return;
         if (Date.now() > deadline) {
-          throw new Error(`expected ${count} sessions waiting on an advisory lock`);
+          throw new Error(
+            `expected ${count} sessions waiting on an advisory lock`
+          );
         }
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
     }
 
     /** Whether `promise` has settled, without waiting for it. */
-    function tracked<T>(promise: Promise<T>): { promise: Promise<T>; settled: () => boolean } {
+    function tracked<T>(promise: Promise<T>): {
+      promise: Promise<T>;
+      settled: () => boolean;
+    } {
       let settled = false;
       void promise.then(
         () => (settled = true),
@@ -974,7 +1124,10 @@ describe('repository integration (real Postgres)', () => {
         .database.db.select()
         .from(refreshTokens)
         .where(eq(refreshTokens.id, issuing.result.id));
-      expect(row).toMatchObject({ revoked: true, revokedReason: 'first_party_profile_removed' });
+      expect(row).toMatchObject({
+        revoked: true,
+        revokedReason: 'first_party_profile_removed',
+      });
     });
 
     it('a rotation or an insert that starts while revokeAllForClient is open waits for it', async () => {
@@ -983,9 +1136,15 @@ describe('repository integration (real Postgres)', () => {
       const other = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
-      const parent = await seedToken(user.id, client.id, 'p'.repeat(64), 'fam-open', {
-        familyId: undefined,
-      });
+      const parent = await seedToken(
+        user.id,
+        client.id,
+        'p'.repeat(64),
+        'fam-open',
+        {
+          familyId: undefined,
+        }
+      );
 
       const revocation = await holdOpen((tx) =>
         tokens.revokeAllForClient(client.id, 'first_party_profile_removed', tx)
@@ -995,9 +1154,13 @@ describe('repository integration (real Postgres)', () => {
       // Both wait on the client's lock: the rotation takes it before it
       // touches its parent row, the insert before it inserts.
       const rotation = tracked(
-        db().database.db.transaction((tx) => tokens.revokeIfActive(parent.id, 'rotated', tx))
+        db().database.db.transaction((tx) =>
+          tokens.revokeIfActive(parent.id, 'rotated', tx)
+        )
       );
-      const issuing = tracked(tokens.create(newToken(other.id, client.id, 'q'.repeat(64))));
+      const issuing = tracked(
+        tokens.create(newToken(other.id, client.id, 'q'.repeat(64)))
+      );
       await untilWaitingOnAdvisoryLocks(2);
       expect(rotation.settled()).toBe(false);
       expect(issuing.settled()).toBe(false);
@@ -1021,24 +1184,53 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const otherClient = await seedClient(realm.id, 'client-b');
       const tokens = createRefreshTokensRepository(db().database.db);
-      const live = await seedToken(user.id, client.id, 'a'.repeat(64), 'fam-a', {
-        familyId: undefined,
-      });
-      const expired = await seedToken(user.id, client.id, 'b'.repeat(64), 'fam-b', {
-        familyId: undefined,
-        expiresAt: Date.now() - 1_000,
-      });
-      const loggedOut = await seedToken(user.id, client.id, 'c'.repeat(64), 'fam-c', {
-        familyId: undefined,
-      });
+      const live = await seedToken(
+        user.id,
+        client.id,
+        'a'.repeat(64),
+        'fam-a',
+        {
+          familyId: undefined,
+        }
+      );
+      const expired = await seedToken(
+        user.id,
+        client.id,
+        'b'.repeat(64),
+        'fam-b',
+        {
+          familyId: undefined,
+          expiresAt: Date.now() - 1_000,
+        }
+      );
+      const loggedOut = await seedToken(
+        user.id,
+        client.id,
+        'c'.repeat(64),
+        'fam-c',
+        {
+          familyId: undefined,
+        }
+      );
       await tokens.revoke(loggedOut.id, 'logout');
-      const elsewhere = await seedToken(user.id, otherClient.id, 'd'.repeat(64), 'fam-d', {
-        familyId: undefined,
-      });
+      const elsewhere = await seedToken(
+        user.id,
+        otherClient.id,
+        'd'.repeat(64),
+        'fam-d',
+        {
+          familyId: undefined,
+        }
+      );
 
       // An expired token is revoked too: a refresh that read it just before it
       // expired must still lose its compare-and-set.
-      expect(await tokens.revokeAllForClient(client.id, 'first_party_profile_removed')).toBe(2);
+      expect(
+        await tokens.revokeAllForClient(
+          client.id,
+          'first_party_profile_removed'
+        )
+      ).toBe(2);
 
       const state = async (id: string) =>
         (
@@ -1058,8 +1250,14 @@ describe('repository integration (real Postgres)', () => {
         revoked: true,
         revokedReason: 'first_party_profile_removed',
       });
-      expect(await state(loggedOut.id)).toEqual({ revoked: true, revokedReason: 'logout' });
-      expect(await state(elsewhere.id)).toEqual({ revoked: false, revokedReason: null });
+      expect(await state(loggedOut.id)).toEqual({
+        revoked: true,
+        revokedReason: 'logout',
+      });
+      expect(await state(elsewhere.id)).toEqual({
+        revoked: false,
+        revokedReason: null,
+      });
     });
   });
 
@@ -1067,7 +1265,12 @@ describe('repository integration (real Postgres)', () => {
 
   describe('authorization codes — the refresh family a code started (#627)', () => {
     /** An unspent, PKCE-bound code for `clientId` and `userId`. */
-    async function seedCode(clientId: string, userId: string, code: string, expiresAt: number) {
+    async function seedCode(
+      clientId: string,
+      userId: string,
+      code: string,
+      expiresAt: number
+    ) {
       return createAuthorizationCodesRepository(db().database.db).create({
         code,
         oauthClientId: clientId,
@@ -1118,24 +1321,39 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const codes = createAuthorizationCodesRepository(db().database.db);
-      const spent = await seedCode(client.id, user.id, 'spent-code', Date.now() + 60_000);
+      const spent = await seedCode(
+        client.id,
+        user.id,
+        'spent-code',
+        Date.now() + 60_000
+      );
       await codes.markUsed(spent.id);
       await seedCode(client.id, user.id, 'lapsed-code', Date.now() - 1_000);
 
       expect(await codes.findByCode(realm.id, 'spent-code')).toBeUndefined();
       expect(await codes.findByCode(realm.id, 'lapsed-code')).toBeUndefined();
-      expect(await codes.findByCodeIncludingUsed(realm.id, 'spent-code')).toMatchObject({
+      expect(
+        await codes.findByCodeIncludingUsed(realm.id, 'spent-code')
+      ).toMatchObject({
         id: spent.id,
         used: true,
       });
-      expect(await codes.findByCodeIncludingUsed(realm.id, 'lapsed-code')).toMatchObject({
+      expect(
+        await codes.findByCodeIncludingUsed(realm.id, 'lapsed-code')
+      ).toMatchObject({
         used: false,
       });
-      expect(await codes.findByCodeIncludingUsed(realm.id, 'no-such-code')).toBeUndefined();
+      expect(
+        await codes.findByCodeIncludingUsed(realm.id, 'no-such-code')
+      ).toBeUndefined();
       // #489: another realm's code, spent or not, is no row in this realm.
       const otherRealm = await seedRealm('other');
-      expect(await codes.findByCodeIncludingUsed(otherRealm.id, 'spent-code')).toBeUndefined();
-      expect(await codes.findByCodeIncludingUsed(otherRealm.id, 'lapsed-code')).toBeUndefined();
+      expect(
+        await codes.findByCodeIncludingUsed(otherRealm.id, 'spent-code')
+      ).toBeUndefined();
+      expect(
+        await codes.findByCodeIncludingUsed(otherRealm.id, 'lapsed-code')
+      ).toBeUndefined();
     });
 
     it('revokeFamilyByAuthorizationCode revokes the whole family the code started, and only it', async () => {
@@ -1143,8 +1361,18 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
-      const code = await seedCode(client.id, user.id, 'replayed-code', Date.now() + 60_000);
-      const otherCode = await seedCode(client.id, user.id, 'other-code', Date.now() + 60_000);
+      const code = await seedCode(
+        client.id,
+        user.id,
+        'replayed-code',
+        Date.now() + 60_000
+      );
+      const otherCode = await seedCode(
+        client.id,
+        user.id,
+        'other-code',
+        Date.now() + 60_000
+      );
 
       // The exchange's token carries the link; a rotation already happened
       // (its parent is `rotated`) and its child does not carry the link.
@@ -1155,11 +1383,18 @@ describe('repository integration (real Postgres)', () => {
       const child = await seedFamilyToken(user.id, client.id, 'b'.repeat(64), {
         familyId: first.familyId,
       });
-      const otherFamily = await seedFamilyToken(user.id, client.id, 'c'.repeat(64), {
-        authorizationCodeId: otherCode.id,
-      });
+      const otherFamily = await seedFamilyToken(
+        user.id,
+        client.id,
+        'c'.repeat(64),
+        {
+          authorizationCodeId: otherCode.id,
+        }
+      );
 
-      expect(await tokens.revokeFamilyByAuthorizationCode(code.id, 'code_replay')).toEqual({
+      expect(
+        await tokens.revokeFamilyByAuthorizationCode(code.id, 'code_replay')
+      ).toEqual({
         familyId: first.familyId,
         revokedCount: 1,
       });
@@ -1172,7 +1407,9 @@ describe('repository integration (real Postgres)', () => {
       expect((await tokenRow(first.id)).revokedReason).toBe('rotated');
       expect((await tokenRow(otherFamily.id)).revoked).toBe(false);
       // A second replay finds nothing left to revoke, and still names the family.
-      expect(await tokens.revokeFamilyByAuthorizationCode(code.id, 'code_replay')).toEqual({
+      expect(
+        await tokens.revokeFamilyByAuthorizationCode(code.id, 'code_replay')
+      ).toEqual({
         familyId: first.familyId,
         revokedCount: 0,
       });
@@ -1183,11 +1420,22 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const tokens = createRefreshTokensRepository(db().database.db);
-      const code = await seedCode(client.id, user.id, 'no-family-code', Date.now() + 60_000);
+      const code = await seedCode(
+        client.id,
+        user.id,
+        'no-family-code',
+        Date.now() + 60_000
+      );
       // An unlinked family of the same user stays live.
-      const unlinked = await seedFamilyToken(user.id, client.id, 'd'.repeat(64));
+      const unlinked = await seedFamilyToken(
+        user.id,
+        client.id,
+        'd'.repeat(64)
+      );
 
-      expect(await tokens.revokeFamilyByAuthorizationCode(code.id, 'code_replay')).toEqual({
+      expect(
+        await tokens.revokeFamilyByAuthorizationCode(code.id, 'code_replay')
+      ).toEqual({
         familyId: null,
         revokedCount: 0,
       });
@@ -1198,13 +1446,25 @@ describe('repository integration (real Postgres)', () => {
       const realm = await seedRealm();
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
-      const code = await seedCode(client.id, user.id, 'one-family-code', Date.now() + 60_000);
-      await seedFamilyToken(user.id, client.id, 'e'.repeat(64), { authorizationCodeId: code.id });
+      const code = await seedCode(
+        client.id,
+        user.id,
+        'one-family-code',
+        Date.now() + 60_000
+      );
+      await seedFamilyToken(user.id, client.id, 'e'.repeat(64), {
+        authorizationCodeId: code.id,
+      });
 
       await expect(
-        seedFamilyToken(user.id, client.id, 'f'.repeat(64), { authorizationCodeId: code.id })
+        seedFamilyToken(user.id, client.id, 'f'.repeat(64), {
+          authorizationCodeId: code.id,
+        })
       ).rejects.toMatchObject({
-        cause: { code: '23505', constraint: 'idx_refresh_tokens_authorization_code_id' },
+        cause: {
+          code: '23505',
+          constraint: 'idx_refresh_tokens_authorization_code_id',
+        },
       });
     });
 
@@ -1213,7 +1473,12 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const codes = createAuthorizationCodesRepository(db().database.db);
-      const code = await seedCode(client.id, user.id, 'purged-code', Date.now() - 1_000);
+      const code = await seedCode(
+        client.id,
+        user.id,
+        'purged-code',
+        Date.now() - 1_000
+      );
       const token = await seedFamilyToken(user.id, client.id, 'g'.repeat(64), {
         authorizationCodeId: code.id,
       });
@@ -1231,7 +1496,11 @@ describe('repository integration (real Postgres)', () => {
 
   describe('what a removed new factor opened (#1064)', () => {
     /** A live browser session of the user, signed in at `authTime`. */
-    async function seedSession(realmId: string, userId: string, authTime: number) {
+    async function seedSession(
+      realmId: string,
+      userId: string,
+      authTime: number
+    ) {
       return createSessionsRepository(db().database.db).create({
         realmId,
         userId,
@@ -1265,16 +1534,25 @@ describe('repository integration (real Postgres)', () => {
       await seedCode('no-session-code');
 
       // More sessions than one statement takes parameters for.
-      const many = [...Array.from({ length: 70_000 }, () => randomUUID()), opened.id];
+      const many = [
+        ...Array.from({ length: 70_000 }, () => randomUUID()),
+        opened.id,
+      ];
       expect(await codes.invalidateForSessions(user.id, many)).toBe(1);
       expect(await codes.findByCode(realm.id, 'opened-code')).toBeUndefined();
-      expect(await codes.findByCode(realm.id, 'other-session-code')).toBeDefined();
+      expect(
+        await codes.findByCode(realm.id, 'other-session-code')
+      ).toBeDefined();
       expect(await codes.findByCode(realm.id, 'no-session-code')).toBeDefined();
       // Another user's call names the session in vain, and none names nothing.
       const stranger = await seedUser(realm.id);
-      expect(await codes.invalidateForSessions(stranger.id, [other.id])).toBe(0);
+      expect(await codes.invalidateForSessions(stranger.id, [other.id])).toBe(
+        0
+      );
       expect(await codes.invalidateForSessions(user.id, [])).toBe(0);
-      expect(await codes.findByCode(realm.id, 'other-session-code')).toBeDefined();
+      expect(
+        await codes.findByCode(realm.id, 'other-session-code')
+      ).toBeDefined();
     });
 
     it('revokeFamiliesOfSignIns revokes the families those sign-ins opened, and only them', async () => {
@@ -1320,7 +1598,11 @@ describe('repository integration (real Postgres)', () => {
       const kept = await seedToken('kept-hash', user.id, openedAt - 1);
       // A family from before #662 carries no auth_time, and is not found.
       const legacy = await seedToken('legacy-hash', user.id, null);
-      const othersAtTheSameTime = await seedToken('other-user-hash', other.id, openedAt);
+      const othersAtTheSameTime = await seedToken(
+        'other-user-hash',
+        other.id,
+        openedAt
+      );
 
       expect(
         await tokens.revokeFamiliesOfSignIns(
@@ -1348,8 +1630,12 @@ describe('repository integration (real Postgres)', () => {
         expect(byId.get(token.id)).toMatchObject({ revoked: false });
       }
       // A second sweep finds nothing more, and keeps the first reason.
-      expect(await tokens.revokeFamiliesOfSignIns(user.id, [openedAt], 'reset')).toBe(0);
-      expect(await tokens.revokeFamiliesOfSignIns(user.id, [], 'reset')).toBe(0);
+      expect(
+        await tokens.revokeFamiliesOfSignIns(user.id, [openedAt], 'reset')
+      ).toBe(0);
+      expect(await tokens.revokeFamiliesOfSignIns(user.id, [], 'reset')).toBe(
+        0
+      );
       const [first] = await db()
         .database.db.select({ revokedReason: refreshTokens.revokedReason })
         .from(refreshTokens)
@@ -1370,7 +1656,11 @@ describe('repository integration (real Postgres)', () => {
       const seedToken = (
         tokenHash: string,
         times: { createdAt: number; lastUsedAt?: number },
-        family: { familyId?: string; userId?: string; oauthClientId?: string } = {}
+        family: {
+          familyId?: string;
+          userId?: string;
+          oauthClientId?: string;
+        } = {}
       ) =>
         tokens.create({
           tokenHash,
@@ -1385,11 +1675,17 @@ describe('repository integration (real Postgres)', () => {
           scopes: ['read:foo'],
           expiresAt: Date.now() + 600_000,
           createdAt: times.createdAt,
-          ...(times.lastUsedAt === undefined ? {} : { lastUsedAt: times.lastUsedAt }),
-          ...(family.familyId === undefined ? {} : { familyId: family.familyId }),
+          ...(times.lastUsedAt === undefined
+            ? {}
+            : { lastUsedAt: times.lastUsedAt }),
+          ...(family.familyId === undefined
+            ? {}
+            : { familyId: family.familyId }),
         });
       // A family opened before the moment and rotated after it: the whole family goes.
-      const oldRoot = await seedToken('old-root', { createdAt: since - 60_000 });
+      const oldRoot = await seedToken('old-root', {
+        createdAt: since - 60_000,
+      });
       const rotatedChild = await seedToken(
         'rotated-child',
         { createdAt: since + 1_000 },
@@ -1430,7 +1726,10 @@ describe('repository integration (real Postgres)', () => {
         .from(refreshTokens);
       const byId = new Map(rows.map((row) => [row.id, row]));
       for (const token of [oldRoot, rotatedChild, usedSince, fresh]) {
-        expect(byId.get(token.id)).toMatchObject({ revoked: true, revokedReason: 'key_retired' });
+        expect(byId.get(token.id)).toMatchObject({
+          revoked: true,
+          revokedReason: 'key_retired',
+        });
       }
       for (const token of [untouched, elsewhere]) {
         expect(byId.get(token.id)).toMatchObject({ revoked: false });
@@ -1464,7 +1763,11 @@ describe('repository integration (real Postgres)', () => {
       const other = await seedUser(realm.id);
       const repo = createSessionsRepository(db().database.db);
       const credential = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f00c1';
-      const seed = (userId: string, newCredentialIds: string[], expiresAt: number) =>
+      const seed = (
+        userId: string,
+        newCredentialIds: string[],
+        expiresAt: number
+      ) =>
         repo.create({
           realmId: realm.id,
           userId,
@@ -1483,13 +1786,25 @@ describe('repository integration (real Postgres)', () => {
       await repo.revoke(realm.id, signedOut.id, 'sign_out');
       const lapsed = await seed(user.id, [credential], Date.now() - 1_000);
       await seed(user.id, [], Date.now() + 3_600_000);
-      await seed(user.id, ['0190f5a8-7c3e-7d10-8a4b-3c2d1e0f00c2'], Date.now() + 3_600_000);
+      await seed(
+        user.id,
+        ['0190f5a8-7c3e-7d10-8a4b-3c2d1e0f00c2'],
+        Date.now() + 3_600_000
+      );
       await seed(other.id, [credential], Date.now() + 3_600_000);
 
-      const named = await repo.listNamingCredential(realm.id, user.id, credential);
-      expect(named.map((row) => row.id).sort()).toEqual([live.id, signedOut.id, lapsed.id].sort());
+      const named = await repo.listNamingCredential(
+        realm.id,
+        user.id,
+        credential
+      );
+      expect(named.map((row) => row.id).sort()).toEqual(
+        [live.id, signedOut.id, lapsed.id].sort()
+      );
       // Another realm's call names the user in vain.
-      expect(await repo.listNamingCredential(otherRealm.id, user.id, credential)).toEqual([]);
+      expect(
+        await repo.listNamingCredential(otherRealm.id, user.id, credential)
+      ).toEqual([]);
     });
 
     it('nameNewCredential names a credential on one session of its user once, ended ones too (#1109)', async () => {
@@ -1510,25 +1825,39 @@ describe('repository integration (real Postgres)', () => {
       });
 
       // Another user's call, or another realm's, names nothing.
-      expect(await repo.nameNewCredential(realm.id, session.id, other.id, credential)).toBe(false);
-      expect(await repo.nameNewCredential(otherRealm.id, session.id, user.id, credential)).toBe(
-        false
-      );
-      expect(await repo.nameNewCredential(realm.id, session.id, user.id, credential)).toBe(true);
-      // Named once: naming it again (a rebind keeps the id) answers that it is named.
-      expect(await repo.nameNewCredential(realm.id, session.id, user.id, credential)).toBe(true);
-      expect((await repo.findById(realm.id, session.id))?.newCredentialIds).toEqual([
-        earlier,
-        credential,
-      ]);
       expect(
-        (await repo.listNamingCredential(realm.id, user.id, credential)).map((row) => row.id)
+        await repo.nameNewCredential(realm.id, session.id, other.id, credential)
+      ).toBe(false);
+      expect(
+        await repo.nameNewCredential(
+          otherRealm.id,
+          session.id,
+          user.id,
+          credential
+        )
+      ).toBe(false);
+      expect(
+        await repo.nameNewCredential(realm.id, session.id, user.id, credential)
+      ).toBe(true);
+      // Named once: naming it again (a rebind keeps the id) answers that it is named.
+      expect(
+        await repo.nameNewCredential(realm.id, session.id, user.id, credential)
+      ).toBe(true);
+      expect(
+        (await repo.findById(realm.id, session.id))?.newCredentialIds
+      ).toEqual([earlier, credential]);
+      expect(
+        (await repo.listNamingCredential(realm.id, user.id, credential)).map(
+          (row) => row.id
+        )
       ).toEqual([session.id]);
 
       // An ended session is named too: its sign-in's families outlive it.
       await repo.revoke(realm.id, session.id, 'sign_out');
       const later = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f00c5';
-      expect(await repo.nameNewCredential(realm.id, session.id, user.id, later)).toBe(true);
+      expect(
+        await repo.nameNewCredential(realm.id, session.id, user.id, later)
+      ).toBe(true);
 
       // The row stays bounded.
       const full = await repo.create({
@@ -1539,14 +1868,21 @@ describe('repository integration (real Postgres)', () => {
         expiresAt: Date.now() + 3_600_000,
         newCredentialIds: Array.from(
           { length: 16 },
-          (_, index) => `0190f5a8-7c3e-7d10-8a4b-3c2d1e0f01${String(index).padStart(2, '0')}`
+          (_, index) =>
+            `0190f5a8-7c3e-7d10-8a4b-3c2d1e0f01${String(index).padStart(2, '0')}`
         ),
       });
-      expect(await repo.nameNewCredential(realm.id, full.id, user.id, credential)).toBe(false);
+      expect(
+        await repo.nameNewCredential(realm.id, full.id, user.id, credential)
+      ).toBe(false);
       // One a full session names already is still named.
       const listed = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f0100';
-      expect(await repo.nameNewCredential(realm.id, full.id, user.id, listed)).toBe(true);
-      expect((await repo.findById(realm.id, full.id))?.newCredentialIds).toHaveLength(16);
+      expect(
+        await repo.nameNewCredential(realm.id, full.id, user.id, listed)
+      ).toBe(true);
+      expect(
+        (await repo.findById(realm.id, full.id))?.newCredentialIds
+      ).toHaveLength(16);
     });
   });
 
@@ -1557,12 +1893,16 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const consents = createOAuthConsentsRepository(db().database.db);
 
-      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo']);
+      const grant = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'read:foo',
+      ]);
       const revoked = await consents.revoke(realm.id, grant.id);
       expect(revoked.revokedAt).toBeTypeOf('number');
 
       // No longer "active"...
-      expect(await consents.findActive(realm.id, user.id, client.id)).toBeUndefined();
+      expect(
+        await consents.findActive(realm.id, user.id, client.id)
+      ).toBeUndefined();
       // ...but the audit row physically remains in the table.
       const all = await db()
         .database.db.select()
@@ -1579,7 +1919,9 @@ describe('repository integration (real Postgres)', () => {
       const consents = createOAuthConsentsRepository(db().database.db);
 
       await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo']);
-      const merged = await consents.upsertGrant(realm.id, user.id, client.id, ['write:foo']);
+      const merged = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'write:foo',
+      ]);
 
       // Union, sorted — a narrower follow-up grant never removes prior scopes.
       expect(merged.scopes).toEqual(['read:foo', 'write:foo']);
@@ -1596,11 +1938,25 @@ describe('repository integration (real Postgres)', () => {
       const consents = createOAuthConsentsRepository(db().database.db);
       const [a, b] = ['https://a.example/mcp', 'https://b.example/mcp'];
 
-      const first = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo'], [a]);
+      const first = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['read:foo'],
+        [a]
+      );
       expect(first.resourceScopes).toEqual({ [a]: ['read:foo'] });
 
-      await consents.upsertGrant(realm.id, user.id, client.id, ['write:foo'], [a, b]);
-      const merged = await consents.upsertGrant(realm.id, user.id, client.id, ['email']);
+      await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['write:foo'],
+        [a, b]
+      );
+      const merged = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'email',
+      ]);
 
       expect(merged.scopes).toEqual(['email', 'read:foo', 'write:foo']);
       expect(merged.resourceScopes).toEqual({
@@ -1618,7 +1974,13 @@ describe('repository integration (real Postgres)', () => {
         Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/`);
 
       for (let n = 0; n < 11; n += 1) {
-        const grant = await consents.upsertGrant(realm.id, user.id, client.id, [`s${n}`], batch(n));
+        const grant = await consents.upsertGrant(
+          realm.id,
+          user.id,
+          client.id,
+          [`s${n}`],
+          batch(n)
+        );
         expect(grant.resourceScopes).toMatchObject(
           Object.fromEntries(batch(n).map((uri) => [uri, [`s${n}`]]))
         );
@@ -1626,7 +1988,9 @@ describe('repository integration (real Postgres)', () => {
 
       const stored = await consents.findActive(realm.id, user.id, client.id);
       assert.isDefined(stored);
-      expect(Object.keys(stored.resourceScopes)).toHaveLength(CONSENT_MAX_RESOURCES);
+      expect(Object.keys(stored.resourceScopes)).toHaveLength(
+        CONSENT_MAX_RESOURCES
+      );
       // What is left was approved, each with its own scopes; nothing was added.
       for (const [uri, scopes] of Object.entries(stored.resourceScopes)) {
         expect(scopes).toEqual([`s${/r(\d+)-/.exec(uri)?.[1]}`]);
@@ -1640,13 +2004,30 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const consents = createOAuthConsentsRepository(db().database.db);
       const batch = (n: number) =>
-        Array.from({ length: 10 }, (_, i) => `https://r${n}-${i}.example/${'p'.repeat(1_500)}`);
+        Array.from(
+          { length: 10 },
+          (_, i) => `https://r${n}-${i}.example/${'p'.repeat(1_500)}`
+        );
 
-      let last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(0));
+      let last = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['openid'],
+        batch(0)
+      );
       for (let n = 1; n < 8; n += 1) {
-        last = await consents.upsertGrant(realm.id, user.id, client.id, ['openid'], batch(n));
+        last = await consents.upsertGrant(
+          realm.id,
+          user.id,
+          client.id,
+          ['openid'],
+          batch(n)
+        );
       }
-      expect(Object.keys(last.resourceScopes)).toEqual(expect.arrayContaining(batch(7)));
+      expect(Object.keys(last.resourceScopes)).toEqual(
+        expect.arrayContaining(batch(7))
+      );
       expect(JSON.stringify(last.resourceScopes).length).toBeLessThanOrEqual(
         CONSENT_RESOURCE_SCOPES_TARGET_BYTES
       );
@@ -1660,7 +2041,13 @@ describe('repository integration (real Postgres)', () => {
       const { db: database, pool } = db().database;
       const consents = createOAuthConsentsRepository(database);
       const kept = 'https://kept.example/';
-      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo'], [kept]);
+      const grant = await consents.upsertGrant(
+        realm.id,
+        user.id,
+        client.id,
+        ['read:foo'],
+        [kept]
+      );
       await pool.query(
         `UPDATE oauth_consents SET resource_scopes = resource_scopes || (
            SELECT jsonb_object_agg('https://s' || i || '.example/' || repeat('p', 1000), '["openid"]'::jsonb)
@@ -1683,7 +2070,10 @@ describe('repository integration (real Postgres)', () => {
 
     it('reads one consent of its user, and a page, without the resources', async () => {
       const [realm, otherRealm] = [await seedRealm(), await seedRealm('other')];
-      const [user, other] = [await seedUser(realm.id), await seedUser(realm.id)];
+      const [user, other] = [
+        await seedUser(realm.id),
+        await seedUser(realm.id),
+      ];
       const client = await seedClient(realm.id);
       const consents = createOAuthConsentsRepository(db().database.db);
       const grant = await consents.upsertGrant(
@@ -1694,7 +2084,11 @@ describe('repository integration (real Postgres)', () => {
         ['https://a.example/']
       );
 
-      const found = await consents.findActiveSummaryForUser(realm.id, user.id, grant.id);
+      const found = await consents.findActiveSummaryForUser(
+        realm.id,
+        user.id,
+        grant.id
+      );
       assert.isDefined(found);
       expect(found).toMatchObject({
         id: grant.id,
@@ -1703,15 +2097,25 @@ describe('repository integration (real Postgres)', () => {
         scopes: ['openid'],
       });
       expect(found).not.toHaveProperty('resourceScopes');
-      expect(await consents.pageActiveSummariesForUser(realm.id, user.id, { limit: 5 })).toEqual([
-        found,
-      ]);
-      expect(await consents.findActiveSummaryForUser(realm.id, other.id, grant.id)).toBeUndefined();
       expect(
-        await consents.findActiveSummaryForUser(otherRealm.id, user.id, grant.id)
+        await consents.pageActiveSummariesForUser(realm.id, user.id, {
+          limit: 5,
+        })
+      ).toEqual([found]);
+      expect(
+        await consents.findActiveSummaryForUser(realm.id, other.id, grant.id)
+      ).toBeUndefined();
+      expect(
+        await consents.findActiveSummaryForUser(
+          otherRealm.id,
+          user.id,
+          grant.id
+        )
       ).toBeUndefined();
       await consents.revoke(realm.id, grant.id);
-      expect(await consents.findActiveSummaryForUser(realm.id, user.id, grant.id)).toBeUndefined();
+      expect(
+        await consents.findActiveSummaryForUser(realm.id, user.id, grant.id)
+      ).toBeUndefined();
     });
 
     it('refuses a record past the size the table allows', async () => {
@@ -1731,7 +2135,9 @@ describe('repository integration (real Postgres)', () => {
            WHERE id = $1`,
           [grant.id, CONSENT_RESOURCE_SCOPES_MAX_BYTES]
         )
-      ).rejects.toMatchObject({ constraint: 'oauth_consents_resource_scopes_size' });
+      ).rejects.toMatchObject({
+        constraint: 'oauth_consents_resource_scopes_size',
+      });
     });
 
     it('a grant without a resource records none (column default)', async () => {
@@ -1740,7 +2146,9 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const consents = createOAuthConsentsRepository(db().database.db);
 
-      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo']);
+      const grant = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'read:foo',
+      ]);
       expect(grant.resourceScopes).toEqual({});
     });
 
@@ -1750,12 +2158,16 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const consents = createOAuthConsentsRepository(db().database.db);
 
-      const first = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo']);
+      const first = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'read:foo',
+      ]);
       await consents.revoke(realm.id, first.id);
 
       // The partial unique index is `WHERE revoked_at IS NULL`, so granting
       // again does not collide with the revoked row.
-      const second = await consents.upsertGrant(realm.id, user.id, client.id, ['write:foo']);
+      const second = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'write:foo',
+      ]);
       expect(second.id).not.toBe(first.id);
       expect(second.scopes).toEqual(['write:foo']);
 
@@ -1765,7 +2177,9 @@ describe('repository integration (real Postgres)', () => {
         .from(oauthConsents)
         .where(eq(oauthConsents.userId, user.id));
       expect(allRows).toHaveLength(2);
-      expect(await consents.listActiveForUser(realm.id, user.id)).toHaveLength(1);
+      expect(await consents.listActiveForUser(realm.id, user.id)).toHaveLength(
+        1
+      );
     });
 
     // /oauth/authorize re-reads the consent with `findActiveForShare` in the
@@ -1776,13 +2190,17 @@ describe('repository integration (real Postgres)', () => {
       const user = await seedUser(realm.id);
       const client = await seedClient(realm.id);
       const consents = createOAuthConsentsRepository(db().database.db);
-      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo']);
+      const grant = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'read:foo',
+      ]);
 
       let locked: Promise<unknown> | undefined;
       await db().database.db.transaction(async (tx) => {
         await consents.revoke(realm.id, grant.id, tx);
         // The plain read does not wait, and still sees the consent.
-        expect(await consents.findActive(realm.id, user.id, client.id)).toBeDefined();
+        expect(
+          await consents.findActive(realm.id, user.id, client.id)
+        ).toBeDefined();
         locked = db().database.db.transaction((readTx) =>
           consents.findActiveForShare(realm.id, user.id, client.id, readTx)
         );
@@ -1798,12 +2216,16 @@ describe('repository integration (real Postgres)', () => {
       const client = await seedClient(realm.id);
       const consents = createOAuthConsentsRepository(db().database.db);
       const codes = createAuthorizationCodesRepository(db().database.db);
-      const grant = await consents.upsertGrant(realm.id, user.id, client.id, ['read:foo']);
+      const grant = await consents.upsertGrant(realm.id, user.id, client.id, [
+        'read:foo',
+      ]);
 
       let revoked = false;
       let revocation: Promise<unknown> | undefined;
       await db().database.db.transaction(async (tx) => {
-        expect(await consents.findActiveForShare(realm.id, user.id, client.id, tx)).toBeDefined();
+        expect(
+          await consents.findActiveForShare(realm.id, user.id, client.id, tx)
+        ).toBeDefined();
         revocation = consents.revoke(realm.id, grant.id).then(() => {
           revoked = true;
         });
@@ -1829,7 +2251,9 @@ describe('repository integration (real Postgres)', () => {
       // The code committed first; a sweep in the revocation's transaction
       // (consent revocation invalidating unredeemed codes) would see it.
       expect(revoked).toBe(true);
-      expect(await consents.findActive(realm.id, user.id, client.id)).toBeUndefined();
+      expect(
+        await consents.findActive(realm.id, user.id, client.id)
+      ).toBeUndefined();
     });
   });
 
@@ -1844,9 +2268,9 @@ describe('repository integration (real Postgres)', () => {
 
       // Since #230 the credentials unique index is the SOLE duplicate-
       // registration guard (the users email index dropped with the column).
-      await expect(seedCredential(realm.id, userB.id, 'dup@example.com')).rejects.toThrow(
-        UniqueConstraintError
-      );
+      await expect(
+        seedCredential(realm.id, userB.id, 'dup@example.com')
+      ).rejects.toThrow(UniqueConstraintError);
     });
 
     it('allows the same credential email across DIFFERENT realms (uniqueness is realm-scoped)', async () => {
@@ -1869,7 +2293,9 @@ describe('repository integration (real Postgres)', () => {
 
       await seedClient(realmA.id, 'shared-client');
       // Same client_id in the same realm collides...
-      await expect(seedClient(realmA.id, 'shared-client')).rejects.toThrow(UniqueConstraintError);
+      await expect(seedClient(realmA.id, 'shared-client')).rejects.toThrow(
+        UniqueConstraintError
+      );
       // ...but is fine in a different realm.
       const other = await seedClient(realmB.id, 'shared-client');
       expect(other.realmId).toBe(realmB.id);
@@ -1877,7 +2303,9 @@ describe('repository integration (real Postgres)', () => {
 
     it('rejects a duplicate realm name', async () => {
       await seedRealm('unique-realm');
-      await expect(seedRealm('unique-realm')).rejects.toThrow(UniqueConstraintError);
+      await expect(seedRealm('unique-realm')).rejects.toThrow(
+        UniqueConstraintError
+      );
     });
   });
 
@@ -1941,9 +2369,12 @@ describe('repository integration (real Postgres)', () => {
         (await clients.listByDeveloper(realm.id, owner.id)).length
       );
       expect(await clients.countByDeveloper(realm.id, other.id)).toBe(1);
-      expect(await clients.countByDeveloper(realm.id, '0190a000-0000-7000-8000-0000000000ff')).toBe(
-        0
-      );
+      expect(
+        await clients.countByDeveloper(
+          realm.id,
+          '0190a000-0000-7000-8000-0000000000ff'
+        )
+      ).toBe(0);
     });
   });
 
@@ -1972,7 +2403,10 @@ describe('repository integration (real Postgres)', () => {
       });
       expect(created.maxAgentMode).toBe('admin');
 
-      const reloaded = await clients.findByClientId(realm.id, 'capped-agent-client');
+      const reloaded = await clients.findByClientId(
+        realm.id,
+        'capped-agent-client'
+      );
       expect(reloaded?.maxAgentMode).toBe('admin');
     });
   });
@@ -1997,7 +2431,10 @@ describe('repository integration (real Postgres)', () => {
         redirectUris: [],
         grantTypes: ['urn:ietf:params:oauth:grant-type:token-exchange'],
         audience: ['https://api.example.com'],
-        idJagTargets: ['https://as.partner.example', 'https://mcp.partner.example/mcp'],
+        idJagTargets: [
+          'https://as.partner.example',
+          'https://mcp.partner.example/mcp',
+        ],
       });
 
       const reloaded = await clients.findByClientId(realm.id, 'id-jag-agent');
@@ -2043,7 +2480,10 @@ describe('repository integration (real Postgres)', () => {
         `UPDATE oauth_clients SET id_jag_targets = '["https://as.partner.example"]' WHERE id = $1`,
         [created.id]
       );
-      const refreshed = await clients.upsertCimdClient({ ...insert, name: 'After' });
+      const refreshed = await clients.upsertCimdClient({
+        ...insert,
+        name: 'After',
+      });
       expect(refreshed.name).toBe('After');
       expect(refreshed.idJagTargets).toEqual(['https://as.partner.example']);
     });
@@ -2086,7 +2526,9 @@ describe('repository integration (real Postgres)', () => {
         [realm.id]
       );
       // One stored just now is not old enough.
-      await expect(clients.deleteUnusedCimdClients(Date.now() - 60_000)).resolves.toBe(1100);
+      await expect(
+        clients.deleteUnusedCimdClients(Date.now() - 60_000)
+      ).resolves.toBe(1100);
       expect(await left()).toEqual(['first']);
       await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
       expect(await left()).toEqual([]);
@@ -2101,7 +2543,9 @@ describe('repository integration (real Postgres)', () => {
       expect((await stored(realm.id, 'used')).unusedSince).toBeNull();
 
       const waiting = await stored(realm.id, 'waiting');
-      expect((await stored(realm.id, 'waiting')).unusedSince).toBe(waiting.unusedSince);
+      expect((await stored(realm.id, 'waiting')).unusedSince).toBe(
+        waiting.unusedSince
+      );
 
       await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
       expect(await left()).toEqual(['used']);
@@ -2131,23 +2575,38 @@ describe('repository integration (real Postgres)', () => {
         expiresAt: LATER(),
       });
       const off = await stored(realm.id, 'disabled');
-      await pool.query('UPDATE oauth_clients SET enabled = false WHERE id = $1', [off.id]);
+      await pool.query(
+        'UPDATE oauth_clients SET enabled = false WHERE id = $1',
+        [off.id]
+      );
       const lifted = await stored(realm.id, 'was suspended');
-      await pool.query('UPDATE oauth_clients SET suspended = true WHERE id = $1', [lifted.id]);
-      await pool.query('UPDATE oauth_clients SET suspended = false WHERE id = $1', [lifted.id]);
+      await pool.query(
+        'UPDATE oauth_clients SET suspended = true WHERE id = $1',
+        [lifted.id]
+      );
+      await pool.query(
+        'UPDATE oauth_clients SET suspended = false WHERE id = $1',
+        [lifted.id]
+      );
       const granted = await stored(realm.id, 'granted');
-      await pool.query(`UPDATE oauth_clients SET scopes = '["read:foo"]' WHERE id = $1`, [
-        granted.id,
-      ]);
+      await pool.query(
+        `UPDATE oauth_clients SET scopes = '["read:foo"]' WHERE id = $1`,
+        [granted.id]
+      );
       // An ordinary client never has the time.
       expect((await seedClient(realm.id)).unusedSince).toBeNull();
       await stored(realm.id, 'unused');
 
       await expect(clients.deleteUnusedCimdClients(LATER())).resolves.toBe(1);
       expect(await left()).toEqual(
-        ['Client A', 'coded', 'consented', 'disabled', 'granted', 'was suspended'].sort((a, b) =>
-          a.localeCompare(b)
-        )
+        [
+          'Client A',
+          'coded',
+          'consented',
+          'disabled',
+          'granted',
+          'was suspended',
+        ].sort((a, b) => a.localeCompare(b))
       );
     });
   });
@@ -2175,15 +2634,21 @@ describe('repository integration (real Postgres)', () => {
     it('keeps an operator disable that landed after the resolver read the row', async () => {
       const realm = await seedRealm('cimd-disable-realm');
       const clients = createOAuthClientsRepository(db().database.db);
-      const created = await clients.upsertCimdClient(cimdInsert(realm.id, 'Before', true));
+      const created = await clients.upsertCimdClient(
+        cimdInsert(realm.id, 'Before', true)
+      );
       expect(created.enabled).toBe(true);
 
       await clients.update(realm.id, created.id, { enabled: false });
-      const refreshed = await clients.upsertCimdClient(cimdInsert(realm.id, 'After', true));
+      const refreshed = await clients.upsertCimdClient(
+        cimdInsert(realm.id, 'After', true)
+      );
 
       expect(refreshed.name).toBe('After');
       expect(refreshed.enabled).toBe(false);
-      expect((await clients.findByClientId(realm.id, CIMD_ID))?.enabled).toBe(false);
+      expect((await clients.findByClientId(realm.id, CIMD_ID))?.enabled).toBe(
+        false
+      );
     });
 
     it('still disables an enabled row when the caller passes false', async () => {
@@ -2191,7 +2656,9 @@ describe('repository integration (real Postgres)', () => {
       const clients = createOAuthClientsRepository(db().database.db);
       await clients.upsertCimdClient(cimdInsert(realm.id, 'Before', true));
 
-      const refreshed = await clients.upsertCimdClient(cimdInsert(realm.id, 'After', false));
+      const refreshed = await clients.upsertCimdClient(
+        cimdInsert(realm.id, 'After', false)
+      );
 
       expect(refreshed.enabled).toBe(false);
     });
@@ -2207,8 +2674,12 @@ describe('repository integration (real Postgres)', () => {
       });
       expect(created.provisionedByOperator).toBe(false);
 
-      await clients.update(realm.id, created.id, { provisionedByOperator: true });
-      const refreshed = await clients.upsertCimdClient(cimdInsert(realm.id, 'After', true));
+      await clients.update(realm.id, created.id, {
+        provisionedByOperator: true,
+      });
+      const refreshed = await clients.upsertCimdClient(
+        cimdInsert(realm.id, 'After', true)
+      );
       expect(refreshed.provisionedByOperator).toBe(false);
     });
   });
@@ -2217,13 +2688,18 @@ describe('repository integration (real Postgres)', () => {
   // post-logout redirect URIs are document-derived like its redirect URIs.
   describe('oauth_clients — post_logout_redirect_uris', () => {
     const CIMD_ID = 'https://app.example.com/logout-client.json';
-    const cimdInsert = (realmId: string, postLogoutRedirectUris?: string[]) => ({
+    const cimdInsert = (
+      realmId: string,
+      postLogoutRedirectUris?: string[]
+    ) => ({
       realmId,
       clientId: CIMD_ID,
       clientSecretHash: 'sentinel-hash',
       name: 'Logout',
       redirectUris: ['https://app.example.com/cb'],
-      ...(postLogoutRedirectUris === undefined ? {} : { postLogoutRedirectUris }),
+      ...(postLogoutRedirectUris === undefined
+        ? {}
+        : { postLogoutRedirectUris }),
       tokenEndpointAuthMethod: 'none' as const,
       enabled: true,
     });
@@ -2241,12 +2717,16 @@ describe('repository integration (real Postgres)', () => {
       const created = await clients.upsertCimdClient(
         cimdInsert(realm.id, ['https://app.example.com/bye'])
       );
-      expect(created.postLogoutRedirectUris).toEqual(['https://app.example.com/bye']);
+      expect(created.postLogoutRedirectUris).toEqual([
+        'https://app.example.com/bye',
+      ]);
 
       const changed = await clients.upsertCimdClient(
         cimdInsert(realm.id, ['https://app.example.com/signed-out'])
       );
-      expect(changed.postLogoutRedirectUris).toEqual(['https://app.example.com/signed-out']);
+      expect(changed.postLogoutRedirectUris).toEqual([
+        'https://app.example.com/signed-out',
+      ]);
 
       const dropped = await clients.upsertCimdClient(cimdInsert(realm.id));
       expect(dropped.postLogoutRedirectUris).toEqual([]);
@@ -2275,7 +2755,10 @@ describe('repository integration (real Postgres)', () => {
         .set({ suspended: true, suspendedAt: Date.now() })
         .where(eq(oauthClients.id, created.id));
 
-      const refreshed = await clients.upsertCimdClient({ ...insert, name: 'After' });
+      const refreshed = await clients.upsertCimdClient({
+        ...insert,
+        name: 'After',
+      });
 
       expect(refreshed.name).toBe('After');
       expect(refreshed.suspended).toBe(true);
@@ -2398,7 +2881,10 @@ describe('repository integration (real Postgres)', () => {
         createdAt: 1_500,
       });
 
-      const activity = await audit.findByRealmAndActorClientId(realm.id, 'agent-a');
+      const activity = await audit.findByRealmAndActorClientId(
+        realm.id,
+        'agent-a'
+      );
       expect(activity).toHaveLength(2);
       // Newest first (created_at desc).
       expect(activity[0]?.event).toBe('oauth.stepup.elevation');
@@ -2408,9 +2894,13 @@ describe('repository integration (real Postgres)', () => {
       expect(activity.every((r) => r.actorClientId === 'agent-a')).toBe(true);
 
       // eventType filter narrows within the agent's activity.
-      const tokenOnly = await audit.findByRealmAndActorClientId(realm.id, 'agent-a', {
-        eventType: 'token',
-      });
+      const tokenOnly = await audit.findByRealmAndActorClientId(
+        realm.id,
+        'agent-a',
+        {
+          eventType: 'token',
+        }
+      );
       expect(tokenOnly).toHaveLength(1);
       expect(tokenOnly[0]?.event).toBe('oauth.token.exchange.success');
     });
@@ -2448,12 +2938,18 @@ describe('repository integration (real Postgres)', () => {
         success: true,
       });
 
-      const activityA = await audit.findByRealmAndActorClientId(realmA.id, 'agent-shared');
+      const activityA = await audit.findByRealmAndActorClientId(
+        realmA.id,
+        'agent-shared'
+      );
       expect(activityA).toHaveLength(1);
       expect(activityA[0]?.userId).toBe(userA.id);
       expect(activityA[0]?.scopeMode).toBe('readonly');
 
-      const activityB = await audit.findByRealmAndActorClientId(realmB.id, 'agent-shared');
+      const activityB = await audit.findByRealmAndActorClientId(
+        realmB.id,
+        'agent-shared'
+      );
       expect(activityB).toHaveLength(1);
       expect(activityB[0]?.userId).toBe(userB.id);
       expect(activityB[0]?.scopeMode).toBe('exec');
@@ -2484,7 +2980,10 @@ describe('repository integration (real Postgres)', () => {
 
       // Lookup by the public prefix resolves the row; the stored value is the
       // hash, never any plaintext.
-      const found = await apiKeys.findByPrefix(realm.id, 'qauth_0123456789abcdef');
+      const found = await apiKeys.findByPrefix(
+        realm.id,
+        'qauth_0123456789abcdef'
+      );
       expect(found?.id).toBe(created.id);
       expect(found?.keyHash).toBe('argon2id$opaque-hash');
 
@@ -2533,13 +3032,19 @@ describe('repository integration (real Postgres)', () => {
 
       // Deleting the developer nulls developerId but keeps the key row.
       await users.delete(realm.id, user.id);
-      const afterUserDelete = await apiKeys.findByPrefix(realm.id, 'qauth_aaaaaaaaaaaaaaaa');
+      const afterUserDelete = await apiKeys.findByPrefix(
+        realm.id,
+        'qauth_aaaaaaaaaaaaaaaa'
+      );
       expect(afterUserDelete).toBeDefined();
       expect(afterUserDelete?.developerId).toBeNull();
 
       // Deleting the client cascades the key away.
       await clients.delete(realm.id, client.id);
-      const afterClientDelete = await apiKeys.findByPrefix(realm.id, 'qauth_aaaaaaaaaaaaaaaa');
+      const afterClientDelete = await apiKeys.findByPrefix(
+        realm.id,
+        'qauth_aaaaaaaaaaaaaaaa'
+      );
       expect(afterClientDelete).toBeUndefined();
     });
   });

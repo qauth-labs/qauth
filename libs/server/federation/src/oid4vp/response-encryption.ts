@@ -56,7 +56,12 @@
  * @see https://openid.net/specs/openid-4-verifiable-presentations-1_0.html §5.1, §8.3, §14.5
  */
 
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 
 import {
   decryptJwe,
@@ -78,9 +83,8 @@ import { hashOid4vpState } from './request-state';
  * accept. Advertising an algorithm the decrypt path pins away would produce a
  * response QAuth asked for and cannot open.
  */
-export const OID4VP_ENCRYPTED_RESPONSE_ENC_VALUES: readonly string[] = Object.freeze([
-  ...JWE_CONTENT_ENCRYPTION_ALGORITHMS,
-]);
+export const OID4VP_ENCRYPTED_RESPONSE_ENC_VALUES: readonly string[] =
+  Object.freeze([...JWE_CONTENT_ENCRYPTION_ALGORITHMS]);
 
 /**
  * Allowance, in plaintext bytes, for everything in the JWE payload that is not
@@ -128,8 +132,10 @@ const ENCRYPTED_RESPONSE_JOSE_OVERHEAD_ALLOWANCE = 2 * 1024;
  * structural parser would refuse anyway.
  */
 export const MAX_ENCRYPTED_RESPONSE_LENGTH =
-  Math.ceil(((MAX_VP_TOKEN_LENGTH + ENCRYPTED_RESPONSE_PAYLOAD_FRAMING_ALLOWANCE) * 4) / 3) +
-  ENCRYPTED_RESPONSE_JOSE_OVERHEAD_ALLOWANCE;
+  Math.ceil(
+    ((MAX_VP_TOKEN_LENGTH + ENCRYPTED_RESPONSE_PAYLOAD_FRAMING_ALLOWANCE) * 4) /
+      3
+  ) + ENCRYPTED_RESPONSE_JOSE_OVERHEAD_ALLOWANCE;
 
 /**
  * Bound on the `kid` read out of an untrusted JWE protected header.
@@ -159,7 +165,8 @@ const ENCRYPTION_KID_ALPHABET = /^[A-Za-z0-9_-]+$/;
 export type Oid4vpEphemeralKeyProtection = 'plain' | 'aes-256-gcm';
 
 /** The default: the JWK document itself, unwrapped. */
-export const EPHEMERAL_KEY_PROTECTION_PLAIN = 'plain' satisfies Oid4vpEphemeralKeyProtection;
+export const EPHEMERAL_KEY_PROTECTION_PLAIN =
+  'plain' satisfies Oid4vpEphemeralKeyProtection;
 
 /** The opt-in envelope, used only when the deployment supplies a secret. */
 export const EPHEMERAL_KEY_PROTECTION_AES_256_GCM =
@@ -233,7 +240,9 @@ export function readEncryptedResponseKid(response: string): string {
   try {
     header = decodeProtectedHeader(response) as Record<string, unknown>;
   } catch {
-    throw new Oid4vpTransportRejection('encrypted response has no readable JOSE protected header');
+    throw new Oid4vpTransportRejection(
+      'encrypted response has no readable JOSE protected header'
+    );
   }
 
   const kid = header['kid'];
@@ -359,7 +368,10 @@ export function assertEncryptedResponseStateMatches(
   const presented = Buffer.from(hashOid4vpState(state), 'utf8');
   const expected = Buffer.from(expectedStateHash, 'utf8');
 
-  if (presented.length !== expected.length || !timingSafeEqual(presented, expected)) {
+  if (
+    presented.length !== expected.length ||
+    !timingSafeEqual(presented, expected)
+  ) {
     throw new Oid4vpTransportRejection(
       "decrypted Authorization Response carries a 'state' that is not the one this request was issued with (OID4VP 1.0 §5.3)"
     );
@@ -377,8 +389,10 @@ export function assertEncryptedResponseStateMatches(
 export function parseEphemeralKeyProtection(
   value: string | null | undefined
 ): Oid4vpEphemeralKeyProtection | undefined {
-  if (value === EPHEMERAL_KEY_PROTECTION_PLAIN) return EPHEMERAL_KEY_PROTECTION_PLAIN;
-  if (value === EPHEMERAL_KEY_PROTECTION_AES_256_GCM) return EPHEMERAL_KEY_PROTECTION_AES_256_GCM;
+  if (value === EPHEMERAL_KEY_PROTECTION_PLAIN)
+    return EPHEMERAL_KEY_PROTECTION_PLAIN;
+  if (value === EPHEMERAL_KEY_PROTECTION_AES_256_GCM)
+    return EPHEMERAL_KEY_PROTECTION_AES_256_GCM;
   return undefined;
 }
 
@@ -444,7 +458,10 @@ export function protectEphemeralKey(
   });
   cipher.setAAD(Buffer.from(options.kid, 'utf8'));
 
-  const ciphertext = Buffer.concat([cipher.update(serialized, 'utf8'), cipher.final()]);
+  const ciphertext = Buffer.concat([
+    cipher.update(serialized, 'utf8'),
+    cipher.final(),
+  ]);
 
   return {
     value: [

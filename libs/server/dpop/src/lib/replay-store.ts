@@ -67,7 +67,9 @@ export function createRedisDpopReplayStore(
       );
       if (reply === 'OK') return true;
       if (reply === null) return false;
-      throw new Error('The DPoP replay store sent a reply SET NX does not give');
+      throw new Error(
+        'The DPoP replay store sent a reply SET NX does not give'
+      );
     },
   };
 }

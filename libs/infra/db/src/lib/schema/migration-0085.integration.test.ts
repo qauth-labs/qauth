@@ -75,12 +75,18 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
   async function seedRealm(): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     return defined(realm).id;
   }
 
   /** A client as 0084 and the previous release insert it: no `not_valid_before`. */
-  async function seedClient(realmId: string, clientId: string, suspended = false): Promise<string> {
+  async function seedClient(
+    realmId: string,
+    clientId: string,
+    suspended = false
+  ): Promise<string> {
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -113,7 +119,10 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     return Number(defined(now).now);
   }
 
-  async function setSuspended(clientId: string, suspended: boolean): Promise<void> {
+  async function setSuspended(
+    clientId: string,
+    suspended: boolean
+  ): Promise<void> {
     await db().query(`UPDATE oauth_clients SET suspended = $1 WHERE id = $2`, [
       suspended,
       clientId,
@@ -167,7 +176,10 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     const connection = await db().connect();
     try {
       await connection.query('BEGIN');
-      await connection.query(`UPDATE oauth_clients SET suspended = true WHERE id = $1`, [client]);
+      await connection.query(
+        `UPDATE oauth_clients SET suspended = true WHERE id = $1`,
+        [client]
+      );
       const {
         rows: [inside],
       } = await connection.query<{ not_valid_before: string }>(
@@ -182,7 +194,9 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
 
       const committed = await notValidBefore(client);
       expect(committed).toBeGreaterThanOrEqual(beforeCommit);
-      expect(committed).toBeGreaterThanOrEqual(Number(defined(inside).not_valid_before) + 300);
+      expect(committed).toBeGreaterThanOrEqual(
+        Number(defined(inside).not_valid_before) + 300
+      );
     } finally {
       connection.release();
     }
@@ -196,18 +210,26 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     const connection = await db().connect();
     try {
       await connection.query('BEGIN');
-      await connection.query(`UPDATE oauth_clients SET suspended = true WHERE id = $1`, [client]);
+      await connection.query(
+        `UPDATE oauth_clients SET suspended = true WHERE id = $1`,
+        [client]
+      );
       const {
         rows: [inside],
       } = await connection.query<{ not_valid_before: string }>(
         `SELECT not_valid_before FROM oauth_clients WHERE id = $1`,
         [client]
       );
-      await connection.query(`UPDATE oauth_clients SET suspended = false WHERE id = $1`, [client]);
+      await connection.query(
+        `UPDATE oauth_clients SET suspended = false WHERE id = $1`,
+        [client]
+      );
       await connection.query(`SELECT pg_sleep(0.05)`);
       await connection.query('COMMIT');
 
-      expect(await notValidBefore(client)).toBe(Number(defined(inside).not_valid_before));
+      expect(await notValidBefore(client)).toBe(
+        Number(defined(inside).not_valid_before)
+      );
     } finally {
       connection.release();
     }
@@ -259,8 +281,12 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     const client = await seedClient(realm, 'app');
     await migrate();
 
-    await db().query(`UPDATE oauth_clients SET enabled = false WHERE id = $1`, [client]);
-    await db().query(`UPDATE oauth_clients SET enabled = true WHERE id = $1`, [client]);
+    await db().query(`UPDATE oauth_clients SET enabled = false WHERE id = $1`, [
+      client,
+    ]);
+    await db().query(`UPDATE oauth_clients SET enabled = true WHERE id = $1`, [
+      client,
+    ]);
 
     expect(await notValidBefore(client)).toBeNull();
   });
@@ -284,9 +310,10 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
       )
     ).rejects.toMatchObject(refused);
     await expect(
-      db().query(`UPDATE oauth_clients SET not_valid_before = not_valid_before - 1 WHERE id = $1`, [
-        client,
-      ])
+      db().query(
+        `UPDATE oauth_clients SET not_valid_before = not_valid_before - 1 WHERE id = $1`,
+        [client]
+      )
     ).rejects.toMatchObject(refused);
 
     expect(await notValidBefore(client)).toBe(recorded);
@@ -298,10 +325,10 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     await migrate();
     const later = Date.now() + 3_600_000;
 
-    await db().query(`UPDATE oauth_clients SET not_valid_before = $1 WHERE id = $2`, [
-      later,
-      client,
-    ]);
+    await db().query(
+      `UPDATE oauth_clients SET not_valid_before = $1 WHERE id = $2`,
+      [later, client]
+    );
     expect(await notValidBefore(client)).toBe(later);
 
     await setSuspended(client, true);
@@ -315,9 +342,10 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     await setSuspended(client, true);
     const recorded = await notValidBefore(client);
 
-    await db().query(`UPDATE oauth_clients SET name = 'Renamed', last_used_at = 1 WHERE id = $1`, [
-      client,
-    ]);
+    await db().query(
+      `UPDATE oauth_clients SET name = 'Renamed', last_used_at = 1 WHERE id = $1`,
+      [client]
+    );
 
     expect(await notValidBefore(client)).toBe(recorded);
   });

@@ -18,7 +18,11 @@ import {
 } from '../../testing/browser-sessions';
 import { createFakeCookieSigner } from '../../testing/cookie-keys';
 import { testRealm } from '../../testing/request-realm';
-import { createBrowserSession, endBrowserSessions, resolveBrowserSession } from './browser-session';
+import {
+  createBrowserSession,
+  endBrowserSessions,
+  resolveBrowserSession,
+} from './browser-session';
 import { SESSION_COOKIE_NAME } from './session-cookie';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -31,7 +35,9 @@ let fastify: FastifyInstance;
 
 function makeRequest(cookie?: string, realm = REALM): FastifyRequest {
   return {
-    headers: cookie ? { cookie, 'user-agent': 'TestAgent/1.0' } : { 'user-agent': 'TestAgent/1.0' },
+    headers: cookie
+      ? { cookie, 'user-agent': 'TestAgent/1.0' }
+      : { 'user-agent': 'TestAgent/1.0' },
     ip: '203.0.113.7',
     realm,
   } as unknown as FastifyRequest;
@@ -107,7 +113,9 @@ describe('createBrowserSession', () => {
       assuranceLevel: 'high',
     });
 
-    expect(sessions.service.create.mock.calls[0]?.[0].assuranceLevel).toBe('high');
+    expect(sessions.service.create.mock.calls[0]?.[0].assuranceLevel).toBe(
+      'high'
+    );
   });
 
   it('stores no address that is not one, and cuts the user agent as events do', async () => {
@@ -117,7 +125,10 @@ describe('createBrowserSession', () => {
       realm: REALM,
     } as unknown as FastifyRequest;
 
-    await createBrowserSession(fastify, request, { realmId: REALM.id, userId: USER_ID });
+    await createBrowserSession(fastify, request, {
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
 
     const input = defined(sessions.service.create.mock.calls[0])[0];
     expect(input.ipAddress).toBeNull();
@@ -125,7 +136,10 @@ describe('createBrowserSession', () => {
   });
 
   it('writes nothing to Redis for a sign-in without an identifier: no side record, no per-user index (#912)', async () => {
-    await createBrowserSession(fastify, makeRequest(), { realmId: REALM.id, userId: USER_ID });
+    await createBrowserSession(fastify, makeRequest(), {
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
 
     // Signing out everywhere finds the user's sessions in Postgres.
     expect(sessions.redis.multi).not.toHaveBeenCalled();
@@ -134,7 +148,10 @@ describe('createBrowserSession', () => {
   });
 
   it('always makes a new session, whatever cookie the browser sent', async () => {
-    const { cookie, session: old } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
+    const { cookie, session: old } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
 
     const fresh = await createBrowserSession(fastify, makeRequest(cookie), {
       realmId: REALM.id,
@@ -147,13 +164,19 @@ describe('createBrowserSession', () => {
 
 describe('resolveBrowserSession', () => {
   it('returns the session of an enabled user, looked up in the request realm', async () => {
-    const { session, cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
+    const { session, cookie } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toEqual(
-      session
-    );
-    expect(sessions.service.get).toHaveBeenCalledWith({ realmId: REALM.id, sid: session.sid });
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toEqual(session);
+    expect(sessions.service.get).toHaveBeenCalledWith({
+      realmId: REALM.id,
+      sid: session.sid,
+    });
     // The session's user, looked up in the session's realm, the request's (#489).
     expect(users.findById).toHaveBeenCalledWith(REALM.id, USER_ID);
     expect(headers['Set-Cookie']).toBeUndefined();
@@ -162,13 +185,18 @@ describe('resolveBrowserSession', () => {
   it('returns null without a cookie, and sets none', async () => {
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(), reply)).resolves.toBeNull();
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(), reply)
+    ).resolves.toBeNull();
     expect(sessions.service.get).not.toHaveBeenCalled();
     expect(headers['Set-Cookie']).toBeUndefined();
   });
 
   it('clears a cookie that does not verify, without looking a session up (#493)', async () => {
-    const { session, cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
+    const { session, cookie } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
     const value = cookie.slice(cookie.indexOf('=') + 1);
     const [kid, payload, mac] = value.split('.');
     assert.isDefined(mac);
@@ -182,7 +210,11 @@ describe('resolveBrowserSession', () => {
     ]) {
       const { reply, headers } = makeReply();
       await expect(
-        resolveBrowserSession(fastify, makeRequest(`${SESSION_COOKIE_NAME}=${bad}`), reply)
+        resolveBrowserSession(
+          fastify,
+          makeRequest(`${SESSION_COOKIE_NAME}=${bad}`),
+          reply
+        )
       ).resolves.toBeNull();
       expect(headers['Set-Cookie'], bad).toBe(
         `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
@@ -192,7 +224,10 @@ describe('resolveBrowserSession', () => {
   });
 
   it('keeps a cookie that names a key this process may not read again yet (#493)', async () => {
-    const { cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
+    const { cookie } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
     const [, payload, mac] = cookie.slice(cookie.indexOf('=') + 1).split('.');
 
     // The first unknown kid makes the ring read the signer again; it holds no
@@ -222,13 +257,22 @@ describe('resolveBrowserSession', () => {
   });
 
   it('fails, and keeps the cookie, when the signer cannot answer', async () => {
-    const { cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
+    const { cookie } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
     const down = createFakeCookieSigner();
-    down.getCookieSecrets.mockRejectedValue(new TemporarilyUnavailableError(60));
+    down.getCookieSecrets.mockRejectedValue(
+      new TemporarilyUnavailableError(60)
+    );
     const { reply, headers } = makeReply();
 
     await expect(
-      resolveBrowserSession({ ...fastify, signer: down } as never, makeRequest(cookie), reply)
+      resolveBrowserSession(
+        { ...fastify, signer: down } as never,
+        makeRequest(cookie),
+        reply
+      )
     ).rejects.toBeInstanceOf(TemporarilyUnavailableError);
     expect(headers['Set-Cookie']).toBeUndefined();
   });
@@ -239,17 +283,25 @@ describe('resolveBrowserSession', () => {
     await expect(
       resolveBrowserSession(
         fastify,
-        makeRequest(await sessionCookie(fastify, { sid: 'gone', realmId: REALM.id })),
+        makeRequest(
+          await sessionCookie(fastify, { sid: 'gone', realmId: REALM.id })
+        ),
         reply
       )
     ).resolves.toBeNull();
-    expect(sessions.service.get).toHaveBeenCalledWith({ realmId: REALM.id, sid: 'gone' });
+    expect(sessions.service.get).toHaveBeenCalledWith({
+      realmId: REALM.id,
+      sid: 'gone',
+    });
     expect(headers['Set-Cookie']).toContain('Max-Age=0');
     expect(users.findById).not.toHaveBeenCalled();
   });
 
   it('finds no session for a cookie of another realm (ADR-019 Decision 1)', async () => {
-    const { cookie } = await sessions.signIn({ realmId: OTHER_REALM.id, userId: USER_ID });
+    const { cookie } = await sessions.signIn({
+      realmId: OTHER_REALM.id,
+      userId: USER_ID,
+    });
     const { reply, headers } = makeReply();
 
     await expect(
@@ -270,7 +322,9 @@ describe('resolveBrowserSession', () => {
     });
     const { reply } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toBeNull();
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toBeNull();
   });
 
   it('revokes the session of a user disabled after signing in', async () => {
@@ -282,7 +336,9 @@ describe('resolveBrowserSession', () => {
     });
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toBeNull();
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toBeNull();
     expect(sessions.service.revoke).toHaveBeenCalledWith({
       realmId: REALM.id,
       sid: session.sid,
@@ -297,7 +353,11 @@ describe('resolveBrowserSession', () => {
 
   it('revokes a session that began before the account was last disabled, once it is enabled again (#748)', async () => {
     const disabledAt = Date.now() - 60_000;
-    users.findById.mockResolvedValue({ id: USER_ID, enabled: true, notValidBefore: disabledAt });
+    users.findById.mockResolvedValue({
+      id: USER_ID,
+      enabled: true,
+      notValidBefore: disabledAt,
+    });
     const { session, cookie } = await sessions.signIn({
       realmId: REALM.id,
       userId: USER_ID,
@@ -306,7 +366,9 @@ describe('resolveBrowserSession', () => {
     });
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toBeNull();
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toBeNull();
     expect(sessions.service.revoke).toHaveBeenCalledWith({
       realmId: REALM.id,
       sid: session.sid,
@@ -320,7 +382,11 @@ describe('resolveBrowserSession', () => {
 
   it('keeps a session that began after the account was enabled again (#748)', async () => {
     const disabledAt = Date.now() - 600_000;
-    users.findById.mockResolvedValue({ id: USER_ID, enabled: true, notValidBefore: disabledAt });
+    users.findById.mockResolvedValue({
+      id: USER_ID,
+      enabled: true,
+      notValidBefore: disabledAt,
+    });
     const { session, cookie } = await sessions.signIn({
       realmId: REALM.id,
       userId: USER_ID,
@@ -328,9 +394,9 @@ describe('resolveBrowserSession', () => {
     });
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toEqual(
-      session
-    );
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toEqual(session);
     expect(sessions.service.revoke).not.toHaveBeenCalled();
     expect(headers['Set-Cookie']).toBeUndefined();
   });
@@ -346,7 +412,9 @@ describe('resolveBrowserSession', () => {
     sessions.epochs.reset(REALM.id, USER_ID, session.createdAt - 500);
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toBeNull();
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toBeNull();
     expect(sessions.service.revoke).toHaveBeenCalledWith({
       realmId: REALM.id,
       sid: session.sid,
@@ -359,30 +427,38 @@ describe('resolveBrowserSession', () => {
   });
 
   it('keeps a session created after the last password reset, and one of a user never reset (#642)', async () => {
-    const { session, cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
+    const { session, cookie } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
     const { reply, headers } = makeReply();
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toEqual(
-      session
-    );
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toEqual(session);
 
     sessions.epochs.reset(REALM.id, USER_ID, session.createdAt - 60_000);
     // Another realm's reset of the same id is not this user's.
     sessions.epochs.reset(OTHER_REALM.id, USER_ID, session.createdAt + 60_000);
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toEqual(
-      session
-    );
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toEqual(session);
     expect(sessions.service.revoke).not.toHaveBeenCalled();
     expect(headers['Set-Cookie']).toBeUndefined();
   });
 
   it('fails, and keeps the session and its cookie, when the session epoch cannot be read (#642)', async () => {
-    const { session, cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
-    vi.spyOn(sessions.epochs, 'lastReset').mockRejectedValueOnce(new Error('postgres down'));
+    const { session, cookie } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
+    vi.spyOn(sessions.epochs, 'lastReset').mockRejectedValueOnce(
+      new Error('postgres down')
+    );
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).rejects.toThrow(
-      'postgres down'
-    );
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).rejects.toThrow('postgres down');
     expect(sessions.service.revoke).not.toHaveBeenCalled();
     expect(sessions.service.sessions.has(session.sid)).toBe(true);
     expect(headers['Set-Cookie']).toBeUndefined();
@@ -390,10 +466,15 @@ describe('resolveBrowserSession', () => {
 
   it('revokes the session of a user that no longer exists', async () => {
     users.findById.mockResolvedValue(undefined);
-    const { session, cookie } = await sessions.signIn({ realmId: REALM.id, userId: USER_ID });
+    const { session, cookie } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
     const { reply, headers } = makeReply();
 
-    await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toBeNull();
+    await expect(
+      resolveBrowserSession(fastify, makeRequest(cookie), reply)
+    ).resolves.toBeNull();
     expect(sessions.service.revoke).toHaveBeenCalledWith(
       expect.objectContaining({
         sid: session.sid,
@@ -423,17 +504,28 @@ describe('endBrowserSessions (logout ends every session)', () => {
       realmId: REALM.id,
       userId: USER_ID,
     });
-    const otherUser = sessions.service.seed({ realmId: REALM.id, userId: 'another-user' });
-    const otherRealm = sessions.service.seed({ realmId: OTHER_REALM.id, userId: USER_ID });
+    const otherUser = sessions.service.seed({
+      realmId: REALM.id,
+      userId: 'another-user',
+    });
+    const otherRealm = sessions.service.seed({
+      realmId: OTHER_REALM.id,
+      userId: USER_ID,
+    });
     // A session Redis knows nothing of: signed in on another node, its side
     // record evicted, or gone with a Redis restart or failover.
-    const unknownToRedis = sessions.service.seed({ realmId: REALM.id, userId: USER_ID });
+    const unknownToRedis = sessions.service.seed({
+      realmId: REALM.id,
+      userId: USER_ID,
+    });
 
-    await expect(endBrowserSessions(fastify, REALM.id, USER_ID)).resolves.toEqual(
-      [a.sid, b.sid, unknownToRedis.sid].sort()
+    await expect(
+      endBrowserSessions(fastify, REALM.id, USER_ID)
+    ).resolves.toEqual([a.sid, b.sid, unknownToRedis.sid].sort());
+
+    expect(sessions.service.revokeAllForUser).toHaveBeenCalledExactlyOnceWith(
+      SIGN_OUT_EVERYWHERE
     );
-
-    expect(sessions.service.revokeAllForUser).toHaveBeenCalledExactlyOnceWith(SIGN_OUT_EVERYWHERE);
     expect(sessions.service.revoke).not.toHaveBeenCalled();
     for (const sid of [a.sid, b.sid, unknownToRedis.sid]) {
       expect(sessions.service.sessions.has(sid)).toBe(false);
@@ -465,8 +557,12 @@ describe('endBrowserSessions (logout ends every session)', () => {
     await endBrowserSessions(fastify, REALM.id, USER_ID);
 
     expect(sessions.redis.del).toHaveBeenCalledTimes(2);
-    expect(sessions.redis.del).toHaveBeenCalledWith(`browser-session-side:${REALM.id}:${a.sid}`);
-    expect(sessions.redis.del).toHaveBeenCalledWith(`browser-session-side:${REALM.id}:${b.sid}`);
+    expect(sessions.redis.del).toHaveBeenCalledWith(
+      `browser-session-side:${REALM.id}:${a.sid}`
+    );
+    expect(sessions.redis.del).toHaveBeenCalledWith(
+      `browser-session-side:${REALM.id}:${b.sid}`
+    );
     expect([...sessions.redis.hashes.keys()]).toEqual([
       `browser-session-side:${REALM.id}:${other.session.sid}`,
     ]);
@@ -481,7 +577,9 @@ describe('endBrowserSessions (logout ends every session)', () => {
     const redisDown = new Error('Connection is closed.');
     sessions.redis.del.mockRejectedValue(redisDown);
 
-    await expect(endBrowserSessions(fastify, REALM.id, USER_ID)).resolves.toEqual([a.sid]);
+    await expect(
+      endBrowserSessions(fastify, REALM.id, USER_ID)
+    ).resolves.toEqual([a.sid]);
 
     expect(sessions.service.sessions.has(a.sid)).toBe(false);
     expect(fastify.log.warn).toHaveBeenCalledExactlyOnceWith(
@@ -499,7 +597,9 @@ describe('endBrowserSessions (logout ends every session)', () => {
     const storeDown = new Error('connection terminated');
     sessions.service.revokeAllForUser.mockRejectedValue(storeDown);
 
-    await expect(endBrowserSessions(fastify, REALM.id, USER_ID)).rejects.toBe(storeDown);
+    await expect(endBrowserSessions(fastify, REALM.id, USER_ID)).rejects.toBe(
+      storeDown
+    );
 
     expect(sessions.redis.del).not.toHaveBeenCalled();
     expect(sessions.redis.hashes.size).toBe(1);
@@ -521,8 +621,12 @@ describe('endBrowserSessions (logout ends every session)', () => {
   });
 
   it('ends nothing for a user with no live session', async () => {
-    await expect(endBrowserSessions(fastify, REALM.id, USER_ID)).resolves.toEqual([]);
-    expect(sessions.service.revokeAllForUser).toHaveBeenCalledExactlyOnceWith(SIGN_OUT_EVERYWHERE);
+    await expect(
+      endBrowserSessions(fastify, REALM.id, USER_ID)
+    ).resolves.toEqual([]);
+    expect(sessions.service.revokeAllForUser).toHaveBeenCalledExactlyOnceWith(
+      SIGN_OUT_EVERYWHERE
+    );
     expect(fastify.log.warn).not.toHaveBeenCalled();
   });
 });

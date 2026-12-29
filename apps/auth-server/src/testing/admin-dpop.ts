@@ -1,7 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import type { FastifyInstance } from 'fastify';
-import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  calculateJwkThumbprint,
+  CompactSign,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 
 import { ensureTokenClient } from './access-tokens';
 
@@ -20,11 +26,12 @@ import { ensureTokenClient } from './access-tokens';
 export const TEST_ADMIN_API_BASE_URL = 'http://admin.qauth.test';
 
 /** The environment that turns the admin listener on: DPoP and the base URL its proofs name. */
-export const ADMIN_LISTENER_ENVIRONMENT: Readonly<Record<string, string>> = Object.freeze({
-  ADMIN_API_ENABLED: 'true',
-  ADMIN_API_BASE_URL: TEST_ADMIN_API_BASE_URL,
-  DPOP_ENABLED: 'true',
-});
+export const ADMIN_LISTENER_ENVIRONMENT: Readonly<Record<string, string>> =
+  Object.freeze({
+    ADMIN_API_ENABLED: 'true',
+    ADMIN_API_BASE_URL: TEST_ADMIN_API_BASE_URL,
+    DPOP_ENABLED: 'true',
+  });
 
 /** A client's DPoP key: the private key it signs proofs with, and its RFC 7638 thumbprint. */
 export interface DpopTestKey {
@@ -35,9 +42,15 @@ export interface DpopTestKey {
 
 /** A fresh ES256 DPoP key. */
 export async function dpopTestKey(): Promise<DpopTestKey> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const jwk = await exportJWK(publicKey);
-  return { privateKey, jwk, thumbprint: await calculateJwkThumbprint(jwk, 'sha256') };
+  return {
+    privateKey,
+    jwk,
+    thumbprint: await calculateJwkThumbprint(jwk, 'sha256'),
+  };
 }
 
 /** What one proof says; `claims` overrides any member, `undefined` leaves it out. */
@@ -51,7 +64,10 @@ export interface ProofOptions {
 }
 
 /** A DPoP proof (RFC 9449 §4.2) signed with `key`, with a fresh `jti` and `iat` now. */
-export async function dpopProof(key: DpopTestKey, options: ProofOptions): Promise<string> {
+export async function dpopProof(
+  key: DpopTestKey,
+  options: ProofOptions
+): Promise<string> {
   const claims = Object.fromEntries(
     Object.entries({
       jti: randomUUID(),
@@ -60,7 +76,11 @@ export async function dpopProof(key: DpopTestKey, options: ProofOptions): Promis
       iat: Math.floor(Date.now() / 1000),
       ...(options.accessToken === undefined
         ? {}
-        : { ath: createHash('sha256').update(options.accessToken).digest('base64url') }),
+        : {
+            ath: createHash('sha256')
+              .update(options.accessToken)
+              .digest('base64url'),
+          }),
       ...options.claims,
     }).filter(([, value]) => value !== undefined)
   );

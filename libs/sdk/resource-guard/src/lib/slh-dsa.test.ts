@@ -5,7 +5,11 @@ import { base64url, type JWK } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FetchLike } from '../types';
-import { JWKS_CACHE_MAX_AGE_MS, JWKS_UNKNOWN_KID_COOLDOWN_MS, JwksCache } from './jwks-cache';
+import {
+  JWKS_CACHE_MAX_AGE_MS,
+  JWKS_UNKNOWN_KID_COOLDOWN_MS,
+  JwksCache,
+} from './jwks-cache';
 import { KidDenylist } from './kid-denylist';
 import {
   isSlhDsaAlgorithm,
@@ -21,14 +25,18 @@ import {
  */
 
 const ALG = 'SLH-DSA-SHA2-128f';
-const message = new TextEncoder().encode('eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1c2VyLTEifQ');
+const message = new TextEncoder().encode(
+  'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1c2VyLTEifQ'
+);
 
 /** A key pair and a signature of `message` made by `node:crypto`. */
 const nodePair = generateKeyPairSync('slh-dsa-sha2-128f');
 const nodePublicKey = base64url.decode(
   (nodePair.publicKey.export({ format: 'jwk' }) as { pub: string }).pub
 );
-const nodeSignature = new Uint8Array(nodeSign(null, message, nodePair.privateKey));
+const nodeSignature = new Uint8Array(
+  nodeSign(null, message, nodePair.privateKey)
+);
 
 /** A key pair and a signature of `message` made by `@noble/post-quantum`, from a fixed seed. */
 const noblePair = slh_dsa_sha2_128f.keygen(new Uint8Array(48).fill(3));
@@ -38,7 +46,9 @@ const nobleSignature = slh_dsa_sha2_128f.sign(message, noblePair.secretKey);
 function withoutNodeCrypto(): void {
   const builtin = process.getBuiltinModule.bind(process);
   vi.spyOn(process, 'getBuiltinModule').mockImplementation(((id: string) =>
-    id === 'node:crypto' ? undefined : builtin(id)) as typeof process.getBuiltinModule);
+    id === 'node:crypto'
+      ? undefined
+      : builtin(id)) as typeof process.getBuiltinModule);
 }
 
 function flipped(bytes: Uint8Array, at: number): Uint8Array {
@@ -94,28 +104,52 @@ describe.each([
   it('verifies signatures made by either implementation', () => {
     arrange();
     expect(verifySlhDsa(ALG, nodePublicKey, message, nodeSignature)).toBe(true);
-    expect(verifySlhDsa(ALG, noblePair.publicKey, message, nobleSignature)).toBe(true);
+    expect(
+      verifySlhDsa(ALG, noblePair.publicKey, message, nobleSignature)
+    ).toBe(true);
   });
 
   it('refuses another message, another key and a changed signature', () => {
     arrange();
-    expect(verifySlhDsa(ALG, nodePublicKey, flipped(message, 3), nodeSignature)).toBe(false);
-    expect(verifySlhDsa(ALG, noblePair.publicKey, message, nodeSignature)).toBe(false);
+    expect(
+      verifySlhDsa(ALG, nodePublicKey, flipped(message, 3), nodeSignature)
+    ).toBe(false);
+    expect(verifySlhDsa(ALG, noblePair.publicKey, message, nodeSignature)).toBe(
+      false
+    );
     for (const at of [0, 16, 8000, 17087]) {
-      expect(verifySlhDsa(ALG, nodePublicKey, message, flipped(nodeSignature, at))).toBe(false);
+      expect(
+        verifySlhDsa(ALG, nodePublicKey, message, flipped(nodeSignature, at))
+      ).toBe(false);
     }
   });
 
   it('refuses a key or signature of another length, and an unknown set, without throwing', () => {
     arrange();
-    expect(verifySlhDsa(ALG, nodePublicKey.slice(0, 31), message, nodeSignature)).toBe(false);
-    expect(verifySlhDsa(ALG, nodePublicKey, message, nodeSignature.slice(0, 17087))).toBe(false);
-    expect(verifySlhDsa(ALG, nodePublicKey, message, new Uint8Array([...nodeSignature, 0]))).toBe(
-      false
-    );
-    expect(verifySlhDsa(ALG, new Uint8Array(32), message, new Uint8Array(17088))).toBe(false);
     expect(
-      verifySlhDsa('SLH-DSA-SHA2-128s' as typeof ALG, nodePublicKey, message, nodeSignature)
+      verifySlhDsa(ALG, nodePublicKey.slice(0, 31), message, nodeSignature)
+    ).toBe(false);
+    expect(
+      verifySlhDsa(ALG, nodePublicKey, message, nodeSignature.slice(0, 17087))
+    ).toBe(false);
+    expect(
+      verifySlhDsa(
+        ALG,
+        nodePublicKey,
+        message,
+        new Uint8Array([...nodeSignature, 0])
+      )
+    ).toBe(false);
+    expect(
+      verifySlhDsa(ALG, new Uint8Array(32), message, new Uint8Array(17088))
+    ).toBe(false);
+    expect(
+      verifySlhDsa(
+        'SLH-DSA-SHA2-128s' as typeof ALG,
+        nodePublicKey,
+        message,
+        nodeSignature
+      )
     ).toBe(false);
   });
 });
@@ -148,12 +182,20 @@ describe('the JWKS cache', () => {
     use: 'sig',
     pub: base64url.encode(nodePublicKey),
   };
-  const mlJwk: JWK = { kty: 'AKP', alg: 'ML-DSA-65', kid: 'ml-1', use: 'sig', pub: 'AAAA' };
+  const mlJwk: JWK = {
+    kty: 'AKP',
+    alg: 'ML-DSA-65',
+    kid: 'ml-1',
+    use: 'sig',
+    pub: 'AAAA',
+  };
 
   it('says whether the set publishes an SLH-DSA key, once it has one', async () => {
     const withSlh = cacheServing([mlJwk, slhJwk]);
     expect(withSlh.publishesSlhDsaKey()).toBeUndefined();
-    await expect(withSlh.resolveAkpKey(ALG, 'slh-1')).resolves.toMatchObject({ pub: slhJwk.pub });
+    await expect(withSlh.resolveAkpKey(ALG, 'slh-1')).resolves.toMatchObject({
+      pub: slhJwk.pub,
+    });
     expect(withSlh.publishesSlhDsaKey()).toBe(true);
     const without = cacheServing([mlJwk, { ...slhJwk, kty: 'OKP' }]);
     await without.resolveAkpKey('ML-DSA-65', 'ml-1');

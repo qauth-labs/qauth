@@ -15,7 +15,9 @@ import { describe, expect, it, vi } from 'vitest';
  * reason about as the misconfiguration it exists to surface.
  */
 
-vi.mock('../../config/env', () => ({ env: { WALLET_FEDERATION_ENABLED: false } }));
+vi.mock('../../config/env', () => ({
+  env: { WALLET_FEDERATION_ENABLED: false },
+}));
 
 // Imported AFTER the mock, as every suite in this directory does: `vi.mock` is
 // hoisted, but keeping the import here makes the ordering requirement visible.
@@ -84,7 +86,9 @@ describe('assertSubjectResolutionProvisioned — refuses the half-configured sha
     // have raised is raised at boot instead — including the ones that are not
     // about a missing variable.
     expect(() =>
-      assertSubjectResolutionProvisioned(walletOn({ OID4VP_SUBJECT_BINDING_CLAIMS: ['iss'] }))
+      assertSubjectResolutionProvisioned(
+        walletOn({ OID4VP_SUBJECT_BINDING_CLAIMS: ['iss'] })
+      )
     ).toThrow();
   });
 });
@@ -93,7 +97,13 @@ describe('assertSubjectResolutionProvisioned — what it must NOT refuse', () =>
   it('accepts a fully configured asserted-lookup deployment', () => {
     expect(() =>
       assertSubjectResolutionProvisioned(
-        walletOn({ OID4VP_SUBJECT_BINDING_CLAIMS: ['family_name', 'given_name', 'birth_date'] })
+        walletOn({
+          OID4VP_SUBJECT_BINDING_CLAIMS: [
+            'family_name',
+            'given_name',
+            'birth_date',
+          ],
+        })
       )
     ).not.toThrow();
   });
@@ -130,7 +140,9 @@ describe('assertSubjectResolutionProvisioned — what it must NOT refuse', () =>
     // first problem nor one they could act on. Proven by the haip integration
     // suite, whose assertion still matches /haip-1.0/.
     expect(() =>
-      assertSubjectResolutionProvisioned(walletOn({ OID4VP_VERIFIER_PROFILE: 'haip-1.0' }))
+      assertSubjectResolutionProvisioned(
+        walletOn({ OID4VP_VERIFIER_PROFILE: 'haip-1.0' })
+      )
     ).not.toThrow();
   });
 
@@ -138,7 +150,9 @@ describe('assertSubjectResolutionProvisioned — what it must NOT refuse', () =>
     // `createConfiguredProviders` owns that refusal too ("no VerifierProfile is
     // selected"), and the integration suite asserts its exact wording.
     expect(() =>
-      assertSubjectResolutionProvisioned(walletOn({ OID4VP_VERIFIER_PROFILE: '' }))
+      assertSubjectResolutionProvisioned(
+        walletOn({ OID4VP_VERIFIER_PROFILE: '' })
+      )
     ).not.toThrow();
   });
 });

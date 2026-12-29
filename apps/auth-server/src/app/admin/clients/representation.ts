@@ -96,7 +96,9 @@ export const PRIVATE_JWK_MEMBERS: ReadonlySet<string> = new Set([
 const isoTime = z.iso.datetime();
 
 /** A client's JWK Set, as the representation shows it: public members only. */
-const jwkSetSchema = z.object({ keys: z.array(z.record(z.string(), z.unknown())) });
+const jwkSetSchema = z.object({
+  keys: z.array(z.record(z.string(), z.unknown())),
+});
 
 /** A `native_backend` client's policy (ADR-017 Decision 2), every member present. */
 export const adminFirstPartyPolicySchema = z
@@ -118,7 +120,8 @@ export const adminSignInPolicySchema = CLIENT_SIGN_IN_POLICY_SCHEMA.extend({
       'The only methods that sign a person in to this client, each one the realm allows; null for every method the realm allows.',
   }),
   mfa: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.mfa.meta({
-    description: 'Who needs a second factor to sign in to this client; null for the realm’s value.',
+    description:
+      'Who needs a second factor to sign in to this client; null for the realm’s value.',
   }),
   passkeyFirst: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.passkeyFirst.meta({
     description:
@@ -126,10 +129,13 @@ export const adminSignInPolicySchema = CLIENT_SIGN_IN_POLICY_SCHEMA.extend({
   }),
   stepUp: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp
     .extend({
-      freshSignInSeconds: CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp.shape.freshSignInSeconds.meta({
-        description:
-          'How many seconds a sign-in counts as fresh when this client asks for a dangerous scope or for a new sign-in; null for the realm’s value.',
-      }),
+      freshSignInSeconds:
+        CLIENT_SIGN_IN_POLICY_SCHEMA.shape.stepUp.shape.freshSignInSeconds.meta(
+          {
+            description:
+              'How many seconds a sign-in counts as fresh when this client asks for a dangerous scope or for a new sign-in; null for the realm’s value.',
+          }
+        ),
     })
     .meta({ id: 'AdminClientStepUpPolicy' }),
 }).meta({ id: 'AdminClientSignInPolicy' });
@@ -137,7 +143,9 @@ export const adminSignInPolicySchema = CLIENT_SIGN_IN_POLICY_SCHEMA.extend({
 /** The client representation. */
 export const adminClientSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the admin API names the client by.' }),
+    id: z
+      .uuid()
+      .meta({ description: 'The id the admin API names the client by.' }),
     client_id: z.string().meta({
       description:
         'The OAuth client_id. For a client registered from a Client ID Metadata Document, the URL of that document.',
@@ -153,7 +161,8 @@ export const adminClientSchema = z
         'Whether an operator provisioned the client (the seed manifest, the system client, the admin API): only such a client takes a verified domain, and its authorization errors are redirected. Read-only.',
     }),
     dynamicallyRegistered: z.boolean().meta({
-      description: 'Whether the client registered itself (RFC 7591). Read-only.',
+      description:
+        'Whether the client registered itself (RFC 7591). Read-only.',
     }),
     metadataDocument: z.string().nullable().meta({
       description:
@@ -185,12 +194,14 @@ export const adminClientSchema = z
     responseTypes: z.array(z.enum(CLIENT_RESPONSE_TYPES)),
     tokenEndpointAuthMethod: z.enum(CLIENT_AUTH_METHODS),
     jwks: jwkSetSchema.nullable().meta({
-      description: 'The public keys of a private_key_jwt client, inline; public members only.',
+      description:
+        'The public keys of a private_key_jwt client, inline; public members only.',
     }),
     jwksUri: z.string().nullable(),
     requirePkce: z.boolean(),
     dpopBoundAccessTokens: z.boolean().meta({
-      description: 'Whether every access token of the client is bound to a DPoP key (RFC 9449).',
+      description:
+        'Whether every access token of the client is bound to a DPoP key (RFC 9449).',
     }),
     environment: z.enum(ENVIRONMENTS).meta({
       description:
@@ -209,9 +220,14 @@ export const adminClientSchema = z
     firstPartyPolicy: adminFirstPartyPolicySchema.nullable().meta({
       description: 'A native_backend client’s policy; null for any other.',
     }),
-    firstPartyReason: z.string().max(FIRST_PARTY_REASON_MAX_LENGTH).nullable().meta({
-      description: 'The written reason for the first-party profile, exactly with one.',
-    }),
+    firstPartyReason: z
+      .string()
+      .max(FIRST_PARTY_REASON_MAX_LENGTH)
+      .nullable()
+      .meta({
+        description:
+          'The written reason for the first-party profile, exactly with one.',
+      }),
     accessTokenLifespanSeconds: z.int().nullable().meta({
       description:
         'The client’s own access token lifetime, never longer than the realm’s; null for the realm’s. The token endpoint takes the shorter of the two.',
@@ -235,7 +251,8 @@ export const adminClientSchema = z
     createdAt: isoTime,
     updatedAt: isoTime,
     lastUsedAt: isoTime.nullable().meta({
-      description: 'When the client last obtained a token. Not part of the ETag.',
+      description:
+        'When the client last obtained a token. Not part of the ETag.',
     }),
   })
   .meta({ id: 'AdminClient' });
@@ -245,7 +262,9 @@ export type AdminClient = z.infer<typeof adminClientSchema>;
 
 /** One `oauth_clients` row, as the repository returns it. */
 export type OAuthClientRecord = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['oauthClients']['findById']>>
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['oauthClients']['findById']>
+  >
 >;
 
 /**
@@ -264,16 +283,22 @@ export function isDynamicallyRegistered(row: {
   readonly dynamicRegisteredAt: number | null;
   readonly metadata: Record<string, unknown> | null;
 }): boolean {
-  return row.dynamicRegisteredAt !== null || row.metadata?.['registrationType'] === 'dynamic';
+  return (
+    row.dynamicRegisteredAt !== null ||
+    row.metadata?.['registrationType'] === 'dynamic'
+  );
 }
 
 /** A stored JWK Set with its public members only, or `null`. */
 function publicJwks(jwks: OAuthClientRecord['jwks']): AdminClient['jwks'] {
-  if (jwks === null || typeof jwks !== 'object' || !Array.isArray(jwks.keys)) return null;
+  if (jwks === null || typeof jwks !== 'object' || !Array.isArray(jwks.keys))
+    return null;
   return {
     keys: jwks.keys.map((key) =>
       Object.fromEntries(
-        Object.entries(key ?? {}).filter(([member]) => !PRIVATE_JWK_MEMBERS.has(member))
+        Object.entries(key ?? {}).filter(
+          ([member]) => !PRIVATE_JWK_MEMBERS.has(member)
+        )
       )
     ),
   };
@@ -286,8 +311,10 @@ function publicJwks(jwks: OAuthClientRecord['jwks']): AdminClient['jwks'] {
  * still refuses it.
  */
 export function shownFirstPartyPolicy(policy: unknown): unknown {
-  if (typeof policy !== 'object' || policy === null || Array.isArray(policy)) return policy;
-  const { email_code_after_password, pkce_required, ...rest } = policy as Record<string, unknown>;
+  if (typeof policy !== 'object' || policy === null || Array.isArray(policy))
+    return policy;
+  const { email_code_after_password, pkce_required, ...rest } =
+    policy as Record<string, unknown>;
   return {
     ...rest,
     ...(email_code_after_password === undefined
@@ -299,8 +326,12 @@ export function shownFirstPartyPolicy(policy: unknown): unknown {
 
 /** A first-party policy in the names the column stores (#631): {@link shownFirstPartyPolicy} undone. */
 export function storedFirstPartyPolicy(policy: unknown): unknown {
-  if (typeof policy !== 'object' || policy === null || Array.isArray(policy)) return policy;
-  const { emailCodeAfterPassword, pkceRequired, ...rest } = policy as Record<string, unknown>;
+  if (typeof policy !== 'object' || policy === null || Array.isArray(policy))
+    return policy;
+  const { emailCodeAfterPassword, pkceRequired, ...rest } = policy as Record<
+    string,
+    unknown
+  >;
   return {
     ...rest,
     ...(emailCodeAfterPassword === undefined
@@ -312,7 +343,9 @@ export function storedFirstPartyPolicy(policy: unknown): unknown {
 
 /** A stored first-party policy, as the representation shows it, or `null`. */
 function firstPartyPolicyOf(policy: unknown): AdminClient['firstPartyPolicy'] {
-  const parsed = adminFirstPartyPolicySchema.safeParse(shownFirstPartyPolicy(policy));
+  const parsed = adminFirstPartyPolicySchema.safeParse(
+    shownFirstPartyPolicy(policy)
+  );
   return parsed.success ? parsed.data : null;
 }
 
@@ -323,14 +356,21 @@ function firstPartyPolicyOf(policy: unknown): AdminClient['firstPartyPolicy'] {
  * still refuses it.
  */
 export function clientSignInPolicyOf(policy: unknown): unknown {
-  if (typeof policy !== 'object' || policy === null || Array.isArray(policy)) return policy;
-  const { methods, mfa, passkeyFirst, stepUp, ...rest } = policy as Record<string, unknown>;
+  if (typeof policy !== 'object' || policy === null || Array.isArray(policy))
+    return policy;
+  const { methods, mfa, passkeyFirst, stepUp, ...rest } = policy as Record<
+    string,
+    unknown
+  >;
   const parsed = CLIENT_SIGN_IN_POLICY_SCHEMA.safeParse({
     ...rest,
     methods: methods ?? null,
     mfa: mfa ?? null,
     passkeyFirst: passkeyFirst ?? null,
-    stepUp: { freshSignInSeconds: null, ...(stepUp as Record<string, unknown> | undefined) },
+    stepUp: {
+      freshSignInSeconds: null,
+      ...(stepUp as Record<string, unknown> | undefined),
+    },
   });
   return parsed.success ? storedClientSignInPolicy(parsed.data) : policy;
 }
@@ -341,7 +381,9 @@ export function clientSignInPolicyOf(policy: unknown): unknown {
  * client and set another; no one signs in to the client until then, as the
  * sign-in engine refuses to run under it.
  */
-export function shownSignInPolicy(policy: unknown): AdminClient['signInPolicy'] {
+export function shownSignInPolicy(
+  policy: unknown
+): AdminClient['signInPolicy'] {
   const parsed = CLIENT_SIGN_IN_POLICY_SCHEMA.safeParse(policy);
   return parsed.success ? storedClientSignInPolicy(parsed.data) : null;
 }
@@ -363,11 +405,16 @@ export function adminClientOf(row: OAuthClientRecord): AdminClient {
     redirectUris: [...row.redirectUris],
     postLogoutRedirectUris: [...row.postLogoutRedirectUris],
     backchannelLogoutUri: row.backchannelLogoutUri,
-    backchannelLogoutUriSource: row.backchannelLogoutUriSource as 'client' | 'admin' | null,
+    backchannelLogoutUriSource: row.backchannelLogoutUriSource as
+      | 'client'
+      | 'admin'
+      | null,
     backchannelLogoutSessionRequired: row.backchannelLogoutSessionRequired,
     scopes: [...row.scopes],
     clientCredentialsScopes:
-      row.clientCredentialsScopes === null ? null : [...row.clientCredentialsScopes],
+      row.clientCredentialsScopes === null
+        ? null
+        : [...row.clientCredentialsScopes],
     grantTypes: [...row.grantTypes] as AdminClient['grantTypes'],
     responseTypes: [...row.responseTypes] as AdminClient['responseTypes'],
     tokenEndpointAuthMethod: row.tokenEndpointAuthMethod,
@@ -381,13 +428,17 @@ export function adminClientOf(row: OAuthClientRecord): AdminClient {
     verifiedDomain: row.verifiedDomain,
     firstPartyProfile: row.firstPartyProfile,
     firstPartyPolicy:
-      row.firstPartyProfile === 'native_backend' ? firstPartyPolicyOf(row.firstPartyPolicy) : null,
+      row.firstPartyProfile === 'native_backend'
+        ? firstPartyPolicyOf(row.firstPartyPolicy)
+        : null,
     firstPartyReason: row.firstPartyReason,
     accessTokenLifespanSeconds: row.accessTokenLifespanSeconds,
     refreshTokenLifespanSeconds: row.refreshTokenLifespanSeconds,
     introspectionRateLimit: row.introspectionRateLimit,
     // Anything but a value the column's CHECK takes is the realm's own.
-    idTokenSignedResponseAlg: isIdTokenSignedResponseAlg(row.idTokenSignedResponseAlg)
+    idTokenSignedResponseAlg: isIdTokenSignedResponseAlg(
+      row.idTokenSignedResponseAlg
+    )
       ? row.idTokenSignedResponseAlg
       : null,
     signInPolicy: shownSignInPolicy(row.signInPolicy),
@@ -406,5 +457,7 @@ export function adminClientOf(row: OAuthClientRecord): AdminClient {
  */
 export function adminClientVersion(client: AdminClient): string {
   const { lastUsedAt: _lastUsedAt, ...versioned } = client;
-  return createHash('sha256').update(canonicalizeJson(versioned), 'utf8').digest('base64url');
+  return createHash('sha256')
+    .update(canonicalizeJson(versioned), 'utf8')
+    .digest('base64url');
 }

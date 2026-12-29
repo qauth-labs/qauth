@@ -22,7 +22,11 @@ export interface AccountDeletedEmailProps {
  * off. It carries no link and no secret: there is no account left to open,
  * and whoever did not delete it asks the service's administrator for help.
  */
-export function AccountDeletedEmail({ brand, baseUrl, by }: AccountDeletedEmailProps) {
+export function AccountDeletedEmail({
+  brand,
+  baseUrl,
+  by,
+}: AccountDeletedEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -34,8 +38,8 @@ export function AccountDeletedEmail({ brand, baseUrl, by }: AccountDeletedEmailP
         {by === 'admin'
           ? 'An administrator of this service just deleted the account that used this email address'
           : 'The account that used this email address was just deleted'}
-        , with its sign-in methods and the access it gave to apps. It was signed out everywhere and
-        cannot be restored. This is the last email about it.
+        , with its sign-in methods and the access it gave to apps. It was signed
+        out everywhere and cannot be restored. This is the last email about it.
       </Paragraph>
       <Paragraph brand={brand}>
         {by === 'admin'

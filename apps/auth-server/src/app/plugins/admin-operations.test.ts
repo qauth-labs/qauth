@@ -66,11 +66,16 @@ const ALLOW = () => undefined;
 /** The `If-Match` of a request written against the fixture state. */
 const IF_MATCH = { 'if-match': '"v2"' };
 
-const REGISTRY = createOperationRegistry([READ_OPERATION, PATCH_OPERATION] as AdminOperation[], {
-  reserved: [],
-});
+const REGISTRY = createOperationRegistry(
+  [READ_OPERATION, PATCH_OPERATION] as AdminOperation[],
+  {
+    reserved: [],
+  }
+);
 
-const schemaOf = (operation: AdminOperation) => ({ ...operationSchemaExtensions(operation) });
+const schemaOf = (operation: AdminOperation) => ({
+  ...operationSchemaExtensions(operation),
+});
 
 let app: FastifyInstance | undefined;
 
@@ -85,7 +90,10 @@ async function listener(
   options: { logger?: boolean } = {}
 ): Promise<FastifyInstance> {
   app = Fastify({ logger: options.logger ?? false });
-  await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+  await app.register(adminOperationsPlugin, {
+    registry: REGISTRY,
+    authorize: ALLOW,
+  });
   await app.register(async (scope) => routes(scope));
   return app;
 }
@@ -102,7 +110,10 @@ describe('request ceiling', () => {
     await app.register(async (scope) => {
       scope.get(
         '/admin/v1-rc.0/widgets',
-        { config: { operation: 'widgets.get' }, schema: schemaOf(READ_OPERATION) },
+        {
+          config: { operation: 'widgets.get' },
+          schema: schemaOf(READ_OPERATION),
+        },
         async () => ({})
       );
     });
@@ -110,7 +121,8 @@ describe('request ceiling', () => {
     const statuses: number[] = [];
     for (let i = 0; i < 3; i++) {
       statuses.push(
-        (await app.inject({ method: 'GET', url: '/admin/v1-rc.0/widgets' })).statusCode
+        (await app.inject({ method: 'GET', url: '/admin/v1-rc.0/widgets' }))
+          .statusCode
       );
     }
     expect(statuses.slice(0, 2)).not.toContain(429);
@@ -120,19 +132,26 @@ describe('request ceiling', () => {
   it("keeps a listener's own rate limit and registers none of its own", async () => {
     app = Fastify({ logger: false });
     await app.register(rateLimit, { global: true, max: 1, timeWindow: 60_000 });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     await app.register(async (scope) => {
       scope.get(
         '/admin/v1-rc.0/widgets',
-        { config: { operation: 'widgets.get' }, schema: schemaOf(READ_OPERATION) },
+        {
+          config: { operation: 'widgets.get' },
+          schema: schemaOf(READ_OPERATION),
+        },
         async () => ({})
       );
     });
     await app.ready();
     await app.inject({ method: 'GET', url: '/admin/v1-rc.0/widgets' });
-    expect((await app.inject({ method: 'GET', url: '/admin/v1-rc.0/widgets' })).statusCode).toBe(
-      429
-    );
+    expect(
+      (await app.inject({ method: 'GET', url: '/admin/v1-rc.0/widgets' }))
+        .statusCode
+    ).toBe(429);
   });
 });
 
@@ -155,7 +174,10 @@ describe('the boot check (#508)', () => {
       boot((scope) =>
         scope.get(
           '/admin/v1-rc.0/widgets',
-          { config: { operation: 'widgets.list' }, schema: { operationId: 'widgets.list' } },
+          {
+            config: { operation: 'widgets.list' },
+            schema: { operationId: 'widgets.list' },
+          },
           async () => ({})
         )
       )
@@ -166,24 +188,39 @@ describe('the boot check (#508)', () => {
 
   it.each([
     ['no schema', undefined],
-    ['another operationId', { ...schemaOf(READ_OPERATION), operationId: 'widgets.read' }],
-    ['another class', { ...schemaOf(READ_OPERATION), 'x-qauth-class': 'write' as const }],
-    ['another permission', { ...schemaOf(READ_OPERATION), 'x-qauth-permission': 'realms.export' }],
+    [
+      'another operationId',
+      { ...schemaOf(READ_OPERATION), operationId: 'widgets.read' },
+    ],
+    [
+      'another class',
+      { ...schemaOf(READ_OPERATION), 'x-qauth-class': 'write' as const },
+    ],
+    [
+      'another permission',
+      { ...schemaOf(READ_OPERATION), 'x-qauth-permission': 'realms.export' },
+    ],
     [
       'an effect on a read operation',
       { ...schemaOf(READ_OPERATION), 'x-qauth-effects': ['import' as const] },
     ],
-  ])('refuses a route whose schema disagrees with the registry: %s', async (_label, schema) => {
-    await expect(
-      boot((scope) =>
-        scope.get(
-          '/admin/v1-rc.0/widgets/:id',
-          { config: { operation: 'widgets.get' }, ...(schema ? { schema } : {}) },
-          async () => ({})
+  ])(
+    'refuses a route whose schema disagrees with the registry: %s',
+    async (_label, schema) => {
+      await expect(
+        boot((scope) =>
+          scope.get(
+            '/admin/v1-rc.0/widgets/:id',
+            {
+              config: { operation: 'widgets.get' },
+              ...(schema ? { schema } : {}),
+            },
+            async () => ({})
+          )
         )
-      )
-    ).rejects.toThrow(/widgets\/:id/);
-  });
+      ).rejects.toThrow(/widgets\/:id/);
+    }
+  );
 
   it('reads the effects as a set, as the conventions check does', () => {
     const multi = createOperationRegistry(
@@ -202,7 +239,9 @@ describe('the boot check (#508)', () => {
           url: '/x',
           config: { operation: 'widgets.policies.update' },
           schema: {
-            ...operationSchemaExtensions(multi.get('widgets.policies.update') as AdminOperation),
+            ...operationSchemaExtensions(
+              multi.get('widgets.policies.update') as AdminOperation
+            ),
             'x-qauth-effects': ['posture-loosening', 'credential-path'],
           },
         },
@@ -218,7 +257,10 @@ describe('the boot check (#508)', () => {
       boot((scope) =>
         scope.patch(
           '/admin/v1-rc.0/widgets/policies',
-          { config: { operation: 'widgets.policies.update' }, schema: withoutMarker },
+          {
+            config: { operation: 'widgets.policies.update' },
+            schema: withoutMarker,
+          },
           async () => ({})
         )
       )
@@ -231,7 +273,10 @@ describe('the boot check (#508)', () => {
       boot((scope) => {
         scope.get(
           '/admin/v1-rc.0/widgets/:id',
-          { config: { operation: 'widgets.get' }, schema: schemaOf(READ_OPERATION) },
+          {
+            config: { operation: 'widgets.get' },
+            schema: schemaOf(READ_OPERATION),
+          },
           async () => ({})
         );
         scope.patch(
@@ -240,7 +285,9 @@ describe('the boot check (#508)', () => {
             config: { operation: 'widgets.policies.update' },
             schema: {
               ...schema,
-              'x-qauth-permission': [...(schema['x-qauth-permission'] as string[])].reverse(),
+              'x-qauth-permission': [
+                ...(schema['x-qauth-permission'] as string[]),
+              ].reverse(),
             },
           },
           async () => ({})
@@ -255,8 +302,13 @@ describe('the boot check (#508)', () => {
     app = Fastify({ logger: false });
     app.get('/admin/v1-rc.0/early', async () => ({}));
     await expect(
-      app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW })
-    ).rejects.toThrow(/must be registered before any route of the admin listener/);
+      app.register(adminOperationsPlugin, {
+        registry: REGISTRY,
+        authorize: ALLOW,
+      })
+    ).rejects.toThrow(
+      /must be registered before any route of the admin listener/
+    );
     await app.close();
 
     app = Fastify({ logger: false });
@@ -264,13 +316,21 @@ describe('the boot check (#508)', () => {
       scope.get('/admin/v1-rc.0/early', async () => ({}));
     });
     await expect(
-      app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW })
-    ).rejects.toThrow(/must be registered before any route of the admin listener/);
+      app.register(adminOperationsPlugin, {
+        registry: REGISTRY,
+        authorize: ALLOW,
+      })
+    ).rejects.toThrow(
+      /must be registered before any route of the admin listener/
+    );
   });
 
   it('names the problem without Fastify', () => {
     expect(
-      adminRouteProblem({ method: ['GET', 'HEAD'], url: '/x', config: {}, schema: {} }, REGISTRY)
+      adminRouteProblem(
+        { method: ['GET', 'HEAD'], url: '/x', config: {}, schema: {} },
+        REGISTRY
+      )
     ).toMatch(/^GET,HEAD \/x has no admin operation/);
     expect(
       adminRouteProblem(
@@ -288,11 +348,16 @@ describe('the boot check (#508)', () => {
 
 describe('the classification per request (#508)', () => {
   /** The listener with both fixture routes; each handler records what it received. */
-  async function withFixtureRoutes(onClassified?: (c: OperationClassification) => void) {
+  async function withFixtureRoutes(
+    onClassified?: (c: OperationClassification) => void
+  ) {
     return listener((scope) => {
       scope.get(
         '/admin/v1-rc.0/widgets/:id',
-        { config: { operation: 'widgets.get' }, schema: schemaOf(READ_OPERATION) },
+        {
+          config: { operation: 'widgets.get' },
+          schema: schemaOf(READ_OPERATION),
+        },
         async (request) => {
           onClassified?.(requestClassification(request));
           return { ok: true };
@@ -300,7 +365,10 @@ describe('the classification per request (#508)', () => {
       );
       scope.patch(
         '/admin/v1-rc.0/widgets/policies',
-        { config: { operation: 'widgets.policies.update' }, schema: schemaOf(PATCH_OPERATION) },
+        {
+          config: { operation: 'widgets.policies.update' },
+          schema: schemaOf(PATCH_OPERATION),
+        },
         async (request) => {
           onClassified?.(requestClassification(request));
           return { ok: true };
@@ -311,8 +379,13 @@ describe('the classification per request (#508)', () => {
 
   it('hands a static operation its declaration', async () => {
     const seen: OperationClassification[] = [];
-    const instance = await withFixtureRoutes((classification) => seen.push(classification));
-    const response = await instance.inject({ method: 'GET', url: '/admin/v1-rc.0/widgets/1' });
+    const instance = await withFixtureRoutes((classification) =>
+      seen.push(classification)
+    );
+    const response = await instance.inject({
+      method: 'GET',
+      url: '/admin/v1-rc.0/widgets/1',
+    });
     expect(response.statusCode).toBe(200);
     expect(seen).toEqual([
       {
@@ -329,15 +402,24 @@ describe('the classification per request (#508)', () => {
 
   it('classifies the same HEAD route Fastify adds for a GET', async () => {
     const seen: OperationClassification[] = [];
-    const instance = await withFixtureRoutes((classification) => seen.push(classification));
-    const response = await instance.inject({ method: 'HEAD', url: '/admin/v1-rc.0/widgets/1' });
+    const instance = await withFixtureRoutes((classification) =>
+      seen.push(classification)
+    );
+    const response = await instance.inject({
+      method: 'HEAD',
+      url: '/admin/v1-rc.0/widgets/1',
+    });
     expect(response.statusCode).toBe(200);
-    expect(seen.map((classification) => classification.operationId)).toEqual(['widgets.get']);
+    expect(seen.map((classification) => classification.operationId)).toEqual([
+      'widgets.get',
+    ]);
   });
 
   it('classifies a request-dependent operation by its body', async () => {
     const seen: OperationClassification[] = [];
-    const instance = await withFixtureRoutes((classification) => seen.push(classification));
+    const instance = await withFixtureRoutes((classification) =>
+      seen.push(classification)
+    );
     await instance.inject({
       method: 'PATCH',
       url: '/admin/v1-rc.0/widgets/policies',
@@ -360,12 +442,21 @@ describe('the classification per request (#508)', () => {
     const seen: OperationClassification[] = [];
     const lines: string[] = [];
     app = Fastify({
-      logger: { level: 'warn', stream: { write: (line: string) => void lines.push(line) } },
+      logger: {
+        level: 'warn',
+        stream: { write: (line: string) => void lines.push(line) },
+      },
     });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
-      { config: { operation: 'widgets.policies.update' }, schema: schemaOf(PATCH_OPERATION) },
+      {
+        config: { operation: 'widgets.policies.update' },
+        schema: schemaOf(PATCH_OPERATION),
+      },
       async (request) => {
         seen.push(requestClassification(request));
         return {};
@@ -388,8 +479,13 @@ describe('the classification per request (#508)', () => {
         bodyDigest: null,
       },
     ]);
-    const warning = lines.map((line) => JSON.parse(line)).find((line) => line.level === 40);
-    expect(warning).toMatchObject({ operation: 'widgets.policies.update', reason: 'threw' });
+    const warning = lines
+      .map((line) => JSON.parse(line))
+      .find((line) => line.level === 40);
+    expect(warning).toMatchObject({
+      operation: 'widgets.policies.update',
+      reason: 'threw',
+    });
     expect(lines.join('\n')).not.toContain('secret-value');
   });
 
@@ -411,13 +507,19 @@ describe('the classification per request (#508)', () => {
     });
 
     app = Fastify({ logger: false });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     app.addHook('onResponse', async (request) => {
       afterHandler = request.adminOperation;
     });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
-      { config: { operation: 'widgets.policies.update' }, schema: schemaOf(PATCH_OPERATION) },
+      {
+        config: { operation: 'widgets.policies.update' },
+        schema: schemaOf(PATCH_OPERATION),
+      },
       async (request: FastifyRequest) => {
         const tryTo = (name: string, attempt: () => unknown) => {
           try {
@@ -430,15 +532,20 @@ describe('the classification per request (#508)', () => {
         const held = request.adminOperation as OperationClassification;
         const asWritable = held as unknown as Record<string, unknown>;
         tryTo('assign the property', () => {
-          (request as unknown as Record<string, unknown>)['adminOperation'] = weaker;
+          (request as unknown as Record<string, unknown>)['adminOperation'] =
+            weaker;
         });
         tryTo('redefine the property', () =>
           Object.defineProperty(request, 'adminOperation', { value: weaker })
         );
         tryTo('delete the property', () => {
-          delete (request as unknown as Record<string, unknown>)['adminOperation'];
+          delete (request as unknown as Record<string, unknown>)[
+            'adminOperation'
+          ];
         });
-        tryTo('Reflect.set', () => Reflect.set(request, 'adminOperation', weaker));
+        tryTo('Reflect.set', () =>
+          Reflect.set(request, 'adminOperation', weaker)
+        );
         tryTo('Reflect.defineProperty', () =>
           Reflect.defineProperty(request, 'adminOperation', { value: weaker })
         );
@@ -452,7 +559,9 @@ describe('the classification per request (#508)', () => {
         tryTo('replace the permissions', () => {
           asWritable['permissions'] = ['realms.read'];
         });
-        tryTo('splice a permission', () => (held.permissions as string[]).splice(0, 2));
+        tryTo('splice a permission', () =>
+          (held.permissions as string[]).splice(0, 2)
+        );
         tryTo('clear failedClosed', () => {
           asWritable['failedClosed'] = 'threw';
         });
@@ -515,13 +624,22 @@ describe('the classification per request (#508)', () => {
         configurable: false,
       });
     });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     app.get(
       '/admin/v1-rc.0/widgets/:id',
-      { config: { operation: 'widgets.get' }, schema: schemaOf(READ_OPERATION) },
+      {
+        config: { operation: 'widgets.get' },
+        schema: schemaOf(READ_OPERATION),
+      },
       handler
     );
-    const response = await app.inject({ method: 'GET', url: '/admin/v1-rc.0/widgets/1' });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/admin/v1-rc.0/widgets/1',
+    });
     expect(response.statusCode).toBe(500);
     expect(handler).not.toHaveBeenCalled();
   });
@@ -529,12 +647,18 @@ describe('the classification per request (#508)', () => {
   it('runs nothing for a route a later onRoute hook changed after the boot check', async () => {
     const handler = vi.fn(async () => ({}));
     app = Fastify({ logger: false });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     // Runs after the stage's own onRoute hook, so the boot check saw the
     // route as declared.
     app.addHook('onRoute', (route) => {
       if (route.url === '/admin/v1-rc.0/swapped') {
-        route.config = { ...route.config, operation: 'widgets.policies.update' };
+        route.config = {
+          ...route.config,
+          operation: 'widgets.policies.update',
+        };
       }
       if (route.url === '/admin/v1-rc.0/cleared') {
         route.config = {};
@@ -543,7 +667,10 @@ describe('the classification per request (#508)', () => {
     for (const url of ['/admin/v1-rc.0/swapped', '/admin/v1-rc.0/cleared']) {
       app.get(
         url,
-        { config: { operation: 'widgets.get' }, schema: schemaOf(READ_OPERATION) },
+        {
+          config: { operation: 'widgets.get' },
+          schema: schemaOf(READ_OPERATION),
+        },
         handler
       );
     }
@@ -561,10 +688,16 @@ describe('the classification per request (#508)', () => {
     const seen: unknown[] = [];
     const attempts: Record<string, string> = {};
     app = Fastify({ logger: false });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
-      { config: { operation: 'widgets.policies.update' }, schema: schemaOf(PATCH_OPERATION) },
+      {
+        config: { operation: 'widgets.policies.update' },
+        schema: schemaOf(PATCH_OPERATION),
+      },
       async (request) => {
         const tryTo = (name: string, attempt: () => void) => {
           try {
@@ -578,7 +711,9 @@ describe('the classification per request (#508)', () => {
           (request.body as Record<string, unknown>)['password'] = 1;
         });
         tryTo('replace the body', () => {
-          (request as unknown as Record<string, unknown>)['body'] = { password: 1 };
+          (request as unknown as Record<string, unknown>)['body'] = {
+            password: 1,
+          };
         });
         tryTo('change a query member', () => {
           (request.query as Record<string, unknown>)['dryRun'] = 'false';
@@ -609,13 +744,19 @@ describe('the classification per request (#508)', () => {
   it('runs nothing when a later stage changes the classified body', async () => {
     const handler = vi.fn(async () => ({}));
     app = Fastify({ logger: false });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     app.addHook('preHandler', async (request) => {
       (request.body as Record<string, unknown>)['password'] = 1;
     });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
-      { config: { operation: 'widgets.policies.update' }, schema: schemaOf(PATCH_OPERATION) },
+      {
+        config: { operation: 'widgets.policies.update' },
+        schema: schemaOf(PATCH_OPERATION),
+      },
       handler
     );
     const response = await app.inject({
@@ -638,12 +779,17 @@ describe('the classification per request (#508)', () => {
     });
     app = Fastify({ logger: false });
     await app.register(adminOperationsPlugin, {
-      registry: createOperationRegistry([failing] as AdminOperation[], { reserved: [] }),
+      registry: createOperationRegistry([failing] as AdminOperation[], {
+        reserved: [],
+      }),
       authorize: ALLOW,
     });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
-      { config: { operation: failing.id }, schema: schemaOf(failing as AdminOperation) },
+      {
+        config: { operation: failing.id },
+        schema: schemaOf(failing as AdminOperation),
+      },
       handler
     );
     const response = await app.inject({
@@ -658,13 +804,18 @@ describe('the classification per request (#508)', () => {
 
   it('leaves a request that matches no route alone', async () => {
     const instance = await withFixtureRoutes();
-    const response = await instance.inject({ method: 'GET', url: '/admin/v1-rc.0/unknown' });
+    const response = await instance.inject({
+      method: 'GET',
+      url: '/admin/v1-rc.0/unknown',
+    });
     expect(response.statusCode).toBe(404);
   });
 
   it('never gives a request without a classification a default', () => {
     expect(() =>
-      requestClassification({ adminOperation: null } as unknown as FastifyRequest)
+      requestClassification({
+        adminOperation: null,
+      } as unknown as FastifyRequest)
     ).toThrow(/no admin operation classification/);
   });
 });
@@ -673,10 +824,16 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
   /** A listener with the PATCH route, whose handler records its classification. */
   async function patchListener(
     seen: OperationClassification[],
-    authorize: (request: FastifyRequest, classification: OperationClassification) => unknown = ALLOW
+    authorize: (
+      request: FastifyRequest,
+      classification: OperationClassification
+    ) => unknown = ALLOW
   ) {
     app = Fastify({ logger: false });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize,
+    });
     await app.register(async (scope) => {
       scope.addContentTypeParser(
         'application/octet-stream',
@@ -685,7 +842,10 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
       );
       scope.patch(
         '/admin/v1-rc.0/widgets/policies',
-        { config: { operation: PATCH_OPERATION.id }, schema: schemaOf(PATCH_OPERATION) },
+        {
+          config: { operation: PATCH_OPERATION.id },
+          schema: schemaOf(PATCH_OPERATION),
+        },
         async (request) => {
           seen.push(requestClassification(request));
           return { ok: true };
@@ -695,7 +855,10 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
     return app;
   }
 
-  const patch = (instance: FastifyInstance, headers: Record<string, string> = IF_MATCH) =>
+  const patch = (
+    instance: FastifyInstance,
+    headers: Record<string, string> = IF_MATCH
+  ) =>
     instance.inject({
       method: 'PATCH',
       url: '/admin/v1-rc.0/widgets/policies',
@@ -706,9 +869,9 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
   it('refuses to load without an authorization stage', async () => {
     app = Fastify({ logger: false });
     await expect(
-      app.register(adminOperationsPlugin, { registry: REGISTRY } as unknown as Parameters<
-        typeof adminOperationsPlugin
-      >[1])
+      app.register(adminOperationsPlugin, {
+        registry: REGISTRY,
+      } as unknown as Parameters<typeof adminOperationsPlugin>[1])
     ).rejects.toThrow(/needs authorize\(request, classification\)/);
   });
 
@@ -716,9 +879,15 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
     const seen: OperationClassification[] = [];
     const instance = await patchListener(seen);
     expect((await patch(instance)).statusCode).toBe(200);
-    expect((await patch(instance, { 'if-match': '"v1", "v2"' })).statusCode).toBe(200);
+    expect(
+      (await patch(instance, { 'if-match': '"v1", "v2"' })).statusCode
+    ).toBe(200);
     expect((await patch(instance, { 'if-match': '*' })).statusCode).toBe(200);
-    expect(seen.map((classification) => classification.stateVersion)).toEqual(['v2', 'v2', 'v2']);
+    expect(seen.map((classification) => classification.stateVersion)).toEqual([
+      'v2',
+      'v2',
+      'v2',
+    ]);
   });
 
   it('answers 428 before reading the state when the request has no If-Match', async () => {
@@ -728,12 +897,17 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
     const operation = defineOperation({ ...PATCH_OPERATION, loadState });
     app = Fastify({ logger: false });
     await app.register(adminOperationsPlugin, {
-      registry: createOperationRegistry([operation] as AdminOperation[], { reserved: [] }),
+      registry: createOperationRegistry([operation] as AdminOperation[], {
+        reserved: [],
+      }),
       authorize,
     });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
-      { config: { operation: operation.id }, schema: schemaOf(operation as AdminOperation) },
+      {
+        config: { operation: operation.id },
+        schema: schemaOf(operation as AdminOperation),
+      },
       async (request) => {
         seen.push(requestClassification(request));
         return { ok: true };
@@ -751,7 +925,10 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
   it('answers 428, not 400, when the route requires If-Match in its header schema', async () => {
     const handler = vi.fn(async () => ({ ok: true }));
     app = Fastify({ logger: false });
-    await app.register(adminOperationsPlugin, { registry: REGISTRY, authorize: ALLOW });
+    await app.register(adminOperationsPlugin, {
+      registry: REGISTRY,
+      authorize: ALLOW,
+    });
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
       {
@@ -777,7 +954,10 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
     const authorize = vi.fn();
     const instance = await patchListener(seen, authorize);
     for (const ifMatch of ['"v1"', 'W/"v2"', 'v2']) {
-      expect((await patch(instance, { 'if-match': ifMatch })).statusCode, ifMatch).toBe(412);
+      expect(
+        (await patch(instance, { 'if-match': ifMatch })).statusCode,
+        ifMatch
+      ).toBe(412);
     }
     expect(seen).toEqual([]);
     expect(authorize).not.toHaveBeenCalled();
@@ -785,11 +965,13 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
 
   it('authorizes every classified request before the handler, and a refusal runs nothing', async () => {
     const seen: OperationClassification[] = [];
-    const authorize = vi.fn((_request: FastifyRequest, classification: OperationClassification) => {
-      if (classification.class === 'security') {
-        throw Object.assign(new Error('forbidden'), { statusCode: 403 });
+    const authorize = vi.fn(
+      (_request: FastifyRequest, classification: OperationClassification) => {
+        if (classification.class === 'security') {
+          throw Object.assign(new Error('forbidden'), { statusCode: 403 });
+        }
       }
-    });
+    );
     const instance = await patchListener(seen, authorize);
     expect((await patch(instance)).statusCode).toBe(200);
     expect(authorize).toHaveBeenCalledTimes(1);
@@ -818,21 +1000,29 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
       order.push('authorize');
     });
     let refuse = true;
-    const preauthorize = vi.fn((_request: FastifyRequest, operation: AdminOperation) => {
-      order.push(`preauthorize ${operation.id}`);
-      if (refuse) throw Object.assign(new Error('forbidden'), { statusCode: 403 });
-    });
+    const preauthorize = vi.fn(
+      (_request: FastifyRequest, operation: AdminOperation) => {
+        order.push(`preauthorize ${operation.id}`);
+        if (refuse)
+          throw Object.assign(new Error('forbidden'), { statusCode: 403 });
+      }
+    );
     const operation = defineOperation({ ...PATCH_OPERATION, loadState });
     app = Fastify({ logger: false });
     await app.register(adminOperationsPlugin, {
-      registry: createOperationRegistry([operation] as AdminOperation[], { reserved: [] }),
+      registry: createOperationRegistry([operation] as AdminOperation[], {
+        reserved: [],
+      }),
       authorize,
       preauthorize,
     });
     const handler = vi.fn(async () => ({ ok: true }));
     app.patch(
       '/admin/v1-rc.0/widgets/policies',
-      { config: { operation: operation.id }, schema: schemaOf(operation as AdminOperation) },
+      {
+        config: { operation: operation.id },
+        schema: schemaOf(operation as AdminOperation),
+      },
       handler
     );
 
@@ -849,7 +1039,11 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
     refuse = false;
     order.length = 0;
     expect((await patch(app)).statusCode).toBe(200);
-    expect(order).toEqual([`preauthorize ${operation.id}`, 'loadState', 'authorize']);
+    expect(order).toEqual([
+      `preauthorize ${operation.id}`,
+      'loadState',
+      'authorize',
+    ]);
   });
 
   it('carries the digest of a binary body, which cannot be frozen', async () => {
@@ -863,7 +1057,9 @@ describe('the state version, If-Match and the authorization stage (#508)', () =>
       payload: bytes,
     });
     expect(response.statusCode).toBe(200);
-    expect(seen[0]?.bodyDigest).toBe(createHash('sha256').update(bytes).digest('base64url'));
+    expect(seen[0]?.bodyDigest).toBe(
+      createHash('sha256').update(bytes).digest('base64url')
+    );
     expect((await patch(instance)).statusCode).toBe(200);
     expect(seen[1]?.bodyDigest).toBeNull();
   });

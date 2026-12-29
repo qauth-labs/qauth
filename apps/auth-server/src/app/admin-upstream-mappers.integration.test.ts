@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -52,7 +55,10 @@ const WRITE_SCOPES = 'qauth:admin:read qauth:admin:write';
 const MERGE_PATCH = 'application/merge-patch+json';
 const PROVIDER = 'oidc_corp';
 const OTHER_PROVIDER = 'oidc_partner';
-const PERMISSIONS = ['upstreamProviders.mappers.read', 'upstreamProviders.mappers.security'];
+const PERMISSIONS = [
+  'upstreamProviders.mappers.read',
+  'upstreamProviders.mappers.security',
+];
 
 /** The fields of the realm's user profile schema. */
 const FIELDS = ['department', 'team'];
@@ -66,7 +72,11 @@ const profileField = (name: string) => ({
   validators: [],
 });
 
-const DEPARTMENT = { claim: ['org', 'unit'], attribute: 'department', transform: 'trim' };
+const DEPARTMENT = {
+  claim: ['org', 'unit'],
+  attribute: 'department',
+  transform: 'trim',
+};
 const BODY = { name: 'Department', definition: DEPARTMENT };
 
 interface AdminUpstreamMapperBody {
@@ -89,7 +99,10 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, await generateJwtPem()), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, await generateJwtPem()),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -107,7 +120,8 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
     const row = await booted.app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!row?.issuer) throw new Error('default realm missing');
@@ -140,12 +154,17 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     scope = ALL_ADMIN_SCOPES
   ) {
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
       role:
-        typeof role === 'string' ? { kind: 'built-in', name: role } : { kind: 'custom', ...role },
+        typeof role === 'string'
+          ? { kind: 'built-in', name: role }
+          : { kind: 'custom', ...role },
       targetRealmId: realm.id,
       createdBy: null,
     });
@@ -155,22 +174,32 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /** A second realm, which the admins of the default realm hold nothing on. */
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
-    const { realm: created } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
-      host
-    );
+    const { realm: created } =
+      await app().repositories.realms.createWithPrimaryHost(
+        {
+          name: `other-${randomUUID()}`,
+          issuer: `https://${host}`,
+          enabled: true,
+        },
+        host
+      );
     return created.id;
   }
 
   const mappersPath = (provider = PROVIDER) =>
     `/admin/v1-rc.0/realms/${realm.id}/upstream-providers/${provider}/mappers`;
-  const mapperPath = (id: string, provider = PROVIDER) => `${mappersPath(provider)}/${id}`;
+  const mapperPath = (id: string, provider = PROVIDER) =>
+    `${mappersPath(provider)}/${id}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -185,7 +214,9 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -220,7 +251,11 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -234,12 +269,17 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     params: Record<string, string>,
     body?: unknown
   ): Promise<LightMyRequestResponse> {
-    return send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, requester.token, {
-      operation,
-      params,
-      ...(body === undefined ? {} : { body }),
-      reason: 'The operator asked for it in ticket OPS-713.',
-    });
+    return send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      requester.token,
+      {
+        operation,
+        params,
+        ...(body === undefined ? {} : { body }),
+        reason: 'The operator asked for it in ticket OPS-713.',
+      }
+    );
   }
 
   /** The generic provider `type` of `realmId`. */
@@ -266,15 +306,19 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
 
   /** The names of the provider's mappers in the realm, in the order they apply. */
   async function mapperNames(realmId = realm.id): Promise<string[]> {
-    const rows = await app().repositories.upstreamProviderMappers.listByProvider(realmId, {
-      providerType: PROVIDER,
-    });
+    const rows =
+      await app().repositories.upstreamProviderMappers.listByProvider(realmId, {
+        providerType: PROVIDER,
+      });
     return rows.map((row) => row.name);
   }
 
   /** A deletion of the mapper, naming `etag` in If-Match. */
   const deleteMapper = (id: string, by: Admin, etag: string, headers = {}) =>
-    send('DELETE', mapperPath(id), by.token, undefined, { 'if-match': etag, ...headers });
+    send('DELETE', mapperPath(id), by.token, undefined, {
+      'if-match': etag,
+      ...headers,
+    });
 
   // -------------------------------------------------------------------------
 
@@ -296,21 +340,36 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       const listed = await send('GET', mappersPath(), writer.token);
       expect(listed.statusCode, listed.body).toBe(200);
       const refused = [
-        await send('POST', mappersPath(), writer.token, { ...BODY, name: 'Unit' }),
+        await send('POST', mappersPath(), writer.token, {
+          ...BODY,
+          name: 'Unit',
+        }),
         await patchMapper(stored.id, writer, { name: 'Unit' }, '"1"'),
         await deleteMapper(stored.id, writer, '"1"'),
-        await fileApproval(writer, 'upstreamProviders.mappers.create', params, BODY),
+        await fileApproval(
+          writer,
+          'upstreamProviders.mappers.create',
+          params,
+          BODY
+        ),
       ];
       for (const response of refused) {
         expect(response.statusCode, response.body).toBe(403);
-        expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-        expect(response.headers['www-authenticate']).toContain('qauth:admin:security');
+        expect(response.headers['www-authenticate']).toContain(
+          'error="insufficient_scope"'
+        );
+        expect(response.headers['www-authenticate']).toContain(
+          'qauth:admin:security'
+        );
       }
     }
     expect(
-      await app().repositories.upstreamProviderMappers.listByProvider(realm.id, {
-        providerType: PROVIDER,
-      })
+      await app().repositories.upstreamProviderMappers.listByProvider(
+        realm.id,
+        {
+          providerType: PROVIDER,
+        }
+      )
     ).toEqual([stored]);
   });
 
@@ -318,14 +377,28 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     const stored = await storedMapper();
     const securityAdmin = await adminWith('security-admin');
     const params = { provider: PROVIDER };
-    for (const attribute of ['sub', 'email', 'roles', 'groups', 'emailVerified']) {
+    for (const attribute of [
+      'sub',
+      'email',
+      'roles',
+      'groups',
+      'emailVerified',
+    ]) {
       const definition = { claim: ['x'], attribute };
       const answers = [
-        await send('POST', mappersPath(), securityAdmin.token, { name: 'Refused', definition }),
-        await fileApproval(securityAdmin, 'upstreamProviders.mappers.create', params, {
+        await send('POST', mappersPath(), securityAdmin.token, {
           name: 'Refused',
           definition,
         }),
+        await fileApproval(
+          securityAdmin,
+          'upstreamProviders.mappers.create',
+          params,
+          {
+            name: 'Refused',
+            definition,
+          }
+        ),
         await patchMapper(stored.id, securityAdmin, { definition }, '"1"'),
       ];
       for (const response of answers) {
@@ -352,14 +425,20 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     const definition = { claim: ['cost_centre'], attribute: 'costCentre' };
     const body = { name: 'Cost centre', definition };
 
-    const created = await send('POST', mappersPath(), securityAdmin.token, body, {
-      'qauth-approval': await fileAndApprove(
-        securityAdmin,
-        'upstreamProviders.mappers.create',
-        { provider: PROVIDER },
-        body
-      ),
-    });
+    const created = await send(
+      'POST',
+      mappersPath(),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': await fileAndApprove(
+          securityAdmin,
+          'upstreamProviders.mappers.create',
+          { provider: PROVIDER },
+          body
+        ),
+      }
+    );
     expect(created.statusCode, created.body).toBe(422);
     expect(created.body).toContain('/definition/attribute');
 
@@ -383,9 +462,18 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
 
     const answers = [
       await send('GET', mapperPath(foreign.id), securityAdmin.token),
-      await patchMapper(foreign.id, securityAdmin, { name: 'Taken over' }, '"1"'),
+      await patchMapper(
+        foreign.id,
+        securityAdmin,
+        { name: 'Taken over' },
+        '"1"'
+      ),
       await deleteMapper(foreign.id, securityAdmin, '"1"'),
-      await send('GET', mapperPath(own.id, OTHER_PROVIDER), securityAdmin.token),
+      await send(
+        'GET',
+        mapperPath(own.id, OTHER_PROVIDER),
+        securityAdmin.token
+      ),
       await send('GET', mappersPath('oidc_unknown'), securityAdmin.token),
       await send('GET', mappersPath('password'), securityAdmin.token),
       await fileApproval(securityAdmin, 'upstreamProviders.mappers.delete', {
@@ -415,7 +503,12 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       ),
     });
 
-    const unapproved = await send('POST', mappersPath(), securityAdmin.token, BODY);
+    const unapproved = await send(
+      'POST',
+      mappersPath(),
+      securityAdmin.token,
+      BODY
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
     const created = await send(
@@ -441,9 +534,14 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
     expect(taken.statusCode, taken.body).toBe(409);
 
     const listed = await send('GET', mappersPath(), securityAdmin.token);
-    expect(listed.json<{ items: AdminUpstreamMapperBody[] }>().items).toEqual([mapper]);
+    expect(listed.json<{ items: AdminUpstreamMapperBody[] }>().items).toEqual([
+      mapper,
+    ]);
 
-    const patch = { name: 'Team', definition: { claim: ['team'], attribute: 'team' } };
+    const patch = {
+      name: 'Team',
+      definition: { claim: ['team'], attribute: 'team' },
+    };
     const named = { mapperId: mapper.id };
     const stale = await patchMapper(mapper.id, securityAdmin, patch, '"7"');
     expect(stale.statusCode, stale.body).toBe(412);
@@ -455,7 +553,11 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       await approved('update', named, patch)
     );
     expect(changed.statusCode, changed.body).toBe(200);
-    expect(changed.json()).toMatchObject({ ...patch, id: mapper.id, version: 2 });
+    expect(changed.json()).toMatchObject({
+      ...patch,
+      id: mapper.id,
+      version: 2,
+    });
 
     const removed = await deleteMapper(
       mapper.id,
@@ -477,7 +579,9 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       [realm.id]
     );
     expect(audited.rows.map((row) => row.operation_id)).toEqual(operations);
-    const events = await app().dbPool.query<{ data: { operation: string; target: unknown } }>(
+    const events = await app().dbPool.query<{
+      data: { operation: string; target: unknown };
+    }>(
       `SELECT data FROM events WHERE realm_id = $1 AND type = $2 ORDER BY seq`,
       [realm.id, 'urn:qauth:event:admin.change_applied:v1-rc.0']
     );
@@ -485,6 +589,9 @@ describe("an upstream provider's mappers through the admin API (#713, real conta
       .map((row) => row.data)
       .filter((data) => data.operation.startsWith('upstreamProviders.'));
     expect(changes.map((data) => data.operation)).toEqual(operations);
-    expect(changes[0]?.target).toEqual({ type: 'upstream_provider_mapper', id: mapper.id });
+    expect(changes[0]?.target).toEqual({
+      type: 'upstream_provider_mapper',
+      id: mapper.id,
+    });
   });
 });

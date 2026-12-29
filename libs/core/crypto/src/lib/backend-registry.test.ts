@@ -17,19 +17,31 @@ describe('getSignatureBackend (runtime algorithm gating)', () => {
   });
 
   it('returns the ML-DSA-87 backend when it is enabled (#1198), gated on its own', () => {
-    expect(getSignatureBackend('ML-DSA-87', ['EdDSA', 'ML-DSA-87'])).toBe(mlDsa87Backend);
-    expect(getSignatureBackend('ML-DSA-87', ['ML-DSA-87']).algorithm).toBe('ML-DSA-87');
+    expect(getSignatureBackend('ML-DSA-87', ['EdDSA', 'ML-DSA-87'])).toBe(
+      mlDsa87Backend
+    );
+    expect(getSignatureBackend('ML-DSA-87', ['ML-DSA-87']).algorithm).toBe(
+      'ML-DSA-87'
+    );
     // Enabling one parameter set does not enable the other.
-    expect(() => getSignatureBackend('ML-DSA-87', ['EdDSA', 'ML-DSA-65'])).toThrow(/not enabled/);
-    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA', 'ML-DSA-87'])).toThrow(/not enabled/);
+    expect(() =>
+      getSignatureBackend('ML-DSA-87', ['EdDSA', 'ML-DSA-65'])
+    ).toThrow(/not enabled/);
+    expect(() =>
+      getSignatureBackend('ML-DSA-65', ['EdDSA', 'ML-DSA-87'])
+    ).toThrow(/not enabled/);
   });
 
   it('throws when ML-DSA-65 is requested but not enabled (fail-fast flag)', () => {
-    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA'])).toThrow(/not enabled/);
+    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA'])).toThrow(
+      /not enabled/
+    );
   });
 
   it('mentions SIGNING_ALGORITHM_MODE in the gating error so operators know the knob', () => {
-    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA'])).toThrow(/SIGNING_ALGORITHM_MODE/);
+    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA'])).toThrow(
+      /SIGNING_ALGORITHM_MODE/
+    );
   });
 
   it('rejects EdDSA — it has no byte-level backend (signed via the jose token layer)', () => {
@@ -70,7 +82,9 @@ describe('registerSignatureBackend (native-backend seam — #248 F11)', () => {
   });
 
   it('returns the built-in noble backend when nothing is registered', () => {
-    expect(getSignatureBackend('ML-DSA-65', ['ML-DSA-65'])).toBe(mlDsa65Backend);
+    expect(getSignatureBackend('ML-DSA-65', ['ML-DSA-65'])).toBe(
+      mlDsa65Backend
+    );
   });
 
   it('makes a registered backend selectable in place of the default', () => {
@@ -81,19 +95,26 @@ describe('registerSignatureBackend (native-backend seam — #248 F11)', () => {
   it('resetSignatureBackends() restores the built-in default', () => {
     registerSignatureBackend(stub);
     resetSignatureBackends();
-    expect(getSignatureBackend('ML-DSA-65', ['ML-DSA-65'])).toBe(mlDsa65Backend);
+    expect(getSignatureBackend('ML-DSA-65', ['ML-DSA-65'])).toBe(
+      mlDsa65Backend
+    );
   });
 
   it('registration does NOT bypass the operator allowlist (it is not an authz decision)', () => {
     registerSignatureBackend(stub);
     // SIGNING_ALGORITHM_MODE=ed25519: registering a backend must not smuggle
     // ML-DSA-65 into a deployment that has not enabled it.
-    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA'])).toThrow(/not enabled/);
+    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA'])).toThrow(
+      /not enabled/
+    );
   });
 
   it('refuses to register a backend for EdDSA (no byte-level slot exists)', () => {
     expect(() =>
-      registerSignatureBackend({ ...stub, algorithm: 'EdDSA' } as unknown as SignatureBackend)
+      registerSignatureBackend({
+        ...stub,
+        algorithm: 'EdDSA',
+      } as unknown as SignatureBackend)
     ).toThrow(/no byte-level SignatureBackend/);
   });
 });
@@ -133,27 +154,38 @@ describe('the SLH-DSA backend (#1247)', () => {
   it('goes through the operator allowlist like ML-DSA: no mode enables it yet', () => {
     // Every SIGNING_ALGORITHM_MODE of today, ML-DSA modes included, leaves it out.
     expect(() =>
-      getSignatureBackend('SLH-DSA-SHA2-128f', ['EdDSA', 'ES384', 'ML-DSA-65', 'ML-DSA-87'])
+      getSignatureBackend('SLH-DSA-SHA2-128f', [
+        'EdDSA',
+        'ES384',
+        'ML-DSA-65',
+        'ML-DSA-87',
+      ])
     ).toThrow(/not enabled/);
     // Enabling it does not enable ML-DSA either.
-    expect(() => getSignatureBackend('ML-DSA-87', ['SLH-DSA-SHA2-128f'])).toThrow(/not enabled/);
+    expect(() =>
+      getSignatureBackend('ML-DSA-87', ['SLH-DSA-SHA2-128f'])
+    ).toThrow(/not enabled/);
   });
 
   it('serves a registered SLH-DSA backend in place of the default, and reset restores it', () => {
     registerSignatureBackend(slhStub);
-    expect(getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f'])).toBe(slhStub);
+    expect(
+      getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f'])
+    ).toBe(slhStub);
     // It does not take an ML-DSA slot.
-    expect(getSignatureBackend('ML-DSA-65', ['ML-DSA-65'])).toBe(mlDsa65Backend);
-    resetSignatureBackends();
-    expect(getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f'])).toBe(
-      slhDsaSha2128fBackend
+    expect(getSignatureBackend('ML-DSA-65', ['ML-DSA-65'])).toBe(
+      mlDsa65Backend
     );
+    resetSignatureBackends();
+    expect(
+      getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f'])
+    ).toBe(slhDsaSha2128fBackend);
   });
 
   it('does not let registration bypass the allowlist', () => {
     registerSignatureBackend(slhStub);
-    expect(() => getSignatureBackend('SLH-DSA-SHA2-128f', ['ES384', 'ML-DSA-87'])).toThrow(
-      /not enabled/
-    );
+    expect(() =>
+      getSignatureBackend('SLH-DSA-SHA2-128f', ['ES384', 'ML-DSA-87'])
+    ).toThrow(/not enabled/);
   });
 });

@@ -28,11 +28,22 @@ const { id: flowId, walk } = flowWalks('core/realm-brand');
 const LOGOUT = stepUrn('logout_confirm');
 const LOGO = '/interaction/v1-rc.0/brand/logo/realm-logo';
 const OPEN = { name: stepUrn('identifier'), params: {}, heading: 'Sign in' };
-const FIXED = { name: LOGOUT, params: { [LOGOUT]: {} }, heading: 'Sign out of this account?' };
-const HEADINGS = ['ceremony.sign-in.identifier.heading', 'ceremony.logout.heading'] as const;
+const FIXED = {
+  name: LOGOUT,
+  params: { [LOGOUT]: {} },
+  heading: 'Sign out of this account?',
+};
+const HEADINGS = [
+  'ceremony.sign-in.identifier.heading',
+  'ceremony.logout.heading',
+] as const;
 
 /** The answer of the page of `step`, whose read carries the realm's `text` for its heading. */
-async function load(step: typeof OPEN | typeof FIXED, text: string | undefined, shows: string) {
+async function load(
+  step: typeof OPEN | typeof FIXED,
+  text: string | undefined,
+  shows: string
+) {
   const app = createTestApp(() =>
     json(200, {
       step: step.name,
@@ -42,7 +53,11 @@ async function load(step: typeof OPEN | typeof FIXED, text: string | undefined, 
       brand: { logo: { light: { url: LOGO, width: 120, height: 40 } } },
       ...(text === undefined
         ? {}
-        : { textOverrides: { en: Object.fromEntries(HEADINGS.map((key) => [key, text])) } }),
+        : {
+            textOverrides: {
+              en: Object.fromEntries(HEADINGS.map((key) => [key, text])),
+            },
+          }),
       expiresAt: '2030-01-01T00:00:00Z',
     })
   );
@@ -76,13 +91,24 @@ describe(`${flowId}, in the ceremony app`, () => {
   it.each([
     ['the realm wrote none', { text: 'none' }, OPEN, undefined],
     ['the display rule refuses it', { text: 'unfit' }, OPEN, undefined],
-    ['the page cannot format it', { text: 'unformattable' }, OPEN, 'Welcome {back'],
+    [
+      'the page cannot format it',
+      { text: 'unformattable' },
+      OPEN,
+      'Welcome {back',
+    ],
     ['the step takes none', { step: 'fixed' }, FIXED, undefined],
     // Were a read to carry one all the same, the page would not take it.
-    ['the step takes none and the read has one', { step: 'fixed' }, FIXED, 'Welcome back'],
+    [
+      'the step takes none and the read has one',
+      { step: 'fixed' },
+      FIXED,
+      'Welcome back',
+    ],
   ])("shows QAuth's message where %s", async (_case, given, step, text) => {
-    await walk({ given, events: ['LOAD_PAGE', 'DONE'], ends: 'page.qauth_text' }, () =>
-      load(step, text, step.heading)
+    await walk(
+      { given, events: ['LOAD_PAGE', 'DONE'], ends: 'page.qauth_text' },
+      () => load(step, text, step.heading)
     );
   });
 });

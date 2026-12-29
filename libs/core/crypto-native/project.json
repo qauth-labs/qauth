@@ -28,7 +28,10 @@
     "lint-native": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": ["cargo fmt --check", "cargo clippy --locked -- -D warnings"],
+        "commands": [
+          "cargo fmt --check",
+          "cargo clippy --locked -- -D warnings"
+        ],
         "parallel": false,
         "cwd": "libs/core/crypto-native"
       },

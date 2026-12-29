@@ -1,5 +1,8 @@
 import type { StepName, StepParams } from '@qauth-labs/server-step-grammar';
-import type { PasswordNormalization, PasswordRejectionReason } from '@qauth-labs/shared-validation';
+import type {
+  PasswordNormalization,
+  PasswordRejectionReason,
+} from '@qauth-labs/shared-validation';
 
 /**
  * THE ENGINE'S PORTS: everything the sign-in engine reads or calls, as
@@ -23,7 +26,11 @@ export type FactorType = (typeof FACTOR_TYPES)[number];
  * keyed on the account rather than the identifier: only a holder of the
  * first factor reaches one.
  */
-export const LADDER_COUNTERS = [...FACTOR_TYPES, 'email_code', 'recovery_code'] as const;
+export const LADDER_COUNTERS = [
+  ...FACTOR_TYPES,
+  'email_code',
+  'recovery_code',
+] as const;
 export type LadderCounter = (typeof LADDER_COUNTERS)[number];
 
 /**
@@ -189,7 +196,10 @@ export type ProfileSaveOutcome =
  */
 export interface AccountProfiles {
   /** The details of an account a factor proved, or that this transaction created. */
-  read(input: { readonly realmId: string; readonly userId: string }): Promise<AccountProfileForm>;
+  read(input: {
+    readonly realmId: string;
+    readonly userId: string;
+  }): Promise<AccountProfileForm>;
   /**
    * Whether an account of the realm needs a value only the person can give:
    * a required field they edit. Read before a registration creates one, on a
@@ -264,7 +274,10 @@ export interface AccountDirectory {
    * realm, or `null` when none does. `identifier` is already checked and
    * normalised.
    */
-  findByIdentifier(realmId: string, identifier: string): Promise<SignInCandidate | null>;
+  findByIdentifier(
+    realmId: string,
+    identifier: string
+  ): Promise<SignInCandidate | null>;
   /** The account of a user a factor proved, every factor included, or `null` when the realm has none. */
   findByUserId(realmId: string, userId: string): Promise<SignInAccount | null>;
 }
@@ -431,7 +444,10 @@ export type NewPasswordCheck =
       readonly normalization: PasswordNormalization;
     }
   /** Refused, with every reason found, in the order checked. */
-  | { readonly kind: 'rejected'; readonly reasons: readonly PasswordRejectionReason[] };
+  | {
+      readonly kind: 'rejected';
+      readonly reasons: readonly PasswordRejectionReason[];
+    };
 
 /** What replacing a password found. */
 export type PasswordReplacement =
@@ -534,7 +550,10 @@ export interface AccountRegistrations {
    * client's `hosted_flows`, a native client's `first_party_policy.flows`)
    * listing `register`. Read on every round of a registration.
    */
-  allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean>;
+  allowed(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<boolean>;
   /**
    * Whether a registration of this realm and client must pass a bot
    * challenge before its address is asked for (#643; ADR-017 Decision 7,
@@ -650,7 +669,10 @@ export type AccountResetOutcome =
    * subject's (`subject_mismatch`), or the user is disabled
    * (`account_disabled`). The transaction ends.
    */
-  | { readonly kind: 'refused'; readonly reason: 'account_disabled' | 'subject_mismatch' };
+  | {
+      readonly kind: 'refused';
+      readonly reason: 'account_disabled' | 'subject_mismatch';
+    };
 
 /** One reset's write (#642): the account, its address and the new password. */
 export interface AccountReset {
@@ -679,7 +701,10 @@ export interface AccountResets {
    * endpoint, a `first_party_policy.flows` that lists `reset`. Read on every
    * round of a reset, and before the password step offers one.
    */
-  allowed(input: { readonly realmId: string; readonly clientId: string }): Promise<boolean>;
+  allowed(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<boolean>;
   /**
    * Replace the password of `userId`, whose mailbox (and every other
    * authenticator it holds) the transaction proved. In one database
@@ -774,7 +799,9 @@ export interface RecoveryCodes {
    * a password change or a credential's removal ended the sign-in while its
    * round ran: nothing is written, and the transaction ends.
    */
-  issue(input: RecoveryCodeAccount): Promise<RecoveryCodeSet | null | 'reset_since'>;
+  issue(
+    input: RecoveryCodeAccount
+  ): Promise<RecoveryCodeSet | null | 'reset_since'>;
   /**
    * Take `code`, as the person typed it, if it is an unused code of the
    * account's set: it is marked used in the write that takes it, so it works
@@ -782,7 +809,10 @@ export interface RecoveryCodes {
    * the same however many codes are left.
    */
   redeem(
-    input: RecoveryCodeAccount & { readonly clientId: string; readonly code: string }
+    input: RecoveryCodeAccount & {
+      readonly clientId: string;
+      readonly code: string;
+    }
   ): Promise<RecoveryCodeRedemption>;
   /**
    * A wrong code counted at or past the recovery-code ladder's hard ceiling,
@@ -797,7 +827,9 @@ export interface RecoveryCodes {
    * meanwhile (another sign-in, a regeneration): the codes the person saved
    * no longer work, and nothing is confirmed.
    */
-  confirm(input: RecoveryCodeAccount & { readonly setId: string }): Promise<boolean>;
+  confirm(
+    input: RecoveryCodeAccount & { readonly setId: string }
+  ): Promise<boolean>;
   /**
    * The account `code`, as the person typed it, is an unused code of, when
    * that account's set can be found by the code alone (#655): only the
@@ -814,7 +846,12 @@ export interface RecoveryCodes {
 }
 
 /** How a realm or a client sets MFA (ADR-020): off, optional, required, or required for admins. */
-export const MFA_MODES = ['off', 'optional', 'required', 'required_for_admins'] as const;
+export const MFA_MODES = [
+  'off',
+  'optional',
+  'required',
+  'required_for_admins',
+] as const;
 export type MfaMode = (typeof MFA_MODES)[number];
 
 /**
@@ -823,7 +860,12 @@ export type MfaMode = (typeof MFA_MODES)[number];
  * `upstream`; `wallet` is the Interaction API's own step, which reads the
  * same policy.
  */
-export const SIGN_IN_METHODS = ['password', 'passkey', 'wallet', 'upstream'] as const;
+export const SIGN_IN_METHODS = [
+  'password',
+  'passkey',
+  'wallet',
+  'upstream',
+] as const;
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
 
 /** A realm's sign-in policy (ADR-020 §2 B): its `signIn` policy group. */
@@ -866,7 +908,10 @@ export interface SignInPolicy {
  * A read that throws refuses the round.
  */
 export interface SignInPolicyReader {
-  read(input: { readonly realmId: string; readonly clientId: string }): Promise<SignInPolicy>;
+  read(input: {
+    readonly realmId: string;
+    readonly clientId: string;
+  }): Promise<SignInPolicy>;
 }
 
 /**
@@ -1092,7 +1137,10 @@ export type AddressVerification =
    * address names no password credential of the subject (`subject_mismatch`).
    * The transaction ends.
    */
-  | { readonly kind: 'refused'; readonly reason: 'account_disabled' | 'subject_mismatch' };
+  | {
+      readonly kind: 'refused';
+      readonly reason: 'account_disabled' | 'subject_mismatch';
+    };
 
 /** Where the engine marks an address verified: its only write to an account. */
 export interface AddressVerifier {
@@ -1330,7 +1378,8 @@ export interface TotpEnrolmentStart {
 /** What a first code answered to the set-up step is to its new secret (#653). */
 export type TotpSetupCheck =
   /** Valid for `step`, which becomes the bound TOTP's last accepted step. */
-  { readonly kind: 'valid'; readonly step: number } | { readonly kind: 'refused' };
+  | { readonly kind: 'valid'; readonly step: number }
+  | { readonly kind: 'refused' };
 
 /** What binding a new secret to an account found (#653). */
 export type TotpBinding =
@@ -1375,10 +1424,15 @@ export interface TotpCredentials {
     input: TotpAccount & { readonly clientId: string; readonly code: string }
   ): Promise<TotpVerification>;
   /** Draw a new secret for the set-up step, sealed at once, with how it is shown. */
-  start(input: TotpAccount & { readonly identifier: string }): Promise<TotpEnrolmentStart>;
+  start(
+    input: TotpAccount & { readonly identifier: string }
+  ): Promise<TotpEnrolmentStart>;
   /** Show a secret {@link start} sealed again, for a round that offers the step again. */
   display(
-    input: TotpAccount & { readonly identifier: string; readonly sealed: string }
+    input: TotpAccount & {
+      readonly identifier: string;
+      readonly sealed: string;
+    }
   ): Promise<TotpDisplay>;
   /** Check a first code against a sealed secret, without binding it. */
   check(
@@ -1414,7 +1468,9 @@ export interface TotpCredentials {
    * notice off (ADR-020 "Emails"). A failure here is reported and changes no
    * answer.
    */
-  failedAfterPassword(input: TotpAccount & { readonly clientId: string }): Promise<void>;
+  failedAfterPassword(
+    input: TotpAccount & { readonly clientId: string }
+  ): Promise<void>;
 }
 
 /** The engine's clock: `now` in epoch milliseconds, and a wait. */

@@ -65,16 +65,30 @@ const JAVASCRIPT_TYPES = new Set([
 function runs(type: string | undefined): boolean {
   if (type === undefined) return true;
   const value = type.trim().toLowerCase();
-  return value === '' || value === 'module' || value === 'importmap' || JAVASCRIPT_TYPES.has(value);
+  return (
+    value === '' ||
+    value === 'module' ||
+    value === 'importmap' ||
+    JAVASCRIPT_TYPES.has(value)
+  );
 }
 
-const URL_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'xlink:href']);
+const URL_ATTRIBUTES = new Set([
+  'href',
+  'src',
+  'action',
+  'formaction',
+  'xlink:href',
+]);
 const NOT_A_FILE = /^\s*(?:data|blob|javascript):/i;
 
 interface Node {
   readonly nodeName: string;
   readonly tagName?: string;
-  readonly attrs?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
+  readonly attrs?: ReadonlyArray<{
+    readonly name: string;
+    readonly value: string;
+  }>;
   readonly childNodes?: readonly Node[];
   readonly content?: Node;
   readonly value?: string;
@@ -101,19 +115,24 @@ export function listInlineCode(html: string): PageCode {
       const attrs = node.attrs ?? [];
       const attr = (name: string) => attrs.find((a) => a.name === name)?.value;
       for (const { name, value } of attrs) {
-        if (/^on/i.test(name)) scripts.push(entry('event-handler', `${tag}[${name}]`, value));
-        else if (name === 'style') styles.push(entry('style-attribute', `${tag}[style]`, value));
+        if (/^on/i.test(name))
+          scripts.push(entry('event-handler', `${tag}[${name}]`, value));
+        else if (name === 'style')
+          styles.push(entry('style-attribute', `${tag}[style]`, value));
         else if (URL_ATTRIBUTES.has(name) && /^\s*javascript:/i.test(value)) {
           scripts.push(entry('javascript-url', `${tag}[${name}]`, value));
         }
       }
       if (tag === 'script' && runs(attr('type'))) {
         const src = attr('src');
-        if (src === undefined) scripts.push(entry('inline-script', 'script', textOf(node)));
-        else if (NOT_A_FILE.test(src)) scripts.push(entry('script-url', 'script[src]', src));
+        if (src === undefined)
+          scripts.push(entry('inline-script', 'script', textOf(node)));
+        else if (NOT_A_FILE.test(src))
+          scripts.push(entry('script-url', 'script[src]', src));
         else scriptFiles.push(src);
       }
-      if (tag === 'style') styles.push(entry('style-element', 'style', textOf(node)));
+      if (tag === 'style')
+        styles.push(entry('style-element', 'style', textOf(node)));
     }
     for (const child of node.childNodes ?? []) visit(child);
     if (node.content) visit(node.content);

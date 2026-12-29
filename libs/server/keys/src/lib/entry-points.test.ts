@@ -34,7 +34,9 @@ describe('package entry points', () => {
   });
 
   it('shares no export between the two', () => {
-    const shared = Object.keys(custody).filter((name) => Object.hasOwn(publicEntry, name));
+    const shared = Object.keys(custody).filter((name) =>
+      Object.hasOwn(publicEntry, name)
+    );
     expect(shared).toEqual([]);
   });
 

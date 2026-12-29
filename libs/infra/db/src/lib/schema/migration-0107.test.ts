@@ -47,20 +47,29 @@ describe('migration 0107 (the management API allowlist)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0106', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0106_required_action_jobs');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0106_required_action_jobs'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -102,7 +111,9 @@ describe('migration 0107 (the management API allowlist)', () => {
     // grants a sign-in at the browser gives.
     const check = statements[1];
     expect(check).toContain('"oauth_clients"."first_party_profile" IS NULL');
-    expect(check).toContain(`"oauth_clients"."grant_types" ? 'authorization_code'`);
+    expect(check).toContain(
+      `"oauth_clients"."grant_types" ? 'authorization_code'`
+    );
     expect(check).toContain(
       `"oauth_clients"."grant_types" <@ '["authorization_code", "refresh_token"]'::jsonb`
     );

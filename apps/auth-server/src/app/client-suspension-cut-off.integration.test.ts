@@ -47,9 +47,12 @@ const SCOPES = ['openid', 'email'];
 const EMAIL = 'cut-off-owner@example.test';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const RESOURCE_SERVER_ID = 'cut-off-resource-server';
-const RESOURCE_SERVER_SECRET = 'cut-off-resource-server-secret-of-sufficient-length';
+const RESOURCE_SERVER_SECRET =
+  'cut-off-resource-server-secret-of-sufficient-length';
 const DB_LIB = path.resolve(process.cwd(), 'libs/infra/db');
-const TSX_CLI = createRequire(path.join(DB_LIB, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(DB_LIB, 'package.json')).resolve(
+  'tsx/cli'
+);
 const REFUSAL = 'issued_before_client_suspension';
 
 /** What a signed-in browser and its client hold. */
@@ -68,7 +71,9 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -111,11 +116,18 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
       enabled: true,
       requirePkce: true,
     });
-    await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+    await app.repositories.oauthConsents.upsertGrant(
+      realm.id,
+      userId,
+      client.id,
+      SCOPES
+    );
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: RESOURCE_SERVER_ID,
-      clientSecretHash: await app.passwordHasher.hashPassword(RESOURCE_SERVER_SECRET),
+      clientSecretHash: await app.passwordHasher.hashPassword(
+        RESOURCE_SERVER_SECRET
+      ),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Cut-off resource server',
       redirectUris: [],
@@ -145,8 +157,11 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
       headers: { cookie },
     });
     expect(response.statusCode).toBe(302);
-    const code = new URL(response.headers['location'] as string).searchParams.get('code');
-    if (code === null) throw new Error(`no code in ${response.headers['location']}`);
+    const code = new URL(
+      response.headers['location'] as string
+    ).searchParams.get('code');
+    if (code === null)
+      throw new Error(`no code in ${response.headers['location']}`);
     return { code, verifier: pkce.verifier };
   }
 
@@ -178,7 +193,10 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   }
 
   /** Use `refreshToken` as the public client. */
-  function refresh(app: FastifyInstance, refreshToken: string): Promise<LightMyRequestResponse> {
+  function refresh(
+    app: FastifyInstance,
+    refreshToken: string
+  ): Promise<LightMyRequestResponse> {
     return tokenRequest(app, {
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
@@ -187,11 +205,21 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   }
 
   /** Run the code flow with `cookie`: what the client holds. */
-  async function obtainTokens(app: FastifyInstance, cookie: string): Promise<Held> {
+  async function obtainTokens(
+    app: FastifyInstance,
+    cookie: string
+  ): Promise<Held> {
     const tokens = await redeem(app, await obtainCode(app, cookie));
     expect(tokens.statusCode, tokens.body).toBe(200);
-    const body = tokens.json() as { access_token: string; refresh_token: string };
-    return { cookie, accessToken: body.access_token, refreshToken: body.refresh_token };
+    const body = tokens.json() as {
+      access_token: string;
+      refresh_token: string;
+    };
+    return {
+      cookie,
+      accessToken: body.access_token,
+      refreshToken: body.refresh_token,
+    };
   }
 
   /** Sign in on the hosted page, then run the code flow. */
@@ -201,11 +229,14 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   }
 
   /** Suspend the client or lift its suspension as an operator does by hand. */
-  async function setSuspendedByHand(app: FastifyInstance, suspended: boolean): Promise<void> {
-    await app.dbPool.query('UPDATE oauth_clients SET suspended = $1 WHERE client_id = $2', [
-      suspended,
-      CLIENT_ID,
-    ]);
+  async function setSuspendedByHand(
+    app: FastifyInstance,
+    suspended: boolean
+  ): Promise<void> {
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET suspended = $1 WHERE client_id = $2',
+      [suspended, CLIENT_ID]
+    );
   }
 
   /** Run the `db:suspend-oauth-client` operator tool as an operator does: its exit code. */
@@ -222,7 +253,10 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
       ],
       {
         cwd: DB_LIB,
-        env: { PATH: process.env['PATH'] ?? '', DATABASE_URL: infra.postgres.connectionString },
+        env: {
+          PATH: process.env['PATH'] ?? '',
+          DATABASE_URL: infra.postgres.connectionString,
+        },
         stdio: 'ignore',
       }
     );
@@ -233,10 +267,11 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   }
 
   async function notValidBefore(app: FastifyInstance): Promise<number | null> {
-    const { rows } = await app.dbPool.query<{ not_valid_before: string | null }>(
-      'SELECT not_valid_before FROM oauth_clients WHERE client_id = $1',
-      [CLIENT_ID]
-    );
+    const { rows } = await app.dbPool.query<{
+      not_valid_before: string | null;
+    }>('SELECT not_valid_before FROM oauth_clients WHERE client_id = $1', [
+      CLIENT_ID,
+    ]);
     const value = rows[0]?.not_valid_before;
     return value === null || value === undefined ? null : Number(value);
   }
@@ -247,7 +282,9 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
    * because it falls within the margin.
    */
   async function waitPastMargin(): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
+    await new Promise((resolve) =>
+      setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100)
+    );
   }
 
   /**
@@ -258,12 +295,16 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   async function waitPastSuspension(app: FastifyInstance): Promise<void> {
     const suspendedAt = await notValidBefore(app);
     if (suspendedAt === null) throw new Error('the client was never suspended');
-    const wait = suspendedAt + NOT_VALID_BEFORE_MARGIN_MS + 1000 + 50 - Date.now();
+    const wait =
+      suspendedAt + NOT_VALID_BEFORE_MARGIN_MS + 1000 + 50 - Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   }
 
   /** Disable or enable the realm by hand, the only way there is, and drop the resolver's cache of it. */
-  async function setRealmEnabled(app: FastifyInstance, enabled: boolean): Promise<void> {
+  async function setRealmEnabled(
+    app: FastifyInstance,
+    enabled: boolean
+  ): Promise<void> {
     await app.dbPool.query('UPDATE realms SET enabled = $1 WHERE name = $2', [
       enabled,
       E2E_REALM_NAME,
@@ -272,7 +313,10 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   }
 
   /** `POST /oauth/introspect` by the resource server: the `active` member. */
-  async function introspect(app: FastifyInstance, accessToken: string): Promise<unknown> {
+  async function introspect(
+    app: FastifyInstance,
+    accessToken: string
+  ): Promise<unknown> {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/introspect',
@@ -288,7 +332,10 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   }
 
   /** `GET /oauth/userinfo` with `accessToken`: the status. */
-  async function userinfoStatus(app: FastifyInstance, accessToken: string): Promise<number> {
+  async function userinfoStatus(
+    app: FastifyInstance,
+    accessToken: string
+  ): Promise<number> {
     const response = await app.inject({
       method: 'GET',
       url: '/oauth/userinfo',
@@ -298,7 +345,10 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
   }
 
   /** The `reason` of every event of `type`, in the order they were recorded. */
-  async function reasonsOf(app: FastifyInstance, type: string): Promise<unknown[]> {
+  async function reasonsOf(
+    app: FastifyInstance,
+    type: string
+  ): Promise<unknown[]> {
     const { rows } = await app.dbPool.query<{ data: Record<string, unknown> }>(
       'SELECT data FROM events WHERE type = $1 ORDER BY seq',
       [type]
@@ -316,8 +366,13 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
       expect(await userinfoStatus(app, held.accessToken)).toBe(200);
 
       if (suspended) await setSuspendedByHand(app, true);
-      await app.dbPool.query('DELETE FROM oauth_clients WHERE client_id = $1', [CLIENT_ID]);
-      expect(await introspect(app, held.accessToken), `suspended: ${suspended}`).toBe(false);
+      await app.dbPool.query('DELETE FROM oauth_clients WHERE client_id = $1', [
+        CLIENT_ID,
+      ]);
+      expect(
+        await introspect(app, held.accessToken),
+        `suspended: ${suspended}`
+      ).toBe(false);
       expect(await userinfoStatus(app, held.accessToken)).toBe(401);
     }
   });
@@ -339,7 +394,9 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
     const refreshed = await refresh(app, held.refreshToken);
     expect(refreshed.statusCode).toBe(400);
     expect(refreshed.json()).toMatchObject({ error: 'invalid_grant' });
-    const { rows: tokens } = await app.dbPool.query<{ revoked_reason: string | null }>(
+    const { rows: tokens } = await app.dbPool.query<{
+      revoked_reason: string | null;
+    }>(
       `SELECT revoked_reason FROM refresh_tokens
         WHERE oauth_client_id = (SELECT id FROM oauth_clients WHERE client_id = $1)`,
       [CLIENT_ID]
@@ -349,15 +406,14 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
     const redeemed = await redeem(app, pending);
     expect(redeemed.statusCode).toBe(400);
     expect(redeemed.json()).toMatchObject({ error: 'invalid_grant' });
-    expect(await reasonsOf(app, 'urn:qauth:event:token.request_failed:v1-rc.0')).toEqual([
-      REFUSAL,
-      REFUSAL,
-    ]);
+    expect(
+      await reasonsOf(app, 'urn:qauth:event:token.request_failed:v1-rc.0')
+    ).toEqual([REFUSAL, REFUSAL]);
 
     expect(await introspect(app, held.accessToken)).toBe(false);
-    expect(await reasonsOf(app, 'urn:qauth:event:token.introspection_failed:v1-rc.0')).toEqual([
-      REFUSAL,
-    ]);
+    expect(
+      await reasonsOf(app, 'urn:qauth:event:token.introspection_failed:v1-rc.0')
+    ).toEqual([REFUSAL]);
     expect(await userinfoStatus(app, held.accessToken)).toBe(401);
     // The refusal is for good: the token stays refused, as a revoked one.
     expect((await refresh(app, held.refreshToken)).statusCode).toBe(400);
@@ -410,9 +466,10 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
     let pending: { code: string; verifier: string } | undefined;
     try {
       await operator.query('BEGIN');
-      await operator.query('UPDATE oauth_clients SET suspended = true WHERE client_id = $1', [
-        CLIENT_ID,
-      ]);
+      await operator.query(
+        'UPDATE oauth_clients SET suspended = true WHERE client_id = $1',
+        [CLIENT_ID]
+      );
       // Until the commit every other transaction reads the client as not
       // suspended: authorize issues it a code, past the margin of the time
       // the row changed.
@@ -433,7 +490,9 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
     const redeemed = await redeem(app, pending);
     expect(redeemed.statusCode).toBe(400);
     expect(redeemed.json()).toMatchObject({ error: 'invalid_grant' });
-    expect(await reasonsOf(app, 'urn:qauth:event:token.request_failed:v1-rc.0')).toEqual([REFUSAL]);
+    expect(
+      await reasonsOf(app, 'urn:qauth:event:token.request_failed:v1-rc.0')
+    ).toEqual([REFUSAL]);
   }, 60_000);
 
   it('brings back what a realm held when it is enabled again: disabling a realm is a pause', async () => {
@@ -469,12 +528,14 @@ describe('a lifted client suspension brings back nothing it held; a realm enable
     const held = await signInAndObtainTokens(app);
     await waitPastMargin();
 
-    await app.dbPool.query('UPDATE oauth_clients SET enabled = false WHERE client_id = $1', [
-      CLIENT_ID,
-    ]);
-    await app.dbPool.query('UPDATE oauth_clients SET enabled = true WHERE client_id = $1', [
-      CLIENT_ID,
-    ]);
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET enabled = false WHERE client_id = $1',
+      [CLIENT_ID]
+    );
+    await app.dbPool.query(
+      'UPDATE oauth_clients SET enabled = true WHERE client_id = $1',
+      [CLIENT_ID]
+    );
 
     expect(await notValidBefore(app)).toBeNull();
     expect((await refresh(app, held.refreshToken)).statusCode).toBe(200);

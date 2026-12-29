@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { MAX_UPSTREAM_CLIENT_ID_LENGTH, MAX_UPSTREAM_CLIENT_SECRET_LENGTH } from '../lib/config';
+import {
+  MAX_UPSTREAM_CLIENT_ID_LENGTH,
+  MAX_UPSTREAM_CLIENT_SECRET_LENGTH,
+} from '../lib/config';
 import { createUpstreamOidcPresetMethod } from '../lib/upstream-oidc-preset';
 
 /**
@@ -86,7 +89,8 @@ export function examplePresetPackage(): {
  * whose issuer a member of its config shapes, as a multi-tenant provider's
  * does.
  */
-export const EXAMPLE_TENANT_PRESET_PACKAGE = '@qauth-labs/plugin-example-tenant-idp';
+export const EXAMPLE_TENANT_PRESET_PACKAGE =
+  '@qauth-labs/plugin-example-tenant-idp';
 
 /** The tenant preset's AuthMethod id. */
 export const EXAMPLE_TENANT_PRESET_ID = 'example-tenant-idp';
@@ -110,7 +114,9 @@ export const exampleTenantPresetConfigSchema = z.strictObject({
   tokenEndpoint: z.url().max(2048).optional(),
 });
 
-export type ExampleTenantPresetConfig = z.output<typeof exampleTenantPresetConfigSchema>;
+export type ExampleTenantPresetConfig = z.output<
+  typeof exampleTenantPresetConfigSchema
+>;
 
 /** The tenant's issuer: a path of the provider's one origin. */
 export function exampleTenantIssuer(tenant: string): string {

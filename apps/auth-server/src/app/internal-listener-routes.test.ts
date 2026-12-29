@@ -13,10 +13,17 @@ import { generateKeyPairSync } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 
 import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { createInternalPki, type TlsFileDirectory, writeTlsFiles } from '../testing/internal-pki';
+import {
+  createInternalPki,
+  type TlsFileDirectory,
+  writeTlsFiles,
+} from '../testing/internal-pki';
 import { createInternalClient, type InternalClient } from './internal/client';
 import type { InternalRouteModule } from './internal/route-manifest';
 
@@ -53,11 +60,14 @@ function concretePath(url: string): string {
 }
 
 /** Each method of each route, with a concrete path. */
-function requests(routes: readonly RouteOptions[]): Array<{ method: string; path: string }> {
+function requests(
+  routes: readonly RouteOptions[]
+): Array<{ method: string; path: string }> {
   return routes.flatMap((route) =>
-    [route.method]
-      .flat()
-      .map((method) => ({ method: String(method), path: concretePath(route.url) }))
+    [route.method].flat().map((method) => ({
+      method: String(method),
+      path: concretePath(route.url),
+    }))
   );
 }
 
@@ -72,8 +82,12 @@ beforeAll(async () => {
     NODE_ENV: 'test',
     SERVICE_ROLES: 'api,signer',
     JWT_ISSUER: 'https://auth.example.com',
-    JWT_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
-    JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    JWT_PUBLIC_KEY: publicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString(),
+    JWT_PRIVATE_KEY: privateKey
+      .export({ type: 'pkcs8', format: 'pem' })
+      .toString(),
     INTERNAL_TLS_CERT_PATH: tlsDirectory.files.certPath,
     INTERNAL_TLS_KEY_PATH: tlsDirectory.files.keyPath,
     INTERNAL_TLS_CA_PATH: tlsDirectory.files.caPath,
@@ -115,7 +129,9 @@ beforeAll(async () => {
   // As `main.ts` builds it.
   const plan = internalListenerPlan(env);
   if (!plan.serves || plan.tls === undefined || plan.problems.length > 0) {
-    throw new Error(`the plan does not serve mutual TLS: ${JSON.stringify(plan)}`);
+    throw new Error(
+      `the plan does not serve mutual TLS: ${JSON.stringify(plan)}`
+    );
   }
   internal = createInternalServer({
     peerRoles: plan.peerRoles,
@@ -125,7 +141,10 @@ beforeAll(async () => {
     internalRoutes.push(route);
   });
 
-  publicServer = Fastify({ logger: false, routerOptions: { ignoreTrailingSlash: true } });
+  publicServer = Fastify({
+    logger: false,
+    routerOptions: { ignoreTrailingSlash: true },
+  });
   publicServer.setValidatorCompiler(validatorCompiler);
   publicServer.setSerializerCompiler(serializerCompiler);
   publicServer.addHook('onRequest', answerUnknownRouteBeforeBody);
@@ -177,8 +196,13 @@ describe('the two listeners of one process', () => {
 
   it('answers no route of the internal listener on the public one', async () => {
     for (const { method, path } of requests(internalRoutes)) {
-      expect(publicServer.hasRoute({ method: method as never, url: path })).toBe(false);
-      const response = await publicServer.inject({ method: method as never, url: path });
+      expect(
+        publicServer.hasRoute({ method: method as never, url: path })
+      ).toBe(false);
+      const response = await publicServer.inject({
+        method: method as never,
+        url: path,
+      });
       expect(response.statusCode, `${method} ${path}`).toBe(404);
       expect(response.json()).toMatchObject({ code: 'not_found' });
     }

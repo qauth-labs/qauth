@@ -17,7 +17,9 @@
         "heading": "[Šîĝñ îñ öñé]"
       }
     },
-    { "fill": { "label": "[Éɱáîļ áððŕéšš öñé]", "value": "alice@example.com" } },
+    {
+      "fill": { "label": "[Éɱáîļ áððŕéšš öñé]", "value": "alice@example.com" }
+    },
     { "submit": "[Çöñţîñûé öñé]" },
     {
       "expect": {

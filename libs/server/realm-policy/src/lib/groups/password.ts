@@ -22,7 +22,11 @@ import { ordered, policyField } from '../field';
  */
 export const PASSWORD_POLICY_GROUP = {
   minLength: policyField(
-    z.number().int().min(PASSWORD_MIN_LENGTH_FLOOR).max(PASSWORD_MIN_LENGTH_CEILING),
+    z
+      .number()
+      .int()
+      .min(PASSWORD_MIN_LENGTH_FLOOR)
+      .max(PASSWORD_MIN_LENGTH_CEILING),
     {
       seedEnv: 'PASSWORD_MIN_LENGTH',
       default: DEFAULT_PASSWORD_MIN_LENGTH,
@@ -47,7 +51,8 @@ export const PASSWORD_POLICY_GROUP = {
     secret: false,
     environmentBound: false,
     doc: {
-      summary: 'The lowest zxcvbn strength score, from 0 to 4, a new password may have.',
+      summary:
+        'The lowest zxcvbn strength score, from 0 to 4, a new password may have.',
       link: groupDocsLink('password'),
     },
   }),

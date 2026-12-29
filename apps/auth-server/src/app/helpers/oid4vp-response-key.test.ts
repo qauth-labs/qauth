@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../config/env', () => ({ env: { OID4VP_RESPONSE_KEY_SECRET: undefined } }));
+vi.mock('../../config/env', () => ({
+  env: { OID4VP_RESPONSE_KEY_SECRET: undefined },
+}));
 
 import { resolveOid4vpResponseKeySecret } from './oid4vp-response-key';
 
@@ -37,24 +39,26 @@ describe('resolveOid4vpResponseKeySecret', () => {
     // spelling this reader wanted.
     const secret = randomBytes(32);
 
-    expect(resolveOid4vpResponseKeySecret(secret.toString('base64url'))).toEqual(
-      resolveOid4vpResponseKeySecret(secret.toString('base64'))
-    );
+    expect(
+      resolveOid4vpResponseKeySecret(secret.toString('base64url'))
+    ).toEqual(resolveOid4vpResponseKeySecret(secret.toString('base64')));
   });
 
   it('refuses a secret that decodes to the wrong length', () => {
     // Refused rather than stretched or truncated: a silently derived key is one
     // the operator cannot reproduce, and every row written under it becomes
     // unreadable the moment anyone tries.
-    expect(() => resolveOid4vpResponseKeySecret(randomBytes(16).toString('base64'))).toThrow(
-      /exactly 32 bytes/
-    );
-    expect(() => resolveOid4vpResponseKeySecret(randomBytes(48).toString('base64'))).toThrow(
-      /exactly 32 bytes/
-    );
+    expect(() =>
+      resolveOid4vpResponseKeySecret(randomBytes(16).toString('base64'))
+    ).toThrow(/exactly 32 bytes/);
+    expect(() =>
+      resolveOid4vpResponseKeySecret(randomBytes(48).toString('base64'))
+    ).toThrow(/exactly 32 bytes/);
   });
 
   it('refuses a value that decodes to nothing at all', () => {
-    expect(() => resolveOid4vpResponseKeySecret('!!!!')).toThrow(/exactly 32 bytes/);
+    expect(() => resolveOid4vpResponseKeySecret('!!!!')).toThrow(
+      /exactly 32 bytes/
+    );
   });
 });

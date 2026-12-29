@@ -46,10 +46,18 @@ const SETTINGS: readonly string[] = [
 const PREFIX = 'KEK_PKCS11_';
 
 /** Variables that would hold the PIN itself, with the file variable to use instead. */
-const PIN_VARIABLES: ReadonlySet<string> = new Set(['KEK_PKCS11_PIN', 'KEK_PKCS11_USER_PIN']);
+const PIN_VARIABLES: ReadonlySet<string> = new Set([
+  'KEK_PKCS11_PIN',
+  'KEK_PKCS11_USER_PIN',
+]);
 
 /** The variables of the default provider, which this one does not read. */
-const LOCAL_KEK_VARIABLES = ['KEK', 'KEK_PATH', 'KEK_PREVIOUS', 'KEK_PREVIOUS_PATH'];
+const LOCAL_KEK_VARIABLES = [
+  'KEK',
+  'KEK_PATH',
+  'KEK_PREVIOUS',
+  'KEK_PREVIOUS_PATH',
+];
 
 /**
  * How the provider wraps a data key under the HSM key (README, "Mechanisms").
@@ -61,7 +69,10 @@ const LOCAL_KEK_VARIABLES = ['KEK', 'KEK_PATH', 'KEK_PREVIOUS', 'KEK_PREVIOUS_PA
  *   data; the provider binds it itself.
  */
 export type Pkcs11Mechanism = 'aes-gcm' | 'aes-key-wrap';
-export const PKCS11_MECHANISMS: readonly Pkcs11Mechanism[] = ['aes-gcm', 'aes-key-wrap'];
+export const PKCS11_MECHANISMS: readonly Pkcs11Mechanism[] = [
+  'aes-gcm',
+  'aes-key-wrap',
+];
 export const DEFAULT_PKCS11_MECHANISM: Pkcs11Mechanism = 'aes-gcm';
 
 /** What {@link readPkcs11Settings} returns. */
@@ -119,10 +130,13 @@ function checkModule(path: string, warn: (warning: KekWarning) => void): void {
     // Follows a symbolic link: vendors install versioned names behind one.
     const stat = statSync(path);
     if (!stat.isFile()) {
-      throw new InvalidConfigurationError(`${MODULE_VARIABLE} must name a regular file.`, {
-        variable: MODULE_VARIABLE,
-        path,
-      });
+      throw new InvalidConfigurationError(
+        `${MODULE_VARIABLE} must name a regular file.`,
+        {
+          variable: MODULE_VARIABLE,
+          path,
+        }
+      );
     }
     mode = stat.mode;
   } catch (error) {
@@ -148,10 +162,13 @@ function checkModule(path: string, warn: (warning: KekWarning) => void): void {
 /** Check the PIN file once, reading it without keeping the PIN. */
 function checkPinFile(path: string, warn: (warning: KekWarning) => void): void {
   if (!isAbsolute(path)) {
-    throw new InvalidConfigurationError(`${PIN_PATH_VARIABLE} must be an absolute path.`, {
-      variable: PIN_PATH_VARIABLE,
-      path,
-    });
+    throw new InvalidConfigurationError(
+      `${PIN_PATH_VARIABLE} must be an absolute path.`,
+      {
+        variable: PIN_PATH_VARIABLE,
+        path,
+      }
+    );
   }
   readPinFile(path, PIN_PATH_VARIABLE, warn).fill(0);
 }
@@ -206,7 +223,9 @@ export function readPkcs11Settings(
   const unknown = Object.keys(env)
     .filter(
       (name) =>
-        name.startsWith(PREFIX) && !SETTINGS.includes(name) && setting(env, name) !== undefined
+        name.startsWith(PREFIX) &&
+        !SETTINGS.includes(name) &&
+        setting(env, name) !== undefined
     )
     .sort();
   if (unknown.some((name) => PIN_VARIABLES.has(name))) {
@@ -229,7 +248,11 @@ export function readPkcs11Settings(
   );
   checkModule(modulePath, warn);
   const slot = parseSlot(
-    required(env, SLOT_VARIABLE, 'the ID of the slot that holds the token, for example 0')
+    required(
+      env,
+      SLOT_VARIABLE,
+      'the ID of the slot that holds the token, for example 0'
+    )
   );
   const keyLabel = parseLabel(
     required(
@@ -238,7 +261,11 @@ export function readPkcs11Settings(
       'the label of the AES-256 key that wraps every stored key, for example qauth-kek'
     )
   );
-  const pinPath = required(env, PIN_PATH_VARIABLE, "a file holding the token's user PIN");
+  const pinPath = required(
+    env,
+    PIN_PATH_VARIABLE,
+    "a file holding the token's user PIN"
+  );
   checkPinFile(pinPath, warn);
   const mechanism = parseMechanism(setting(env, MECHANISM_VARIABLE));
 

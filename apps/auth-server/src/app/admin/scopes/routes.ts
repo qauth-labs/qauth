@@ -12,7 +12,11 @@ import {
   catalogScopeTextSchema,
   SCOPE_CATALOG_LIMITS,
 } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -23,7 +27,10 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { requestClassification } from '../../plugins/admin-operations';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
@@ -116,12 +123,20 @@ export const scopeCreateBodySchema = z
   .strictObject({
     scope: catalogScopeNameSchema,
     text: catalogScopeTextSchema,
-    sensitive: z.boolean().optional().meta({ description: sensitiveDescription }),
+    sensitive: z
+      .boolean()
+      .optional()
+      .meta({ description: sensitiveDescription }),
     clients: catalogScopeClientsSchema,
   })
   .superRefine((body, context) => {
-    for (const problem of scopeCreateLines(body, CREATE_HEADER_LINES).problems) {
-      context.addIssue({ code: 'custom', message: problem.message, path: pathOf(problem.pointer) });
+    for (const problem of scopeCreateLines(body, CREATE_HEADER_LINES)
+      .problems) {
+      context.addIssue({
+        code: 'custom',
+        message: problem.message,
+        path: pathOf(problem.pointer),
+      });
     }
   })
   .meta({ id: 'AdminScopeCreateRequest' });
@@ -136,9 +151,17 @@ export const scopeCreateBodySchema = z
  */
 export const scopePatchBodySchema = z
   .strictObject({
-    scope: z.string().max(SCOPE_CATALOG_LIMITS.scopeMaxLength).nullable().optional(),
+    scope: z
+      .string()
+      .max(SCOPE_CATALOG_LIMITS.scopeMaxLength)
+      .nullable()
+      .optional(),
     text: catalogScopeTextSchema.nullable().optional(),
-    sensitive: z.boolean().nullable().optional().meta({ description: sensitiveDescription }),
+    sensitive: z
+      .boolean()
+      .nullable()
+      .optional()
+      .meta({ description: sensitiveDescription }),
     clients: catalogScopeClientsSchema.nullable().optional(),
   })
   .meta({ id: 'AdminScopePatch' });
@@ -147,13 +170,14 @@ export const scopePatchBodySchema = z
  * No body, or an empty object. A call that sends no body reaches the handler
  * with `null` (Fastify), as the approval it carries files it (`null` too).
  */
-const deleteBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminScopeDeleteRequest', description: 'No body, or an empty object.' });
+const deleteBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminScopeDeleteRequest',
+  description: 'No body, or an empty object.',
+});
 
-const scopePageSchema = pageSchema(adminScopeSchema).meta({ id: 'AdminScopePage' });
+const scopePageSchema = pageSchema(adminScopeSchema).meta({
+  id: 'AdminScopePage',
+});
 
 /** The `ETag` of a scope. */
 const etagOf = (scope: AdminScope): string => `"${adminScopeVersion(scope)}"`;
@@ -185,7 +209,9 @@ async function classifiedScope(
   );
   if (row === undefined) throw new NotFoundError(SCOPE_ENTITY, scopeId);
   const state = adminScopeOf(row);
-  if (adminScopeVersion(state) !== requestClassification(request).stateVersion) {
+  if (
+    adminScopeVersion(state) !== requestClassification(request).stateVersion
+  ) {
     throw new PreconditionFailedError({ operation: operationId });
   }
   return { row, state };
@@ -202,7 +228,9 @@ type ScopeOperations = Record<keyof typeof SCOPE_OPERATION_IDS, AdminOperation>;
  *
  * @throws {Error} when it holds some and not the others
  */
-function scopeOperations(fastify: FastifyInstance): ScopeOperations | undefined {
+function scopeOperations(
+  fastify: FastifyInstance
+): ScopeOperations | undefined {
   const entries = Object.entries(SCOPE_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -211,7 +239,10 @@ function scopeOperations(fastify: FastifyInstance): ScopeOperations | undefined 
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some scope operations; it lacks ${missing
-        .map(([key]) => SCOPE_OPERATION_IDS[key as keyof typeof SCOPE_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            SCOPE_OPERATION_IDS[key as keyof typeof SCOPE_OPERATION_IDS]
+        )
         .join(', ')}`
     );
   }
@@ -254,10 +285,18 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
           list: SCOPE_LIST,
           limit,
           cursor,
-          position: (row: RealmScopeRecord) => ({ at: row.createdAt, id: row.id }),
+          position: (row: RealmScopeRecord) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: adminScopeOf,
         },
-        (keyset) => request.server.repositories.realmScopes.pageByRealm(realmId, keyset, tx)
+        (keyset) =>
+          request.server.repositories.realmScopes.pageByRealm(
+            realmId,
+            keyset,
+            tx
+          )
       );
       reply.header('cache-control', 'no-store');
       return page;
@@ -313,10 +352,15 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
       const row = await request.server.repositories.realmScopes.create(
         realm.id,
         scope,
-        columnsOf({ text: { ...text }, sensitive: sensitive === true, clients }),
+        columnsOf({
+          text: { ...text },
+          sensitive: sensitive === true,
+          clients,
+        }),
         adminTransaction(request)
       );
-      if (row === undefined) throw new UniqueConstraintError(REALM_SCOPE_CONSTRAINT);
+      if (row === undefined)
+        throw new UniqueConstraintError(REALM_SCOPE_CONSTRAINT);
       const created = adminScopeOf(row);
       recordAdminChange(request, {
         change: { before: null, after: created },
@@ -325,7 +369,10 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
       reply
         .code(201)
         .header('etag', etagOf(created))
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/scopes/${row.id}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/scopes/${row.id}`
+        )
         .header('cache-control', 'no-store');
       return created;
     }
@@ -364,7 +411,11 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
       let after = state;
       if (
         !isDeepStrictEqual(
-          { text: state.text, sensitive: state.sensitive, clients: state.clients },
+          {
+            text: state.text,
+            sensitive: state.sensitive,
+            clients: state.clients,
+          },
           settings
         )
       ) {
@@ -376,7 +427,9 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
           adminTransaction(request)
         );
         if (updated === undefined) {
-          throw new PreconditionFailedError({ operation: operations.update.id });
+          throw new PreconditionFailedError({
+            operation: operations.update.id,
+          });
         }
         after = adminScopeOf(updated);
       }
@@ -412,7 +465,12 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
       const caller = requestAdminCaller(request);
       const realmId = caller.targetRealm.id;
       const tx = adminTransaction(request);
-      const state = await readScopeState(request.server, realmId, request.params.scopeId, tx);
+      const state = await readScopeState(
+        request.server,
+        realmId,
+        request.params.scopeId,
+        tx
+      );
       // Refused as the save is.
       assertScopeUpdate(state, request.body);
       const { registry } = request.server.adminApi;
@@ -466,7 +524,11 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
         // No body; an approval binds the request as it is sent, so one that
         // sends `{}` is approved only as filed with `{}`.
         body: deleteBody,
-        response: { 204: z.null().meta({ description: 'The scope is removed from the catalog.' }) },
+        response: {
+          204: z
+            .null()
+            .meta({ description: 'The scope is removed from the catalog.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -484,7 +546,8 @@ export const scopeRoutes: FastifyPluginAsync = async (fastify) => {
         row.version,
         adminTransaction(request)
       );
-      if (!removed) throw new PreconditionFailedError({ operation: operations.delete.id });
+      if (!removed)
+        throw new PreconditionFailedError({ operation: operations.delete.id });
       recordAdminChange(request, {
         change: { before: state, after: null },
         annotations: {},

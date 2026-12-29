@@ -76,7 +76,9 @@ export interface FakeSessionService extends SessionService {
   seed(seed: FakeSessionSeed): BrowserSession;
 }
 
-function browserSession(seed: FakeSessionSeed & { amr?: readonly string[] }): BrowserSession {
+function browserSession(
+  seed: FakeSessionSeed & { amr?: readonly string[] }
+): BrowserSession {
   const authTime = seed.authTime ?? Date.now();
   return {
     sid: seed.sid ?? randomUUID(),
@@ -94,7 +96,10 @@ function browserSession(seed: FakeSessionSeed & { amr?: readonly string[] }): Br
 }
 
 /** The row a fake session ends as. */
-function endedRecord(session: BrowserSession, reason: SessionRevokedReason): SessionRecord {
+function endedRecord(
+  session: BrowserSession,
+  reason: SessionRevokedReason
+): SessionRecord {
   return {
     id: session.sid,
     realmId: session.realmId,
@@ -130,7 +135,9 @@ export function createFakeSessionService(): FakeSessionService {
     matching: (session: BrowserSession) => boolean
   ): Promise<EndedSession[]> {
     const done: EndedSession[] = [];
-    for (const session of [...sessions.values()].sort((a, b) => (a.sid < b.sid ? -1 : 1))) {
+    for (const session of [...sessions.values()].sort((a, b) =>
+      a.sid < b.sid ? -1 : 1
+    )) {
       if (session.realmId !== realmId || !matching(session)) continue;
       sessions.delete(session.sid);
       const record = endedRecord(session, reason);
@@ -183,64 +190,87 @@ export function createFakeSessionService(): FakeSessionService {
       if (session === undefined || session.realmId !== realmId) return null;
       return Date.now() < session.expiresAt ? session : null;
     }),
-    revoke: vi.fn<SessionService['revoke']>(async ({ realmId, sid, userId, reason, actor }) => {
-      if (actor.type === 'user' && userId === undefined) {
-        throw new RangeError('A user ends a session only by naming its owner: pass userId');
+    revoke: vi.fn<SessionService['revoke']>(
+      async ({ realmId, sid, userId, reason, actor }) => {
+        if (actor.type === 'user' && userId === undefined) {
+          throw new RangeError(
+            'A user ends a session only by naming its owner: pass userId'
+          );
+        }
+        const owned = (session: { userId: string }) =>
+          userId === undefined || session.userId === userId;
+        const before = ended.get(sid);
+        if (before !== undefined && before.realmId === realmId) {
+          return owned(before)
+            ? { outcome: 'already_ended', session: before }
+            : { outcome: 'not_found' };
+        }
+        const [done] = await endAll(
+          realmId,
+          reason,
+          actor,
+          (session) => session.sid === sid && owned(session)
+        );
+        return done === undefined
+          ? { outcome: 'not_found' }
+          : { outcome: 'ended', session: done.session, clients: done.clients };
       }
-      const owned = (session: { userId: string }) =>
-        userId === undefined || session.userId === userId;
-      const before = ended.get(sid);
-      if (before !== undefined && before.realmId === realmId) {
-        return owned(before)
-          ? { outcome: 'already_ended', session: before }
-          : { outcome: 'not_found' };
+    ),
+    revokeAllForUser: vi.fn<SessionService['revokeAllForUser']>(
+      async (input) => ({
+        sessions: await endAll(
+          input.realmId,
+          input.reason,
+          input.actor,
+          (session) =>
+            session.userId === input.userId &&
+            session.sid !== input.exceptSid &&
+            (input.createdBefore === undefined ||
+              session.createdAt < input.createdBefore)
+        ),
+      })
+    ),
+    revokeAllForRealm: vi.fn<SessionService['revokeAllForRealm']>(
+      async (input) => {
+        const done = await endAll(
+          input.realmId,
+          input.reason,
+          input.actor,
+          (session) =>
+            input.activeSince === undefined ||
+            session.lastSeenAt >= input.activeSince
+        );
+        return { ended: done.length, batches: done.length === 0 ? 0 : 1 };
       }
-      const [done] = await endAll(
-        realmId,
-        reason,
-        actor,
-        (session) => session.sid === sid && owned(session)
-      );
-      return done === undefined
-        ? { outcome: 'not_found' }
-        : { outcome: 'ended', session: done.session, clients: done.clients };
-    }),
-    revokeAllForUser: vi.fn<SessionService['revokeAllForUser']>(async (input) => ({
-      sessions: await endAll(
-        input.realmId,
-        input.reason,
-        input.actor,
-        (session) =>
-          session.userId === input.userId &&
-          session.sid !== input.exceptSid &&
-          (input.createdBefore === undefined || session.createdAt < input.createdBefore)
-      ),
-    })),
-    revokeAllForRealm: vi.fn<SessionService['revokeAllForRealm']>(async (input) => {
-      const done = await endAll(
-        input.realmId,
-        input.reason,
-        input.actor,
-        (session) => input.activeSince === undefined || session.lastSeenAt >= input.activeSince
-      );
-      return { ended: done.length, batches: done.length === 0 ? 0 : 1 };
-    }),
+    ),
     endLapsed: vi.fn<SessionService['endLapsed']>(async () => ({ ended: 0 })),
     purge: vi.fn<SessionService['purge']>(async () => ({ deleted: 0 })),
-    listForUser: vi.fn<SessionService['listForUser']>(async ({ realmId, userId }) => ({
-      items: [...sessions.values()]
-        .filter((session) => session.realmId === realmId && session.userId === userId)
-        .sort((a, b) => b.createdAt - a.createdAt)
-        .map(listed),
-      nextCursor: null,
-    })),
-    listLiveForUser: vi.fn<SessionService['listLiveForUser']>(async ({ realmId, userId }) => ({
-      items: [...sessions.values()]
-        .filter((session) => session.realmId === realmId && session.userId === userId)
-        .sort((a, b) => b.lastSeenAt - a.lastSeenAt || (a.sid < b.sid ? 1 : -1))
-        .map(listed),
-      nextCursor: null,
-    })),
+    listForUser: vi.fn<SessionService['listForUser']>(
+      async ({ realmId, userId }) => ({
+        items: [...sessions.values()]
+          .filter(
+            (session) =>
+              session.realmId === realmId && session.userId === userId
+          )
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .map(listed),
+        nextCursor: null,
+      })
+    ),
+    listLiveForUser: vi.fn<SessionService['listLiveForUser']>(
+      async ({ realmId, userId }) => ({
+        items: [...sessions.values()]
+          .filter(
+            (session) =>
+              session.realmId === realmId && session.userId === userId
+          )
+          .sort(
+            (a, b) => b.lastSeenAt - a.lastSeenAt || (a.sid < b.sid ? 1 : -1)
+          )
+          .map(listed),
+        nextCursor: null,
+      })
+    ),
     listForClient: vi.fn<SessionService['listForClient']>(async () => ({
       items: [],
       nextCursor: null,
@@ -263,7 +293,11 @@ export type ExpiryCondition = 'NX' | 'XX' | 'GT' | 'LT';
 /** A `MULTI` block: the commands the browser-session helpers queue. */
 export interface MemorySessionRedisMulti {
   hset(key: string, fields: Record<string, string>): MemorySessionRedisMulti;
-  pexpireat(key: string, at: number, condition?: ExpiryCondition): MemorySessionRedisMulti;
+  pexpireat(
+    key: string,
+    at: number,
+    condition?: ExpiryCondition
+  ): MemorySessionRedisMulti;
   exec(): Promise<[Error | null, unknown][]>;
 }
 
@@ -279,7 +313,9 @@ export interface MemorySessionRedis {
   hgetall: Mock<(key: string) => Promise<Record<string, string>>>;
   hset: Mock<(key: string, fields: Record<string, string>) => Promise<number>>;
   hdel: Mock<(key: string, ...fields: string[]) => Promise<number>>;
-  pexpireat: Mock<(key: string, at: number, condition?: ExpiryCondition) => Promise<number>>;
+  pexpireat: Mock<
+    (key: string, at: number, condition?: ExpiryCondition) => Promise<number>
+  >;
   del: Mock<(...keys: string[]) => Promise<number>>;
   multi: Mock<() => MemorySessionRedisMulti>;
   /** Drop every key whose deadline is at or before `now`, as Redis would by then. */
@@ -294,7 +330,9 @@ export function createMemorySessionRedis(): MemorySessionRedis {
   const redis: MemorySessionRedis = {
     hashes,
     expiries,
-    hgetall: vi.fn(async (key: string) => Object.fromEntries(hashes.get(key) ?? [])),
+    hgetall: vi.fn(async (key: string) =>
+      Object.fromEntries(hashes.get(key) ?? [])
+    ),
     hset: vi.fn(async (key: string, fields: Record<string, string>) => {
       const hash = hashes.get(key) ?? new Map<string, string>();
       let added = 0;
@@ -312,25 +350,27 @@ export function createMemorySessionRedis(): MemorySessionRedis {
       if (hash.size === 0) hashes.delete(key);
       return removed;
     }),
-    pexpireat: vi.fn(async (key: string, at: number, condition?: ExpiryCondition) => {
-      if (!hashes.has(key)) return 0;
-      // Redis 7 semantics: a key without a deadline counts as never ending,
-      // so GT never sets one on it and LT always does.
-      const current = expiries.get(key);
-      const allowed =
-        condition === 'NX'
-          ? current === undefined
-          : condition === 'XX'
-            ? current !== undefined
-            : condition === 'GT'
-              ? current !== undefined && at > current
-              : condition === 'LT'
-                ? current === undefined || at < current
-                : true;
-      if (!allowed) return 0;
-      expiries.set(key, at);
-      return 1;
-    }),
+    pexpireat: vi.fn(
+      async (key: string, at: number, condition?: ExpiryCondition) => {
+        if (!hashes.has(key)) return 0;
+        // Redis 7 semantics: a key without a deadline counts as never ending,
+        // so GT never sets one on it and LT always does.
+        const current = expiries.get(key);
+        const allowed =
+          condition === 'NX'
+            ? current === undefined
+            : condition === 'XX'
+              ? current !== undefined
+              : condition === 'GT'
+                ? current !== undefined && at > current
+                : condition === 'LT'
+                  ? current === undefined || at < current
+                  : true;
+        if (!allowed) return 0;
+        expiries.set(key, at);
+        return 1;
+      }
+    ),
     del: vi.fn(async (...keys: string[]) => {
       let removed = 0;
       for (const key of keys) {
@@ -397,7 +437,9 @@ export interface BrowserSessionFixture {
     seed: FakeSessionSeed & { side?: FakeSideRecordSeed }
   ): Promise<{ session: BrowserSession; cookie: string }>;
   /** The side record of `session`, as the routes read it. */
-  sideRecord(session: Pick<BrowserSession, 'realmId' | 'sid'>): Promise<SessionSideRecord>;
+  sideRecord(
+    session: Pick<BrowserSession, 'realmId' | 'sid'>
+  ): Promise<SessionSideRecord>;
 }
 
 /**
@@ -417,7 +459,8 @@ export function createFakeSessionEpochs(): FakeSessionEpochs {
     reset: (realmId, userId, at) => {
       resets.set(key(realmId, userId), at);
     },
-    lastReset: async ({ realmId, userId }) => resets.get(key(realmId, userId)) ?? null,
+    lastReset: async ({ realmId, userId }) =>
+      resets.get(key(realmId, userId)) ?? null,
     publish: async ({ realmId, userId, advancedAt }) => {
       resets.set(key(realmId, userId), advancedAt);
     },
@@ -439,7 +482,9 @@ export function createBrowserSessionFixture(): BrowserSessionFixture {
     async signIn({ side, ...seed }) {
       const session = service.seed(seed);
       if (side !== undefined) {
-        await writeSessionSideRecord(fastify, session, { identifier: side.identifier });
+        await writeSessionSideRecord(fastify, session, {
+          identifier: side.identifier,
+        });
       }
       return { session, cookie: await sessionCookie({ signer }, session) };
     },
@@ -458,10 +503,14 @@ export async function browserSessionsCookie(
   sessionIds: readonly string[],
   activeSessionId: string = defined(sessionIds[0])
 ): Promise<string> {
-  return `${SESSION_COOKIE_NAME}=${await signSessionCookieContents(fastify, realmId, {
-    sessionIds,
-    activeSessionId,
-  })}`;
+  return `${SESSION_COOKIE_NAME}=${await signSessionCookieContents(
+    fastify,
+    realmId,
+    {
+      sessionIds,
+      activeSessionId,
+    }
+  )}`;
 }
 
 /**

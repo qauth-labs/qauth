@@ -46,9 +46,13 @@ describe('migration 0071 (a client’s own token lifetimes)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0070', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0070_users_operator_verification');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0070_users_operator_verification'
+    );
   });
 
   it('adds two nullable columns with no default, and touches no row', () => {
@@ -56,7 +60,9 @@ describe('migration 0071 (a client’s own token lifetimes)', () => {
       'ALTER TABLE "oauth_clients" ADD COLUMN "access_token_lifespan_seconds" integer;',
       'ALTER TABLE "oauth_clients" ADD COLUMN "refresh_token_lifespan_seconds" integer;',
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
     expect(statements.join('\n')).not.toContain('NOT NULL');
   });
 
@@ -64,14 +70,18 @@ describe('migration 0071 (a client’s own token lifetimes)', () => {
     const added = statements.slice(2);
     const names = added.map(
       (statement) =>
-        /^ALTER TABLE "oauth_clients" ADD CONSTRAINT "([a-z_]+)" CHECK \(/.exec(statement)?.[1]
+        /^ALTER TABLE "oauth_clients" ADD CONSTRAINT "([a-z_]+)" CHECK \(/.exec(
+          statement
+        )?.[1]
     );
     expect(names).toEqual([
       'oauth_clients_access_token_lifespan_bounds',
       'oauth_clients_refresh_token_lifespan_bounds',
     ]);
     const table = getTableConfig(oauthClients);
-    expect(table.checks.map((check) => check.name)).toEqual(expect.arrayContaining(names));
+    expect(table.checks.map((check) => check.name)).toEqual(
+      expect.arrayContaining(names)
+    );
     // A day for an access token, 90 days for a refresh token.
     expect(added[0]).toContain('BETWEEN 1 AND 86400');
     expect(added[1]).toContain('BETWEEN 1 AND 7776000');

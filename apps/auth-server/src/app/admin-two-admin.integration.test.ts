@@ -1,7 +1,10 @@
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -107,7 +110,8 @@ describe('the two-admin rule (#521, real containers)', () => {
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -144,10 +148,16 @@ describe('the two-admin rule (#521, real containers)', () => {
    * An operator-realm security admin of `realmId`, its grant made by
    * `createdBy`: its token, and its account as an approver.
    */
-  async function securityAdmin(realmId: string, createdBy: string | null = null) {
+  async function securityAdmin(
+    realmId: string,
+    createdBy: string | null = null
+  ) {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -161,14 +171,21 @@ describe('the two-admin rule (#521, real containers)', () => {
       aud: ADMIN,
       scope: ALL_ADMIN_SCOPES,
     });
-    return { userId, token, approver: { realmId: operator.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: operator.id, accountId: userId },
+    };
   }
 
   /** An account of the operator realm that made other admins. */
   async function creator(): Promise<string> {
     const operator = await operatorRealm();
     return (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
   }
 
@@ -186,7 +203,9 @@ describe('the two-admin rule (#521, real containers)', () => {
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -215,11 +234,17 @@ describe('the two-admin rule (#521, real containers)', () => {
     etag: string,
     approvalId?: string
   ) {
-    return send('PATCH', `${realmPath(realmId)}/policies`, token, JSON.stringify(body), {
-      'content-type': MERGE_PATCH,
-      'if-match': etag,
-      ...(approvalId === undefined ? {} : { 'qauth-approval': approvalId }),
-    });
+    return send(
+      'PATCH',
+      `${realmPath(realmId)}/policies`,
+      token,
+      JSON.stringify(body),
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': etag,
+        ...(approvalId === undefined ? {} : { 'qauth-approval': approvalId }),
+      }
+    );
   }
 
   /** File the approval of the policy patch `body`, as `requester`. */
@@ -239,7 +264,11 @@ describe('the two-admin rule (#521, real containers)', () => {
       approver: approver.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver.approver),
@@ -296,7 +325,10 @@ describe('the two-admin rule (#521, real containers)', () => {
     ]) {
       const refused = await file(realmId, requester, body);
       expect(refused.statusCode, JSON.stringify(body)).toBe(409);
-      expect(refused.json()).toMatchObject({ code: 'approval_unavailable', status: 409 });
+      expect(refused.json()).toMatchObject({
+        code: 'approval_unavailable',
+        status: 409,
+      });
       const { etag } = await read(realmId, requester.token);
       const direct = await patch(realmId, requester.token, body, etag);
       expect(direct.statusCode).toBe(409);
@@ -319,8 +351,11 @@ describe('the two-admin rule (#521, real containers)', () => {
     const realmId = await tenant('alpha');
     const requester = await securityAdmin(realmId);
     expect(
-      (await patchAlone(realmId, requester, { admin: { twoAdminMandatoryOperations: [UPDATE] } }))
-        .statusCode
+      (
+        await patchAlone(realmId, requester, {
+          admin: { twoAdminMandatoryOperations: [UPDATE] },
+        })
+      ).statusCode
     ).toBe(200);
     const { etag, minScore } = await read(realmId, requester.token);
     const loosening = { password: { minScore: minScore - 1 } };
@@ -329,7 +364,11 @@ describe('the two-admin rule (#521, real containers)', () => {
 
     const filed = await file(realmId, requester, loosening);
     expect(filed.statusCode, filed.body).toBe(409);
-    const problem = filed.json<{ code: string; detail: string; type: string }>();
+    const problem = filed.json<{
+      code: string;
+      detail: string;
+      type: string;
+    }>();
     expect(problem).toMatchObject({
       code: 'approval_unavailable',
       type: 'https://docs.qauth.dev/reference/problem-types/#approval-unavailable',
@@ -343,7 +382,9 @@ describe('the two-admin rule (#521, real containers)', () => {
 
     // The operation did not run, and no approval was filed for it.
     expect((await read(realmId, requester.token)).minScore).toBe(minScore);
-    const update = (await auditRows(realmId)).filter((row) => row.operation_id === UPDATE);
+    const update = (await auditRows(realmId)).filter(
+      (row) => row.operation_id === UPDATE
+    );
     expect(update.filter((row) => row.outcome === 'succeeded')).toHaveLength(1);
     const { rows } = await app().dbPool.query<{ count: string }>(
       `SELECT count(*) FROM admin_approvals WHERE realm_id = $1`,
@@ -362,8 +403,11 @@ describe('the two-admin rule (#521, real containers)', () => {
     const second = await securityAdmin(realmId, madeSecond);
     await ageAdminAccount(app().dbPool, second.userId);
     expect(
-      (await patchAlone(realmId, requester, { admin: { twoAdminMandatoryOperations: [UPDATE] } }))
-        .statusCode
+      (
+        await patchAlone(realmId, requester, {
+          admin: { twoAdminMandatoryOperations: [UPDATE] },
+        })
+      ).statusCode
     ).toBe(200);
     const { etag, minScore } = await read(realmId, requester.token);
     const loosening = { password: { minScore: minScore - 1 } };
@@ -379,8 +423,16 @@ describe('the two-admin rule (#521, real containers)', () => {
     });
 
     // The requester's own step-up is not enough.
-    expect((await approve(realmId, approval.id, requester)).status).toBe('pending');
-    const early = await patch(realmId, requester.token, loosening, etag, approval.id);
+    expect((await approve(realmId, approval.id, requester)).status).toBe(
+      'pending'
+    );
+    const early = await patch(
+      realmId,
+      requester.token,
+      loosening,
+      etag,
+      approval.id
+    );
     expect(early.statusCode).toBe(403);
     expect(early.json()).toMatchObject({ code: 'approval_required' });
 
@@ -406,7 +458,8 @@ describe('the two-admin rule (#521, real containers)', () => {
     const fresh = await securityAdmin(realmId);
     const denied = async () =>
       (await auditRows(realmId)).filter(
-        (row) => row.operation_id === 'approvals.approve' && row.outcome === 'denied'
+        (row) =>
+          row.operation_id === 'approvals.approve' && row.outcome === 'denied'
       ).length;
     const deniedBefore = await denied();
     await expect(
@@ -415,24 +468,39 @@ describe('the two-admin rule (#521, real containers)', () => {
         approver: fresh.approver,
         response: {},
       })
-    ).rejects.toMatchObject({ statusCode: 403, message: expect.stringContaining('7 days') });
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: expect.stringContaining('7 days'),
+    });
     expect(await denied()).toBe(deniedBefore + 1);
 
     // The second admin's own passkey gives it.
-    expect((await approve(realmId, approval.id, second)).status).toBe('approved');
-    const ran = await patch(realmId, requester.token, loosening, etag, approval.id);
+    expect((await approve(realmId, approval.id, second)).status).toBe(
+      'approved'
+    );
+    const ran = await patch(
+      realmId,
+      requester.token,
+      loosening,
+      etag,
+      approval.id
+    );
     expect(ran.statusCode, ran.body).toBe(200);
     expect((await read(realmId, requester.token)).minScore).toBe(minScore - 1);
 
     const succeeded = (await auditRows(realmId))
-      .filter((row) => row.operation_id === UPDATE && row.outcome === 'succeeded')
+      .filter(
+        (row) => row.operation_id === UPDATE && row.outcome === 'succeeded'
+      )
       .at(-1);
     expect(
-      succeeded?.approvals?.map(({ approverId, credentialId, approverCreatedBy }) => ({
-        approverId,
-        credentialId,
-        approverCreatedBy,
-      }))
+      succeeded?.approvals?.map(
+        ({ approverId, credentialId, approverCreatedBy }) => ({
+          approverId,
+          credentialId,
+          approverCreatedBy,
+        })
+      )
     ).toEqual([
       {
         approverId: requester.userId,
@@ -448,7 +516,8 @@ describe('the two-admin rule (#521, real containers)', () => {
     // The refused approval with the requester's passkey left a denied row.
     expect(
       (await auditRows(realmId)).some(
-        (row) => row.operation_id === 'approvals.approve' && row.outcome === 'denied'
+        (row) =>
+          row.operation_id === 'approvals.approve' && row.outcome === 'denied'
       )
     ).toBe(true);
   }, 120_000);
@@ -460,8 +529,11 @@ describe('the two-admin rule (#521, real containers)', () => {
     const second = await securityAdmin(realmId);
     await ageAdminAccount(app().dbPool, second.userId);
     expect(
-      (await patchAlone(realmId, requester, { admin: { twoAdminMandatoryOperations: [UPDATE] } }))
-        .statusCode
+      (
+        await patchAlone(realmId, requester, {
+          admin: { twoAdminMandatoryOperations: [UPDATE] },
+        })
+      ).statusCode
     ).toBe(200);
     const { etag, minScore } = await read(realmId, requester.token);
     const body = { password: { minScore: minScore - 1 } };
@@ -475,9 +547,13 @@ describe('the two-admin rule (#521, real containers)', () => {
   }
 
   it('runs nothing on the approval of an admin whose grant was revoked since', async () => {
-    const { realmId, requester, second, minScore, run } = await approvedByBoth('alpha');
+    const { realmId, requester, second, minScore, run } =
+      await approvedByBoth('alpha');
     const operator = await operatorRealm();
-    const [grant] = await app().repositories.adminGrants.listByUser(operator.id, second.userId);
+    const [grant] = await app().repositories.adminGrants.listByUser(
+      operator.id,
+      second.userId
+    );
     if (grant === undefined) throw new Error('no grant');
     await app().repositories.adminGrants.revoke(operator.id, grant.id);
 
@@ -488,13 +564,14 @@ describe('the two-admin rule (#521, real containers)', () => {
   }, 120_000);
 
   it('runs nothing on the approval of an admin disabled since, enabled again or not', async () => {
-    const { realmId, requester, second, minScore, run } = await approvedByBoth('alpha');
+    const { realmId, requester, second, minScore, run } =
+      await approvedByBoth('alpha');
     for (const enabled of [false, true]) {
       // As the host's `db:disable-user` does: the admin API disables no admin.
-      const { rowCount } = await app().dbPool.query('UPDATE users SET enabled = $2 WHERE id = $1', [
-        second.userId,
-        enabled,
-      ]);
+      const { rowCount } = await app().dbPool.query(
+        'UPDATE users SET enabled = $2 WHERE id = $1',
+        [second.userId, enabled]
+      );
       expect(rowCount).toBe(1);
       const ran = await run();
       expect(ran.statusCode, ran.body).toBe(403);
@@ -510,7 +587,8 @@ describe('the two-admin rule (#521, real containers)', () => {
     etag: string,
     meanwhile: () => Promise<unknown>
   ): Promise<{ status: number | undefined; body: string }> {
-    if (!admin().server.listening) await admin().listen({ host: '127.0.0.1', port: 0 });
+    if (!admin().server.listening)
+      await admin().listen({ host: '127.0.0.1', port: 0 });
     const address = admin().server.address() as AddressInfo;
     const url = `${realmPath(realmId)}/policies`;
     const text = JSON.stringify(body);
@@ -533,7 +611,10 @@ describe('the two-admin rule (#521, real containers)', () => {
           const parts: Buffer[] = [];
           response.on('data', (part: Buffer) => parts.push(part));
           response.on('end', () =>
-            resolve({ status: response.statusCode, body: Buffer.concat(parts).toString('utf8') })
+            resolve({
+              status: response.statusCode,
+              body: Buffer.concat(parts).toString('utf8'),
+            })
           );
         }
       );
@@ -551,7 +632,10 @@ describe('the two-admin rule (#521, real containers)', () => {
     const requester = await securityAdmin(realmId);
     const { etag, minScore } = await read(realmId, requester.token);
     const operator = await operatorRealm();
-    const [grant] = await app().repositories.adminGrants.listByUser(operator.id, requester.userId);
+    const [grant] = await app().repositories.adminGrants.listByUser(
+      operator.id,
+      requester.userId
+    );
     if (grant === undefined) throw new Error('no grant');
 
     const body = { password: { minScore: minScore + 1 } };
@@ -621,10 +705,10 @@ describe('the two-admin rule (#521, real containers)', () => {
     expect(given.status).toBe('approved');
 
     const setDisabled = (at: number | null) =>
-      app().dbPool.query('UPDATE user_credentials SET disabled_at = $2 WHERE id = $1', [
-        passkey.id,
-        at,
-      ]);
+      app().dbPool.query(
+        'UPDATE user_credentials SET disabled_at = $2 WHERE id = $1',
+        [passkey.id, at]
+      );
     await setDisabled(Date.now());
     const refused = await patch(realmId, requester.token, body, etag, id);
     expect(refused.statusCode, refused.body).toBe(403);
@@ -653,16 +737,23 @@ describe('the two-admin rule (#521, real containers)', () => {
         responseTypes: ['code'],
         scopes,
         tokenEndpointAuthMethod: 'client_secret_basic',
-      } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+      } as Parameters<
+        FastifyInstance['repositories']['oauthClients']['create']
+      >[0]);
     const console = await client('console', ['openid', 'qauth:admin:read']);
     const plain = await client('plain', ['openid']);
     const body = { redirectUris: ['https://other.example.com/callback'] };
     const required = async (clientId: string) => {
-      const filed = await send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
-        operation: 'clients.update',
-        params: { clientId },
-        body,
-      });
+      const filed = await send(
+        'POST',
+        `${realmPath(realmId)}/approvals`,
+        requester.token,
+        {
+          operation: 'clients.update',
+          params: { clientId },
+          body,
+        }
+      );
       expect(filed.statusCode, filed.body).toBe(201);
       const previewed = await send(
         'POST',
@@ -679,8 +770,13 @@ describe('the two-admin rule (#521, real containers)', () => {
 
     // An approval filed while the realm asked for one admin.
     const before = await required(console.id);
-    expect(before).toMatchObject({ approvalsRequired: 1, twoAdmin: 'recommended' });
-    expect((await approve(realmId, before.id, requester)).status).toBe('approved');
+    expect(before).toMatchObject({
+      approvalsRequired: 1,
+      twoAdmin: 'recommended',
+    });
+    expect((await approve(realmId, before.id, requester)).status).toBe(
+      'approved'
+    );
 
     const added = await patchAlone(realmId, requester, {
       admin: { twoAdminMandatoryOperations: ['keys.rotate'] },
@@ -696,11 +792,19 @@ describe('the two-admin rule (#521, real containers)', () => {
     });
     // The gate judges the call the same way: the earlier approval no longer does.
     const url = `${realmPath(realmId)}/clients/${console.id}`;
-    const changed = await send('PATCH', url, requester.token, JSON.stringify(body), {
-      'content-type': MERGE_PATCH,
-      'if-match': (await send('GET', url, requester.token)).headers['etag'] as string,
-      'qauth-approval': before.id,
-    });
+    const changed = await send(
+      'PATCH',
+      url,
+      requester.token,
+      JSON.stringify(body),
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': (await send('GET', url, requester.token)).headers[
+          'etag'
+        ] as string,
+        'qauth-approval': before.id,
+      }
+    );
     expect(changed.statusCode, changed.body).toBe(403);
     expect(changed.json()).toMatchObject({ code: 'approval_required' });
   }, 120_000);

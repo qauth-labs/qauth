@@ -6,7 +6,11 @@ import {
   PreconditionFailedError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -17,7 +21,10 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { applyMappersFor } from '../../helpers/token-claims';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -95,7 +102,10 @@ const MAPPER_NAME_CONSTRAINT = 'token_mappers_attachment_name';
 const MAPPER_TARGET_TYPE = 'token_mapper';
 
 const realmParams = z.object({ realmId: pathIdSchema });
-const mapperParams = z.object({ realmId: pathIdSchema, mapperId: pathIdSchema });
+const mapperParams = z.object({
+  realmId: pathIdSchema,
+  mapperId: pathIdSchema,
+});
 
 /** A JSON Pointer as a Zod issue path. */
 const pathOf = (pointer: string): (string | number)[] =>
@@ -112,8 +122,13 @@ const pathOf = (pointer: string): (string | number)[] =>
  * the realm registered and approved, which only the realm's registry says.
  * The handler, or the update's state check, checks that against it.
  */
-function addDefinitionIssues(definition: unknown, context: z.RefinementCtx): void {
-  const check = checkTokenMapper(definition, { registeredResources: ANY_RESOURCE });
+function addDefinitionIssues(
+  definition: unknown,
+  context: z.RefinementCtx
+): void {
+  const check = checkTokenMapper(definition, {
+    registeredResources: ANY_RESOURCE,
+  });
   if (check.ok) return;
   for (const problem of check.problems) {
     const shown = definitionProblem(problem);
@@ -144,7 +159,9 @@ const scopeDescription =
 /** The list's query: a page, and the client or the scope whose mappers it lists. */
 const listQuery = pageQuerySchema
   .extend({
-    client_id: mapperClientIdSchema.optional().meta({ description: clientIdDescription }),
+    client_id: mapperClientIdSchema
+      .optional()
+      .meta({ description: clientIdDescription }),
     scope: mapperScopeSchema.optional().meta({ description: scopeDescription }),
   })
   .superRefine((query, context) => {
@@ -166,7 +183,9 @@ const listQuery = pageQuerySchema
  */
 export const mapperCreateBodySchema = z
   .strictObject({
-    client_id: mapperClientIdSchema.optional().meta({ description: clientIdDescription }),
+    client_id: mapperClientIdSchema
+      .optional()
+      .meta({ description: clientIdDescription }),
     scope: mapperScopeSchema.optional().meta({ description: scopeDescription }),
     name: mapperNameSchema,
     definition: tokenMapperDefinitionSchema,
@@ -181,7 +200,11 @@ export const mapperCreateBodySchema = z
     }
     addDefinitionIssues(body.definition, context);
     for (const problem of mapperCreateLines(body).problems) {
-      context.addIssue({ code: 'custom', message: problem.message, path: pathOf(problem.pointer) });
+      context.addIssue({
+        code: 'custom',
+        message: problem.message,
+        path: pathOf(problem.pointer),
+      });
     }
   })
   .meta({ id: 'AdminTokenMapperCreateRequest' });
@@ -225,21 +248,25 @@ export const mapperDryRunBodySchema = z
  * No body, or an empty object. A call that sends no body reaches the handler
  * with `null` (Fastify), as the approval it carries files it (`null` too).
  */
-const deleteBody = z
-  .strictObject({})
-  .nullable()
-  .optional()
-  .meta({ id: 'AdminTokenMapperDeleteRequest', description: 'No body, or an empty object.' });
+const deleteBody = z.strictObject({}).nullable().optional().meta({
+  id: 'AdminTokenMapperDeleteRequest',
+  description: 'No body, or an empty object.',
+});
 
-const mapperPageSchema = pageSchema(adminTokenMapperSchema).meta({ id: 'AdminTokenMapperPage' });
+const mapperPageSchema = pageSchema(adminTokenMapperSchema).meta({
+  id: 'AdminTokenMapperPage',
+});
 
 /** The `ETag` of a mapper. */
-const etagOf = (mapper: AdminTokenMapper): string => `"${adminTokenMapperVersion(mapper)}"`;
+const etagOf = (mapper: AdminTokenMapper): string =>
+  `"${adminTokenMapperVersion(mapper)}"`;
 
 /** A client or a scope of the realm, by its natural key, as the repository attaches a mapper. */
 interface ResolvedAttachment {
   readonly natural: MapperAttachment;
-  readonly stored: { readonly oauthClientId: string } | { readonly realmScopeId: string };
+  readonly stored:
+    | { readonly oauthClientId: string }
+    | { readonly realmScopeId: string };
 }
 
 /**
@@ -251,16 +278,21 @@ interface ResolvedAttachment {
 async function resolveAttachment(
   request: FastifyRequest,
   realmId: string,
-  named: { readonly client_id?: string | undefined; readonly scope?: string | undefined }
+  named: {
+    readonly client_id?: string | undefined;
+    readonly scope?: string | undefined;
+  }
 ): Promise<ResolvedAttachment> {
   const tx = adminTransaction(request);
   if (named.client_id !== undefined) {
-    const client = await request.server.repositories.oauthClients.findByClientId(
-      realmId,
-      named.client_id,
-      tx
-    );
-    if (client === undefined) throw new NotFoundError('Client', named.client_id);
+    const client =
+      await request.server.repositories.oauthClients.findByClientId(
+        realmId,
+        named.client_id,
+        tx
+      );
+    if (client === undefined)
+      throw new NotFoundError('Client', named.client_id);
     return {
       natural: { client_id: client.clientId, scope: null },
       stored: { oauthClientId: client.id },
@@ -269,9 +301,17 @@ async function resolveAttachment(
   const scope =
     named.scope === undefined
       ? undefined
-      : await request.server.repositories.realmScopes.findByScope(realmId, named.scope, tx);
-  if (scope === undefined) throw new NotFoundError('Scope', String(named.scope));
-  return { natural: { client_id: null, scope: scope.scope }, stored: { realmScopeId: scope.id } };
+      : await request.server.repositories.realmScopes.findByScope(
+          realmId,
+          named.scope,
+          tx
+        );
+  if (scope === undefined)
+    throw new NotFoundError('Scope', String(named.scope));
+  return {
+    natural: { client_id: null, scope: scope.scope },
+    stored: { realmScopeId: scope.id },
+  };
 }
 
 /**
@@ -284,8 +324,16 @@ async function classifiedMapper(
   realmId: string,
   mapperId: string
 ): Promise<AdminTokenMapper> {
-  const state = await readMapperState(request.server, realmId, mapperId, adminTransaction(request));
-  if (adminTokenMapperVersion(state) !== requestClassification(request).stateVersion) {
+  const state = await readMapperState(
+    request.server,
+    realmId,
+    mapperId,
+    adminTransaction(request)
+  );
+  if (
+    adminTokenMapperVersion(state) !==
+    requestClassification(request).stateVersion
+  ) {
     throw new PreconditionFailedError({ operation: operationId });
   }
   return state;
@@ -315,7 +363,10 @@ function refusedWrite(
             ? { pointer: '/name', message: `name ${problem.message}` }
             : definitionProblem({
                 ...problem,
-                path: problem.path[0] === 'definition' ? problem.path.slice(1) : problem.path,
+                path:
+                  problem.path[0] === 'definition'
+                    ? problem.path.slice(1)
+                    : problem.path,
               } as Parameters<typeof definitionProblem>[0])
         ),
         MAPPER_CHANGE_REFUSED_MESSAGE
@@ -352,11 +403,17 @@ async function recordMapperChange(
     before,
     after,
   });
-  recordAdminChange(request, { change: { before, after }, annotations: {} } as AdminChange);
+  recordAdminChange(request, {
+    change: { before, after },
+    annotations: {},
+  } as AdminChange);
 }
 
 /** The mapper operations, by their key in {@link MAPPER_OPERATION_IDS}. */
-type MapperOperations = Record<keyof typeof MAPPER_OPERATION_IDS, AdminOperation>;
+type MapperOperations = Record<
+  keyof typeof MAPPER_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The mapper operations in the pipeline's registry, or `undefined` when it
@@ -366,7 +423,9 @@ type MapperOperations = Record<keyof typeof MAPPER_OPERATION_IDS, AdminOperation
  *
  * @throws {Error} when it holds some and not the others
  */
-function mapperOperations(fastify: FastifyInstance): MapperOperations | undefined {
+function mapperOperations(
+  fastify: FastifyInstance
+): MapperOperations | undefined {
   const entries = Object.entries(MAPPER_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -375,7 +434,10 @@ function mapperOperations(fastify: FastifyInstance): MapperOperations | undefine
   if (missing.length > 0) {
     throw new Error(
       `The admin operation registry holds only some mapper operations; it lacks ${missing
-        .map(([key]) => MAPPER_OPERATION_IDS[key as keyof typeof MAPPER_OPERATION_IDS])
+        .map(
+          ([key]) =>
+            MAPPER_OPERATION_IDS[key as keyof typeof MAPPER_OPERATION_IDS]
+        )
         .join(', ')}`
     );
   }
@@ -413,14 +475,22 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
       const { limit, cursor } = request.query;
-      const attachment = await resolveAttachment(request, realmId, request.query);
+      const attachment = await resolveAttachment(
+        request,
+        realmId,
+        request.query
+      );
       const page = await readPage(
         {
           list: MAPPER_LIST,
           limit,
           cursor,
-          position: (row: TokenMapperRecord) => ({ at: row.createdAt, id: row.id }),
-          item: (row: TokenMapperRecord) => adminTokenMapperOf(row, attachment.natural),
+          position: (row: TokenMapperRecord) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
+          item: (row: TokenMapperRecord) =>
+            adminTokenMapperOf(row, attachment.natural),
         },
         (keyset) =>
           request.server.repositories.tokenMappers.pageByAttachment(
@@ -481,7 +551,11 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realm = requestAdminCaller(request).targetRealm;
       const tx = adminTransaction(request);
-      const attachment = await resolveAttachment(request, realm.id, request.body);
+      const attachment = await resolveAttachment(
+        request,
+        realm.id,
+        request.body
+      );
       const result = await request.server.repositories.tokenMappers.create(
         realm.id,
         attachment.stored,
@@ -490,11 +564,20 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
       );
       if (!result.ok) throw refusedWrite(result, operations.create.id);
       const created = adminTokenMapperOf(result.mapper, attachment.natural);
-      await recordMapperChange(request, operations.create.id, created.id, null, created);
+      await recordMapperChange(
+        request,
+        operations.create.id,
+        created.id,
+        null,
+        created
+      );
       reply
         .code(201)
         .header('etag', etagOf(created))
-        .header('location', `/admin/v1-rc.0/realms/${realm.id}/mappers/${created.id}`)
+        .header(
+          'location',
+          `/admin/v1-rc.0/realms/${realm.id}/mappers/${created.id}`
+        )
         .header('cache-control', 'no-store');
       return created;
     }
@@ -520,11 +603,18 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
       const { userId, definition } = request.body;
-      const account = await request.server.repositories.users.findById(realmId, userId, tx);
+      const account = await request.server.repositories.users.findById(
+        realmId,
+        userId,
+        tx
+      );
       if (account === undefined) throw new NotFoundError('User', userId);
       assertMapperDefinition(
         definition,
-        await request.server.repositories.tokenMappers.registeredResources(realmId, tx)
+        await request.server.repositories.tokenMappers.registeredResources(
+          realmId,
+          tx
+        )
       );
       const { output } = await applyMappersFor(request.server, {
         realmId,
@@ -575,10 +665,18 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
       const settings = assertMapperUpdate(
         state,
         request.body,
-        await request.server.repositories.tokenMappers.registeredResources(realmId, tx)
+        await request.server.repositories.tokenMappers.registeredResources(
+          realmId,
+          tx
+        )
       );
       let after = state;
-      if (!isDeepStrictEqual({ name: state.name, definition: state.definition }, settings)) {
+      if (
+        !isDeepStrictEqual(
+          { name: state.name, definition: state.definition },
+          settings
+        )
+      ) {
         const result = await request.server.repositories.tokenMappers.update(
           realmId,
           state.id,
@@ -592,7 +690,13 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
           scope: state.scope,
         } as MapperAttachment);
       }
-      await recordMapperChange(request, operations.update.id, state.id, state, after);
+      await recordMapperChange(
+        request,
+        operations.update.id,
+        state.id,
+        state,
+        after
+      );
       reply.header('etag', etagOf(after)).header('cache-control', 'no-store');
       return after;
     }
@@ -614,7 +718,9 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
         // No body; an approval binds the request as it is sent, so one that
         // sends `{}` is approved only as filed with `{}`.
         body: deleteBody,
-        response: { 204: z.null().meta({ description: 'The mapper is removed.' }) },
+        response: {
+          204: z.null().meta({ description: 'The mapper is removed.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -631,8 +737,15 @@ export const mapperRoutes: FastifyPluginAsync = async (fastify) => {
         state.version,
         adminTransaction(request)
       );
-      if (!removed) throw new PreconditionFailedError({ operation: operations.delete.id });
-      await recordMapperChange(request, operations.delete.id, state.id, state, null);
+      if (!removed)
+        throw new PreconditionFailedError({ operation: operations.delete.id });
+      await recordMapperChange(
+        request,
+        operations.delete.id,
+        state.id,
+        state,
+        null
+      );
       reply.code(204);
       return undefined;
     }

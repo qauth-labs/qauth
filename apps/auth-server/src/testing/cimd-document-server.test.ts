@@ -1,9 +1,20 @@
 import { X509Certificate } from 'node:crypto';
 import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 
-import { createTestEgressClient, EgressError } from '@qauth-labs/fastify-plugin-egress';
+import {
+  createTestEgressClient,
+  EgressError,
+} from '@qauth-labs/fastify-plugin-egress';
 import { InvalidClientError } from '@qauth-labs/shared-errors';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 const { ENV } = vi.hoisted(() => ({
   ENV: {
@@ -46,21 +57,28 @@ const POLICY: CimdPolicy = {
 };
 
 /** Why a document was refused: the detail of the error, which neither the answer nor the event says. */
-async function reasonOf(document: Promise<unknown>): Promise<string | undefined> {
+async function reasonOf(
+  document: Promise<unknown>
+): Promise<string | undefined> {
   const error: unknown = await document.then(
     () => undefined,
     (e: unknown) => e
   );
-  if (error instanceof CimdTransientFailure) return `transient: ${error.detail}`;
-  if (error instanceof CimdClientIdMismatchError) return `mismatch: ${error.errorDescription}`;
-  return error instanceof InvalidClientError ? error.errorDescription : undefined;
+  if (error instanceof CimdTransientFailure)
+    return `transient: ${error.detail}`;
+  if (error instanceof CimdClientIdMismatchError)
+    return `mismatch: ${error.errorDescription}`;
+  return error instanceof InvalidClientError
+    ? error.errorDescription
+    : undefined;
 }
 
 /** The reason each kind that is no valid document is refused with. */
 const REFUSALS = {
   'not-found': 'CIMD document fetch returned 404',
   unavailable: 'transient: CIMD document fetch returned 503',
-  moved: 'CIMD fetch blocked: egress to localhost refused: redirect limit of 0 reached',
+  moved:
+    'CIMD fetch blocked: egress to localhost refused: redirect limit of 0 reached',
   'too-large': 'CIMD document fetch failed: size',
   'not-json': 'CIMD document is not valid JSON',
   'other-client-id': 'mismatch: CIMD client_id does not match the document URL',
@@ -76,7 +94,11 @@ describe('the CIMD document server', () => {
   let store: Map<string, string>;
 
   beforeAll(async () => {
-    server = await startCimdDocumentServer({ address: '127.0.0.1', port: 0, certificates });
+    server = await startCimdDocumentServer({
+      address: '127.0.0.1',
+      port: 0,
+      certificates,
+    });
     setDefaultCACertificates([...trustedBefore, certificates.ca]);
   });
   afterAll(async () => {
@@ -94,14 +116,19 @@ describe('the CIMD document server', () => {
       redis: {
         get: async (key: string) => store.get(key) ?? null,
         set: async (key: string, value: string) => store.set(key, value),
-        del: async (...keys: string[]) => keys.filter((key) => store.delete(key)).length,
+        del: async (...keys: string[]) =>
+          keys.filter((key) => store.delete(key)).length,
       },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     };
     const clientId = `https://localhost:${server.port}${path}`;
     return {
       clientId,
-      document: fetchAndValidateCimdDocument(fastify as never, clientId, POLICY),
+      document: fetchAndValidateCimdDocument(
+        fastify as never,
+        clientId,
+        POLICY
+      ),
     };
   }
 
@@ -111,29 +138,41 @@ describe('the CIMD document server', () => {
     );
   });
 
-  it.each(['valid', 'uncached'] as const)('serves a document that passes: %s', async (kind) => {
-    const { clientId, document } = read(`/${kind}/a.json`);
+  it.each(['valid', 'uncached'] as const)(
+    'serves a document that passes: %s',
+    async (kind) => {
+      const { clientId, document } = read(`/${kind}/a.json`);
 
-    await expect(document).resolves.toMatchObject({
-      client_id: clientId,
-      redirect_uris: [CIMD_DOCUMENT_REDIRECT_URI],
-    });
-    // The fresh copy and the last valid one, or neither.
-    expect(store.size).toBe(kind === 'valid' ? 2 : 0);
-  });
+      await expect(document).resolves.toMatchObject({
+        client_id: clientId,
+        redirect_uris: [CIMD_DOCUMENT_REDIRECT_URI],
+      });
+      // The fresh copy and the last valid one, or neither.
+      expect(store.size).toBe(kind === 'valid' ? 2 : 0);
+    }
+  );
 
-  it.each(Object.entries(REFUSALS))('is refused for its own cause: %s', async (kind, reason) => {
-    await expect(reasonOf(read(`/${kind}/a.json`).document)).resolves.toBe(reason);
-  });
+  it.each(Object.entries(REFUSALS))(
+    'is refused for its own cause: %s',
+    async (kind, reason) => {
+      await expect(reasonOf(read(`/${kind}/a.json`).document)).resolves.toBe(
+        reason
+      );
+    }
+  );
 
   it('changes a /then/ document after its first request', async () => {
-    await expect(read('/then/not-found/a.json').document).resolves.toBeDefined();
+    await expect(
+      read('/then/not-found/a.json').document
+    ).resolves.toBeDefined();
     store.clear();
-    await expect(reasonOf(read('/then/not-found/a.json').document)).resolves.toBe(
-      REFUSALS['not-found']
-    );
+    await expect(
+      reasonOf(read('/then/not-found/a.json').document)
+    ).resolves.toBe(REFUSALS['not-found']);
     // Another name is another client, with a first request of its own.
-    await expect(read('/then/not-found/b.json').document).resolves.toBeDefined();
+    await expect(
+      read('/then/not-found/b.json').document
+    ).resolves.toBeDefined();
   });
 
   it('answers an address of no kind with a status no scenario asks for', async () => {
@@ -169,7 +208,11 @@ describe('the CIMD document server', () => {
   });
 
   it('closes on POST /stop', async () => {
-    const other = await startCimdDocumentServer({ address: '127.0.0.1', port: 0, certificates });
+    const other = await startCimdDocumentServer({
+      address: '127.0.0.1',
+      port: 0,
+      certificates,
+    });
 
     const answer = await createTestEgressClient().request({
       method: 'POST',

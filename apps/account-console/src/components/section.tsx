@@ -37,7 +37,12 @@ export type SectionState = 'loading' | 'error';
 export function SectionLoading() {
   const { t } = useTranslator();
   return (
-    <div role="status" aria-busy="true" data-section-state="loading" className="py-4">
+    <div
+      role="status"
+      aria-busy="true"
+      data-section-state="loading"
+      className="py-4"
+    >
       <Text tone="muted">{t('account.section.loading')}</Text>
     </div>
   );

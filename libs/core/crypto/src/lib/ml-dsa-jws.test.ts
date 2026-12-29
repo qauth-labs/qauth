@@ -1,13 +1,24 @@
-import { createPublicKey, verify as nodeVerify, type webcrypto } from 'node:crypto';
+import {
+  createPublicKey,
+  verify as nodeVerify,
+  type webcrypto,
+} from 'node:crypto';
 
 import { decodeProtectedHeader } from 'jose';
 import { assert, describe, expect, it } from 'vitest';
 
 import { ML_DSA_ALGORITHMS, type MlDsaAlgorithm } from './algorithms';
-import { getSignatureBackend, registerSignatureBackend } from './backend-registry';
+import {
+  getSignatureBackend,
+  registerSignatureBackend,
+} from './backend-registry';
 import { CryptoVerificationError } from './errors';
 import type { MlDsaKey } from './keys';
-import { importPublicMlDsaJwk, signMlDsaJws, verifyMlDsaJwsWithHeader } from './ml-dsa-jws';
+import {
+  importPublicMlDsaJwk,
+  signMlDsaJws,
+  verifyMlDsaJwsWithHeader,
+} from './ml-dsa-jws';
 
 const ENABLED = ['EdDSA', ...ML_DSA_ALGORITHMS] as const;
 const SELECTION = { enabledSignatureAlgorithms: ENABLED };
@@ -19,9 +30,18 @@ function keysOf(alg: MlDsaAlgorithm) {
   return { backend, privateKey, publicKey, pub: backend.exportKey(publicKey) };
 }
 
-function claims(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function claims(
+  overrides: Record<string, unknown> = {}
+): Record<string, unknown> {
   const now = Math.floor(Date.now() / 1000);
-  return { iss: ISSUER, sub: 'user-1', aud: 'client-1', iat: now, exp: now + 300, ...overrides };
+  return {
+    iss: ISSUER,
+    sub: 'user-1',
+    aud: 'client-1',
+    iat: now,
+    exp: now + 300,
+    ...overrides,
+  };
 }
 
 function sign(privateKey: MlDsaKey, payload = claims(), typ = 'JWT'): string {
@@ -38,14 +58,21 @@ function withHeader(
   const input = `${Buffer.from(JSON.stringify(header)).toString('base64url')}.${Buffer.from(
     JSON.stringify(claims())
   ).toString('base64url')}`;
-  const signature = backend.sign(privateKey, new Uint8Array(Buffer.from(input, 'ascii')));
+  const signature = backend.sign(
+    privateKey,
+    new Uint8Array(Buffer.from(input, 'ascii'))
+  );
   return `${input}.${Buffer.from(signature).toString('base64url')}`;
 }
 
 describe.each(ML_DSA_ALGORITHMS)('a plain %s JWS (#1241)', (alg) => {
   it('names the parameter set in alg, with kid and typ, and nothing else', () => {
     const { privateKey } = keysOf(alg);
-    expect(decodeProtectedHeader(sign(privateKey))).toEqual({ alg, kid: 'kid-1', typ: 'JWT' });
+    expect(decodeProtectedHeader(sign(privateKey))).toEqual({
+      alg,
+      kid: 'kid-1',
+      typ: 'JWT',
+    });
   });
 
   it('verifies with OpenSSL through node:crypto, an independent implementation', () => {
@@ -70,7 +97,11 @@ describe.each(ML_DSA_ALGORITHMS)('a plain %s JWS (#1241)', (alg) => {
   it('round-trips through verifyMlDsaJwsWithHeader, with the claims and the signed header', async () => {
     const { privateKey, pub } = keysOf(alg);
     const token = sign(privateKey, claims({ nonce: 'n' }));
-    const key = importPublicMlDsaJwk({ kty: 'AKP', alg, pub, use: 'sig' }, alg, SELECTION);
+    const key = importPublicMlDsaJwk(
+      { kty: 'AKP', alg, pub, use: 'sig' },
+      alg,
+      SELECTION
+    );
     const verified = await verifyMlDsaJwsWithHeader(token, key, {
       ...SELECTION,
       issuer: ISSUER,
@@ -84,7 +115,9 @@ describe.each(ML_DSA_ALGORITHMS)('a plain %s JWS (#1241)', (alg) => {
     const { privateKey, publicKey } = keysOf(alg);
     const [header, , signature] = sign(privateKey).split('.');
     const forged = `${header}.${Buffer.from(JSON.stringify(claims({ sub: 'admin' }))).toString('base64url')}.${signature}`;
-    await expect(verifyMlDsaJwsWithHeader(forged, publicKey, SELECTION)).rejects.toMatchObject({
+    await expect(
+      verifyMlDsaJwsWithHeader(forged, publicKey, SELECTION)
+    ).rejects.toMatchObject({
       reason: 'invalid',
     });
   });
@@ -101,7 +134,9 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
       },
     });
     try {
-      await expect(verifyMlDsaJwsWithHeader(token, publicKey, SELECTION)).rejects.toMatchObject({
+      await expect(
+        verifyMlDsaJwsWithHeader(token, publicKey, SELECTION)
+      ).rejects.toMatchObject({
         name: 'CryptoVerificationError',
         reason: 'invalid',
       });
@@ -119,20 +154,25 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
     ).rejects.toThrow(/alg is not ML-DSA-65/);
   });
 
-  it.each(['crit', 'b64', 'pqc_ver', 'pqc_alg', 'pqc_kid', 'pqc_hbs_alg', 'pqc_hbs_kid'])(
-    "a header that carries '%s'",
-    async (member) => {
-      const token = withHeader('ML-DSA-65', privateKey, {
-        alg: 'ML-DSA-65',
-        kid: 'kid-1',
-        typ: 'JWT',
-        [member]: member === 'b64' ? false : ['x'],
-      });
-      await expect(verifyMlDsaJwsWithHeader(token, publicKey, SELECTION)).rejects.toThrow(
-        new RegExp(`no '${member}'`)
-      );
-    }
-  );
+  it.each([
+    'crit',
+    'b64',
+    'pqc_ver',
+    'pqc_alg',
+    'pqc_kid',
+    'pqc_hbs_alg',
+    'pqc_hbs_kid',
+  ])("a header that carries '%s'", async (member) => {
+    const token = withHeader('ML-DSA-65', privateKey, {
+      alg: 'ML-DSA-65',
+      kid: 'kid-1',
+      typ: 'JWT',
+      [member]: member === 'b64' ? false : ['x'],
+    });
+    await expect(
+      verifyMlDsaJwsWithHeader(token, publicKey, SELECTION)
+    ).rejects.toThrow(new RegExp(`no '${member}'`));
+  });
 
   it('a signature of another length, and one in non-canonical base64url', async () => {
     const [header, payload, signature] = sign(privateKey).split('.');
@@ -153,7 +193,8 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
     const [header, payload, signature] = sign(keys87.privateKey).split('.');
     assert.isDefined(signature);
     const last = signature.at(-1) ?? 'A';
-    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const alphabet =
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     const flipped = alphabet[alphabet.indexOf(last) ^ 1];
     await expect(
       verifyMlDsaJwsWithHeader(
@@ -165,8 +206,13 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
   });
 
   it('an expired token as expired, once its signature verified', async () => {
-    const expired = sign(privateKey, claims({ exp: Math.floor(Date.now() / 1000) - 60 }));
-    await expect(verifyMlDsaJwsWithHeader(expired, publicKey, SELECTION)).rejects.toMatchObject({
+    const expired = sign(
+      privateKey,
+      claims({ exp: Math.floor(Date.now() / 1000) - 60 })
+    );
+    await expect(
+      verifyMlDsaJwsWithHeader(expired, publicKey, SELECTION)
+    ).rejects.toMatchObject({
       reason: 'expired',
     });
   });
@@ -174,10 +220,16 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
   it("another issuer's token, and another audience", async () => {
     const token = sign(privateKey);
     await expect(
-      verifyMlDsaJwsWithHeader(token, publicKey, { ...SELECTION, issuer: 'https://other' })
+      verifyMlDsaJwsWithHeader(token, publicKey, {
+        ...SELECTION,
+        issuer: 'https://other',
+      })
     ).rejects.toMatchObject({ reason: 'invalid' });
     await expect(
-      verifyMlDsaJwsWithHeader(token, publicKey, { ...SELECTION, audience: 'client-2' })
+      verifyMlDsaJwsWithHeader(token, publicKey, {
+        ...SELECTION,
+        audience: 'client-2',
+      })
     ).rejects.toMatchObject({ reason: 'invalid' });
   });
 
@@ -204,7 +256,11 @@ describe('importPublicMlDsaJwk (#1241)', () => {
   const { pub } = keysOf('ML-DSA-87');
 
   it('imports an AKP key pinned to its algorithm', () => {
-    const key = importPublicMlDsaJwk({ kty: 'AKP', alg: 'ML-DSA-87', pub }, 'ML-DSA-87', SELECTION);
+    const key = importPublicMlDsaJwk(
+      { kty: 'AKP', alg: 'ML-DSA-87', pub },
+      'ML-DSA-87',
+      SELECTION
+    );
     expect(key.alg).toBe('ML-DSA-87');
     expect(key.kind).toBe('public');
   });
@@ -216,7 +272,10 @@ describe('importPublicMlDsaJwk (#1241)', () => {
     ['an encryption key', { kty: 'AKP', alg: 'ML-DSA-87', pub, use: 'enc' }],
     ['a private member', { kty: 'AKP', alg: 'ML-DSA-87', pub, priv: 'AAAA' }],
     ['no pub', { kty: 'AKP', alg: 'ML-DSA-87' }],
-    ['a pub of another length', { kty: 'AKP', alg: 'ML-DSA-87', pub: pub.slice(0, -8) }],
+    [
+      'a pub of another length',
+      { kty: 'AKP', alg: 'ML-DSA-87', pub: pub.slice(0, -8) },
+    ],
   ])('refuses %s', (_label, jwk) => {
     expect(() => importPublicMlDsaJwk(jwk, 'ML-DSA-87', SELECTION)).toThrow(
       CryptoVerificationError

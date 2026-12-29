@@ -132,10 +132,18 @@ import type {
   StepVerdict,
 } from './steps/handler';
 import { createIdentifierStep } from './steps/identifier';
-import { createPasskeyStep, holdsPasskey, holdsUsablePasskey } from './steps/passkey';
+import {
+  createPasskeyStep,
+  holdsPasskey,
+  holdsUsablePasskey,
+} from './steps/passkey';
 import { createPasswordStep } from './steps/password';
 import { createTotpStep, holdsTotp, holdsUsableTotp } from './steps/totp';
-import { fromStore, isPasswordCheckBusy, SignInStoreUnavailableError } from './store';
+import {
+  fromStore,
+  isPasswordCheckBusy,
+  SignInStoreUnavailableError,
+} from './store';
 import {
   type CeremonyStep,
   freezeTransaction,
@@ -511,7 +519,10 @@ export interface SignInEngine {
    * asks, an authenticator app's code or a passkey beside the wallet meets it;
    * where the client asks, the `amr` must carry `mfa`, as for any sign-in.
    */
-  completeWallet(proof: WalletProof, context: RoundContext): Promise<RoundResult>;
+  completeWallet(
+    proof: WalletProof,
+    context: RoundContext
+  ): Promise<RoundResult>;
 }
 
 /**
@@ -519,7 +530,10 @@ export interface SignInEngine {
  * the password step for a page that asks for both at once. An answer to any
  * other step the engine did not ask for is ignored, its `login_hint` too.
  */
-const STEPS_WITH_LOGIN_HINT: ReadonlySet<StepName> = new Set<StepName>(['identifier', 'password']);
+const STEPS_WITH_LOGIN_HINT: ReadonlySet<StepName> = new Set<StepName>([
+  'identifier',
+  'password',
+]);
 
 /**
  * The identifier's ladder counters whose soft threshold asks for a bot
@@ -527,7 +541,10 @@ const STEPS_WITH_LOGIN_HINT: ReadonlySet<StepName> = new Set<StepName>(['identif
  * password's and the email codes'. A second factor's counter is the
  * account's ({@link accountLadderCounters}).
  */
-const CHALLENGE_LADDER_COUNTERS = Object.freeze(['password', 'email_code'] as const);
+const CHALLENGE_LADDER_COUNTERS = Object.freeze([
+  'password',
+  'email_code',
+] as const);
 
 /** An identifier HMAC: HMAC-SHA-256, base64url without padding. */
 const IDENTIFIER_HMAC_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -546,7 +563,10 @@ function transactionEnded(cause: SignInAuditReason): RoundResult {
  * `offer` with its current `upstream` step naming the provider its error is
  * about (#1081): the one the person picked, which could not be started.
  */
-function withErrorProvider(offer: StepOffer, entry: UpstreamProviderEntry): StepOffer {
+function withErrorProvider(
+  offer: StepOffer,
+  entry: UpstreamProviderEntry
+): StepOffer {
   if (offer.current.step !== 'upstream') return offer;
   const params = offer.current.params as StepParams<'upstream'>;
   return Object.freeze({
@@ -555,7 +575,10 @@ function withErrorProvider(offer: StepOffer, entry: UpstreamProviderEntry): Step
       ...offer.current,
       params: Object.freeze({
         ...params,
-        error_provider: Object.freeze({ provider: entry.provider, name: entry.name }),
+        error_provider: Object.freeze({
+          provider: entry.provider,
+          name: entry.name,
+        }),
       }),
     } as StepOffer['current']),
   });
@@ -606,7 +629,9 @@ function newCeremonyKey(): string {
  * Past its free failures, either asks for a bot challenge (ADR-017
  * Decision 7, the second-factor row).
  */
-function accountLadderCounters(deps: SignInEngineDependencies): readonly LadderCounter[] {
+function accountLadderCounters(
+  deps: SignInEngineDependencies
+): readonly LadderCounter[] {
   return Object.freeze([
     ...(deps.recoveryCodes === undefined ? [] : (['recovery_code'] as const)),
     ...(deps.totp === undefined ? [] : (['totp'] as const)),
@@ -614,7 +639,11 @@ function accountLadderCounters(deps: SignInEngineDependencies): readonly LadderC
 }
 
 /** The `totp_setup` step's params: ADR-020 §3's fixed parameters. */
-const TOTP_SETUP_PARAMS = Object.freeze({ algorithm: 'SHA1', digits: 6, period: 30 } as const);
+const TOTP_SETUP_PARAMS = Object.freeze({
+  algorithm: 'SHA1',
+  digits: 6,
+  period: 30,
+} as const);
 
 /** The `recovery_code` step (#649): it has no params. */
 const RECOVERY_CODE_STEP: Offerable = Object.freeze({
@@ -662,7 +691,9 @@ const RESET_STEPS: readonly StepName[] = Object.freeze([
 ]);
 
 /** The step whose answer may carry a reset's address (#642): its start. */
-const RESET_STEPS_WITH_LOGIN_HINT: ReadonlySet<StepName> = new Set<StepName>(['password_reset']);
+const RESET_STEPS_WITH_LOGIN_HINT: ReadonlySet<StepName> = new Set<StepName>([
+  'password_reset',
+]);
 
 /**
  * The code of the refusal of a reset the client may not run (#642):
@@ -681,9 +712,14 @@ function buildHandlers(deps: SignInEngineDependencies) {
     rehash: deps.passwordRehash ?? NO_PASSWORD_REHASH,
     // With email codes, an unverified account's right password proves it,
     // and rule 8 verifies its address (#638, ADR-017 Decision 8).
-    requireVerifiedAccount: deps.requireVerifiedAccount && deps.emailCodes === undefined,
-    ...(deps.onUnavailable === undefined ? {} : { onSettleFailure: deps.onUnavailable }),
-    ...(deps.breachCheck === undefined ? {} : { breachCheck: deps.breachCheck }),
+    requireVerifiedAccount:
+      deps.requireVerifiedAccount && deps.emailCodes === undefined,
+    ...(deps.onUnavailable === undefined
+      ? {}
+      : { onSettleFailure: deps.onUnavailable }),
+    ...(deps.breachCheck === undefined
+      ? {}
+      : { breachCheck: deps.breachCheck }),
   });
   const extra = deps.steps ?? [];
   const byStep = new Map<StepName, AnyStepHandler>([
@@ -704,42 +740,60 @@ function buildHandlers(deps: SignInEngineDependencies) {
           totp: deps.totp,
           accounts: deps.accounts,
           ladder: deps.hooks?.ladder ?? NO_LADDER,
-          ...(deps.onUnavailable === undefined ? {} : { onReportFailure: deps.onUnavailable }),
+          ...(deps.onUnavailable === undefined
+            ? {}
+            : { onReportFailure: deps.onUnavailable }),
         });
   if (totp !== undefined) byStep.set('totp', totp);
   for (const handler of extra) {
     if (!isStepName(handler.step))
       throw new Error(`sign-in engine: unknown step ${String(handler.step)}`);
     if (byStep.has(handler.step)) {
-      throw new Error(`sign-in engine: step ${handler.step} has a handler already`);
+      throw new Error(
+        `sign-in engine: step ${handler.step} has a handler already`
+      );
     }
     if (NEVER_A_FACTOR.includes(handler.step)) {
-      throw new Error(`sign-in engine: ${handler.step} is never a sign-in step`);
+      throw new Error(
+        `sign-in engine: ${handler.step} is never a sign-in step`
+      );
     }
     if ((handler.role === 'challenge') !== (handler.step === 'captcha')) {
-      throw new Error('sign-in engine: the bot challenge is the captcha step, and only it');
+      throw new Error(
+        'sign-in engine: the bot challenge is the captcha step, and only it'
+      );
     }
     if (handler.role === 'identifier') {
-      throw new Error('sign-in engine: the identifier step is the engine’s own');
+      throw new Error(
+        'sign-in engine: the identifier step is the engine’s own'
+      );
     }
     if (
       (handler.role === 'first_factor' || handler.role === 'second_factor') &&
       handler.factor === undefined
     ) {
-      throw new Error(`sign-in engine: factor step ${handler.step} names no factor`);
+      throw new Error(
+        `sign-in engine: factor step ${handler.step} names no factor`
+      );
     }
     if (
       handler.role === 'first_factor' &&
       handler.factor !== undefined &&
       FIRST_FACTOR_STRENGTH[handler.factor] === undefined
     ) {
-      throw new Error(`sign-in engine: ${handler.factor} is not a first factor`);
+      throw new Error(
+        `sign-in engine: ${handler.factor} is not a first factor`
+      );
     }
     if (handler.discoverable === true && handler.role !== 'first_factor') {
-      throw new Error(`sign-in engine: only a first factor is discoverable (${handler.step})`);
+      throw new Error(
+        `sign-in engine: only a first factor is discoverable (${handler.step})`
+      );
     }
     if (handler.ceremony === true && handler.step !== 'webauthn_get') {
-      throw new Error(`sign-in engine: ${handler.step} holds no WebAuthn ceremony`);
+      throw new Error(
+        `sign-in engine: ${handler.step} holds no WebAuthn ceremony`
+      );
     }
     // A one-time code proves possession of a device, never who the person is:
     // alone it would complete a sign-in wherever no MFA policy applies.
@@ -748,7 +802,8 @@ function buildHandlers(deps: SignInEngineDependencies) {
     }
     byStep.set(handler.step, handler);
   }
-  const ofRole = (role: AnyStepHandler['role']) => extra.filter((handler) => handler.role === role);
+  const ofRole = (role: AnyStepHandler['role']) =>
+    extra.filter((handler) => handler.role === role);
   const firstFactors = [
     ...ofRole('first_factor'),
     password,
@@ -766,7 +821,9 @@ function buildHandlers(deps: SignInEngineDependencies) {
       ...firstFactors.filter((handler) => handler.discoverable !== true),
       ...firstFactors.filter((handler) => handler.discoverable === true),
     ]),
-    discoverable: Object.freeze(firstFactors.filter((handler) => handler.discoverable === true)),
+    discoverable: Object.freeze(
+      firstFactors.filter((handler) => handler.discoverable === true)
+    ),
     secondFactors: Object.freeze([
       ...ofRole('second_factor'),
       ...(totp === undefined ? [] : [totp]),
@@ -782,13 +839,21 @@ function buildHandlers(deps: SignInEngineDependencies) {
  * member the client does not set is `null`, never absent.
  */
 function checkedPolicy(policy: unknown): SignInPolicy {
-  const fault = (what: string) => new SignInStoreUnavailableError('policy', new Error(what));
+  const fault = (what: string) =>
+    new SignInStoreUnavailableError('policy', new Error(what));
   const modes = MFA_MODES as readonly unknown[];
   const known = SIGN_IN_METHODS as readonly unknown[];
-  if (!isRecord(policy) || !isRecord(policy['realm']) || !isRecord(policy['client'])) {
+  if (
+    !isRecord(policy) ||
+    !isRecord(policy['realm']) ||
+    !isRecord(policy['client'])
+  ) {
     throw fault('not a policy');
   }
-  const check = (part: Record<string, unknown>, unset: (value: unknown) => boolean) => {
+  const check = (
+    part: Record<string, unknown>,
+    unset: (value: unknown) => boolean
+  ) => {
     const { methods, mfa, passkeyFirst, stepUp } = part;
     if (!unset(mfa) && !modes.includes(mfa)) throw fault('unknown MFA mode');
     if (
@@ -805,7 +870,9 @@ function checkedPolicy(policy: unknown): SignInPolicy {
     const window = isRecord(stepUp) ? stepUp['freshSignInSeconds'] : undefined;
     if (
       !unset(window) &&
-      (typeof window !== 'number' || !Number.isSafeInteger(window) || window < 0)
+      (typeof window !== 'number' ||
+        !Number.isSafeInteger(window) ||
+        window < 0)
     ) {
       throw fault('not a step-up window');
     }
@@ -886,7 +953,9 @@ function isFlowSwitch(step: StepName | undefined): step is FlowSwitch {
  * be lost by starting over in another flow.
  */
 function atFirstStep(transaction: SignInTransaction): boolean {
-  return transaction.identifier === undefined && transaction.subject === undefined;
+  return (
+    transaction.identifier === undefined && transaction.subject === undefined
+  );
 }
 
 /**
@@ -937,7 +1006,10 @@ function checkedRegistrationStart(
   }
   const personal = step.personal.safeParse(shown);
   if (!params.success || !personal.success) {
-    throw new SignInStoreUnavailableError('passkeys', new Error('not creation options'));
+    throw new SignInStoreUnavailableError(
+      'passkeys',
+      new Error('not creation options')
+    );
   }
   return {
     params: params.data as StepParams<'webauthn_create'>,
@@ -961,15 +1033,20 @@ function typedProfile(
 ): Readonly<Record<string, string>> {
   const shown: [string, string][] = [];
   for (const { name } of form.fields) {
-    const known = Object.hasOwn(form.values, name) ? form.values[name] : undefined;
+    const known = Object.hasOwn(form.values, name)
+      ? form.values[name]
+      : undefined;
     const value = Object.hasOwn(typed, name) ? typed[name]?.trim() : known;
-    if (value !== undefined && showsProfileValue(value)) shown.push([name, value]);
+    if (value !== undefined && showsProfileValue(value))
+      shown.push([name, value]);
   }
   return Object.freeze(Object.fromEntries(shown));
 }
 
 /** Build a sign-in engine. */
-export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine {
+export function createSignInEngine(
+  deps: SignInEngineDependencies
+): SignInEngine {
   const handlers = buildHandlers(deps);
   const hooks = deps.hooks ?? {};
   const clock = deps.clock ?? SYSTEM_CLOCK;
@@ -990,7 +1067,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     (step === 'upstream' && deps.upstream !== undefined) ||
     (step === 'password_reset' && deps.resets !== undefined) ||
     (isFlowSwitch(step) && deps.registrations !== undefined) ||
-    ((step === 'recovery_code' || step === 'recovery_codes') && recoveryCodes !== undefined) ||
+    ((step === 'recovery_code' || step === 'recovery_codes') &&
+      recoveryCodes !== undefined) ||
     (step === 'webauthn_create' && deps.passkeys !== undefined) ||
     (step === 'totp_setup' && deps.totp !== undefined) ||
     (step === 'profile' && deps.profiles !== undefined);
@@ -1014,7 +1092,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
   ): Promise<void> => {
     if (reservation === null) return;
     try {
-      await reservation.settle(outcome, userId === undefined ? undefined : { userId });
+      await reservation.settle(
+        outcome,
+        userId === undefined ? undefined : { userId }
+      );
     } catch (error) {
       report('limits', error);
     }
@@ -1067,12 +1148,20 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     }
   }
 
-  async function completeWallet(proof: WalletProof, context: RoundContext): Promise<RoundResult> {
+  async function completeWallet(
+    proof: WalletProof,
+    context: RoundContext
+  ): Promise<RoundResult> {
     const startedAt = context.receivedAt ?? clock.now();
     // The credential signs in, whatever flow the request began with, and names
     // the account by itself: no hint is read against it. It binds no factor the
     // person asked for: no wallet is offered where they ask for one.
-    const { flow: _flow, loginHint: _loginHint, enrol: _enrol, ...signIn } = context;
+    const {
+      flow: _flow,
+      loginHint: _loginHint,
+      enrol: _enrol,
+      ...signIn
+    } = context;
     try {
       return await round(null, null, signIn, undefined, proof);
     } finally {
@@ -1113,7 +1202,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     walletProof?: WalletProof
   ): Promise<RoundResult> {
     const now = clock.now();
-    if (context.flow !== undefined && context.flow !== 'register' && context.flow !== 'reset') {
+    if (
+      context.flow !== undefined &&
+      context.flow !== 'register' &&
+      context.flow !== 'reset'
+    ) {
       throw new Error('sign-in engine: an unknown flow');
     }
     const found =
@@ -1126,7 +1219,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           })
         : readSignInTransaction(stored);
     // A transaction that is not well formed ends: nothing in it can be trusted.
-    if (found === null) return endUnusable(answer, context, 'transaction_invalid', proof);
+    if (found === null)
+      return endUnusable(answer, context, 'transaction_invalid', proof);
     // Nor can one of another realm or client, or one that starts in the future.
     if (
       found.realmId !== context.realm.id ||
@@ -1213,14 +1307,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const environment = roundEnvironmentOf(context.environment ?? 'production');
     const served = new Set<StepName>(context.serves ?? STEP_NAMES);
     const answeredName =
-      answer !== null && typeof answer.step === 'string' ? stepNameOfUrn(answer.step) : undefined;
+      answer !== null && typeof answer.step === 'string'
+        ? stepNameOfUrn(answer.step)
+        : undefined;
     /**
      * Whether the policy this round runs under allows `step`
      * ({@link stepAllowed}, #1504). Asked only once the round read it.
      */
     const allows = (step: StepName): boolean => stepAllowed(policy, step);
     /** Whether the transport serves `step` and the realm allows it. */
-    const offerable = (step: StepName): boolean => served.has(step) && allows(step);
+    const offerable = (step: StepName): boolean =>
+      served.has(step) && allows(step);
 
     let signUpGate: Promise<boolean> | undefined;
     /**
@@ -1239,7 +1336,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           registrations.allowed({ realmId, clientId })
         );
         if (typeof allowed !== 'boolean') {
-          throw new SignInStoreUnavailableError('registrations', new Error('not a gate verdict'));
+          throw new SignInStoreUnavailableError(
+            'registrations',
+            new Error('not a gate verdict')
+          );
         }
         return allowed;
       })();
@@ -1255,8 +1355,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * sign-up, read on this round. Nothing of any account decides it (ADR-017
      * Decision 4).
      */
-    const registrationSwitchOpen = async (transaction: SignInTransaction): Promise<boolean> => {
-      if (!flowsSwitch(context) || transaction.flow !== undefined || !atFirstStep(transaction)) {
+    const registrationSwitchOpen = async (
+      transaction: SignInTransaction
+    ): Promise<boolean> => {
+      if (
+        !flowsSwitch(context) ||
+        transaction.flow !== undefined ||
+        !atFirstStep(transaction)
+      ) {
         return false;
       }
       if (
@@ -1289,7 +1395,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       recoveryCodeUsed: boolean;
     } = {
       pending:
-        answer !== null && answeredName !== undefined ? { name: answeredName, answer } : null,
+        answer !== null && answeredName !== undefined
+          ? { name: answeredName, answer }
+          : null,
       recoveryCodeUsed: false,
     };
 
@@ -1297,7 +1405,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const digestOf = (identifier: string): Promise<string> =>
       fromStore('identifierDigest', async () => {
         const digest = await deps.identifierDigest({ realmId, identifier });
-        if (typeof digest !== 'string' || !IDENTIFIER_HMAC_PATTERN.test(digest)) {
+        if (
+          typeof digest !== 'string' ||
+          !IDENTIFIER_HMAC_PATTERN.test(digest)
+        ) {
           throw new Error('not an identifier HMAC');
         }
         return digest;
@@ -1309,8 +1420,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * rule 8 verifies, whose email-code ladder it keys.
      */
     const identifierHmac = (): Promise<string> => {
-      const identifier = state.transaction.identifier ?? state.transaction.upstream?.address;
-      if (identifier === undefined) throw new Error('sign-in engine: no identifier to digest');
+      const identifier =
+        state.transaction.identifier ?? state.transaction.upstream?.address;
+      if (identifier === undefined)
+        throw new Error('sign-in engine: no identifier to digest');
       hmac ??= digestOf(identifier);
       return hmac;
     };
@@ -1332,7 +1445,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ...(state.transaction.identifier === undefined
           ? {}
           : { identifier: state.transaction.identifier }),
-        ...(context.endUserIp === undefined ? {} : { endUserIp: context.endUserIp }),
+        ...(context.endUserIp === undefined
+          ? {}
+          : { endUserIp: context.endUserIp }),
         identifierHmac,
       });
     /** The round a ceremony step's params or verification see: the ceremony's key with it (#651). */
@@ -1350,7 +1465,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       step: StepName,
       reason?: SignInAuditReason
     ): Promise<void> => {
-      const base = { outcome, step, ...(reason === undefined ? {} : { reason }) };
+      const base = {
+        outcome,
+        step,
+        ...(reason === undefined ? {} : { reason }),
+      };
       let record: SignInAuditRecord;
       const { subject, identifier } = state.transaction;
       if (subject !== undefined) record = { ...base, userId: subject };
@@ -1364,7 +1483,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * Record that `step`'s answer was accepted without its breach-list check,
      * which could not be made (#635): never a refusal.
      */
-    const unchecked = async (step: StepName, failure: BreachCheckFailure): Promise<void> => {
+    const unchecked = async (
+      step: StepName,
+      failure: BreachCheckFailure
+    ): Promise<void> => {
       const { subject } = state.transaction;
       if (subject === undefined)
         throw new Error('sign-in engine: an unchecked step without a subject');
@@ -1379,7 +1501,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       );
     };
 
-    const ended = async (step: StepName, reason: SignInAuditReason): Promise<RoundResult> => {
+    const ended = async (
+      step: StepName,
+      reason: SignInAuditReason
+    ): Promise<RoundResult> => {
       await audit('ended', step, reason);
       return transactionEnded(reason);
     };
@@ -1417,23 +1542,37 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     > => {
       const { limits } = hooks;
       if (limits === undefined) return { reservation: null };
-      const named = state.transaction.identifier ?? state.transaction.upstream?.address;
-      const identifierDigest = named === undefined ? undefined : await identifierHmac();
+      const named =
+        state.transaction.identifier ?? state.transaction.upstream?.address;
+      const identifierDigest =
+        named === undefined ? undefined : await identifierHmac();
       const verdict = await fromStore('limits', () =>
         limits.reserve({
           realmId,
           clientId,
           environment,
-          ...(context.endUserIp === undefined ? {} : { endUserIp: context.endUserIp }),
-          ...(identifierDigest === undefined ? {} : { identifierHmac: identifierDigest }),
+          ...(context.endUserIp === undefined
+            ? {}
+            : { endUserIp: context.endUserIp }),
+          ...(identifierDigest === undefined
+            ? {}
+            : { identifierHmac: identifierDigest }),
         })
       );
       if (verdict?.kind === 'throttled') {
         await audit('refused', step, 'rate_limited');
-        return { refused: throttled(Math.max(1, Math.ceil(verdict.retryAfterSeconds))) };
+        return {
+          refused: throttled(Math.max(1, Math.ceil(verdict.retryAfterSeconds))),
+        };
       }
-      if (verdict?.kind !== 'reserved' || typeof verdict.settle !== 'function') {
-        throw new SignInStoreUnavailableError('limits', new Error('not a reservation'));
+      if (
+        verdict?.kind !== 'reserved' ||
+        typeof verdict.settle !== 'function'
+      ) {
+        throw new SignInStoreUnavailableError(
+          'limits',
+          new Error('not a reservation')
+        );
       }
       return { reservation: verdict };
     };
@@ -1443,7 +1582,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * transaction starts. Never a step only the client named.
      */
     const roundStep = (): StepName =>
-      answeredName !== undefined && knows(answeredName) ? answeredName : 'identifier';
+      answeredName !== undefined && knows(answeredName)
+        ? answeredName
+        : 'identifier';
     const redirect = (reason: 'step_not_available' | 'request'): RoundResult =>
       Object.freeze({ kind: 'redirect', reason, transaction: null });
 
@@ -1460,7 +1601,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (
         held !== undefined &&
         held.step === step &&
-        (turn.pending?.name === step || clock.now() - held.startedAt < CEREMONY_REUSE_MS)
+        (turn.pending?.name === step ||
+          clock.now() - held.startedAt < CEREMONY_REUSE_MS)
       ) {
         return held.params;
       }
@@ -1488,7 +1630,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      */
     const creationStep = (
       passkeys: PasskeyCeremonies,
-      input: { readonly userId?: string; readonly identifier?: string; readonly optional: boolean }
+      input: {
+        readonly userId?: string;
+        readonly identifier?: string;
+        readonly optional: boolean;
+      }
     ): Offerable => {
       let personal: Readonly<Record<string, unknown>> | undefined;
       return {
@@ -1496,7 +1642,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ceremony: true,
         params: async ({ ceremonyKey }: StepRound) => {
           if (ceremonyKey === undefined) {
-            throw new Error('sign-in engine: a passkey registration without its ceremony');
+            throw new Error(
+              'sign-in engine: a passkey registration without its ceremony'
+            );
           }
           const started = await fromStore('passkeys', () =>
             passkeys.startRegistration({
@@ -1504,10 +1652,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
               clientId,
               key: ceremonyKey,
               ...(input.userId === undefined ? {} : { userId: input.userId }),
-              ...(input.identifier === undefined ? {} : { identifier: input.identifier }),
+              ...(input.identifier === undefined
+                ? {}
+                : { identifier: input.identifier }),
             })
           );
-          const checked = checkedRegistrationStart(started, input.identifier, input.optional);
+          const checked = checkedRegistrationStart(
+            started,
+            input.identifier,
+            input.optional
+          );
           personal = checked.personal;
           return checked.params;
         },
@@ -1545,7 +1699,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
                 ...(nickname === undefined ? {} : { nickname }),
               })
             );
-      const outcome = verified as Partial<{ kind: string; registration: unknown }> | null;
+      const outcome = verified as Partial<{
+        kind: string;
+        registration: unknown;
+      }> | null;
       if (outcome?.kind === 'refused') return null;
       if (
         outcome?.kind !== 'verified' ||
@@ -1553,7 +1710,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         outcome.registration.length === 0 ||
         outcome.registration.length > PASSKEY_REGISTRATION_MAX_LENGTH
       ) {
-        throw new SignInStoreUnavailableError('passkeys', new Error('not a registration'));
+        throw new SignInStoreUnavailableError(
+          'passkeys',
+          new Error('not a registration')
+        );
       }
       return outcome.registration;
     };
@@ -1575,13 +1735,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         });
       }
       const [first, ...alternatives] = offered;
-      if (first === undefined) throw new Error('sign-in engine: an empty offer');
+      if (first === undefined)
+        throw new Error('sign-in engine: an empty offer');
       return Object.freeze({
         current: Object.freeze(first),
-        alternatives: Object.freeze(alternatives.map((step) => Object.freeze(step))),
+        alternatives: Object.freeze(
+          alternatives.map((step) => Object.freeze(step))
+        ),
         // A step that one of its alternatives may replace (a discoverable
         // passkey before any identifier) is preferred, not required.
-        ...(options.preferred === true && alternatives.length > 0 ? { required: false } : {}),
+        ...(options.preferred === true && alternatives.length > 0
+          ? { required: false }
+          : {}),
       } as StepOffer);
     };
     const offerStep = (
@@ -1593,14 +1758,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         error === undefined
           ? offer.current
           : Object.freeze({ ...offer.current, error } as StepOffer['current']);
-      const handler = handlers.byStep.get(current.step) as StepHandler | undefined;
+      const handler = handlers.byStep.get(current.step) as
+        | StepHandler
+        | undefined;
       // The email code's screen names the address the code went to (for an
       // account an upstream provider proved, the address it gave, #639), and
       // the new password's and the recovery code's the account it is for. A
       // new set of recovery codes is shown as this round's alone (#649).
       const identifier =
         current.step === 'email_code'
-          ? (state.transaction.identifier ?? state.transaction.upstream?.address)
+          ? (state.transaction.identifier ??
+            state.transaction.upstream?.address)
           : state.transaction.identifier;
       const held = state.transaction.ceremony;
       const personal =
@@ -1630,13 +1798,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const { pending } = turn;
       return (
         pending !== null &&
-        [offer.current.step, ...offer.alternatives.map((step) => step.step)].includes(pending.name)
+        [
+          offer.current.step,
+          ...offer.alternatives.map((step) => step.step),
+        ].includes(pending.name)
       );
     };
     /** Read the pending answer against `offer` with the step grammar; `null` when it is malformed. */
     const readPending = (offer: StepOffer): ReadAnswer | null => {
       const { pending } = turn;
-      if (pending === null) throw new Error('sign-in engine: no answer to read');
+      if (pending === null)
+        throw new Error('sign-in engine: no answer to read');
       try {
         return grammar.readAnswer(
           offer,
@@ -1653,7 +1825,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const refusedOffer = (offer: StepOffer, step: StepName): StepOffer => {
       const all = [offer.current, ...offer.alternatives];
       const refused = all.find((offered) => offered.step === step);
-      if (refused === undefined) throw new Error(`sign-in engine: ${step} was not offered`);
+      if (refused === undefined)
+        throw new Error(`sign-in engine: ${step} was not offered`);
       const others = all.filter((offered) => offered.step !== step);
       // A preferred step refused stays preferred: its alternatives may still replace it.
       const preferred = offer.required === false && offer.current.step === step;
@@ -1663,7 +1836,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           params: refused.params,
         } as StepOffer['current']),
         alternatives: Object.freeze(
-          others.map((offered) => Object.freeze({ step: offered.step, params: offered.params }))
+          others.map((offered) =>
+            Object.freeze({ step: offered.step, params: offered.params })
+          )
         ) as StepOffer['alternatives'],
         ...(preferred && others.length > 0 ? { required: false } : {}),
       });
@@ -1674,17 +1849,30 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * it, right or wrong, so its challenge is spent.
      */
     const renewCeremonies = async (offer: StepOffer): Promise<StepOffer> => {
-      const renew = async <T extends { readonly step: StepName }>(offered: T): Promise<T> => {
+      const renew = async <T extends { readonly step: StepName }>(
+        offered: T
+      ): Promise<T> => {
         const handler = handlers.byStep.get(offered.step);
-        if (handler?.ceremony !== true || state.transaction.ceremony?.step === offered.step) {
+        if (
+          handler?.ceremony !== true ||
+          state.transaction.ceremony?.step === offered.step
+        ) {
           return offered;
         }
-        return Object.freeze({ ...offered, params: await ceremonyParams(handler) });
+        return Object.freeze({
+          ...offered,
+          params: await ceremonyParams(handler),
+        });
       };
       const current = await renew(offer.current);
       const alternatives: StepOffer['alternatives'][number][] = [];
-      for (const offered of offer.alternatives) alternatives.push(await renew(offered));
-      return Object.freeze({ ...offer, current, alternatives: Object.freeze(alternatives) });
+      for (const offered of offer.alternatives)
+        alternatives.push(await renew(offered));
+      return Object.freeze({
+        ...offer,
+        current,
+        alternatives: Object.freeze(alternatives),
+      });
     };
     const refuseAnswer = async (
       offer: StepOffer,
@@ -1718,7 +1906,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // the account the identifier names: a discoverable factor names its
       // account by itself, and may name another. The password step proved
       // that account by reading it, so it needs no second read.
-      if (subject === undefined && identifier !== undefined && read.step !== 'password') {
+      if (
+        subject === undefined &&
+        identifier !== undefined &&
+        read.step !== 'password'
+      ) {
         const named = await fromStore('accounts', () =>
           deps.accounts.findByIdentifier(realmId, identifier)
         );
@@ -1727,7 +1919,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
       }
       if (!account.enabled) {
-        return refuseAnswer(offer, read.step, 'invalid_credentials', 'account_disabled');
+        return refuseAnswer(
+          offer,
+          read.step,
+          'invalid_credentials',
+          'account_disabled'
+        );
       }
       // Under the realm's gate, an unverified account is verified inline by a
       // mailed code (#638); where no code can arrive, it is refused as an
@@ -1737,7 +1934,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         deps.requireVerifiedAccount &&
         (emailCodes === undefined || !(await mailReaches()))
       ) {
-        return refuseAnswer(offer, read.step, 'invalid_credentials', 'account_not_verified');
+        return refuseAnswer(
+          offer,
+          read.step,
+          'invalid_credentials',
+          'account_not_verified'
+        );
       }
       state.transaction = {
         ...state.transaction,
@@ -1752,17 +1954,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // A passkey asked for again (a new one where a settled one is owed)
           // stands in the place of the one before it.
           ...state.transaction.verified.filter(
-            (step) => step.step !== 'webauthn_get' || read.step !== 'webauthn_get'
+            (step) =>
+              step.step !== 'webauthn_get' || read.step !== 'webauthn_get'
           ),
           { step: read.step, params: read.params } as OfferedStep,
         ],
         authTime: clock.now(),
         // A password on the realm's breach list must be replaced before the
         // sign-in completes (#635): rule 8 asks for a new one.
-        ...(breachCheck?.kind === 'listed' ? { breachedPassword: true as const } : {}),
+        ...(breachCheck?.kind === 'listed'
+          ? { breachedPassword: true as const }
+          : {}),
       };
       await audit('passed', read.step);
-      if (breachCheck?.kind === 'failed') await unchecked(read.step, breachCheck.failure);
+      if (breachCheck?.kind === 'failed')
+        await unchecked(read.step, breachCheck.failure);
       return null;
     };
 
@@ -1771,9 +1977,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * it. Returns the round's result when the answer ends the round, or
      * `null` when it proved a factor or passed a challenge and the rules go on.
      */
-    const verifyPending = async (offer: StepOffer): Promise<RoundResult | null> => {
+    const verifyPending = async (
+      offer: StepOffer
+    ): Promise<RoundResult | null> => {
       const { pending } = turn;
-      if (pending === null) throw new Error('sign-in engine: no answer to verify');
+      if (pending === null)
+        throw new Error('sign-in engine: no answer to verify');
       const read = readPending(offer);
       if (read === null) return invalidAnswer(pending.name);
       turn.pending = null;
@@ -1800,9 +2009,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       let verdict: StepVerdict;
       try {
-        verdict = await handler.verify(round, { params: read.params, answer: read.answer });
+        verdict = await handler.verify(round, {
+          params: read.params,
+          answer: read.answer,
+        });
       } catch (error) {
-        if (isPasswordCheckBusy(error)) await settleRound(reservation, 'withdrawn');
+        if (isPasswordCheckBusy(error))
+          await settleRound(reservation, 'withdrawn');
         throw error;
       }
       // A credential that was checked spends the bot challenge passed for it.
@@ -1810,17 +2023,30 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       switch (verdict.kind) {
         case 'refused':
           await settleRound(reservation, 'failure');
-          return refuseAnswer(offer, read.step, verdict.error, verdict.audit.reason);
+          return refuseAnswer(
+            offer,
+            read.step,
+            verdict.error,
+            verdict.audit.reason
+          );
         case 'throttled':
           // The account's ladder refused it inside a wait: never verified.
           await settleRound(reservation, 'withdrawn');
           await audit('refused', read.step, verdict.audit.reason);
           return throttled(verdict.retryAfterSeconds);
         case 'proved': {
-          if (handler.role !== 'first_factor' && handler.role !== 'second_factor') {
+          if (
+            handler.role !== 'first_factor' &&
+            handler.role !== 'second_factor'
+          ) {
             throw new Error(`sign-in engine: ${read.step} proved an account`);
           }
-          const result = await prove(offer, verdict.account, read, verdict.breachCheck);
+          const result = await prove(
+            offer,
+            verdict.account,
+            read,
+            verdict.breachCheck
+          );
           // The passkey that proved it (#1064): whether it is new decides
           // whether a factor this transaction binds is new too.
           if (
@@ -1828,7 +2054,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             handler.factor === 'passkey' &&
             verdict.credentialId !== undefined
           ) {
-            state.transaction = { ...state.transaction, passkeyCredential: verdict.credentialId };
+            state.transaction = {
+              ...state.transaction,
+              passkeyCredential: verdict.credentialId,
+            };
           }
           // The engine's own checks may still refuse the proof: a failed round.
           await settleRound(
@@ -1839,7 +2068,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           return result;
         }
         default:
-          throw new Error(`sign-in engine: ${read.step} answered ${verdict.kind}`);
+          throw new Error(
+            `sign-in engine: ${read.step} answered ${verdict.kind}`
+          );
       }
     };
 
@@ -1854,36 +2085,51 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * round withholds (`RoundContext.withheldUpstream`, #1080) is left out
      * without a report.
      */
-    const upstreamProviders = async (): Promise<StepParams<'upstream'> | null> => {
-      const directory = deps.upstream;
-      if (
-        directory === undefined ||
-        context.startUpstream === undefined ||
-        !offerable('upstream')
-      ) {
-        return null;
-      }
-      const providers: unknown = await fromStore('upstream', () =>
-        directory.offered({ realmId, clientId })
-      );
-      if (!Array.isArray(providers)) {
-        throw new SignInStoreUnavailableError('upstream', new Error('not a provider list'));
-      }
-      const listed = (providers as readonly UpstreamProviderEntry[]).filter(
-        (entry) =>
-          context.withheldUpstream === undefined || entry?.provider !== context.withheldUpstream
-      );
-      const shown = listed.filter((entry) => upstreamParams([entry]) !== null);
-      if (shown.length < listed.length) {
-        report('upstream', new Error('a provider outside the upstream step’s schema was left out'));
-      }
-      if (shown.length === 0) return null;
-      const params = upstreamParams(shown.slice(0, MAX_UPSTREAM_PROVIDERS));
-      if (params === null) {
-        throw new SignInStoreUnavailableError('upstream', new Error('not a provider list'));
-      }
-      return params;
-    };
+    const upstreamProviders =
+      async (): Promise<StepParams<'upstream'> | null> => {
+        const directory = deps.upstream;
+        if (
+          directory === undefined ||
+          context.startUpstream === undefined ||
+          !offerable('upstream')
+        ) {
+          return null;
+        }
+        const providers: unknown = await fromStore('upstream', () =>
+          directory.offered({ realmId, clientId })
+        );
+        if (!Array.isArray(providers)) {
+          throw new SignInStoreUnavailableError(
+            'upstream',
+            new Error('not a provider list')
+          );
+        }
+        const listed = (providers as readonly UpstreamProviderEntry[]).filter(
+          (entry) =>
+            context.withheldUpstream === undefined ||
+            entry?.provider !== context.withheldUpstream
+        );
+        const shown = listed.filter(
+          (entry) => upstreamParams([entry]) !== null
+        );
+        if (shown.length < listed.length) {
+          report(
+            'upstream',
+            new Error(
+              'a provider outside the upstream step’s schema was left out'
+            )
+          );
+        }
+        if (shown.length === 0) return null;
+        const params = upstreamParams(shown.slice(0, MAX_UPSTREAM_PROVIDERS));
+        if (params === null) {
+          throw new SignInStoreUnavailableError(
+            'upstream',
+            new Error('not a provider list')
+          );
+        }
+        return params;
+      };
 
     /**
      * Start an upstream provider (#639): the one the pending answer picked
@@ -1910,7 +2156,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         entry = listed;
       } else {
         if (upstreamParams([routed]) === null) {
-          throw new Error('sign-in engine: a routed provider outside the upstream step’s schema');
+          throw new Error(
+            'sign-in engine: a routed provider outside the upstream step’s schema'
+          );
         }
         entry = routed;
       }
@@ -1931,12 +2179,22 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             )
           : offerStep(offer);
       }
-      if (started?.kind !== 'started' || typeof started.redirectTo !== 'string') {
-        throw new SignInStoreUnavailableError('startUpstream', new Error('not a start outcome'));
+      if (
+        started?.kind !== 'started' ||
+        typeof started.redirectTo !== 'string'
+      ) {
+        throw new SignInStoreUnavailableError(
+          'startUpstream',
+          new Error('not a start outcome')
+        );
       }
-      state.transaction = { ...state.transaction, upstream: { provider: entry.provider } };
+      state.transaction = {
+        ...state.transaction,
+        upstream: { provider: entry.provider },
+      };
       const shown = offerStep(offer);
-      if (shown.kind !== 'step') throw new Error('sign-in engine: an offer that is not a step');
+      if (shown.kind !== 'step')
+        throw new Error('sign-in engine: an offer that is not a step');
       return Object.freeze({
         kind: 'upstream',
         transaction: shown.transaction,
@@ -1955,8 +2213,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * transaction as it was. The checks of every factor follow: an enabled
      * account, verified under the gate.
      */
-    const proveUpstream = async (proof: UpstreamProof): Promise<RoundResult | null> => {
-      const refuse = async (reason: SignInAuditReason): Promise<RoundResult> => {
+    const proveUpstream = async (
+      proof: UpstreamProof
+    ): Promise<RoundResult | null> => {
+      const refuse = async (
+        reason: SignInAuditReason
+      ): Promise<RoundResult> => {
         await audit('refused', 'upstream', reason);
         return Object.freeze({
           kind: 'refused',
@@ -1979,7 +2241,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const params = upstreamParams([proof.provider]);
       if (params === null)
-        throw new Error('sign-in engine: a proof outside the upstream step’s schema');
+        throw new Error(
+          'sign-in engine: a proof outside the upstream step’s schema'
+        );
       if (!proof.account.enabled) return refuse('account_disabled');
       if (
         !proof.account.verified &&
@@ -1988,11 +2252,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       ) {
         return refuse('account_not_verified');
       }
-      const address = proof.address === undefined ? undefined : readIdentifier(proof.address);
+      const address =
+        proof.address === undefined ? undefined : readIdentifier(proof.address);
       state.transaction = {
         ...state.transaction,
         subject: proof.account.userId,
-        verified: [...state.transaction.verified, { step: 'upstream', params } as OfferedStep],
+        verified: [
+          ...state.transaction.verified,
+          { step: 'upstream', params } as OfferedStep,
+        ],
         authTime: clock.now(),
         upstream: {
           provider: proof.provider.provider,
@@ -2011,14 +2279,19 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * for the address its password credential holds, which names it to every
      * step that needs one.
      */
-    const proveWallet = async (proof: WalletProof): Promise<RoundResult | null> => {
+    const proveWallet = async (
+      proof: WalletProof
+    ): Promise<RoundResult | null> => {
       if (!walletAllowed()) return ended('identifier', 'method_not_allowed');
       const { userId, verifierProfile, assuranceLevel } = proof;
       // Before the account is read: a sign-out that comes after the read ends
       // the session this makes (#748).
       const authTime = clock.now();
-      const held = await fromStore('accounts', () => deps.accounts.findByUserId(realmId, userId));
-      if (held === null || held.userId !== userId) return ended('identifier', 'subject_mismatch');
+      const held = await fromStore('accounts', () =>
+        deps.accounts.findByUserId(realmId, userId)
+      );
+      if (held === null || held.userId !== userId)
+        return ended('identifier', 'subject_mismatch');
       if (!held.enabled) return ended('identifier', 'account_disabled');
       if (
         !held.verified &&
@@ -2029,7 +2302,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       state.transaction = {
         ...state.transaction,
-        ...(held.identifier === undefined ? {} : { identifier: held.identifier }),
+        ...(held.identifier === undefined
+          ? {}
+          : { identifier: held.identifier }),
         subject: userId,
         authTime,
         wallet: {
@@ -2060,9 +2335,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const newCredentialsOf = (current: SignInAccount): string[] => {
       const now = clock.now();
       const ids = new Set(state.transaction.newCredentials ?? []);
-      const proved = new Set(state.transaction.verified.map((step) => factorOf(step.step)));
+      const proved = new Set(
+        state.transaction.verified.map((step) => factorOf(step.step))
+      );
       for (const factor of current.factors) {
-        if (factor.credentialId === undefined || !isNewFactor(factor, now)) continue;
+        if (factor.credentialId === undefined || !isNewFactor(factor, now))
+          continue;
         if (
           (factor.type === 'passkey' &&
             proved.has('passkey') &&
@@ -2084,7 +2362,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * strongest factor for the downgrade rule, the TOTP owed after a first
      * factor, a reset or a forced password update.
      */
-    const settled = (current: SignInAccount): SignInAccount => settledAccount(current, clock.now());
+    const settled = (current: SignInAccount): SignInAccount =>
+      settledAccount(current, clock.now());
     /** Whether the account holds a factor that is still new (#1064). */
     const holdsNewFactor = (current: SignInAccount): boolean => {
       const now = clock.now();
@@ -2118,7 +2397,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           return bound !== undefined && !isNewFactor(bound, now);
         }
         if (factor === 'totp') {
-          return current.factors.some((held) => held.type === 'totp' && !isNewFactor(held, now));
+          return current.factors.some(
+            (held) => held.type === 'totp' && !isNewFactor(held, now)
+          );
         }
         return false;
       });
@@ -2135,7 +2416,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       current.factors.some((factor) => factor.type === 'password') &&
       !provedSettledBeyondPassword(current);
     /** The transaction's new credentials with `credentialId` added (#1064). */
-    const withNewCredential = (credentialId: unknown): readonly string[] | undefined => {
+    const withNewCredential = (
+      credentialId: unknown
+    ): readonly string[] | undefined => {
       const held = state.transaction.newCredentials ?? [];
       if (
         typeof credentialId !== 'string' ||
@@ -2144,7 +2427,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       ) {
         return state.transaction.newCredentials;
       }
-      if (held.includes(credentialId) || held.length >= MAX_NEW_CREDENTIALS) return held;
+      if (held.includes(credentialId) || held.length >= MAX_NEW_CREDENTIALS)
+        return held;
       return [...held, credentialId];
     };
     /** Whether this transaction proved a factor beyond the password. */
@@ -2177,7 +2461,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * makes `mfa` with a TOTP (an upstream sign-in adds no `amr` value).
      */
     const provedPassword = (): boolean =>
-      state.transaction.verified.some((step) => factorOf(step.step) === 'password');
+      state.transaction.verified.some(
+        (step) => factorOf(step.step) === 'password'
+      );
     /**
      * Whether the sign-in rests on an upstream provider's proof alone, which
      * did not show that the person signed in there just now: no factor of the
@@ -2194,7 +2480,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * account is left to prove, and before anything is bound.
      */
     const refuseSilent = async (): Promise<RoundResult | null> => {
-      if (context.newSignIn !== true && context.enrol === undefined) return null;
+      if (context.newSignIn !== true && context.enrol === undefined)
+        return null;
       if (!silentUpstream()) return null;
       await audit('refused', 'upstream', SIGN_IN_NOT_FRESH);
       return Object.freeze({
@@ -2210,11 +2497,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * set of recovery codes is owed. One the MFA policy's set-up bound after
      * an upstream sign-in (#1466) still owes its assertion to that policy.
      */
-    const enrolledPasskey = (): boolean => state.transaction.passkeyEnrolment === 'bound';
+    const enrolledPasskey = (): boolean =>
+      state.transaction.passkeyEnrolment === 'bound';
     /** What the account holds of recovery codes, checked: anything else is a store fault. */
-    const recoveryStatus = (codes: RecoveryCodes, subject: string): Promise<RecoveryCodeStatus> =>
+    const recoveryStatus = (
+      codes: RecoveryCodes,
+      subject: string
+    ): Promise<RecoveryCodeStatus> =>
       fromStore('recoveryCodes', async () => {
-        const status: unknown = await codes.status({ realmId, userId: subject });
+        const status: unknown = await codes.status({
+          realmId,
+          userId: subject,
+        });
         const value = status as Partial<RecoveryCodeStatus> | null;
         if (
           value === null ||
@@ -2228,7 +2522,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ) {
           throw new Error('not a recovery-code status');
         }
-        return { issued: value.issued, unused: value.unused as number, confirmed: value.confirmed };
+        return {
+          issued: value.issued,
+          unused: value.unused as number,
+          confirmed: value.confirmed,
+        };
       });
     /**
      * The recovery code an offer of rule 8 adds after the factor's own steps
@@ -2237,8 +2535,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * transaction. None otherwise: a FiPA client is sent to the hosted pages
      * only when no step of the factor is left to it.
      */
-    const recoveryAlternative = async (subject: string): Promise<Offerable[]> => {
-      if (recoveryCodes === undefined || !served.has('recovery_code') || tookRecoveryCode()) {
+    const recoveryAlternative = async (
+      subject: string
+    ): Promise<Offerable[]> => {
+      if (
+        recoveryCodes === undefined ||
+        !served.has('recovery_code') ||
+        tookRecoveryCode()
+      ) {
         return [];
       }
       const status = await recoveryStatus(recoveryCodes, subject);
@@ -2262,11 +2566,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       subject: string
     ): Promise<RoundResult | null> => {
       const codes = recoveryCodes;
-      if (codes === undefined) throw new Error('sign-in engine: a recovery code without its port');
+      if (codes === undefined)
+        throw new Error('sign-in engine: a recovery code without its port');
       const read = readPending(offer);
       if (read === null) return invalidAnswer('recovery_code');
       turn.pending = null;
-      const { recovery_code: typed } = read.answer as StepAnswer<'recovery_code'>;
+      const { recovery_code: typed } =
+        read.answer as StepAnswer<'recovery_code'>;
       const limited = await reserveCredentialRound('recovery_code');
       if ('refused' in limited) return limited.refused;
       const roundReservation = limited.reservation;
@@ -2300,7 +2606,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         return null;
       }
       if (kind !== 'refused') {
-        throw new SignInStoreUnavailableError('recoveryCodes', new Error('not a redemption'));
+        throw new SignInStoreUnavailableError(
+          'recoveryCodes',
+          new Error('not a redemption')
+        );
       }
       const settled = await settleCode(reservation, 'failure');
       await settleRound(roundReservation, 'failure');
@@ -2312,7 +2621,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           report('recoveryCodes', error);
         }
       }
-      return refuseAnswer(offer, 'recovery_code', 'invalid_credentials', 'invalid_credentials');
+      return refuseAnswer(
+        offer,
+        'recovery_code',
+        'invalid_credentials',
+        'invalid_credentials'
+      );
     };
     /**
      * Verify the pending answer of an offer that rule 8 or a reset made after
@@ -2322,7 +2636,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       offer: StepOffer,
       subject: string
     ): Promise<RoundResult | null> =>
-      turn.pending?.name === 'recovery_code' ? redeemPending(offer, subject) : verifyPending(offer);
+      turn.pending?.name === 'recovery_code'
+        ? redeemPending(offer, subject)
+        : verifyPending(offer);
     /** The `recovery_codes` step: the set's size alone. */
     const recoveryCodesOffer = (): StepOffer =>
       Object.freeze({
@@ -2369,7 +2685,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         if (
           options.owed !== true &&
           (tookRecoveryCode() ||
-            (!enrolledPasskey() && (!boundBeyondPassword(current) || !provedBeyondPassword())))
+            (!enrolledPasskey() &&
+              (!boundBeyondPassword(current) || !provedBeyondPassword())))
         ) {
           return null;
         }
@@ -2386,7 +2703,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           codes.confirm({ realmId, userId: subject, setId: shown })
         );
         if (typeof confirmed !== 'boolean') {
-          throw new SignInStoreUnavailableError('recoveryCodes', new Error('not a confirmation'));
+          throw new SignInStoreUnavailableError(
+            'recoveryCodes',
+            new Error('not a confirmation')
+          );
         }
         if (confirmed) {
           state.transaction = {
@@ -2413,7 +2733,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const issued = await fromStore('recoveryCodes', async () => {
         const result: unknown = await codes.issue({ realmId, userId: subject });
         if (result === null || result === 'reset_since') return result;
-        const { codes: set, setId } = (result ?? {}) as { codes?: unknown; setId?: unknown };
+        const { codes: set, setId } = (result ?? {}) as {
+          codes?: unknown;
+          setId?: unknown;
+        };
         if (
           typeof setId !== 'string' ||
           setId.length === 0 ||
@@ -2421,23 +2744,35 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           !Array.isArray(set) ||
           set.length !== RECOVERY_CODE_COUNT ||
           new Set(set).size !== set.length ||
-          !set.every((code) => typeof code === 'string' && RECOVERY_CODE_PATTERN.test(code))
+          !set.every(
+            (code) =>
+              typeof code === 'string' && RECOVERY_CODE_PATTERN.test(code)
+          )
         ) {
           throw new Error('not a recovery-code set');
         }
         return { codes: set as string[], setId };
       });
       if (issued === 'reset_since') {
-        state.transaction = { ...state.transaction, recoveryCodesShown: undefined };
+        state.transaction = {
+          ...state.transaction,
+          recoveryCodesShown: undefined,
+        };
         return ended('recovery_codes', 'reset_since');
       }
       if (issued === null) {
         // Another sign-in showed a set and the person confirmed it meanwhile:
         // that set stays, and nothing is owed.
-        state.transaction = { ...state.transaction, recoveryCodesShown: undefined };
+        state.transaction = {
+          ...state.transaction,
+          recoveryCodesShown: undefined,
+        };
         return null;
       }
-      state.transaction = { ...state.transaction, recoveryCodesShown: issued.setId };
+      state.transaction = {
+        ...state.transaction,
+        recoveryCodesShown: issued.setId,
+      };
       return offerStep(
         offer,
         undefined,
@@ -2497,7 +2832,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
          */
         readonly refuses?: () => Promise<SignInAuditReason | null>;
       }
-    ): Promise<{ readonly result: RoundResult } | { readonly params: unknown }> => {
+    ): Promise<
+      { readonly result: RoundResult } | { readonly params: unknown }
+    > => {
       const { sendCode } = context;
       if (sendCode === undefined) {
         throw new Error('sign-in engine: no email-code sender for this round');
@@ -2506,7 +2843,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const digestCode = (salt: string, code: string): Promise<string> =>
         fromStore('emailCodeDigest', async () => {
           const digest = await codes.digest({ realmId, salt, code });
-          if (typeof digest !== 'string' || !EMAIL_CODE_HMAC_PATTERN.test(digest)) {
+          if (
+            typeof digest !== 'string' ||
+            !EMAIL_CODE_HMAC_PATTERN.test(digest)
+          ) {
             throw new Error('not an email-code HMAC');
           }
           return digest;
@@ -2516,11 +2856,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
        * the round's refusal when a cap answers 429, else `null` with the
        * code held.
        */
-      const issue = async (previous?: HeldEmailCode): Promise<RoundResult | null> => {
+      const issue = async (
+        previous?: HeldEmailCode
+      ): Promise<RoundResult | null> => {
         // A registration re-reads the address before every code it mints
         // (ADR-017 Decision 8): a disabled user's gets no mail.
         const registration =
-          spec.registration === undefined ? undefined : await spec.registration();
+          spec.registration === undefined
+            ? undefined
+            : await spec.registration();
         // So does a reset (#642): only an enabled account with a password is
         // mailed.
         const reset = spec.reset === undefined ? undefined : await spec.reset();
@@ -2545,7 +2889,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           return throttled(Math.max(1, Math.ceil(sent.retryAfterSeconds)));
         }
         if (sent?.kind !== 'accepted') {
-          throw new SignInStoreUnavailableError('sendCode', new Error('not a send outcome'));
+          throw new SignInStoreUnavailableError(
+            'sendCode',
+            new Error('not a send outcome')
+          );
         }
         state.transaction = {
           ...state.transaction,
@@ -2561,11 +2908,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         return null;
       };
       /** Mail a code and offer the step for it. */
-      const issueAndOffer = async (previous?: HeldEmailCode): Promise<RoundResult> => {
+      const issueAndOffer = async (
+        previous?: HeldEmailCode
+      ): Promise<RoundResult> => {
         const refused = await issue(previous);
         if (refused !== null) return refused;
         const issued = state.transaction.emailCode;
-        if (issued === undefined) throw new Error('sign-in engine: no code was held');
+        if (issued === undefined)
+          throw new Error('sign-in engine: no code was held');
         return offerStep(codeOffer(issued, clock.now()));
       };
 
@@ -2573,7 +2923,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // The first round: the first code.
       if (held === undefined) {
         const refused = await spec.beforeFirst?.();
-        if (refused !== undefined && refused !== null) return { result: refused };
+        if (refused !== undefined && refused !== null)
+          return { result: refused };
         return { result: await issueAndOffer() };
       }
       const at = clock.now();
@@ -2582,7 +2933,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // round with none asks for the code again.
       if (turn.pending?.name !== 'email_code') {
         return {
-          result: offerStep(offer, emailCodeExpired(held, at) ? 'code_expired' : undefined),
+          result: offerStep(
+            offer,
+            emailCodeExpired(held, at) ? 'code_expired' : undefined
+          ),
         };
       }
       const read = readPending(offer);
@@ -2592,7 +2946,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (otp === undefined) {
         // A new code once one is due; before, the same step, nothing mailed.
         return {
-          result: emailCodeResendDue(held, at) ? await issueAndOffer(held) : offerStep(offer),
+          result: emailCodeResendDue(held, at)
+            ? await issueAndOffer(held)
+            : offerStep(offer),
         };
       }
       if (emailCodeExpired(held, at)) {
@@ -2639,9 +2995,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         case 'wrong':
           await settleCode(reservation, 'failure');
           await settleRound(codeRoundReservation, 'failure');
-          state.transaction = { ...state.transaction, emailCode: answered.held };
+          state.transaction = {
+            ...state.transaction,
+            emailCode: answered.held,
+          };
           await audit('refused', 'email_code', refusedAs);
-          return { result: offerStep(codeOffer(answered.held, at), 'invalid_credentials') };
+          return {
+            result: offerStep(
+              codeOffer(answered.held, at),
+              'invalid_credentials'
+            ),
+          };
         case 'burned':
           await settleCode(reservation, 'failure');
           await settleRound(codeRoundReservation, 'failure');
@@ -2652,7 +3016,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         default:
           // `at` is the one clock reading of both checks: an expired code
           // was refused above.
-          throw new Error(`sign-in engine: an email code answered ${answered.kind}`);
+          throw new Error(
+            `sign-in engine: an email code answered ${answered.kind}`
+          );
       }
       // The right code clears the ladder's counter, whatever comes next. It
       // is no sign-in, so it makes no end-user IP known.
@@ -2666,7 +3032,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       state.transaction = {
         ...state.transaction,
         emailCode: undefined,
-        verified: [...state.transaction.verified, { step: 'email_code', params } as OfferedStep],
+        verified: [
+          ...state.transaction.verified,
+          { step: 'email_code', params } as OfferedStep,
+        ],
       };
       await audit('passed', 'email_code');
     };
@@ -2694,15 +3063,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // Decision 8, amended 2026-11-08): with the gate off, an unverified
       // account signs in unverified. Under it, the first factor already
       // refused an account no code can reach (#1051).
-      if (purpose === VERIFY_ACCOUNT && (!deps.requireVerifiedAccount || !(await mailReaches()))) {
+      if (
+        purpose === VERIFY_ACCOUNT &&
+        (!deps.requireVerifiedAccount || !(await mailReaches()))
+      ) {
         return null;
       }
       const length = emailCodeLength(purpose, { afterPassword: true });
       // The address is the identifier; for an account an upstream provider
       // proved (#639), the address that provider gave.
       const upstreamAddress =
-        state.transaction.identifier === undefined ? state.transaction.upstream : undefined;
-      const identifier = state.transaction.identifier ?? upstreamAddress?.address;
+        state.transaction.identifier === undefined
+          ? state.transaction.upstream
+          : undefined;
+      const identifier =
+        state.transaction.identifier ?? upstreamAddress?.address;
       // A subject a discoverable factor named holds no address to mail, nor
       // does one a provider proved without an address, and a transport that
       // cannot serve the step cannot take the code.
@@ -2724,13 +3099,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           realmId,
           userId: subject,
           identifier,
-          ...(upstreamAddress === undefined ? {} : { upstream: upstreamAddress.provider }),
+          ...(upstreamAddress === undefined
+            ? {}
+            : { upstream: upstreamAddress.provider }),
         })
       );
       if (marked?.kind !== 'verified') {
         const reason = marked?.kind === 'refused' ? marked.reason : undefined;
         if (reason !== 'account_disabled' && reason !== 'subject_mismatch') {
-          throw new SignInStoreUnavailableError('addresses', new Error('not a verification'));
+          throw new SignInStoreUnavailableError(
+            'addresses',
+            new Error('not a verification')
+          );
         }
         state.transaction = { ...state.transaction, emailCode: undefined };
         return ended('email_code', reason);
@@ -2772,12 +3152,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         max_length: PASSWORD_MAX_LENGTH,
         ...(cause === undefined ? {} : { cause }),
       });
-      const offerWith = (reasons?: readonly PasswordRejectionReason[]): StepOffer =>
+      const offerWith = (
+        reasons?: readonly PasswordRejectionReason[]
+      ): StepOffer =>
         Object.freeze({
           current: Object.freeze({
             step: 'new_password',
             params: Object.freeze(
-              reasons === undefined ? params : { ...params, reasons: [...reasons] }
+              reasons === undefined
+                ? params
+                : { ...params, reasons: [...reasons] }
             ),
           }),
           alternatives: Object.freeze([]),
@@ -2803,8 +3187,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         { realmId, identifier, password: chosen },
         (check) => fromStore('passwordUpdates', check)
       );
-      if (checked.kind === 'rejected') return refuse(checked.reasons, checked.cause);
-      if (isCurrent !== undefined && (await isCurrent(checked.password)) !== false) {
+      if (checked.kind === 'rejected')
+        return refuse(checked.reasons, checked.cause);
+      if (
+        isCurrent !== undefined &&
+        (await isCurrent(checked.password)) !== false
+      ) {
         return refuse(['blocklisted'], 'password_rejected');
       }
       const written = await write(checked.password, checked.normalization);
@@ -2847,13 +3235,23 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * No account exists before both pass. The registration completes with no
      * `amr` and no `auth_time` (ADR-017 Decision 10).
      */
-    const register = async (identifier: string): Promise<RoundResult | null> => {
+    const register = async (
+      identifier: string
+    ): Promise<RoundResult | null> => {
       const { registrations, passwordUpdates: updates } = deps;
-      if (registrations === undefined || emailCodes === undefined || updates === undefined) {
-        throw new Error('sign-in engine: a registration without its dependencies');
+      if (
+        registrations === undefined ||
+        emailCodes === undefined ||
+        updates === undefined
+      ) {
+        throw new Error(
+          'sign-in engine: a registration without its dependencies'
+        );
       }
       const readCandidate = () =>
-        fromStore('accounts', () => deps.accounts.findByIdentifier(realmId, identifier));
+        fromStore('accounts', () =>
+          deps.accounts.findByIdentifier(realmId, identifier)
+        );
       if (!provedMailbox()) {
         const answered = await codeRound(emailCodes, {
           purpose: VERIFY_ACCOUNT,
@@ -2870,7 +3268,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           },
           refuses: async () => {
             const candidate = await readCandidate();
-            return candidate === null || candidate.enabled ? null : 'account_disabled';
+            return candidate === null || candidate.enabled
+              ? null
+              : 'account_disabled';
           },
         });
         if ('result' in answered) return answered.result;
@@ -2912,7 +3312,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * once it is gone, or `null` when the port kept it (no longer unclaimed,
      * not one a mailbox ends, or already gone), with nothing written.
      */
-    const endUnclaimed = async (userId: string, identifier: string): Promise<string | null> => {
+    const endUnclaimed = async (
+      userId: string,
+      identifier: string
+    ): Promise<string | null> => {
       const port = deps.unclaimedAccounts;
       const flow = state.transaction.flow;
       if (port === undefined || (flow !== 'register' && flow !== 'reset')) {
@@ -2931,7 +3334,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         outcome.successor.length > 64 ||
         outcome.successor === userId
       ) {
-        throw new SignInStoreUnavailableError('unclaimedAccounts', new Error('not an end'));
+        throw new SignInStoreUnavailableError(
+          'unclaimedAccounts',
+          new Error('not an end')
+        );
       }
       return outcome.successor;
     };
@@ -2981,14 +3387,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
               ...(successor === undefined ? {} : { userId: successor }),
             })
           );
-          if (created?.kind === 'conflict') return ended('new_password', 'registration_conflict');
+          if (created?.kind === 'conflict')
+            return ended('new_password', 'registration_conflict');
           if (
             created?.kind !== 'created' ||
             typeof created.userId !== 'string' ||
             created.userId.length === 0 ||
             (successor !== undefined && created.userId !== successor)
           ) {
-            throw new SignInStoreUnavailableError('registrations', new Error('not a registration'));
+            throw new SignInStoreUnavailableError(
+              'registrations',
+              new Error('not a registration')
+            );
           }
           state.transaction = {
             ...state.transaction,
@@ -3003,7 +3413,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const { subject } = state.transaction;
       if (subject === undefined)
         throw new Error('sign-in engine: a registration without its account');
-      return finishRegistration({ userId: subject, identifier, requiredActions: [] });
+      return finishRegistration({
+        userId: subject,
+        identifier,
+        requiredActions: [],
+      });
     };
 
     /** Clear a required action the account has met (#700), where the port is. */
@@ -3013,7 +3427,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     ): Promise<void> => {
       const store = deps.requiredActions;
       if (store === undefined) return;
-      await fromStore('requiredActions', () => store.clear({ realmId, userId, action }));
+      await fromStore('requiredActions', () =>
+        store.clear({ realmId, userId, action })
+      );
     };
 
     /**
@@ -3046,13 +3462,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const requested = current.requiredActions.includes('complete_profile');
       const form: AccountProfileForm = await fromStore('profiles', async () => {
         const read = await profiles.read({ realmId, userId });
-        if (!Array.isArray(read?.fields) || typeof read.incomplete !== 'boolean') {
+        if (
+          !Array.isArray(read?.fields) ||
+          typeof read.incomplete !== 'boolean'
+        ) {
           throw new Error('not profile details');
         }
         return read;
       });
-      if (form.fields.length === 0 || !(created || requested || form.incomplete)) return null;
-      if (!served.has('profile')) return created ? null : redirect('step_not_available');
+      if (
+        form.fields.length === 0 ||
+        !(created || requested || form.incomplete)
+      )
+        return null;
+      if (!served.has('profile'))
+        return created ? null : redirect('step_not_available');
       const params: StepParams<'profile'> = Object.freeze({
         purpose: !created
           ? requested
@@ -3063,11 +3487,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             : 'sign_up',
         fields: form.fields,
       });
-      const offerWith = (rejected?: StepParams<'profile'>['rejected']): StepOffer =>
+      const offerWith = (
+        rejected?: StepParams<'profile'>['rejected']
+      ): StepOffer =>
         Object.freeze({
           current: Object.freeze({
             step: 'profile',
-            params: Object.freeze(rejected === undefined ? params : { ...params, rejected }),
+            params: Object.freeze(
+              rejected === undefined ? params : { ...params, rejected }
+            ),
           }),
           alternatives: Object.freeze([]),
         }) as StepOffer;
@@ -3084,7 +3512,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (read === null) return invalidAnswer('profile');
       turn.pending = null;
       const values = (read.answer as StepAnswer<'profile'>).values ?? {};
-      const outcome = await fromStore('profiles', () => profiles.save({ realmId, userId, values }));
+      const outcome = await fromStore('profiles', () =>
+        profiles.save({ realmId, userId, values })
+      );
       if (outcome?.kind === 'gone') return ended('profile', 'subject_mismatch');
       if (outcome?.kind === 'rejected' && outcome.rejected.length > 0) {
         await audit('refused', 'profile', 'profile_rejected');
@@ -3095,7 +3525,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         );
       }
       if (outcome?.kind !== 'saved') {
-        throw new SignInStoreUnavailableError('profiles', new Error('not a saved profile'));
+        throw new SignInStoreUnavailableError(
+          'profiles',
+          new Error('not a saved profile')
+        );
       }
       await audit('passed', 'profile');
       if (requested) await clearRequiredAction(userId, 'complete_profile');
@@ -3141,7 +3574,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           realmId,
           clientId,
           environment,
-          ...(context.endUserIp === undefined ? {} : { endUserIp: context.endUserIp }),
+          ...(context.endUserIp === undefined
+            ? {}
+            : { endUserIp: context.endUserIp }),
         })
       );
       if (verdict?.kind === 'throttled') {
@@ -3149,7 +3584,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         return throttled(Math.max(1, Math.ceil(verdict.retryAfterSeconds)));
       }
       if (verdict?.kind !== 'continue') {
-        throw new SignInStoreUnavailableError('limits', new Error('not a limit verdict'));
+        throw new SignInStoreUnavailableError(
+          'limits',
+          new Error('not a limit verdict')
+        );
       }
       return null;
     };
@@ -3203,7 +3641,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         registrations === undefined ||
         createWithPasskey === undefined
       ) {
-        throw new Error('sign-in engine: a registration by passkey without its ports');
+        throw new Error(
+          'sign-in engine: a registration by passkey without its ports'
+        );
       }
       const read = readPending(offer);
       if (read === null) return invalidAnswer('webauthn_create');
@@ -3218,16 +3658,28 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         await settleRound(limited.reservation, 'withdrawn');
         return capped;
       }
-      const registration = await verifyCreation(passkeys, response, undefined, nickname);
+      const registration = await verifyCreation(
+        passkeys,
+        response,
+        undefined,
+        nickname
+      );
       if (registration === null) {
         await settleRound(limited.reservation, 'failure');
         // The same offer under a new ceremony: the refused one was taken.
         await audit('refused', 'webauthn_create', 'invalid_credentials');
         const renewed = await offerOf(steps, { preferred: true });
-        return offerStep(refusedOffer(renewed, 'webauthn_create'), 'invalid_credentials');
+        return offerStep(
+          refusedOffer(renewed, 'webauthn_create'),
+          'invalid_credentials'
+        );
       }
       const created = await fromStore('registrations', () =>
-        createWithPasskey.call(registrations, { realmId, clientId, registration })
+        createWithPasskey.call(registrations, {
+          realmId,
+          clientId,
+          registration,
+        })
       );
       if (created?.kind === 'conflict') {
         await settleRound(limited.reservation, 'failure');
@@ -3238,7 +3690,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         typeof created.userId !== 'string' ||
         created.userId.length === 0
       ) {
-        throw new SignInStoreUnavailableError('registrations', new Error('not a registration'));
+        throw new SignInStoreUnavailableError(
+          'registrations',
+          new Error('not a registration')
+        );
       }
       await settleRound(limited.reservation, 'success', created.userId);
       state.transaction = {
@@ -3282,21 +3737,33 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * which rule 8 asks for before anything else, and which the sign-in's
      * own passkey assertion replaces.
      */
-    const redeemBeforeFirstFactor = async (offer: StepOffer): Promise<RoundResult | null> => {
+    const redeemBeforeFirstFactor = async (
+      offer: StepOffer
+    ): Promise<RoundResult | null> => {
       const codes = recoveryCodes;
       const findAccount = codes?.findAccount;
       if (codes === undefined || findAccount === undefined) {
-        throw new Error('sign-in engine: a recovery code before a first factor without its port');
+        throw new Error(
+          'sign-in engine: a recovery code before a first factor without its port'
+        );
       }
       const read = readPending(offer);
       if (read === null) return invalidAnswer('recovery_code');
       turn.pending = null;
-      const { recovery_code: typed } = read.answer as StepAnswer<'recovery_code'>;
+      const { recovery_code: typed } =
+        read.answer as StepAnswer<'recovery_code'>;
       const limited = await reserveCredentialRound('recovery_code');
       if ('refused' in limited) return limited.refused;
-      const refuse = async (reason: SignInAuditReason): Promise<RoundResult> => {
+      const refuse = async (
+        reason: SignInAuditReason
+      ): Promise<RoundResult> => {
         await settleRound(limited.reservation, 'failure');
-        return refuseAnswer(offer, 'recovery_code', 'invalid_credentials', reason);
+        return refuseAnswer(
+          offer,
+          'recovery_code',
+          'invalid_credentials',
+          reason
+        );
       };
       // The code is checked now: it spends the bot challenge passed for it (#643).
       spendChallenge();
@@ -3306,7 +3773,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (found === null) return refuse('invalid_credentials');
       const userId = (found as { userId?: unknown } | undefined)?.userId;
       if (typeof userId !== 'string' || userId.length === 0) {
-        throw new SignInStoreUnavailableError('recoveryCodes', new Error('not an account'));
+        throw new SignInStoreUnavailableError(
+          'recoveryCodes',
+          new Error('not an account')
+        );
       }
       const account = await fromStore('accounts', () =>
         deps.accounts.findByUserId(realmId, userId)
@@ -3350,7 +3820,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         return null;
       }
       if (kind !== 'refused') {
-        throw new SignInStoreUnavailableError('recoveryCodes', new Error('not a redemption'));
+        throw new SignInStoreUnavailableError(
+          'recoveryCodes',
+          new Error('not a redemption')
+        );
       }
       // Another round took the code first: counted as a wrong one.
       const settled = await settleCode(reservation, 'failure');
@@ -3370,7 +3843,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         resets.allowed({ realmId, clientId })
       );
       if (typeof allowed !== 'boolean') {
-        throw new SignInStoreUnavailableError('resets', new Error('not a gate verdict'));
+        throw new SignInStoreUnavailableError(
+          'resets',
+          new Error('not a gate verdict')
+        );
       }
       return allowed;
     };
@@ -3385,10 +3861,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     const resetOffered = async (): Promise<boolean> => {
       if (!allows('password_reset')) return false;
       const { resets } = deps;
-      if (resets === undefined || emailCodes === undefined || deps.passwordUpdates === undefined) {
+      if (
+        resets === undefined ||
+        emailCodes === undefined ||
+        deps.passwordUpdates === undefined
+      ) {
         return false;
       }
-      if (!RESET_STEPS.every((step) => served.has(step)) || context.freshSignIn === true) {
+      if (
+        !RESET_STEPS.every((step) => served.has(step)) ||
+        context.freshSignIn === true
+      ) {
         return false;
       }
       // A reset starts with a mailed code: none is offered where none can arrive (#1051).
@@ -3414,7 +3897,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         if (brought !== state.transaction.identifier)
           return ended('password_reset', 'subject_mismatch');
       }
-      state.transaction = { ...state.transaction, upstream: undefined, flow: 'reset' };
+      state.transaction = {
+        ...state.transaction,
+        upstream: undefined,
+        flow: 'reset',
+      };
       return recover(before);
     };
 
@@ -3448,16 +3935,25 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      */
     const recover = async (before: SignInTransaction): Promise<RoundResult> => {
       const { resets, passwordUpdates: updates } = deps;
-      if (resets === undefined || emailCodes === undefined || updates === undefined) {
+      if (
+        resets === undefined ||
+        emailCodes === undefined ||
+        updates === undefined
+      ) {
         throw new Error('sign-in engine: a reset without its dependencies');
       }
       const { identifier } = state.transaction;
       if (identifier === undefined) {
         // The start was answered with no address: malformed.
-        if (turn.pending?.name === 'password_reset') return invalidAnswer('password_reset');
+        if (turn.pending?.name === 'password_reset')
+          return invalidAnswer('password_reset');
         return offerStep(await offerOf([RESET_START]));
       }
-      if (!state.transaction.verified.some((step) => step.step === 'password_reset')) {
+      if (
+        !state.transaction.verified.some(
+          (step) => step.step === 'password_reset'
+        )
+      ) {
         // The start is recorded together with its audit record: a round that
         // fails before the record is written keeps the transaction it found.
         try {
@@ -3488,7 +3984,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (turn.pending?.name === 'password_reset') turn.pending = null;
 
       const readCandidate = () =>
-        fromStore('accounts', () => deps.accounts.findByIdentifier(realmId, identifier));
+        fromStore('accounts', () =>
+          deps.accounts.findByIdentifier(realmId, identifier)
+        );
       /**
        * Whether `candidate` is mailed and reset: an enabled account with a
        * password whose address was proved. An unclaimed account (an address
@@ -3498,13 +3996,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
        * verified whose address was never proved (#1052): the operator
        * attested the account, not the address.
        */
-      const resettable = (candidate: SignInCandidate | null): candidate is SignInCandidate =>
+      const resettable = (
+        candidate: SignInCandidate | null
+      ): candidate is SignInCandidate =>
         candidate !== null &&
         candidate.enabled &&
         candidate.addressProved &&
         candidate.password !== null;
       if (!provedMailbox()) {
-        const taken: { candidate: SignInCandidate | null } = { candidate: null };
+        const taken: { candidate: SignInCandidate | null } = {
+          candidate: null,
+        };
         const answered = await codeRound(emailCodes, {
           purpose: RECOVERY,
           length: emailCodeLength(RECOVERY, { afterPassword: false }),
@@ -3512,21 +4014,29 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           afterFirstFactor: false,
           reset: async () => {
             const candidate = await readCandidate();
-            return resettable(candidate) || endable(candidate) ? 'account' : 'withheld';
+            return resettable(candidate) || endable(candidate)
+              ? 'account'
+              : 'withheld';
           },
           refuses: async () => {
             taken.candidate = await readCandidate();
             const { candidate } = taken;
-            if (candidate === null || candidate.password === null) return 'invalid_credentials';
+            if (candidate === null || candidate.password === null)
+              return 'invalid_credentials';
             if (!candidate.enabled) return 'account_disabled';
             if (candidate.addressProved || endable(candidate)) return null;
-            return candidate.verified ? 'address_unproved' : 'account_unclaimed';
+            return candidate.verified
+              ? 'address_unproved'
+              : 'account_unclaimed';
           },
         });
         if ('result' in answered) return answered.result;
         const { candidate } = taken;
         if (resettable(candidate)) {
-          state.transaction = { ...state.transaction, subject: candidate.userId };
+          state.transaction = {
+            ...state.transaction,
+            subject: candidate.userId,
+          };
           await codeTaken(answered.params);
         } else if (taken.candidate !== null && endable(taken.candidate)) {
           // `taken.candidate`: `resettable` is a guard, and its `false` narrows
@@ -3549,15 +4059,20 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (state.transaction.unclaimedProved !== undefined) {
         const { registrations } = deps;
         if (registrations === undefined) {
-          throw new Error('sign-in engine: an unclaimed account ended without its registration');
+          throw new Error(
+            'sign-in engine: an unclaimed account ended without its registration'
+          );
         }
         return registerAddress(registrations, updates, identifier);
       }
 
       const subject = state.transaction.subject;
-      if (subject === undefined) throw new Error('sign-in engine: a reset without its account');
+      if (subject === undefined)
+        throw new Error('sign-in engine: a reset without its account');
       /** The account again, every factor included; the round's end when it is gone or disabled. */
-      const readResetAccount = async (): Promise<SignInAccount | RoundResult> => {
+      const readResetAccount = async (): Promise<
+        SignInAccount | RoundResult
+      > => {
         const read = await fromStore('accounts', () =>
           deps.accounts.findByUserId(realmId, subject)
         );
@@ -3567,8 +4082,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         if (!read.enabled) return ended('password_reset', 'account_disabled');
         return read;
       };
-      const isAccount = (value: SignInAccount | RoundResult): value is SignInAccount =>
-        'factors' in value;
+      const isAccount = (
+        value: SignInAccount | RoundResult
+      ): value is SignInAccount => 'factors' in value;
       const account = await readResetAccount();
       if (!isAccount(account)) return account;
       // Any other authenticator the account holds is proved first: an email
@@ -3586,8 +4102,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         resetOwesFactorBeyondPassword(account, clock.now()) &&
         !provedSettledBeyondPassword(account)
       ) {
-        const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
-        const needed: Offerable[] = [...handlers.secondFactors, ...handlers.firstFactors].filter(
+        const verifiedSteps = new Set(
+          state.transaction.verified.map((step) => step.step)
+        );
+        const needed: Offerable[] = [
+          ...handlers.secondFactors,
+          ...handlers.firstFactors,
+        ].filter(
           (handler) =>
             offerable(handler.step) &&
             !verifiedSteps.has(handler.step) &&
@@ -3595,7 +4116,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             handler.factor !== 'password' &&
             (handler.usableBy?.(guarded) ?? false)
         );
-        if (!holdsNewFactor(account)) needed.push(...(await recoveryAlternative(subject)));
+        if (!holdsNewFactor(account))
+          needed.push(...(await recoveryAlternative(subject)));
         if (needed.length === 0) return redirect('step_not_available');
         const offer = await offerOf(needed);
         if (!answers(offer)) return offerStep(offer);
@@ -3630,20 +4152,30 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             written.epoch = outcome.epoch;
             return null;
           }
-          const reason = outcome?.kind === 'refused' ? outcome.reason : undefined;
+          const reason =
+            outcome?.kind === 'refused' ? outcome.reason : undefined;
           if (reason !== 'account_disabled' && reason !== 'subject_mismatch') {
-            throw new SignInStoreUnavailableError('resets', new Error('not a reset'));
+            throw new SignInStoreUnavailableError(
+              'resets',
+              new Error('not a reset')
+            );
           }
           return ended('new_password', reason);
         }
       );
       if (asked !== null) return asked;
       const { epoch } = written;
-      if (epoch === undefined) throw new Error('sign-in engine: a reset completed unwritten');
+      if (epoch === undefined)
+        throw new Error('sign-in engine: a reset completed unwritten');
       return Object.freeze({
         kind: 'complete',
         transaction: null,
-        signIn: Object.freeze({ subject, identifier, recovered: true as const, epoch }),
+        signIn: Object.freeze({
+          subject,
+          identifier,
+          recovered: true as const,
+          epoch,
+        }),
       });
     };
 
@@ -3651,15 +4183,22 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // ends (#642; ADR-017 Decision 8): the reset ended whatever the old
     // password opened, a browser session and a transaction alike.
     const { sessionEpochs } = deps;
-    if (sessionEpochs !== undefined && state.transaction.subject !== undefined) {
-      const { subject: userId, ownPasswordChange: ownChange } = state.transaction;
+    if (
+      sessionEpochs !== undefined &&
+      state.transaction.subject !== undefined
+    ) {
+      const { subject: userId, ownPasswordChange: ownChange } =
+        state.transaction;
       const notBefore = await fromStore('sessionEpochs', async () => {
         const value: unknown = await sessionEpochs.notBefore({
           realmId,
           userId,
           ...(ownChange === undefined ? {} : { ownChange }),
         });
-        if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+        if (
+          value !== null &&
+          (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+        ) {
           throw new Error('not a session epoch');
         }
         return value;
@@ -3680,8 +4219,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // off since ends (#1504), whatever it still owes: nothing it proved with
     // that method signs anyone in. The person starts again with a method both
     // allow.
-    const turnedOff = state.transaction.verified.find((step) => !stepAllowed(policy, step.step));
-    if (turnedOff !== undefined) return ended(turnedOff.step, 'method_not_allowed');
+    const turnedOff = state.transaction.verified.find(
+      (step) => !stepAllowed(policy, step.step)
+    );
+    if (turnedOff !== undefined)
+      return ended(turnedOff.step, 'method_not_allowed');
     /** Whether the realm and the client both take a wallet's sign-in, which no step names. */
     const walletAllowed = (): boolean => policy.methods.includes('wallet');
     if (state.transaction.wallet !== undefined && !walletAllowed()) {
@@ -3693,7 +4235,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       clientId,
       transaction: found,
       ...(turn.pending === null ? {} : { answered: turn.pending.name }),
-      ...(context.endUserIp === undefined ? {} : { endUserIp: context.endUserIp }),
+      ...(context.endUserIp === undefined
+        ? {}
+        : { endUserIp: context.endUserIp }),
       environment,
     });
 
@@ -3708,7 +4252,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         return throttled(Math.max(1, Math.ceil(verdict.retryAfterSeconds)));
       }
       if (verdict?.kind !== 'continue') {
-        throw new SignInStoreUnavailableError('limits', new Error('not a limit verdict'));
+        throw new SignInStoreUnavailableError(
+          'limits',
+          new Error('not a limit verdict')
+        );
       }
       limitsSoft = verdict.softThreshold === true;
     }
@@ -3747,7 +4294,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         : 'refused';
     /** The flow of the round: the transaction's, or the one this round switches to (#1079). */
     const roundFlow =
-      switchTo === 'register' ? 'register' : switchTo === 'sign_in' ? undefined : found.flow;
+      switchTo === 'register'
+        ? 'register'
+        : switchTo === 'sign_in'
+          ? undefined
+          : found.flow;
     /** A registration (#640), not a sign-in. */
     const registering = roundFlow === 'register';
     /** A password reset (#642), not a sign-in: one this round turns into a reset is not, yet. */
@@ -3760,7 +4311,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // flow, as old as the one it replaces, which keeps nothing of it: nobody
     // was named, and a bot challenge passed for one flow is not carried into
     // the other. The rules below are that flow's first round.
-    if (switchTo === 'refused') return invalidAnswer(answeredName as FlowSwitch);
+    if (switchTo === 'refused')
+      return invalidAnswer(answeredName as FlowSwitch);
     if (switchTo !== null) {
       const read = readPending(markerOffer(switchTo));
       if (read === null) return invalidAnswer(switchTo);
@@ -3806,9 +4358,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // on where it can, the same for every address.
       const { profiles } = deps;
       if (profiles !== undefined && !served.has('profile')) {
-        const required: unknown = await fromStore('profiles', () => profiles.required({ realmId }));
+        const required: unknown = await fromStore('profiles', () =>
+          profiles.required({ realmId })
+        );
         if (typeof required !== 'boolean') {
-          throw new SignInStoreUnavailableError('profiles', new Error('not a requirement'));
+          throw new SignInStoreUnavailableError(
+            'profiles',
+            new Error('not a requirement')
+          );
         }
         if (required) return redirect('step_not_available');
       }
@@ -3838,7 +4395,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (context.freshSignIn === true) return redirect('request');
       const methodAllowed = allows('password_reset');
       if (!methodAllowed || !(await resetAllowed(resets))) {
-        await audit('refused', roundStep(), methodAllowed ? 'reset_closed' : 'method_not_allowed');
+        await audit(
+          'refused',
+          roundStep(),
+          methodAllowed ? 'reset_closed' : 'method_not_allowed'
+        );
         return Object.freeze({
           kind: 'refused',
           reason: 'request_refused',
@@ -3873,17 +4434,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * transaction holds, and ends one that brings another.
      */
     const roundIdentifier = (): string | undefined => {
-      const held = state.transaction.identifier ?? state.transaction.upstream?.address;
+      const held =
+        state.transaction.identifier ?? state.transaction.upstream?.address;
       if (held !== undefined) return held;
       if (context.loginHint !== undefined) {
         const identifier = readIdentifier(context.loginHint);
         if (identifier !== null) return identifier;
       }
       const { pending } = turn;
-      const steps = resetting ? RESET_STEPS_WITH_LOGIN_HINT : STEPS_WITH_LOGIN_HINT;
+      const steps = resetting
+        ? RESET_STEPS_WITH_LOGIN_HINT
+        : STEPS_WITH_LOGIN_HINT;
       if (pending === null || !steps.has(pending.name)) return undefined;
       const fields = pending.answer.fields;
-      if (!isRecord(fields) || !Object.hasOwn(fields, 'login_hint')) return undefined;
+      if (!isRecord(fields) || !Object.hasOwn(fields, 'login_hint'))
+        return undefined;
       return readIdentifier(fields['login_hint']) ?? undefined;
     };
     /** Whether the round's identifier is past its ladder's free failures (PRO-12). */
@@ -3904,7 +4469,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         })
       );
       if (typeof soft !== 'boolean') {
-        throw new SignInStoreUnavailableError('ladder', new Error('not a soft threshold'));
+        throw new SignInStoreUnavailableError(
+          'ladder',
+          new Error('not a soft threshold')
+        );
       }
       return soft;
     };
@@ -3918,14 +4486,21 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const peek = hooks.ladder;
       const userId = state.transaction.subject;
       const counters = accountLadderCounters(deps);
-      if (peek?.softThreshold === undefined || userId === undefined || counters.length === 0) {
+      if (
+        peek?.softThreshold === undefined ||
+        userId === undefined ||
+        counters.length === 0
+      ) {
         return false;
       }
       const soft: unknown = await fromStore('ladder', () =>
         peek.softThreshold?.({ realmId, userId, counters })
       );
       if (typeof soft !== 'boolean') {
-        throw new SignInStoreUnavailableError('ladder', new Error('not a soft threshold'));
+        throw new SignInStoreUnavailableError(
+          'ladder',
+          new Error('not a soft threshold')
+        );
       }
       return soft;
     };
@@ -3935,13 +4510,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      */
     const registrationOwesChallenge = async (): Promise<boolean> => {
       const { registrations } = deps;
-      if (!registering || registrations?.challengeRequired === undefined) return false;
-      if (state.transaction.verified.some((step) => step.step === 'captcha')) return false;
+      if (!registering || registrations?.challengeRequired === undefined)
+        return false;
+      if (state.transaction.verified.some((step) => step.step === 'captcha'))
+        return false;
       const required: unknown = await fromStore('registrations', () =>
         registrations.challengeRequired?.({ realmId, clientId })
       );
       if (typeof required !== 'boolean') {
-        throw new SignInStoreUnavailableError('registrations', new Error('not a requirement'));
+        throw new SignInStoreUnavailableError(
+          'registrations',
+          new Error('not a requirement')
+        );
       }
       return required;
     };
@@ -3950,7 +4530,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * one, or, while the transaction holds no unspent pass, a soft threshold
      * of the limiters or of the ladder, or the deployment's own hook.
      */
-    const challengeDue = async (): Promise<'registration' | 'threshold' | null> => {
+    const challengeDue = async (): Promise<
+      'registration' | 'threshold' | null
+    > => {
       if (await registrationOwesChallenge()) return 'registration';
       if (state.transaction.captchaPassed === true) return null;
       // An upstream provider's callback (#639) carries the provider's proof,
@@ -3958,18 +4540,28 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // would throw the proof away and send the person back to the provider.
       // The rounds after it meet this rule as any other.
       // So does a wallet's credential (#620), whose presentation is spent.
-      if (upstreamRound.proof !== undefined || upstreamRound.walletProof !== undefined) return null;
+      if (
+        upstreamRound.proof !== undefined ||
+        upstreamRound.walletProof !== undefined
+      )
+        return null;
       // A challenge offered and not yet answered stays due (#1147). Its
       // answer names no address: the identifier answer that made it due was
       // dropped, so without this the threshold below reads nothing, the
       // answer is never checked, and the identifier step makes it due again.
       if (state.transaction.captcha !== undefined) return 'threshold';
-      if (limitsSoft || (await ladderSoft()) || (await accountLadderSoft())) return 'threshold';
+      if (limitsSoft || (await ladderSoft()) || (await accountLadderSoft()))
+        return 'threshold';
       if (botChallenge === undefined) return null;
-      const verdict = await fromStore('botChallenge', () => botChallenge(hookRound));
+      const verdict = await fromStore('botChallenge', () =>
+        botChallenge(hookRound)
+      );
       if (verdict?.kind === 'due') return 'threshold';
       if (verdict?.kind !== 'not_due') {
-        throw new SignInStoreUnavailableError('botChallenge', new Error('not a verdict'));
+        throw new SignInStoreUnavailableError(
+          'botChallenge',
+          new Error('not a verdict')
+        );
       }
       return null;
     };
@@ -3978,7 +4570,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * `handler`, kept in the transaction so its answer is read against what
      * was offered. Offered alone: the pending step resumes after it.
      */
-    const challengeOffer = async (handler: AnyStepHandler): Promise<StepOffer> => {
+    const challengeOffer = async (
+      handler: AnyStepHandler
+    ): Promise<StepOffer> => {
       let params = state.transaction.captcha;
       if (params === undefined) {
         params = await fromStore('botChallenge', async () =>
@@ -4005,12 +4599,20 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           realmId,
           clientId,
           environment,
-          ...(context.endUserIp === undefined ? {} : { endUserIp: context.endUserIp }),
+          ...(context.endUserIp === undefined
+            ? {}
+            : { endUserIp: context.endUserIp }),
         })
       );
       if (verdict?.kind === 'throttled') return;
-      if (verdict?.kind !== 'reserved' || typeof verdict.settle !== 'function') {
-        throw new SignInStoreUnavailableError('limits', new Error('not a reservation'));
+      if (
+        verdict?.kind !== 'reserved' ||
+        typeof verdict.settle !== 'function'
+      ) {
+        throw new SignInStoreUnavailableError(
+          'limits',
+          new Error('not a reservation')
+        );
       }
       await settleRound(verdict, 'failure');
     };
@@ -4020,17 +4622,22 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * (`null`); a wrong one is refused with `captcha_failed` and a new
      * challenge. Either way the challenge it answered is gone.
      */
-    const challengeRound = async (handler: AnyStepHandler): Promise<RoundResult | null> => {
+    const challengeRound = async (
+      handler: AnyStepHandler
+    ): Promise<RoundResult | null> => {
       const offer = await challengeOffer(handler);
       if (turn.pending?.name !== 'captcha') return offerStep(offer);
       const read = readPending(offer);
       if (read === null) return invalidAnswer('captcha');
       turn.pending = null;
       state.transaction = { ...state.transaction, captcha: undefined };
-      const verdict: StepVerdict = await (handler as StepHandler).verify(stepRound(), {
-        params: read.params,
-        answer: read.answer,
-      });
+      const verdict: StepVerdict = await (handler as StepHandler).verify(
+        stepRound(),
+        {
+          params: read.params,
+          answer: read.answer,
+        }
+      );
       if (verdict.kind === 'passed') {
         const { verified } = state.transaction;
         state.transaction = {
@@ -4039,13 +4646,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // One record of a passed challenge is enough: the list stays short.
           verified: verified.some((step) => step.step === 'captcha')
             ? verified
-            : [...verified, { step: 'captcha', params: read.params } as OfferedStep],
+            : [
+                ...verified,
+                { step: 'captcha', params: read.params } as OfferedStep,
+              ],
         };
         await audit('passed', 'captcha');
         return null;
       }
       if (verdict.kind !== 'refused') {
-        throw new Error(`sign-in engine: the captcha step answered ${verdict.kind}`);
+        throw new Error(
+          `sign-in engine: the captcha step answered ${verdict.kind}`
+        );
       }
       await countFailedChallenge();
       await audit('refused', 'captcha', verdict.audit.reason);
@@ -4058,7 +4670,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // No provider: a due challenge refuses the round, never passes it.
         const handler = handlers.challenge;
         if (handler === undefined) {
-          throw new SignInStoreUnavailableError('botChallenge', new Error('no provider'));
+          throw new SignInStoreUnavailableError(
+            'botChallenge',
+            new Error('no provider')
+          );
         }
         const result = await challengeRound(handler);
         if (result !== null) return result;
@@ -4092,18 +4707,22 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
 
     // Rule 6: the identifier. The request's login_hint first, then an
     // answer's; the first is fixed, and a different one ends the transaction.
-    const brought: { readonly identifier: string; readonly step: StepName }[] = [];
+    const brought: { readonly identifier: string; readonly step: StepName }[] =
+      [];
     // A registration takes an address for the password it sets: while the
     // realm allows no password it takes none, the request's or an answer's
     // (#1504), and a passkey alone creates the account.
     const takesAddress = !registering || allows('password');
-    if (!takesAddress && turn.pending?.name === 'identifier') turn.pending = null;
+    if (!takesAddress && turn.pending?.name === 'identifier')
+      turn.pending = null;
     if (takesAddress && context.loginHint !== undefined) {
       const identifier = readIdentifier(context.loginHint);
       if (identifier !== null) brought.push({ identifier, step: 'identifier' });
     }
     // A reset's address comes with its start alone (#642).
-    const loginHintSteps = resetting ? RESET_STEPS_WITH_LOGIN_HINT : STEPS_WITH_LOGIN_HINT;
+    const loginHintSteps = resetting
+      ? RESET_STEPS_WITH_LOGIN_HINT
+      : STEPS_WITH_LOGIN_HINT;
     if (turn.pending !== null && loginHintSteps.has(turn.pending.name)) {
       const fields = turn.pending.answer.fields;
       if (isRecord(fields) && Object.hasOwn(fields, 'login_hint')) {
@@ -4139,7 +4758,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // with an address holds none.
         const { ceremony } = state.transaction;
         state.transaction =
-          state.transaction.flow === 'register' && ceremony?.step === 'webauthn_create'
+          state.transaction.flow === 'register' &&
+          ceremony?.step === 'webauthn_create'
             ? { ...state.transaction, identifier, ceremony: undefined }
             : { ...state.transaction, identifier };
       } else if (state.transaction.identifier !== identifier) {
@@ -4156,7 +4776,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       state.transaction.identifier !== undefined
     ) {
       const userId = state.transaction.subject;
-      if (userId === undefined) throw new Error('sign-in engine: a new account without its id');
+      if (userId === undefined)
+        throw new Error('sign-in engine: a new account without its id');
       const created = await fromStore('accounts', () =>
         deps.accounts.findByUserId(realmId, userId)
       );
@@ -4177,10 +4798,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // with the address beside it (#655), and the way back to the
         // sign-in after them (#1079).
         const byPasskey = passkeyRegistration();
-        const wayBack: Offerable[] = signInSwitchOpen(state.transaction) ? [SIGN_IN_SWITCH] : [];
+        const wayBack: Offerable[] = signInSwitchOpen(state.transaction)
+          ? [SIGN_IN_SWITCH]
+          : [];
         let offer: StepOffer | null = null;
         const address: Offerable[] = takesAddress ? [handlers.identifier] : [];
-        const steps: Offerable[] = byPasskey === null ? [] : [byPasskey, ...address, ...wayBack];
+        const steps: Offerable[] =
+          byPasskey === null ? [] : [byPasskey, ...address, ...wayBack];
         if (byPasskey !== null) {
           try {
             offer = await offerOf(steps, { preferred: true });
@@ -4189,12 +4813,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             // grammar refuses) leaves the address: reported, and the address
             // step alone. An answer to the held ceremony starts nothing, and a
             // realm that allows no password (#1504) leaves no address.
-            if (turn.pending?.name === 'webauthn_create' || !takesAddress) throw error;
+            if (turn.pending?.name === 'webauthn_create' || !takesAddress)
+              throw error;
             report('passkeys', error);
             state.transaction = { ...state.transaction, ceremony: undefined };
           }
         }
-        if (offer === null) return offerStep(await offerOf([handlers.identifier, ...wayBack]));
+        if (offer === null)
+          return offerStep(await offerOf([handlers.identifier, ...wayBack]));
         if (turn.pending?.name !== 'webauthn_create') return offerStep(offer);
         const result = await registerByPasskey(offer, steps);
         if (result !== null) return result;
@@ -4204,7 +4830,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // the other first factors beside it (ADR-017 Decision 4); and the
         // realm's upstream providers after them (#639). Only what the realm
         // allows is offered (#1504), and no account is read for it.
-        const allowedFactors = handlers.firstFactors.filter((handler) => allows(handler.step));
+        const allowedFactors = handlers.firstFactors.filter((handler) =>
+          allows(handler.step)
+        );
         const discoverable = allowedFactors.filter(
           (handler) => handler.discoverable === true && served.has(handler.step)
         );
@@ -4213,16 +4841,24 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         );
         const upstreamOffered = await upstreamProviders();
         const upstreamStep: Offerable[] =
-          upstreamOffered === null ? [] : [{ step: 'upstream', params: () => upstreamOffered }];
+          upstreamOffered === null
+            ? []
+            : [{ step: 'upstream', params: () => upstreamOffered }];
         // The identifier is asked for while the realm allows a first factor
         // that needs it: beside a discoverable factor alone it would lead to
         // that factor again.
-        const needsIdentifier = allowedFactors.some((handler) => handler.discoverable !== true);
-        const identifierStep: Offerable[] = needsIdentifier ? [handlers.identifier] : [];
+        const needsIdentifier = allowedFactors.some(
+          (handler) => handler.discoverable !== true
+        );
+        const identifierStep: Offerable[] = needsIdentifier
+          ? [handlers.identifier]
+          : [];
         // A discoverable factor answers: the person picked it, whichever step
         // the realm starts at, so a refused one comes back on the offer that
         // leads with it, which keeps the address and the password beside it.
-        const picked = discoverable.some((handler) => handler.step === turn.pending?.name);
+        const picked = discoverable.some(
+          (handler) => handler.step === turn.pending?.name
+        );
         let firstSteps: Offerable[];
         if (!policy.passkeyFirst && !picked) {
           // The realm starts at the identifier (`signIn.passkeyFirst` off,
@@ -4236,7 +4872,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // A password offered beside a discoverable factor is answered with
           // its login_hint, which the identifier rule above has already taken.
           firstSteps = [...discoverable, ...others, ...identifierStep];
-        } else if (allowedFactors.some((handler) => handler.discoverable === true)) {
+        } else if (
+          allowedFactors.some((handler) => handler.discoverable === true)
+        ) {
           // A discoverable factor is registered, but this transport cannot
           // serve it: the password it can serve, with the identifier step
           // beside it (ADR-017 Decision 4, amended 2026-10-31).
@@ -4253,7 +4891,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // which serve every step, get the identifier step, where the
           // transport offers its own wallet sign-in in its place; any other
           // transport is sent to them.
-          if (context.serves !== undefined) return redirect('step_not_available');
+          if (context.serves !== undefined)
+            return redirect('step_not_available');
           firstSteps = [handlers.identifier];
         }
         // On the hosted pages a recovery code comes last, for every account
@@ -4284,7 +4923,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ) {
           return pickUpstream(offer, upstreamRoute);
         }
-        if (upstreamOffered !== null && pendingName === 'upstream') return pickUpstream(offer);
+        if (upstreamOffered !== null && pendingName === 'upstream')
+          return pickUpstream(offer);
         if (codeOffered && pendingName === 'recovery_code') {
           const result = await redeemBeforeFirstFactor(offer);
           if (result !== null) return result;
@@ -4336,7 +4976,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // account; or, for an address an account holds, rule 7.
         if (registering) {
           const identifier = state.transaction.identifier;
-          if (identifier === undefined) throw new Error('sign-in engine: no address to register');
+          if (identifier === undefined)
+            throw new Error('sign-in engine: no address to register');
           const result = await register(identifier);
           if (result !== null) return result;
         }
@@ -4344,13 +4985,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // Rule 7: the first factor, offered alike to every account until one
         // succeeds: those the realm allows (#1504). Only an answer to it is
         // verified; any other is ignored.
-        const firstFactors = handlers.firstFactors.filter((handler) => offerable(handler.step));
+        const firstFactors = handlers.firstFactors.filter((handler) =>
+          offerable(handler.step)
+        );
         if (firstFactors.length === 0) return redirect('step_not_available');
         // The owner's reset beside it (#642), the same for every account: a
         // registration helped to sign in is offered none.
         const withReset = !registering && (await resetOffered());
-        const offer = await offerOf(withReset ? [...firstFactors, RESET_START] : firstFactors);
-        if (withReset && turn.pending?.name === 'password_reset') return startReset(offer);
+        const offer = await offerOf(
+          withReset ? [...firstFactors, RESET_START] : firstFactors
+        );
+        if (withReset && turn.pending?.name === 'password_reset')
+          return startReset(offer);
         if (!answers(offer)) return offerStep(offer);
         const result = await verifyPending(offer);
         if (result !== null) return result;
@@ -4360,7 +5006,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // Rule 8: after a first factor. The account is read again, every factor
     // included, now that a factor proved it.
     const subject = state.transaction.subject;
-    if (subject === undefined) throw new Error('sign-in engine: rule 8 without a subject');
+    if (subject === undefined)
+      throw new Error('sign-in engine: rule 8 without a subject');
     const readAccount = (): Promise<SignInAccount | null> =>
       fromStore('accounts', async () => {
         const read = await deps.accounts.findByUserId(realmId, subject);
@@ -4382,11 +5029,20 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     if (registering && state.transaction.identifier === undefined) {
       if (
         recoveryCodes === undefined ||
-        !state.transaction.verified.some((step) => step.step === 'webauthn_create')
+        !state.transaction.verified.some(
+          (step) => step.step === 'webauthn_create'
+        )
       ) {
-        throw new Error('sign-in engine: a registration with no address and no passkey');
+        throw new Error(
+          'sign-in engine: a registration with no address and no passkey'
+        );
       }
-      const shown = await showRecoveryCodes(recoveryCodes, provenAccount, subject, { owed: true });
+      const shown = await showRecoveryCodes(
+        recoveryCodes,
+        provenAccount,
+        subject,
+        { owed: true }
+      );
       if (shown !== null) return shown;
       return finishRegistration(provenAccount);
     }
@@ -4399,7 +5055,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       state.transaction.updatePasswordRequired !== true &&
       !state.transaction.verified.some((step) => step.step === 'new_password')
     ) {
-      state.transaction = { ...state.transaction, updatePasswordRequired: true };
+      state.transaction = {
+        ...state.transaction,
+        updatePasswordRequired: true,
+      };
     }
     // A registration for an address an account holds (#640): its mailbox was
     // proved before its password, so the same person proved both, and an
@@ -4417,12 +5076,19 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (identifier === undefined)
         throw new Error('sign-in engine: a registration without its address');
       const marked = await fromStore('addresses', () =>
-        emailCodes.addresses.markVerified({ realmId, userId: subject, identifier })
+        emailCodes.addresses.markVerified({
+          realmId,
+          userId: subject,
+          identifier,
+        })
       );
       if (marked?.kind !== 'verified') {
         const reason = marked?.kind === 'refused' ? marked.reason : undefined;
         if (reason !== 'account_disabled' && reason !== 'subject_mismatch') {
-          throw new SignInStoreUnavailableError('addresses', new Error('not a verification'));
+          throw new SignInStoreUnavailableError(
+            'addresses',
+            new Error('not a verification')
+          );
         }
         return ended('email_code', reason);
       }
@@ -4431,7 +5097,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // An address this transaction has still to verify: the account's is not
     // proved, and no code of this transaction proved it.
     const addressPending = (current: SignInAccount): boolean =>
-      !current.verified && !state.transaction.verified.some((step) => step.step === 'email_code');
+      !current.verified &&
+      !state.transaction.verified.some((step) => step.step === 'email_code');
     /** Whether this transaction set a new password: the forced update is done. */
     const passwordUpdated = (): boolean =>
       state.transaction.verified.some((step) => step.step === 'new_password');
@@ -4456,9 +5123,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * account no longer holds the action (another sign-in replaced the
      * password meanwhile) or its store names no known source.
      */
-    const updateCause = (current: SignInAccount): NewPasswordUpdateCause | undefined => {
+    const updateCause = (
+      current: SignInAccount
+    ): NewPasswordUpdateCause | undefined => {
       if (state.transaction.breachedPassword === true) return 'breached';
-      if (!current.requiredActions.includes('update_password')) return undefined;
+      if (!current.requiredActions.includes('update_password'))
+        return undefined;
       return current.updatePasswordSource;
     };
     /**
@@ -4479,7 +5149,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     ): Promise<RoundResult | null> => {
       const updates = deps.passwordUpdates;
       const { identifier } = state.transaction;
-      if (updates === undefined || identifier === undefined || !served.has('new_password')) {
+      if (
+        updates === undefined ||
+        identifier === undefined ||
+        !served.has('new_password')
+      ) {
         return redirect('step_not_available');
       }
       // A new factor (#1064) stands for no more than the password that bound
@@ -4487,7 +5161,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // its mailbox, as a password-only account does.
       if (boundBeyondPassword(settled(current))) {
         if (!provedSettledBeyondPassword(current)) {
-          throw new Error('sign-in engine: a forced update before the factor beyond the password');
+          throw new Error(
+            'sign-in engine: a forced update before the factor beyond the password'
+          );
         }
       } else if (!provedMailbox()) {
         // The mailbox proves the owner of a password-only account before its
@@ -4524,7 +5200,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             }
             return null;
           }
-          const reason = replaced?.kind === 'refused' ? replaced.reason : undefined;
+          const reason =
+            replaced?.kind === 'refused' ? replaced.reason : undefined;
           if (
             reason !== 'account_disabled' &&
             reason !== 'subject_mismatch' &&
@@ -4540,7 +5217,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         updateCause(current),
         (password) =>
           fromStore('passwordUpdates', () =>
-            updates.isCurrent({ realmId, userId: subject, identifier, password })
+            updates.isCurrent({
+              realmId,
+              userId: subject,
+              identifier,
+              password,
+            })
           )
       );
     };
@@ -4574,10 +5256,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * fails, or a verdict that is not a boolean, is reported and makes no
      * offer: the sign-in goes on without it.
      */
-    const realmOffersPasskey = async (passkeys: PasskeyCeremonies): Promise<boolean> => {
+    const realmOffersPasskey = async (
+      passkeys: PasskeyCeremonies
+    ): Promise<boolean> => {
       if (passkeys.offerAfterSignIn === undefined) return true;
       try {
-        const verdict: unknown = await passkeys.offerAfterSignIn({ realmId, clientId });
+        const verdict: unknown = await passkeys.offerAfterSignIn({
+          realmId,
+          clientId,
+        });
         if (typeof verdict === 'boolean') return verdict;
         report('passkeys', new Error('not an offer verdict'));
       } catch (error) {
@@ -4600,11 +5287,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // A passkey the person asked for (#844) names the account by the
       // address its password credential holds, or by none (a passkey-only
       // account): the port makes a name for it, as at a rebind.
-      const identifier = state.transaction.identifier ?? (asked ? current.identifier : undefined);
+      const identifier =
+        state.transaction.identifier ??
+        (asked ? current.identifier : undefined);
       if (enrolment === 'bound') return null;
       // A required passkey (#700, or the MFA policy's set-up after an upstream
       // sign-in, #1466) has no skip: an earlier decline releases nothing, and a step that cannot be met here is a redirect.
-      if (!required && (enrolment === 'declined' || (identifier === undefined && !requested))) {
+      if (
+        !required &&
+        (enrolment === 'declined' || (identifier === undefined && !requested))
+      ) {
         return null;
       }
       // An unclaimed account binds no passkey, so none is offered to it.
@@ -4618,10 +5310,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
        * (one an upstream provider signs in, #844) has no password either.
        */
       const passwordOnly =
-        current.factors.length > 0 && current.factors.every((factor) => factor.type === 'password');
+        current.factors.length > 0 &&
+        current.factors.every((factor) => factor.type === 'password');
       const fresh = (): boolean => {
         const { authTime } = state.transaction;
-        return authTime !== undefined && clock.now() - authTime <= PASSKEY_BINDING_MAX_AUTH_AGE_MS;
+        return (
+          authTime !== undefined &&
+          clock.now() - authTime <= PASSKEY_BINDING_MAX_AUTH_AGE_MS
+        );
       };
       const create = creationStep(passkeys, {
         userId: subject,
@@ -4633,7 +5329,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         await audit('refused', 'webauthn_create', 'invalid_credentials');
         return offerStep(await offerOf([create]), 'invalid_credentials');
       };
-      let registration = typeof enrolment === 'object' ? enrolment.registration : undefined;
+      let registration =
+        typeof enrolment === 'object' ? enrolment.registration : undefined;
       if (registration === undefined) {
         // The optional offer follows a password a password-only account
         // proved; a passkey the person asked for (#844) follows whatever the
@@ -4657,7 +5354,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           servable &&
           fresh() &&
           (asked ||
-            (passwordOnly && state.transaction.verified.some((step) => step.step === 'password')));
+            (passwordOnly &&
+              state.transaction.verified.some(
+                (step) => step.step === 'password'
+              )));
         if (!offered) return null;
         // The realm's word on the optional offer (#1083), last, so a sign-in
         // that would not be offered one reads nothing more. A passkey the
@@ -4700,14 +5400,22 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
         const limited = await reserveCredentialRound('webauthn_create');
         if ('refused' in limited) return limited.refused;
-        const verified = await verifyCreation(passkeys, response, subject, nickname);
+        const verified = await verifyCreation(
+          passkeys,
+          response,
+          subject,
+          nickname
+        );
         if (verified === null) {
           await settleRound(limited.reservation, 'failure');
           return refuseEnrolment();
         }
         await settleRound(limited.reservation, 'success', subject);
         registration = verified;
-        state.transaction = { ...state.transaction, passkeyEnrolment: { registration } };
+        state.transaction = {
+          ...state.transaction,
+          passkeyEnrolment: { registration },
+        };
       }
       // The first passkey of a password-only account: its mailbox, proved in
       // this transaction (ADR-017 Decision 8). The code adds no amr value.
@@ -4723,10 +5431,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // account page binds one after a fresh sign-in.
       if (!fresh()) {
         if (required) {
-          state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
+          state.transaction = {
+            ...state.transaction,
+            passkeyEnrolment: undefined,
+          };
           return ended('webauthn_create', 'authentication_stale');
         }
-        state.transaction = { ...state.transaction, passkeyEnrolment: 'declined' };
+        state.transaction = {
+          ...state.transaction,
+          passkeyEnrolment: 'declined',
+        };
         return null;
       }
       const held = registration;
@@ -4749,7 +5463,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         credentialId: unknown;
       }> | null;
       if (binding?.kind === 'bound') {
-        const newCredentials = isNew ? withNewCredential(binding.credentialId) : undefined;
+        const newCredentials = isNew
+          ? withNewCredential(binding.credentialId)
+          : undefined;
         state.transaction = {
           ...state.transaction,
           passkeyEnrolment: 'bound',
@@ -4760,7 +5476,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const reason = binding?.kind === 'refused' ? binding.reason : undefined;
       if (reason === 'credential_exists') {
-        state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
+        state.transaction = {
+          ...state.transaction,
+          passkeyEnrolment: undefined,
+        };
         return refuseEnrolment();
       }
       if (
@@ -4769,10 +5488,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         reason === 'account_unclaimed' ||
         reason === 'reset_since'
       ) {
-        state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
+        state.transaction = {
+          ...state.transaction,
+          passkeyEnrolment: undefined,
+        };
         return ended('webauthn_create', reason);
       }
-      throw new SignInStoreUnavailableError('passkeys', new Error('not a binding'));
+      throw new SignInStoreUnavailableError(
+        'passkeys',
+        new Error('not a binding')
+      );
     };
 
     /**
@@ -4792,20 +5517,29 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * passkey assertion proves the account. Returns the round's result, or
      * `null` once the passkey is bound.
      */
-    const rebindPasskey = async (subject: string): Promise<RoundResult | null> => {
+    const rebindPasskey = async (
+      subject: string
+    ): Promise<RoundResult | null> => {
       // The realm turned passkeys off since the code was taken (#1504): it
       // binds none, and the code alone signs nobody in.
-      if (!allows('webauthn_create')) return ended('webauthn_create', 'method_not_allowed');
+      if (!allows('webauthn_create'))
+        return ended('webauthn_create', 'method_not_allowed');
       const { passkeys } = deps;
       if (passkeys === undefined || !served.has('webauthn_create')) {
         return redirect('step_not_available');
       }
       const fresh = (): boolean => {
         const { authTime } = state.transaction;
-        return authTime !== undefined && clock.now() - authTime <= PASSKEY_BINDING_MAX_AUTH_AGE_MS;
+        return (
+          authTime !== undefined &&
+          clock.now() - authTime <= PASSKEY_BINDING_MAX_AUTH_AGE_MS
+        );
       };
       if (!fresh()) return ended('webauthn_create', 'authentication_stale');
-      const create = creationStep(passkeys, { userId: subject, optional: false });
+      const create = creationStep(passkeys, {
+        userId: subject,
+        optional: false,
+      });
       const offer = await offerOf([create]);
       if (turn.pending?.name !== 'webauthn_create') return offerStep(offer);
       const read = readPending(offer);
@@ -4816,7 +5550,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (response === undefined) return invalidAnswer('webauthn_create');
       const limited = await reserveCredentialRound('webauthn_create');
       if ('refused' in limited) return limited.refused;
-      const registration = await verifyCreation(passkeys, response, subject, nickname);
+      const registration = await verifyCreation(
+        passkeys,
+        response,
+        subject,
+        nickname
+      );
       const refuseRebind = async (): Promise<RoundResult> => {
         await audit('refused', 'webauthn_create', 'invalid_credentials');
         return offerStep(await offerOf([create]), 'invalid_credentials');
@@ -4830,9 +5569,18 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // In place of the lost one: the account's other passkeys are disabled
       // in the same write, so the lost one signs in no more.
       const bound: unknown = await fromStore('passkeys', () =>
-        passkeys.bind({ realmId, clientId, userId: subject, registration, replacing: true })
+        passkeys.bind({
+          realmId,
+          clientId,
+          userId: subject,
+          registration,
+          replacing: true,
+        })
       );
-      const binding = bound as Partial<{ kind: string; reason: unknown }> | null;
+      const binding = bound as Partial<{
+        kind: string;
+        reason: unknown;
+      }> | null;
       if (binding?.kind === 'bound') {
         state.transaction = {
           ...state.transaction,
@@ -4854,7 +5602,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       ) {
         return ended('webauthn_create', reason);
       }
-      throw new SignInStoreUnavailableError('passkeys', new Error('not a binding'));
+      throw new SignInStoreUnavailableError(
+        'passkeys',
+        new Error('not a binding')
+      );
     };
 
     /** Whether this transaction bound a TOTP (#653): its set-up is never offered again. */
@@ -4898,7 +5649,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       subject: string
     ): Promise<RoundResult | null> => {
       const label =
-        state.transaction.identifier ?? current.identifier ?? state.transaction.upstream?.address;
+        state.transaction.identifier ??
+        current.identifier ??
+        state.transaction.upstream?.address;
       if (
         enrolledTotp() ||
         label === undefined ||
@@ -4910,7 +5663,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const fresh = (): boolean => {
         const { authTime } = state.transaction;
-        return authTime !== undefined && clock.now() - authTime <= TOTP_BINDING_MAX_AUTH_AGE_MS;
+        return (
+          authTime !== undefined &&
+          clock.now() - authTime <= TOTP_BINDING_MAX_AUTH_AGE_MS
+        );
       };
       const stale = async (): Promise<RoundResult> => {
         state.transaction = { ...state.transaction, totpEnrolment: undefined };
@@ -4926,14 +5682,20 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const account = { realmId, userId: subject };
       const offer: StepOffer = Object.freeze({
-        current: Object.freeze({ step: 'totp_setup', params: TOTP_SETUP_PARAMS }),
+        current: Object.freeze({
+          step: 'totp_setup',
+          params: TOTP_SETUP_PARAMS,
+        }),
         alternatives: Object.freeze([]),
       }) as StepOffer;
       const shown = (display: unknown): Readonly<Record<string, unknown>> => {
         const { secret, otpauthUri } = (display ?? {}) as Partial<TotpDisplay>;
         const personal = { identifier: label, secret, otpauth_uri: otpauthUri };
         if (!grammarStep('totp_setup').personal.safeParse(personal).success) {
-          throw new SignInStoreUnavailableError('totp', new Error('not a TOTP display'));
+          throw new SignInStoreUnavailableError(
+            'totp',
+            new Error('not a TOTP display')
+          );
         }
         return Object.freeze(personal);
       };
@@ -4949,7 +5711,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           sealed.length === 0 ||
           sealed.length > TOTP_SEALED_MAX_LENGTH
         ) {
-          throw new SignInStoreUnavailableError('totp', new Error('not a sealed secret'));
+          throw new SignInStoreUnavailableError(
+            'totp',
+            new Error('not a sealed secret')
+          );
         }
         const personal = shown(started?.display);
         state.transaction = { ...state.transaction, totpEnrolment: { sealed } };
@@ -4963,7 +5728,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           error,
           shown(
             await fromStore('totp', () =>
-              totp.display({ ...account, identifier: label, sealed: held.sealed })
+              totp.display({
+                ...account,
+                identifier: label,
+                sealed: held.sealed,
+              })
             )
           )
         );
@@ -4979,7 +5748,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         const checked: unknown = await fromStore('totp', () =>
           totp.check({ ...account, sealed: held.sealed, code: otp })
         );
-        const verdict = checked as Partial<{ kind: string; step: unknown }> | null;
+        const verdict = checked as Partial<{
+          kind: string;
+          step: unknown;
+        }> | null;
         if (verdict?.kind === 'refused') {
           await settleRound(limited.reservation, 'failure');
           await audit('refused', 'totp_setup', 'invalid_credentials');
@@ -4991,16 +5763,26 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           !Number.isSafeInteger(verdict.step) ||
           verdict.step < 0
         ) {
-          throw new SignInStoreUnavailableError('totp', new Error('not a set-up check'));
+          throw new SignInStoreUnavailableError(
+            'totp',
+            new Error('not a set-up check')
+          );
         }
         await settleRound(limited.reservation, 'success', subject);
         step = verdict.step;
-        state.transaction = { ...state.transaction, totpEnrolment: { sealed: held.sealed, step } };
+        state.transaction = {
+          ...state.transaction,
+          totpEnrolment: { sealed: held.sealed, step },
+        };
       }
       // The first second factor of a password-only account: its mailbox,
       // proved in this transaction (ADR-017 Decision 8). The code adds no amr.
       // As for a first passkey: the account decides, never a channel.
-      if (!boundBeyondPassword(current) && !current.verified && !provedMailbox()) {
+      if (
+        !boundBeyondPassword(current) &&
+        !current.verified &&
+        !provedMailbox()
+      ) {
         return redirect('step_not_available');
       }
       if (!fresh()) return stale();
@@ -5023,7 +5805,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         credentialId: unknown;
       }> | null;
       if (binding?.kind === 'bound') {
-        const newCredentials = isNew ? withNewCredential(binding.credentialId) : undefined;
+        const newCredentials = isNew
+          ? withNewCredential(binding.credentialId)
+          : undefined;
         state.transaction = {
           ...state.transaction,
           ...(newCredentials === undefined ? {} : { newCredentials }),
@@ -5057,7 +5841,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     if (
       !registering &&
       codeAlone() &&
-      !state.transaction.verified.some((step) => step.step === 'webauthn_create')
+      !state.transaction.verified.some(
+        (step) => step.step === 'webauthn_create'
+      )
     ) {
       const result = await rebindPasskey(subject);
       if (result !== null) return result;
@@ -5077,7 +5863,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      */
     const walletOwesSecondFactor = (current: SignInAccount): boolean => {
       const { verified } = state.transaction;
-      if (!secondFactorRequired(policy, current) || provesMfa(verified)) return false;
+      if (!secondFactorRequired(policy, current) || provesMfa(verified))
+        return false;
       return (
         secondFactorRequired({ mfa: policies.client.mfa ?? 'off' }, current) ||
         !verified.some((step) => step.step === 'totp')
@@ -5098,26 +5885,34 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         current.requiredActions.includes('setup_passkey'));
 
     /** The factor {@link RoundContext.strongestFactor} asks for that this sign-in has not proved. */
-    const owedStrongestFactor = (guarded: SignInAccount): FactorType | undefined => {
-      if (context.strongestFactor !== true || tookRecoveryCode()) return undefined;
-      const strongest = (['passkey', 'totp', 'password'] as const).find((type) =>
-        guarded.factors.some((factor) => factor.type === type)
+    const owedStrongestFactor = (
+      guarded: SignInAccount
+    ): FactorType | undefined => {
+      if (context.strongestFactor !== true || tookRecoveryCode())
+        return undefined;
+      const strongest = (['passkey', 'totp', 'password'] as const).find(
+        (type) => guarded.factors.some((factor) => factor.type === type)
       );
       const named = state.transaction.passkeyCredential;
       const proved =
-        state.transaction.verified.some((step) => factorOf(step.step) === strongest) &&
+        state.transaction.verified.some(
+          (step) => factorOf(step.step) === strongest
+        ) &&
         // A new passkey is not the one owed (#1064).
         (strongest !== 'passkey' ||
           named === undefined ||
           guarded.factors.some(
-            (factor) => factor.type === 'passkey' && factor.credentialId === named
+            (factor) =>
+              factor.type === 'passkey' && factor.credentialId === named
           ));
       return proved ? undefined : strongest;
     };
 
     for (;;) {
       const current: SignInAccount = account;
-      const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
+      const verifiedSteps = new Set(
+        state.transaction.verified.map((step) => step.step)
+      );
       const candidate = (handler: AnyStepHandler) =>
         offerable(handler.step) &&
         !verifiedSteps.has(handler.step) &&
@@ -5149,17 +5944,31 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           ),
           ...(await recoveryAlternative(subject)),
         ];
-        if (needed.length > 0 && emailCodes !== undefined && addressPending(current)) {
-          const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+        if (
+          needed.length > 0 &&
+          emailCodes !== undefined &&
+          addressPending(current)
+        ) {
+          const result = await verifyAddress(
+            emailCodes,
+            subject,
+            VERIFY_ACCOUNT
+          );
           if (result !== null) return result;
         }
       } else if (owesSecond || (byWallet && walletOwesOwnFactor(current))) {
-        const factors = [...handlers.secondFactors, ...handlers.firstFactors].filter(candidate);
+        const factors = [
+          ...handlers.secondFactors,
+          ...handlers.firstFactors,
+        ].filter(candidate);
         const provedTotp = verifiedSteps.has('totp');
         // A password beside the wallet is no second factor. Beside a proved
         // authenticator app it makes the `mfa` a client asks for.
-        const beyond = factors.filter((handler) => handler.factor !== 'password' || provedTotp);
-        const unproved = holdsPasskey(current) || (holdsTotp(current) && !provedTotp);
+        const beyond = factors.filter(
+          (handler) => handler.factor !== 'password' || provedTotp
+        );
+        const unproved =
+          holdsPasskey(current) || (holdsTotp(current) && !provedTotp);
         if (enrolledPasskey()) {
           // The passkey the set-up below bound: its assertion makes the mfa.
           needed = handlers.firstFactors.filter(
@@ -5168,8 +5977,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         } else if (!tookRecoveryCode() && (beyond.length > 0 || unproved)) {
           // Disabled factors count as bound: only a recovery code stands in.
           needed = [...beyond, ...(await recoveryAlternative(subject))];
-          if (needed.length > 0 && emailCodes !== undefined && addressPending(current)) {
-            const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+          if (
+            needed.length > 0 &&
+            emailCodes !== undefined &&
+            addressPending(current)
+          ) {
+            const result = await verifyAddress(
+              emailCodes,
+              subject,
+              VERIFY_ACCOUNT
+            );
             if (result !== null) return result;
           }
         } else {
@@ -5178,11 +5995,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // proves it first, so that a wallet alone never binds a factor to
           // it, and sets up an authenticator app; any other sets up a passkey.
           needed = factors.filter((handler) => handler.factor === 'password');
-          if (needed.length === 0 && owesSecond) setUp = provedPassword() ? 'totp' : 'passkey';
+          if (needed.length === 0 && owesSecond)
+            setUp = provedPassword() ? 'totp' : 'passkey';
         }
       } else if (
         !byWallet &&
-        provenFactorStrength(state.transaction.verified, factorOf) < strongest &&
+        provenFactorStrength(state.transaction.verified, factorOf) <
+          strongest &&
         (!tookRecoveryCode() || codeAlone()) &&
         !enrolledPasskey()
       ) {
@@ -5197,7 +6016,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // off never lowers what a sign-in must prove.
         needed = [
           ...handlers.firstFactors.filter(
-            (handler) => candidate(handler) && factorStrength(handler.factor) >= strongest
+            (handler) =>
+              candidate(handler) && factorStrength(handler.factor) >= strongest
           ),
           ...(await recoveryAlternative(subject)),
         ];
@@ -5224,8 +6044,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ];
         // Rule 8 asks for the verification of an address before the second
         // factor (ADR-017 Decision 4).
-        if (needed.length > 0 && emailCodes !== undefined && addressPending(current)) {
-          const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+        if (
+          needed.length > 0 &&
+          emailCodes !== undefined &&
+          addressPending(current)
+        ) {
+          const result = await verifyAddress(
+            emailCodes,
+            subject,
+            VERIFY_ACCOUNT
+          );
           if (result !== null) return result;
         }
       } else if (
@@ -5236,7 +6064,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // The MFA policy: the transaction's amr must carry mfa. A recovery
         // code never makes it: it stands in for a lost second factor, and a
         // new one is bound before the sign-in completes (ADR-017 Decision 8).
-        const factors = [...handlers.secondFactors, ...handlers.firstFactors].filter(candidate);
+        const factors = [
+          ...handlers.secondFactors,
+          ...handlers.firstFactors,
+        ].filter(candidate);
         if (enrolledPasskey() && !provedPassword()) {
           // The passkey the set-up below bound after an upstream sign-in
           // (#1466): a registration proves no possession, so its assertion
@@ -5250,7 +6081,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // One that has a factor verifies its address first: rule 8 asks for
           // the verification before the second factor (ADR-017 Decision 4).
           if (emailCodes !== undefined && addressPending(current)) {
-            const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+            const result = await verifyAddress(
+              emailCodes,
+              subject,
+              VERIFY_ACCOUNT
+            );
             if (result !== null) return result;
           }
         } else {
@@ -5265,7 +6100,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             if (tookRecoveryCode() || !holdsTotp(current)) setUp = 'totp';
           } else if (provedUpstream(state.transaction.verified) !== undefined) {
             const unproved =
-              holdsPasskey(current) || (holdsTotp(current) && !verifiedSteps.has('totp'));
+              holdsPasskey(current) ||
+              (holdsTotp(current) && !verifiedSteps.has('totp'));
             if (tookRecoveryCode() || !unproved) setUp = 'passkey';
           }
         }
@@ -5305,10 +6141,20 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
               handler.factor !== undefined &&
               handler.factor !== 'password'
           ),
-          ...(holdsNewFactor(current) ? [] : await recoveryAlternative(subject)),
+          ...(holdsNewFactor(current)
+            ? []
+            : await recoveryAlternative(subject)),
         ];
-        if (needed.length > 0 && emailCodes !== undefined && addressPending(current)) {
-          const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+        if (
+          needed.length > 0 &&
+          emailCodes !== undefined &&
+          addressPending(current)
+        ) {
+          const result = await verifyAddress(
+            emailCodes,
+            subject,
+            VERIFY_ACCOUNT
+          );
           if (result !== null) return result;
         }
       }
@@ -5334,7 +6180,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // An unclaimed account is claimed first, as at the TOTP set-up: never
         // a code in the factor's place.
         if (emailCodes !== undefined && addressPending(current)) {
-          const result = await verifyAddress(emailCodes, subject, VERIFY_ACCOUNT);
+          const result = await verifyAddress(
+            emailCodes,
+            subject,
+            VERIFY_ACCOUNT
+          );
           if (result !== null) return result;
         }
         // A passkey the account holds is one a recovery code stood in for: the
@@ -5402,7 +6252,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // A passkey is a second factor only where this engine signs in with one,
       // and the realm allows it (#1504).
       const passkeyCounts =
-        deps.passkeys !== undefined && allows('webauthn_get') && holdsUsablePasskey(account);
+        deps.passkeys !== undefined &&
+        allows('webauthn_get') &&
+        holdsUsablePasskey(account);
       if (!holdsUsableTotp(account) && !passkeyCounts) {
         if (deps.totp === undefined) return redirect('step_not_available');
         const result = await enrolTotp(deps.totp, account, subject);
@@ -5418,10 +6270,19 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // No passkey is bound while the realm does not allow one (#1504): the
     // action stays on the account, asked for once the realm allows passkeys
     // again, and the sign-in goes on with what the account has.
-    if (account.requiredActions.includes('setup_passkey') && allows('webauthn_create')) {
+    if (
+      account.requiredActions.includes('setup_passkey') &&
+      allows('webauthn_create')
+    ) {
       if (!holdsUsablePasskey(account)) {
         if (deps.passkeys === undefined) return redirect('step_not_available');
-        const result = await enrolPasskey(deps.passkeys, account, subject, false, true);
+        const result = await enrolPasskey(
+          deps.passkeys,
+          account,
+          subject,
+          false,
+          true
+        );
         if (result !== null) return result;
         const reread = await readAccount();
         if (reread === null || reread.userId !== subject)
@@ -5462,7 +6323,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // factor the sign-in needs and the forced update: the optional offer to a
     // password-only account, or the passkey the person asked for (#844).
     // Neither while the realm does not allow passkeys (#1504).
-    if (deps.passkeys !== undefined && allows('webauthn_create') && !registering) {
+    if (
+      deps.passkeys !== undefined &&
+      allows('webauthn_create') &&
+      !registering
+    ) {
       const result = await enrolPasskey(
         deps.passkeys,
         account,
@@ -5494,7 +6359,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       state.transaction.verified.some((step) => step.step === 'upstream')
         ? []
         : undefined);
-    const { authTime, identifier, wallet, ownPasswordChange } = state.transaction;
+    const { authTime, identifier, wallet, ownPasswordChange } =
+      state.transaction;
     if (amr === undefined || authTime === undefined) {
       throw new Error('sign-in engine: complete without a factor');
     }
@@ -5502,7 +6368,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // says it took one: the transport records it on the session, where the
     // account API's fresh-authentication guard finds it through the token's
     // `sid` (#663).
-    const tookCode = state.transaction.verified.some((step) => step.step === 'recovery_code');
+    const tookCode = state.transaction.verified.some(
+      (step) => step.step === 'recovery_code'
+    );
     // The account's new credentials the sign-in bound or proved (#1064): the
     // transport records them on the session, which a removal while they are
     // new ends.
@@ -5521,9 +6389,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         amr,
         authTime,
         ...(tookCode ? { recoveryCode: true as const } : {}),
-        ...(newCredentials.length === 0 ? {} : { newCredentials: Object.freeze(newCredentials) }),
+        ...(newCredentials.length === 0
+          ? {}
+          : { newCredentials: Object.freeze(newCredentials) }),
         ...(upstream === undefined ? {} : { upstream }),
-        ...(wallet === undefined ? {} : { wallet: Object.freeze({ ...wallet }) }),
+        ...(wallet === undefined
+          ? {}
+          : { wallet: Object.freeze({ ...wallet }) }),
         ...(silent ? { silent: true as const } : {}),
         ...(ownPasswordChange === undefined ? {} : { ownPasswordChange }),
       }),

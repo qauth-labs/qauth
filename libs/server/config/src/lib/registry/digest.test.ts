@@ -13,10 +13,22 @@ import {
   digestedKeys,
   UnclassifiedConfigKeyError,
 } from './digest';
-import { AUTH_SERVER_KEYS, CONFIG_KEY_REGISTRY, SERVER_CONFIG_KEYS } from './keys';
-import { type ConfigKey, type ConfigKeyInput, defineKeys, KEY_DIGEST_CLASSES } from './types';
+import {
+  AUTH_SERVER_KEYS,
+  CONFIG_KEY_REGISTRY,
+  SERVER_CONFIG_KEYS,
+} from './keys';
+import {
+  type ConfigKey,
+  type ConfigKeyInput,
+  defineKeys,
+  KEY_DIGEST_CLASSES,
+} from './types';
 
-const SERVER_PROCESS_KEYS: readonly ConfigKey[] = [...SERVER_CONFIG_KEYS, ...AUTH_SERVER_KEYS];
+const SERVER_PROCESS_KEYS: readonly ConfigKey[] = [
+  ...SERVER_CONFIG_KEYS,
+  ...AUTH_SERVER_KEYS,
+];
 
 const key = (name: string, extra: Partial<ConfigKeyInput> = {}): ConfigKey =>
   defineKeys([
@@ -35,7 +47,10 @@ const key = (name: string, extra: Partial<ConfigKeyInput> = {}): ConfigKey =>
 /** Each auth server key at its registry default, as the environment reads it unset. */
 function defaultValues(keys: readonly ConfigKey[]): Record<string, unknown> {
   return Object.fromEntries(
-    keys.map((entry) => [entry.name, typeof entry.default === 'string' ? entry.default : undefined])
+    keys.map((entry) => [
+      entry.name,
+      typeof entry.default === 'string' ? entry.default : undefined,
+    ])
   );
 }
 
@@ -63,21 +78,25 @@ describe('the digest classes of the registry', () => {
     expect(digestClassificationProblems([unclassified])).toEqual([
       'UNCLASSIFIED_KEY has no digest class',
     ]);
-    expect(() => configurationDigest([unclassified], {}, SERVICE_ROLE_NAMES)).toThrow(
-      UnclassifiedConfigKeyError
-    );
-    expect(() => digestedKeys([key('A', { digest: 'shared' }), unclassified], ['web'])).toThrow(
-      /UNCLASSIFIED_KEY/
-    );
+    expect(() =>
+      configurationDigest([unclassified], {}, SERVICE_ROLE_NAMES)
+    ).toThrow(UnclassifiedConfigKeyError);
+    expect(() =>
+      digestedKeys([key('A', { digest: 'shared' }), unclassified], ['web'])
+    ).toThrow(/UNCLASSIFIED_KEY/);
   });
 
   it('derives the class of a secret and of a realm seed, which no entry repeats', () => {
     expect(key('A_SECRET', { secret: true }).digest).toBe('secret');
-    expect(key('A_SEED', { role: 'realm-seed', seeds: 'tokens.lifespan' }).digest).toBe(
-      'realm-seed'
-    );
     expect(
-      key('A_SECRET_SEED', { role: 'realm-seed', seeds: 'mail.password', secret: true }).digest
+      key('A_SEED', { role: 'realm-seed', seeds: 'tokens.lifespan' }).digest
+    ).toBe('realm-seed');
+    expect(
+      key('A_SECRET_SEED', {
+        role: 'realm-seed',
+        seeds: 'mail.password',
+        secret: true,
+      }).digest
     ).toBe('secret');
   });
 
@@ -86,11 +105,19 @@ describe('the digest classes of the registry', () => {
       digestClassificationProblems([
         key('SHARED_SECRET', { secret: true, digest: 'shared' }),
         key('NOT_A_SECRET', { digest: 'secret' }),
-        key('SEED_AS_NODE', { role: 'realm-seed', seeds: 'a.b', digest: 'node' }),
+        key('SEED_AS_NODE', {
+          role: 'realm-seed',
+          seeds: 'a.b',
+          digest: 'node',
+        }),
         key('NOT_A_SEED', { digest: 'realm-seed' }),
         key('NODE_WITH_ROLES', { digest: 'node', digestRoles: ['signer'] }),
         key('NO_ROLES', { digest: 'shared', digestRoles: [] }),
-        key('SEED_READ_AT_RUN_TIME', { role: 'realm-seed', seeds: 'a.c', digest: 'shared' }),
+        key('SEED_READ_AT_RUN_TIME', {
+          role: 'realm-seed',
+          seeds: 'a.c',
+          digest: 'shared',
+        }),
       ])
     ).toEqual([
       'SHARED_SECRET is a secret, so its digest class is secret, not shared',
@@ -122,10 +149,12 @@ describe('the digest classes of the registry', () => {
     // CIMD's switch seeds each realm's policy since #534: the realm row owns it.
     expect(registryKey('CIMD_ENABLED').digest).toBe('realm-seed');
     // Nothing reads what these two seed since #711.
-    expect(registryKey('EMAIL_VERIFICATION_TOKEN_EXPIRY').digest).toBe('realm-seed');
-    expect(registryKey('EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND').digest).toBe(
+    expect(registryKey('EMAIL_VERIFICATION_TOKEN_EXPIRY').digest).toBe(
       'realm-seed'
     );
+    expect(
+      registryKey('EMAIL_VERIFICATION_INVALIDATE_EXISTING_ON_RESEND').digest
+    ).toBe('realm-seed');
     // A seed the server still reads from its environment on each request.
     expect(registryKey('REDIRECT_URI_CUSTOM_SCHEMES').digest).toBe('shared');
   });
@@ -142,7 +171,12 @@ describe('the digest classes of the registry', () => {
     ]) {
       expect(registryKey(name).digest, name).toBe('node');
     }
-    for (const name of ['DATABASE_URL', 'KEK', 'JWT_PRIVATE_KEY', 'SESSION_COOKIE_SECRET']) {
+    for (const name of [
+      'DATABASE_URL',
+      'KEK',
+      'JWT_PRIVATE_KEY',
+      'SESSION_COOKIE_SECRET',
+    ]) {
       expect(registryKey(name).digest, name).toBe('secret');
     }
   });
@@ -163,7 +197,9 @@ describe('the digest classes of the registry', () => {
     for (const name of ['ADMIN_API_ENABLED', 'ADMIN_API_BASE_URL']) {
       expect(registryKey(name).digestRoles, name).toEqual(['admin']);
       expect(names(['admin']), name).toContain(name);
-      expect(names(['web', 'api', 'signer', 'delivery']), name).not.toContain(name);
+      expect(names(['web', 'api', 'signer', 'delivery']), name).not.toContain(
+        name
+      );
     }
     for (const name of ['AUTH_METHOD_PLUGINS', 'PLUGIN_API_ENABLED']) {
       expect(registryKey(name).digestRoles, name).toEqual(['web', 'admin']);
@@ -180,10 +216,14 @@ describe('the digest classes of the registry', () => {
       digestedKeys(SERVER_PROCESS_KEYS, roles).map((entry) => entry.name);
     for (const name of ['KEY_ROTATION_PERIOD_DAYS', 'KEY_PREPUBLISH_DAYS']) {
       expect(names(['signer']), name).toContain(name);
-      expect(names(['web', 'api', 'admin', 'delivery']), name).not.toContain(name);
+      expect(names(['web', 'api', 'admin', 'delivery']), name).not.toContain(
+        name
+      );
     }
     expect(names(['delivery'])).toContain('EVENT_DELIVERY_MAX_ATTEMPTS');
-    expect(names(['web', 'api', 'admin', 'signer'])).not.toContain('EVENT_DELIVERY_MAX_ATTEMPTS');
+    expect(names(['web', 'api', 'admin', 'signer'])).not.toContain(
+      'EVENT_DELIVERY_MAX_ATTEMPTS'
+    );
     // A route's own limit, between the roles that serve routes; the default
     // limit and the switch, between every node.
     expect(names(['api'])).toContain('TOKEN_RATE_LIMIT');
@@ -199,11 +239,17 @@ describe('configurationDigest', () => {
   values['JWT_ISSUER'] = 'https://auth.example.com';
 
   it('is the same whatever the order of the keys and of the values', () => {
-    const forward = configurationDigest(SERVER_PROCESS_KEYS, values, SERVICE_ROLE_NAMES);
+    const forward = configurationDigest(
+      SERVER_PROCESS_KEYS,
+      values,
+      SERVICE_ROLE_NAMES
+    );
     const reversedValues = Object.fromEntries(Object.entries(values).reverse());
-    const backward = configurationDigest([...SERVER_PROCESS_KEYS].reverse(), reversedValues, [
-      ...SERVICE_ROLE_NAMES,
-    ]);
+    const backward = configurationDigest(
+      [...SERVER_PROCESS_KEYS].reverse(),
+      reversedValues,
+      [...SERVICE_ROLE_NAMES]
+    );
     expect(backward).toEqual(forward);
     expect(Object.keys(forward.keys)).toEqual(Object.keys(forward.keys).sort());
     expect(forward.digest).toMatch(/^[0-9a-f]{64}$/);
@@ -225,18 +271,28 @@ describe('configurationDigest', () => {
   });
 
   it('changes when a deployment-wide value changes, and names that key alone', () => {
-    const before = configurationDigest(SERVER_PROCESS_KEYS, values, SERVICE_ROLE_NAMES);
+    const before = configurationDigest(
+      SERVER_PROCESS_KEYS,
+      values,
+      SERVICE_ROLE_NAMES
+    );
     const after = configurationDigest(
       SERVER_PROCESS_KEYS,
       { ...values, HYBRID_SIGNING_ENABLED: true },
       SERVICE_ROLE_NAMES
     );
     expect(after.digest).not.toBe(before.digest);
-    expect(differingKeys(after.keys, before.keys)).toEqual(['HYBRID_SIGNING_ENABLED']);
+    expect(differingKeys(after.keys, before.keys)).toEqual([
+      'HYBRID_SIGNING_ENABLED',
+    ]);
   });
 
   it('does not change with a setting of the node, or with a secret', () => {
-    const before = configurationDigest(SERVER_PROCESS_KEYS, values, SERVICE_ROLE_NAMES);
+    const before = configurationDigest(
+      SERVER_PROCESS_KEYS,
+      values,
+      SERVICE_ROLE_NAMES
+    );
     const after = configurationDigest(
       SERVER_PROCESS_KEYS,
       {
@@ -250,14 +306,22 @@ describe('configurationDigest', () => {
       SERVICE_ROLE_NAMES
     );
     expect(after).toEqual(before);
-    for (const name of ['PORT', 'LOG_LEVEL', 'SERVICE_ROLES', 'DATABASE_URL', 'KEK']) {
+    for (const name of [
+      'PORT',
+      'LOG_LEVEL',
+      'SERVICE_ROLES',
+      'DATABASE_URL',
+      'KEK',
+    ]) {
       expect(before.keys, name).not.toHaveProperty(name);
     }
   });
 
   it('never reads a secret, even one an entry marks shared', () => {
     const mislabelled = [key('A_SECRET', { secret: true, digest: 'shared' })];
-    expect(configurationDigest(mislabelled, { A_SECRET: 'x' }, ['web']).keys).toEqual({});
+    expect(
+      configurationDigest(mislabelled, { A_SECRET: 'x' }, ['web']).keys
+    ).toEqual({});
   });
 
   it('tells an unset value from an empty one', () => {
@@ -265,25 +329,37 @@ describe('configurationDigest', () => {
     const unset = configurationDigest(shared, {}, ['web']);
     const empty = configurationDigest(shared, { LIST: '' }, ['web']);
     const emptyList = configurationDigest(shared, { LIST: [] }, ['web']);
-    expect(new Set([unset.digest, empty.digest, emptyList.digest]).size).toBe(3);
+    expect(new Set([unset.digest, empty.digest, emptyList.digest]).size).toBe(
+      3
+    );
   });
 
   it('reads sets, maps, dates and URLs, and refuses what it cannot read without its value', () => {
     const shared = [key('ODD', { digest: 'shared' })];
-    expect(configurationDigest(shared, { ODD: new Set(['b', 'a']) }, ['web'])).toEqual(
+    expect(
+      configurationDigest(shared, { ODD: new Set(['b', 'a']) }, ['web'])
+    ).toEqual(
       configurationDigest(shared, { ODD: new Set(['a', 'b']) }, ['web'])
     );
     expect(() =>
       configurationDigest(
         shared,
         {
-          ODD: [new Map([['k', 1]]), new Date(0), new URL('https://example.com/')],
+          ODD: [
+            new Map([['k', 1]]),
+            new Date(0),
+            new URL('https://example.com/'),
+          ],
         },
         ['web']
       )
     ).not.toThrow();
     const secretLooking = 'value-that-must-not-be-printed';
-    for (const value of [() => secretLooking, Buffer.from(secretLooking), Symbol(secretLooking)]) {
+    for (const value of [
+      () => secretLooking,
+      Buffer.from(secretLooking),
+      Symbol(secretLooking),
+    ]) {
       let message = '';
       try {
         configurationDigest(shared, { ODD: value }, ['web']);

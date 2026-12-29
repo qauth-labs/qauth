@@ -60,18 +60,21 @@ const MESSAGES: Record<FirstPartyErrorCode, string> = {
   endpoint_not_advertised:
     'the authorization server advertises no authorization_challenge_endpoint: first-party login is off there',
   discovery_failed: "the authorization server's metadata could not be used",
-  invalid_session_key: 'sessionKey must be a non-empty string of at most 512 characters',
+  invalid_session_key:
+    'sessionKey must be a non-empty string of at most 512 characters',
   invalid_end_user: 'endUser gives no end-user address',
   invalid_request: 'an option of the call is not valid',
   invalid_answer: 'the answer does not fit a step that was offered',
   round_in_flight: 'another call for this sessionKey has not finished',
   store_unavailable: 'the first-party store could not be used',
-  state_mismatch: 'the state does not belong to the browser leg of this sessionKey',
+  state_mismatch:
+    'the state does not belong to the browser leg of this sessionKey',
   iss_mismatch: 'the answer does not name the configured issuer',
   invalid_response: "the authorization server's answer is not valid",
   request_refused: 'the authorization server refused the request',
   id_token_invalid: 'the ID token is not valid',
-  dpop_unsupported: 'the token endpoint did not bind the tokens to the DPoP key',
+  dpop_unsupported:
+    'the token endpoint did not bind the tokens to the DPoP key',
 };
 
 /**
@@ -104,7 +107,9 @@ export class FirstPartyError extends Error {
   constructor(code: FirstPartyErrorCode, options: FirstPartyErrorOptions = {}) {
     const oauthError = oauthErrorCode(options.oauthError);
     const detail = options.reason ?? oauthError;
-    super(detail === undefined ? MESSAGES[code] : `${MESSAGES[code]} (${detail})`);
+    super(
+      detail === undefined ? MESSAGES[code] : `${MESSAGES[code]} (${detail})`
+    );
     this.code = code;
     if (options.reason !== undefined) this.reason = options.reason;
     if (oauthError !== undefined) this.oauthError = oauthError;

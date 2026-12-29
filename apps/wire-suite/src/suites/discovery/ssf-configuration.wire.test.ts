@@ -33,10 +33,13 @@ describe('SSF 1.0 §7 — the transmitter metadata', () => {
   it.runIf(!ssfTransmitter)(
     'answers a 404 not_found problem while the transmitter is off',
     async () => {
-      const problem = await expectProblem(await fetch(url, { redirect: 'manual' }), {
-        status: 404,
-        code: 'not_found',
-      });
+      const problem = await expectProblem(
+        await fetch(url, { redirect: 'manual' }),
+        {
+          status: 404,
+          code: 'not_found',
+        }
+      );
       expect(problem.instance).toBe('/.well-known/ssf-configuration');
     }
   );
@@ -52,14 +55,17 @@ describe('SSF 1.0 §7 — the transmitter metadata', () => {
     }
   );
 
-  it.runIf(ssfTransmitter)('names endpoints and a jwks_uri under the issuer’s origin', async () => {
-    const { body } = await getJsonObject(url);
-    const origin = new URL(baseUrl).origin;
-    for (const member of ['jwks_uri', ...ENDPOINTS]) {
-      expect(body[member], member).toBeTypeOf('string');
-      expect(new URL(body[member] as string).origin, member).toBe(origin);
+  it.runIf(ssfTransmitter)(
+    'names endpoints and a jwks_uri under the issuer’s origin',
+    async () => {
+      const { body } = await getJsonObject(url);
+      const origin = new URL(baseUrl).origin;
+      for (const member of ['jwks_uri', ...ENDPOINTS]) {
+        expect(body[member], member).toBeTypeOf('string');
+        expect(new URL(body[member] as string).origin, member).toBe(origin);
+      }
     }
-  });
+  );
 
   it.runIf(ssfTransmitter)(
     'publishes the SET keys at its own jwks_uri, apart from the token keys',
@@ -70,7 +76,10 @@ describe('SSF 1.0 §7 — the transmitter metadata', () => {
       );
       expect(body['jwks_uri']).not.toBe(discovery['jwks_uri']);
       const kids = async (jwksUri: unknown) => {
-        const { body: jwks } = await getJsonObject(String(jwksUri), JWK_SET_CONTENT_TYPE);
+        const { body: jwks } = await getJsonObject(
+          String(jwksUri),
+          JWK_SET_CONTENT_TYPE
+        );
         return (jwks['keys'] as Array<{ kid?: string }>).map((key) => key.kid);
       };
       const setKids = await kids(body['jwks_uri']);

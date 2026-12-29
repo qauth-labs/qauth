@@ -43,9 +43,13 @@ describe('migration 0063 (client registration challenge)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0062', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0062_user_session_epochs');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0062_user_session_epochs'
+    );
   });
 
   it('adds a nullable column with no default, and nothing else', () => {

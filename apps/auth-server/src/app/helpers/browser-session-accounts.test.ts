@@ -68,18 +68,33 @@ function makeReply() {
 
 /** What a `Set-Cookie` header of the session cookie lists, or `null` for a cleared one. */
 async function listed(header: string) {
-  const value = defined(header.split(';')[0]).slice(`${SESSION_COOKIE_NAME}=`.length);
+  const value = defined(header.split(';')[0]).slice(
+    `${SESSION_COOKIE_NAME}=`.length
+  );
   if (value === '') return null;
   return readSessionCookie(fastify, REALM.id, value);
 }
 
 /** A live session of `userId`, last used `minutesAgo` minutes ago. */
-function seed(userId: string, minutesAgo = 0, realmId = REALM.id, now = Date.now()) {
+function seed(
+  userId: string,
+  minutesAgo = 0,
+  realmId = REALM.id,
+  now = Date.now()
+) {
   const at = now - minutesAgo * MINUTE;
-  return sessions.service.seed({ realmId, userId, authTime: at, lastSeenAt: at });
+  return sessions.service.seed({
+    realmId,
+    userId,
+    authTime: at,
+    lastSeenAt: at,
+  });
 }
 
-async function cookieOf(sids: readonly string[], active?: string): Promise<string> {
+async function cookieOf(
+  sids: readonly string[],
+  active?: string
+): Promise<string> {
   return browserSessionsCookie(fastify, REALM.id, sids, active);
 }
 
@@ -111,7 +126,10 @@ describe('listBrowserAccounts (#548)', () => {
       reply
     );
 
-    expect(accounts.sessions.map((session) => session.sid)).toEqual([a.sid, b.sid]);
+    expect(accounts.sessions.map((session) => session.sid)).toEqual([
+      a.sid,
+      b.sid,
+    ]);
     expect(accounts.active?.sid).toBe(b.sid);
     expect(cookies).toEqual([]);
   });
@@ -132,7 +150,11 @@ describe('listBrowserAccounts (#548)', () => {
   });
 
   it('drops dead and foreign sessions from the cookie, and keeps the others', async () => {
-    const [a, b, c] = [seed(defined(USERS[0])), seed(defined(USERS[1])), seed(defined(USERS[2]))];
+    const [a, b, c] = [
+      seed(defined(USERS[0])),
+      seed(defined(USERS[1])),
+      seed(defined(USERS[2])),
+    ];
     const foreign = seed(defined(USERS[3]), 0, OTHER_REALM.id);
     await sessions.service.revoke({
       realmId: REALM.id,
@@ -148,7 +170,10 @@ describe('listBrowserAccounts (#548)', () => {
       reply
     );
 
-    expect(accounts.sessions.map((session) => session.sid)).toEqual([a.sid, c.sid]);
+    expect(accounts.sessions.map((session) => session.sid)).toEqual([
+      a.sid,
+      c.sid,
+    ]);
     expect(cookies).toHaveLength(1);
     expect(await listed(defined(cookies[0]))).toEqual({
       sessionIds: [a.sid, c.sid],
@@ -178,7 +203,11 @@ describe('listBrowserAccounts (#548)', () => {
   });
 
   it('makes the next account active when the active one ended', async () => {
-    const [a, b, c] = [seed(defined(USERS[0])), seed(defined(USERS[1])), seed(defined(USERS[2]))];
+    const [a, b, c] = [
+      seed(defined(USERS[0])),
+      seed(defined(USERS[1])),
+      seed(defined(USERS[2])),
+    ];
     sessions.service.sessions.delete(a.sid);
     const { reply, cookies } = makeReply();
 
@@ -208,13 +237,17 @@ describe('listBrowserAccounts (#548)', () => {
 
     expect(accounts).toEqual({ realmId: REALM.id, sessions: [], active: null });
     expect(cookies[0]).toMatch(/^__Host-qauth_session=;.*Max-Age=0/);
-    expect((await listBrowserAccounts(fastify, makeRequest(), reply)).sessions).toEqual([]);
+    expect(
+      (await listBrowserAccounts(fastify, makeRequest(), reply)).sessions
+    ).toEqual([]);
   });
 });
 
 describe('a read of the accounts that fails (#658)', () => {
   /** A request whose cookie names a key this process has not read, past the first refresh. */
-  async function withUnreadKey(sids: readonly string[]): Promise<FastifyRequest> {
+  async function withUnreadKey(
+    sids: readonly string[]
+  ): Promise<FastifyRequest> {
     const [, payload, mac] = (await cookieOf([...sids]))
       .slice(`${SESSION_COOKIE_NAME}=`.length)
       .split('.');
@@ -229,7 +262,8 @@ describe('a read of the accounts that fails (#658)', () => {
     const get = defined(sessions.service.get.getMockImplementation());
     sessions.service.get.mockImplementation(async (query) => {
       if (query.sid !== sid) return get(query);
-      if (query.throwOnStoreError === true) throw new Error('database unavailable');
+      if (query.throwOnStoreError === true)
+        throw new Error('database unavailable');
       return null;
     });
   }
@@ -245,7 +279,11 @@ describe('a read of the accounts that fails (#658)', () => {
     ).rejects.toThrow('database unavailable');
     expect(strict.cookies).toEqual([]);
 
-    const accounts = await listBrowserAccounts(fastify, request, makeReply().reply);
+    const accounts = await listBrowserAccounts(
+      fastify,
+      request,
+      makeReply().reply
+    );
     expect(accounts.sessions.map((session) => session.sid)).toEqual([a.sid]);
   });
 
@@ -256,15 +294,17 @@ describe('a read of the accounts that fails (#658)', () => {
     await expect(
       listBrowserAccounts(fastify, request, reply, { strict: true })
     ).rejects.toBeInstanceOf(BrowserAccountsUnknownError);
-    expect((await listBrowserAccounts(fastify, request, reply)).sessions).toEqual([]);
+    expect(
+      (await listBrowserAccounts(fastify, request, reply)).sessions
+    ).toEqual([]);
     expect(cookies).toEqual([]);
   });
 
   it('fails the read of the chooser’s list, rather than answer an empty one', async () => {
     const a = seed(defined(USERS[0]));
-    await expect(readBrowserAccounts(fastify, await withUnreadKey([a.sid]))).rejects.toBeInstanceOf(
-      BrowserAccountsUnknownError
-    );
+    await expect(
+      readBrowserAccounts(fastify, await withUnreadKey([a.sid]))
+    ).rejects.toBeInstanceOf(BrowserAccountsUnknownError);
 
     failReadsOf(a.sid);
     await expect(
@@ -288,7 +328,9 @@ describe('resolveBrowserSession with several accounts (#548)', () => {
     expect(cookies).toEqual([]);
     // Only the active session is read, and as a use.
     expect(sessions.service.get).toHaveBeenCalledOnce();
-    expect(defined(sessions.service.get.mock.calls[0])[0]).not.toHaveProperty('touch');
+    expect(defined(sessions.service.get.mock.calls[0])[0]).not.toHaveProperty(
+      'touch'
+    );
   });
 
   it('keeps the other accounts when the active one ended, and acts as the next one', async () => {
@@ -348,7 +390,9 @@ describe('addBrowserAccount (#548)', () => {
 
   it('pushes out the least recently used session past five accounts', async () => {
     // Used 10, 50, 20, 40 and 30 minutes ago: the second is the least recent.
-    const held = [10, 50, 20, 40, 30].map((minutesAgo, i) => seed(defined(USERS[i]), minutesAgo));
+    const held = [10, 50, 20, 40, 30].map((minutesAgo, i) =>
+      seed(defined(USERS[i]), minutesAgo)
+    );
     const sixth = seed(defined(USERS[5]));
 
     const addition = await addBrowserAccount(
@@ -357,7 +401,9 @@ describe('addBrowserAccount (#548)', () => {
       sixth
     );
 
-    expect(addition.displaced).toEqual([{ session: held[1], reason: 'browser_limit' }]);
+    expect(addition.displaced).toEqual([
+      { session: held[1], reason: 'browser_limit' },
+    ]);
     expect(await listed(addition.cookie)).toEqual({
       sessionIds: [
         sixth.sid,
@@ -373,7 +419,9 @@ describe('addBrowserAccount (#548)', () => {
   it('pushes out the last listed of equally recent sessions', async () => {
     // One clock reading for all five: a millisecond between seeds would make the first the least recent.
     const now = Date.now();
-    const held = [0, 1, 2, 3, 4].map((i) => seed(defined(USERS[i]), 30, REALM.id, now));
+    const held = [0, 1, 2, 3, 4].map((i) =>
+      seed(defined(USERS[i]), 30, REALM.id, now)
+    );
     const sixth = seed(defined(USERS[5]));
 
     const addition = await addBrowserAccount(
@@ -382,12 +430,16 @@ describe('addBrowserAccount (#548)', () => {
       sixth
     );
 
-    expect(addition.displaced).toEqual([{ session: held[4], reason: 'browser_limit' }]);
+    expect(addition.displaced).toEqual([
+      { session: held[4], reason: 'browser_limit' },
+    ]);
   });
 
   it('lists the new session alone for a browser without a cookie, or with one of another realm', async () => {
     const fresh = seed(defined(USERS[0]));
-    const foreignCookie = await browserSessionsCookie(fastify, OTHER_REALM.id, [fresh.sid]);
+    const foreignCookie = await browserSessionsCookie(fastify, OTHER_REALM.id, [
+      fresh.sid,
+    ]);
 
     for (const request of [makeRequest(), makeRequest(foreignCookie)]) {
       const addition = await addBrowserAccount(fastify, request, fresh);
@@ -417,7 +469,10 @@ describe('addBrowserAccount (#548)', () => {
 
 describe('endDisplacedSessions (#548)', () => {
   it("ends a replaced session as its user's reset, and one pushed out as QAuth's browser limit", async () => {
-    const [replaced, pushed] = [seed(defined(USERS[0])), seed(defined(USERS[1]))];
+    const [replaced, pushed] = [
+      seed(defined(USERS[0])),
+      seed(defined(USERS[1])),
+    ];
 
     await endDisplacedSessions(fastify, {
       realmId: REALM.id,
@@ -465,12 +520,22 @@ describe('endDisplacedSessions (#548)', () => {
 
 describe('selectBrowserAccount (#548)', () => {
   it('makes the chosen account active and first', async () => {
-    const [a, b, c] = [seed(defined(USERS[0])), seed(defined(USERS[1])), seed(defined(USERS[2]))];
+    const [a, b, c] = [
+      seed(defined(USERS[0])),
+      seed(defined(USERS[1])),
+      seed(defined(USERS[2])),
+    ];
     const request = makeRequest(await cookieOf([a.sid, b.sid, c.sid], a.sid));
-    const accounts = await listBrowserAccounts(fastify, request, makeReply().reply);
+    const accounts = await listBrowserAccounts(
+      fastify,
+      request,
+      makeReply().reply
+    );
     const { reply, cookies } = makeReply();
 
-    expect((await selectBrowserAccount(fastify, reply, accounts, c.sid))?.sid).toBe(c.sid);
+    expect(
+      (await selectBrowserAccount(fastify, reply, accounts, c.sid))?.sid
+    ).toBe(c.sid);
     expect(await listed(defined(cookies[0]))).toEqual({
       sessionIds: [c.sid, a.sid, b.sid],
       activeSessionId: c.sid,
@@ -486,9 +551,16 @@ describe('selectBrowserAccount (#548)', () => {
     );
     const { reply, cookies } = makeReply();
 
-    expect((await selectBrowserAccount(fastify, reply, accounts, a.sid))?.sid).toBe(a.sid);
     expect(
-      await selectBrowserAccount(fastify, reply, accounts, seed(defined(USERS[2])).sid)
+      (await selectBrowserAccount(fastify, reply, accounts, a.sid))?.sid
+    ).toBe(a.sid);
+    expect(
+      await selectBrowserAccount(
+        fastify,
+        reply,
+        accounts,
+        seed(defined(USERS[2])).sid
+      )
     ).toBeNull();
     expect(cookies).toEqual([]);
   });
@@ -496,7 +568,11 @@ describe('selectBrowserAccount (#548)', () => {
 
 describe('signOutBrowserAccount (#548)', () => {
   it('ends one session as its user’s sign-out and keeps the other accounts', async () => {
-    const [a, b, c] = [seed(defined(USERS[0])), seed(defined(USERS[1])), seed(defined(USERS[2]))];
+    const [a, b, c] = [
+      seed(defined(USERS[0])),
+      seed(defined(USERS[1])),
+      seed(defined(USERS[2])),
+    ];
     const { reply, cookies } = makeReply();
 
     const outcome = await signOutBrowserAccount(
@@ -515,7 +591,9 @@ describe('signOutBrowserAccount (#548)', () => {
         userId: USERS[1],
       })
     );
-    expect([...sessions.service.sessions.keys()].sort()).toEqual([a.sid, c.sid].sort());
+    expect([...sessions.service.sessions.keys()].sort()).toEqual(
+      [a.sid, c.sid].sort()
+    );
     // The active account signed out: the next one listed becomes active.
     expect(await listed(defined(cookies[0]))).toEqual({
       sessionIds: [a.sid, c.sid],
@@ -529,7 +607,8 @@ describe('signOutBrowserAccount (#548)', () => {
     // The service answers a failed read as no session unless asked to throw it.
     sessions.service.get.mockImplementation(async (query) => {
       if (query.sid !== b.sid) return get(query);
-      if (query.throwOnStoreError === true) throw new Error('database unavailable');
+      if (query.throwOnStoreError === true)
+        throw new Error('database unavailable');
       return null;
     });
     const { reply, cookies } = makeReply();
@@ -549,7 +628,9 @@ describe('signOutBrowserAccount (#548)', () => {
 
   it('answers the end when the session’s side record cannot be dropped (#658)', async () => {
     const a = seed(defined(USERS[0]));
-    vi.mocked(fastify.redis.del).mockRejectedValueOnce(new Error('redis unavailable'));
+    vi.mocked(fastify.redis.del).mockRejectedValueOnce(
+      new Error('redis unavailable')
+    );
 
     const outcome = await signOutBrowserAccount(
       fastify,
@@ -631,13 +712,18 @@ describe('signOutAllBrowserAccounts (#548)', () => {
     // The service answers a failed read as no session unless asked to throw it.
     sessions.service.get.mockImplementation(async (query) => {
       if (query.sid !== b.sid) return get(query);
-      if (query.throwOnStoreError === true) throw new Error('database unavailable');
+      if (query.throwOnStoreError === true)
+        throw new Error('database unavailable');
       return null;
     });
     const { reply, cookies } = makeReply();
 
     await expect(
-      signOutAllBrowserAccounts(fastify, makeRequest(await cookieOf([a.sid, b.sid])), reply)
+      signOutAllBrowserAccounts(
+        fastify,
+        makeRequest(await cookieOf([a.sid, b.sid])),
+        reply
+      )
     ).rejects.toThrow('database unavailable');
 
     expect(sessions.service.revoke).not.toHaveBeenCalled();
@@ -655,12 +741,18 @@ describe('signOutAllBrowserAccounts (#548)', () => {
     const unread = `${SESSION_COOKIE_NAME}=kid-not-read-yet.${payload}.${mac}`;
     // The first read of an unknown key reads the signer again and finds it
     // absent; a second within the refresh interval cannot check the cookie.
-    await signOutAllBrowserAccounts(fastify, makeRequest(unread), makeReply().reply);
+    await signOutAllBrowserAccounts(
+      fastify,
+      makeRequest(unread),
+      makeReply().reply
+    );
     const { reply, cookies } = makeReply();
 
-    const failure = await signOutAllBrowserAccounts(fastify, makeRequest(unread), reply).catch(
-      (error: unknown) => error
-    );
+    const failure = await signOutAllBrowserAccounts(
+      fastify,
+      makeRequest(unread),
+      reply
+    ).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(BrowserSignOutIncompleteError);
     expect((failure as BrowserSignOutIncompleteError).ended).toEqual([]);
@@ -673,7 +765,11 @@ describe('signOutAllBrowserAccounts (#548)', () => {
 
 describe('forgetBrowserSessions (#548)', () => {
   it('drops the named sessions from the cookie and keeps the rest', async () => {
-    const [a, b, c] = [seed(defined(USERS[0])), seed(defined(USERS[1])), seed(defined(USERS[2]))];
+    const [a, b, c] = [
+      seed(defined(USERS[0])),
+      seed(defined(USERS[1])),
+      seed(defined(USERS[2])),
+    ];
     const { reply, cookies } = makeReply();
 
     const forgotten = await forgetBrowserSessions(

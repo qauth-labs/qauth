@@ -10,10 +10,12 @@ import type { AdminOperations } from '../generated/admin-api.js';
 export type AdminOperationId = keyof AdminOperations;
 
 /** What an operation takes: its path, query and header parameters, and its body. */
-export type OperationRequest<K extends AdminOperationId> = AdminOperations[K]['request'];
+export type OperationRequest<K extends AdminOperationId> =
+  AdminOperations[K]['request'];
 
 /** The body of an operation's successful answer (`undefined` for one with none, such as 204). */
-export type OperationData<K extends AdminOperationId> = AdminOperations[K]['data'];
+export type OperationData<K extends AdminOperationId> =
+  AdminOperations[K]['data'];
 
 /** An approval, as `approvals.get` answers it. */
 export type Approval = OperationData<'approvals.get'>;

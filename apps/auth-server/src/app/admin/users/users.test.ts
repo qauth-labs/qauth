@@ -10,7 +10,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 // The routes name clients by the display rules (#699), whose badge window is a setting.
 vi.mock('../../../config/env', () => ({
-  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400, NODE_ENV: 'test' },
+  env: {
+    DYNAMIC_CLIENT_BADGE_DAYS: 30,
+    SESSION_COOKIE_TTL: 86_400,
+    NODE_ENV: 'test',
+  },
 }));
 
 import { defined } from '@qauth-labs/shared-testing/defined';
@@ -28,7 +32,11 @@ import {
   maskIdentifier,
   USER_OPERATION_IDS,
 } from './operations';
-import { accountVerificationOf, accountVerificationSchema, deletedAccountAudit } from './routes';
+import {
+  accountVerificationOf,
+  accountVerificationSchema,
+  deletedAccountAudit,
+} from './routes';
 
 /**
  * The account operations of the admin API (#1052, #681), without a listener:
@@ -87,7 +95,11 @@ const PASSWORD = credential({
 const TOTP = credential({ id: 'c1', providerType: 'totp' });
 
 /** A request behind the pipeline, for `users.verify`'s `loadState`. */
-function requestFor(user: UserRow | undefined, rows: unknown[], transaction?: unknown) {
+function requestFor(
+  user: UserRow | undefined,
+  rows: unknown[],
+  transaction?: unknown
+) {
   return {
     adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction },
     server: {
@@ -106,31 +118,49 @@ function requestFor(user: UserRow | undefined, rows: unknown[], transaction?: un
   };
 }
 
-const verifyRequest = { method: 'POST', params: { realmId: REALM, userId: USER }, query: {} };
+const verifyRequest = {
+  method: 'POST',
+  params: { realmId: REALM, userId: USER },
+  query: {},
+};
 
-async function load(request: FastifyRequest): Promise<AccountVerificationState> {
+async function load(
+  request: FastifyRequest
+): Promise<AccountVerificationState> {
   const loadState = operation().loadState;
   if (loadState === undefined) throw new Error('users.verify reads no state');
-  return (await loadState(request, { ...verifyRequest, body: {} })) as AccountVerificationState;
+  return (await loadState(request, {
+    ...verifyRequest,
+    body: {},
+  })) as AccountVerificationState;
 }
 
 describe('users.verify in the registry (#1052)', () => {
   it('is a security operation with the effect credential-path, needing users.security', () => {
     const verify = operation();
-    expect([verify.id, verify.class, verify.effects, verify.permissions]).toEqual([
+    expect([
+      verify.id,
+      verify.class,
+      verify.effects,
+      verify.permissions,
+    ]).toEqual([
       'users.verify',
       'security',
       ['credential-path'],
       ['users.security'],
     ]);
-    expect(OPERATION_REGISTRY.permissions.get('users.security')?.class).toBe('security');
+    expect(OPERATION_REGISTRY.permissions.get('users.security')?.class).toBe(
+      'security'
+    );
     // Every request needs the declaration: nothing classifies it lower.
     expect(verify.classify).toBeUndefined();
     expect(verify.secretMembers).toBeUndefined();
   });
 
   it('takes the reserved entry, which no later change may file under qauth:admin:write', () => {
-    const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === 'users.verify');
+    const reserved = RESERVED_OPERATIONS.find(
+      (entry) => entry.id === 'users.verify'
+    );
     expect(reserved).toMatchObject({ effects: ['credential-path'] });
     expect(reserved?.requestDependent).toBeUndefined();
   });
@@ -141,9 +171,10 @@ describe('users.verify in the registry (#1052)', () => {
     for (const method of OPERATOR_VERIFICATION_METHODS) {
       expect(type?.data.safeParse({ method }).success).toBe(true);
     }
-    expect(type?.data.safeParse({ method: 'operator', email: 'ada@example.com' }).success).toBe(
-      false
-    );
+    expect(
+      type?.data.safeParse({ method: 'operator', email: 'ada@example.com' })
+        .success
+    ).toBe(false);
   });
 });
 
@@ -152,11 +183,9 @@ describe('the account users.verify meets (#1052)', () => {
     const request = requestFor(userRow(), [PASSWORD, TOTP]);
     const state = await load(request);
     // The function keys the credentials by the realm and the account.
-    expect(request.server.repositories.userCredentials.findProofsByUserId).toHaveBeenCalledWith(
-      REALM,
-      USER,
-      undefined
-    );
+    expect(
+      request.server.repositories.userCredentials.findProofsByUserId
+    ).toHaveBeenCalledWith(REALM, USER, undefined);
     expect(state).toEqual({
       userId: USER,
       createdAt: Date.UTC(2026, 10, 1),
@@ -194,12 +223,24 @@ describe('the account users.verify meets (#1052)', () => {
         identifier: 'ada@example.com',
         proofData: { email_verified: true },
       }),
-      credential({ id: 'c5', providerType: 'webauthn', proofData: { user_verified: false } }),
-      credential({ id: 'c6', providerType: 'webauthn', proofData: { user_verified: true } }),
+      credential({
+        id: 'c5',
+        providerType: 'webauthn',
+        proofData: { user_verified: false },
+      }),
+      credential({
+        id: 'c6',
+        providerType: 'webauthn',
+        proofData: { user_verified: true },
+      }),
       credential({ id: 'c7', providerType: 'wallet' }),
       credential({ id: 'c8', providerType: 'oidc_corp' }),
       // A password row whose flag is not a boolean `true` is not confirmed.
-      credential({ id: 'c9', providerType: 'password', proofData: { email_verified: 'true' } }),
+      credential({
+        id: 'c9',
+        providerType: 'password',
+        proofData: { email_verified: 'true' },
+      }),
       // An upstream identity the account is not verified by yet, or whose
       // flag is missing, is not proved.
       credential({
@@ -207,7 +248,11 @@ describe('the account users.verify meets (#1052)', () => {
         providerType: 'oidc_corp',
         proofData: { kind: 'upstream', verified: false },
       }),
-      credential({ id: 'd2', providerType: 'oidc_corp', proofData: { kind: 'upstream' } }),
+      credential({
+        id: 'd2',
+        providerType: 'oidc_corp',
+        proofData: { kind: 'upstream' },
+      }),
     ];
     const state = await load(requestFor(userRow(), rows));
     expect(state.credentials.map((entry) => [entry.id, entry.proof])).toEqual([
@@ -237,25 +282,36 @@ describe('the account users.verify meets (#1052)', () => {
           }),
         ])
       );
-      const decided = decideVerifiedOwner({ providerType: 'password', credentialData: full });
+      const decided = decideVerifiedOwner({
+        providerType: 'password',
+        credentialData: full,
+      });
       expect(shown.credentials[0]?.proof === 'proved').toBe(decided.verified);
     }
   });
 
   it('refuses an account the realm does not hold with 404', async () => {
-    await expect(load(requestFor(undefined, []))).rejects.toBeInstanceOf(NotFoundError);
+    await expect(load(requestFor(undefined, []))).rejects.toBeInstanceOf(
+      NotFoundError
+    );
   });
 
   it('refuses a disabled account, and one an operator already verified, with 409', async () => {
-    const disabled = await load(requestFor(userRow({ enabled: false }), [])).catch(
-      (error: unknown) => error
-    );
+    const disabled = await load(
+      requestFor(userRow({ enabled: false }), [])
+    ).catch((error: unknown) => error);
     expect(disabled).toBeInstanceOf(AccountVerificationConflictError);
     expect(disabled).toMatchObject({ statusCode: 409, refusal: 'disabled' });
     const verified = await load(
-      requestFor(userRow({ operatorVerifiedAt: 1, operatorVerifiedBy: 'operator_cli' }), [])
+      requestFor(
+        userRow({ operatorVerifiedAt: 1, operatorVerifiedBy: 'operator_cli' }),
+        []
+      )
     ).catch((error: unknown) => error);
-    expect(verified).toMatchObject({ statusCode: 409, refusal: 'already_verified' });
+    expect(verified).toMatchObject({
+      statusCode: 409,
+      refusal: 'already_verified',
+    });
   });
 
   // As realms.policies.update's (#887): inside a handler, as when
@@ -265,15 +321,21 @@ describe('the account users.verify meets (#1052)', () => {
     const tx = { id: 'handler-tx' };
     const outside = requestFor(userRow(), []);
     await load(outside);
-    expect(outside.server.repositories.users.findById).toHaveBeenCalledWith(REALM, USER, undefined);
+    expect(outside.server.repositories.users.findById).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      undefined
+    );
     const inside = requestFor(userRow(), [], tx);
     await load(inside);
-    expect(inside.server.repositories.users.findById).toHaveBeenCalledWith(REALM, USER, tx);
-    expect(inside.server.repositories.userCredentials.findProofsByUserId).toHaveBeenCalledWith(
+    expect(inside.server.repositories.users.findById).toHaveBeenCalledWith(
       REALM,
       USER,
       tx
     );
+    expect(
+      inside.server.repositories.userCredentials.findProofsByUserId
+    ).toHaveBeenCalledWith(REALM, USER, tx);
   });
 
   it('versions the state as an entity-tag value that changes with any credential', async () => {
@@ -324,7 +386,9 @@ describe('what an approver is shown of a verification (#1052)', () => {
     expect(fields['now']).toContain('unclaimed and this claims it');
     expect(fields['effect']).toContain('email_verified is not changed');
     expect(fields['effect']).toContain('claims the account if it is unclaimed');
-    expect(fields['credential password (primary)']).toBe('address ada@example.com not confirmed');
+    expect(fields['credential password (primary)']).toBe(
+      'address ada@example.com not confirmed'
+    );
     expect(fields['credential totp']).toBe('proves no identity');
   });
 
@@ -332,7 +396,10 @@ describe('what an approver is shown of a verification (#1052)', () => {
     const none = render(await load(requestFor(userRow(), [])));
     expect(none.fields).toContainEqual({ label: 'credentials', value: 'none' });
     const many = Array.from({ length: 45 }, (_, index) =>
-      credential({ id: `k${String(index).padStart(2, '0')}`, providerType: 'webauthn' })
+      credential({
+        id: `k${String(index).padStart(2, '0')}`,
+        providerType: 'webauthn',
+      })
     );
     const capped = render(await load(requestFor(userRow(), many)));
     expect(capped.fields?.length).toBeLessThanOrEqual(50);
@@ -357,7 +424,11 @@ const deletion = () => {
 function deletionRequestFor(
   user: (UserRow & { isServiceAccount?: boolean }) | undefined,
   rows: unknown[],
-  options: { serviceAccount?: unknown; grants?: unknown[]; transaction?: unknown } = {}
+  options: {
+    serviceAccount?: unknown;
+    grants?: unknown[];
+    transaction?: unknown;
+  } = {}
 ) {
   return {
     adminPipeline: {
@@ -368,7 +439,9 @@ function deletionRequestFor(
       repositories: {
         users: { findById: vi.fn(async () => user) },
         userCredentials: { findProofsByUserId: vi.fn(async () => rows) },
-        serviceAccounts: { findByUser: vi.fn(async () => options.serviceAccount) },
+        serviceAccounts: {
+          findByUser: vi.fn(async () => options.serviceAccount),
+        },
         adminGrants: { listByUser: vi.fn(async () => options.grants ?? []) },
       },
     },
@@ -383,7 +456,11 @@ function deletionRequestFor(
   };
 }
 
-const deleteRequest = { method: 'DELETE', params: { realmId: REALM, userId: USER }, query: {} };
+const deleteRequest = {
+  method: 'DELETE',
+  params: { realmId: REALM, userId: USER },
+  query: {},
+};
 
 async function loadDeletion(
   request: FastifyRequest,
@@ -401,13 +478,20 @@ async function loadDeletion(
 describe('users.delete in the registry (#681)', () => {
   it('is a security operation with the effect credential-path, needing users.delete alone', () => {
     const remove = deletion();
-    expect([remove.id, remove.class, remove.effects, remove.permissions]).toEqual([
+    expect([
+      remove.id,
+      remove.class,
+      remove.effects,
+      remove.permissions,
+    ]).toEqual([
       'users.delete',
       'security',
       ['credential-path'],
       ['users.delete'],
     ]);
-    expect(OPERATION_REGISTRY.permissions.get('users.delete')?.class).toBe('security');
+    expect(OPERATION_REGISTRY.permissions.get('users.delete')?.class).toBe(
+      'security'
+    );
     // Every request needs the declaration: an absent account as well, so its
     // answer and its approval read as a deletion's.
     expect(remove.classify).toBeUndefined();
@@ -417,7 +501,9 @@ describe('users.delete in the registry (#681)', () => {
   });
 
   it('takes the reserved entry, which no later change may file under qauth:admin:write', () => {
-    const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === 'users.delete');
+    const reserved = RESERVED_OPERATIONS.find(
+      (entry) => entry.id === 'users.delete'
+    );
     expect(reserved).toMatchObject({ effects: ['credential-path'] });
     expect(reserved?.requestDependent).toBeUndefined();
   });
@@ -428,11 +514,18 @@ describe('users.delete in the registry (#681)', () => {
       category: 'admin',
       security: true,
       subject: 'user',
-      ssf: { event: 'https://schemas.openid.net/secevent/risc/event-type/account-purged' },
+      ssf: {
+        event:
+          'https://schemas.openid.net/secevent/risc/event-type/account-purged',
+      },
     });
     expect(deleted?.data.safeParse({}).success).toBe(true);
-    expect(deleted?.data.safeParse({ email: 'ada@example.com' }).success).toBe(false);
-    const revoked = getEventType('urn:qauth:event:user.session_revoked:v1-rc.0');
+    expect(deleted?.data.safeParse({ email: 'ada@example.com' }).success).toBe(
+      false
+    );
+    const revoked = getEventType(
+      'urn:qauth:event:user.session_revoked:v1-rc.0'
+    );
     expect(
       revoked?.data.safeParse({
         sid: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e80',
@@ -444,9 +537,16 @@ describe('users.delete in the registry (#681)', () => {
 
 describe('the account users.delete meets (#681)', () => {
   it('reads the account, whether it is enabled and its credentials with their proofs, in the realm', async () => {
-    const request = deletionRequestFor(userRow({ enabled: false }), [PASSWORD, TOTP]);
+    const request = deletionRequestFor(userRow({ enabled: false }), [
+      PASSWORD,
+      TOTP,
+    ]);
     const state = await loadDeletion(request);
-    expect(request.server.repositories.users.findById).toHaveBeenCalledWith(REALM, USER, undefined);
+    expect(request.server.repositories.users.findById).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      undefined
+    );
     expect(state).toEqual({
       userId: USER,
       account: {
@@ -475,24 +575,38 @@ describe('the account users.delete meets (#681)', () => {
   });
 
   it('holds no whole identifier, so neither the approval nor its digest keeps one', async () => {
-    const state = await loadDeletion(deletionRequestFor(userRow(), [PASSWORD, TOTP]));
+    const state = await loadDeletion(
+      deletionRequestFor(userRow(), [PASSWORD, TOTP])
+    );
     expect(JSON.stringify(state)).not.toContain('ada@example.com');
     // Another identifier under the same mask is the same state: the approver
     // was shown the mask, and the approval binds what was shown.
     const renamed = await loadDeletion(
-      deletionRequestFor(userRow(), [{ ...PASSWORD, identifier: 'alice@example.com' }, TOTP])
+      deletionRequestFor(userRow(), [
+        { ...PASSWORD, identifier: 'alice@example.com' },
+        TOTP,
+      ])
     );
-    expect(accountDeletionStateVersion(renamed)).toBe(accountDeletionStateVersion(state));
+    expect(accountDeletionStateVersion(renamed)).toBe(
+      accountDeletionStateVersion(state)
+    );
   });
 
   it('reads an id the realm does not hold as one absent state, whatever the case of the id', async () => {
     const unknown = await loadDeletion(deletionRequestFor(undefined, []));
     expect(unknown).toEqual({ userId: USER, account: null });
-    const upper = await loadDeletion(deletionRequestFor(undefined, []), USER.toUpperCase());
-    expect(accountDeletionStateVersion(upper)).toBe(accountDeletionStateVersion(unknown));
+    const upper = await loadDeletion(
+      deletionRequestFor(undefined, []),
+      USER.toUpperCase()
+    );
+    expect(accountDeletionStateVersion(upper)).toBe(
+      accountDeletionStateVersion(unknown)
+    );
     // An absent account is no present one's version.
     const present = await loadDeletion(deletionRequestFor(userRow(), []));
-    expect(accountDeletionStateVersion(present)).not.toBe(accountDeletionStateVersion(unknown));
+    expect(accountDeletionStateVersion(present)).not.toBe(
+      accountDeletionStateVersion(unknown)
+    );
   });
 
   it("refuses a service account's account, marked or bound, with 409", async () => {
@@ -500,20 +614,30 @@ describe('the account users.delete meets (#681)', () => {
       deletionRequestFor({ ...userRow(), isServiceAccount: true }, [])
     ).catch((error: unknown) => error);
     expect(marked).toBeInstanceOf(AccountDeletionConflictError);
-    expect(marked).toMatchObject({ statusCode: 409, refusal: 'service_account' });
+    expect(marked).toMatchObject({
+      statusCode: 409,
+      refusal: 'service_account',
+    });
     const bound = await loadDeletion(
       deletionRequestFor(userRow(), [], { serviceAccount: { id: 'sa-1' } })
     ).catch((error: unknown) => error);
-    expect(bound).toMatchObject({ statusCode: 409, refusal: 'service_account' });
+    expect(bound).toMatchObject({
+      statusCode: 409,
+      refusal: 'service_account',
+    });
   });
 
   it('refuses an account that holds an admin grant not revoked, and deletes one whose grants are revoked', async () => {
     const admin = await loadDeletion(
-      deletionRequestFor(userRow(), [], { grants: [{ id: 'g1', revokedAt: null }] })
+      deletionRequestFor(userRow(), [], {
+        grants: [{ id: 'g1', revokedAt: null }],
+      })
     ).catch((error: unknown) => error);
     expect(admin).toMatchObject({ statusCode: 409, refusal: 'administrator' });
     const former = await loadDeletion(
-      deletionRequestFor(userRow(), [], { grants: [{ id: 'g1', revokedAt: 1 }] })
+      deletionRequestFor(userRow(), [], {
+        grants: [{ id: 'g1', revokedAt: 1 }],
+      })
     );
     expect(former.account).not.toBeNull();
   });
@@ -522,17 +646,17 @@ describe('the account users.delete meets (#681)', () => {
     const tx = { id: 'handler-tx' };
     const request = deletionRequestFor(userRow(), [], { transaction: tx });
     await loadDeletion(request);
-    expect(request.server.repositories.users.findById).toHaveBeenCalledWith(REALM, USER, tx);
-    expect(request.server.repositories.serviceAccounts.findByUser).toHaveBeenCalledWith(
+    expect(request.server.repositories.users.findById).toHaveBeenCalledWith(
       REALM,
       USER,
       tx
     );
-    expect(request.server.repositories.adminGrants.listByUser).toHaveBeenCalledWith(
-      REALM,
-      USER,
-      tx
-    );
+    expect(
+      request.server.repositories.serviceAccounts.findByUser
+    ).toHaveBeenCalledWith(REALM, USER, tx);
+    expect(
+      request.server.repositories.adminGrants.listByUser
+    ).toHaveBeenCalledWith(REALM, USER, tx);
   });
 });
 
@@ -548,19 +672,27 @@ describe('what an approver is shown of a deletion (#681)', () => {
     });
   };
   const fieldsOf = (rendered: ReturnType<typeof render>) =>
-    Object.fromEntries((rendered.fields ?? []).map((field) => [field.label, field.value]));
+    Object.fromEntries(
+      (rendered.fields ?? []).map((field) => [field.label, field.value])
+    );
 
   it('shows the account, whether it is enabled, what the deletion ends, and each credential', async () => {
-    const state = await loadDeletion(deletionRequestFor(userRow(), [PASSWORD, TOTP]));
+    const state = await loadDeletion(
+      deletionRequestFor(userRow(), [PASSWORD, TOTP])
+    );
     const rendered = render(state);
     expect(rendered.title).toBe('Delete an account');
     const fields = fieldsOf(rendered);
     expect(fields['account']).toBe(USER);
     expect(fields['created']).toBe('2026-11-01T00:00:00.000Z');
     expect(fields['now']).toBe('enabled');
-    expect(fields['effect']).toContain('back-channel logout URI is sent a logout token');
+    expect(fields['effect']).toContain(
+      'back-channel logout URI is sent a logout token'
+    );
     expect(fields['effect']).toContain('cannot be undone');
-    expect(fields['credential password (primary)']).toBe('identifier a***m, not proved');
+    expect(fields['credential password (primary)']).toBe(
+      'identifier a***m, not proved'
+    );
     expect(fields['credential totp']).toBe('proves no identity');
     expect(JSON.stringify(rendered)).not.toContain('ada@example.com');
   });
@@ -572,7 +704,9 @@ describe('what an approver is shown of a deletion (#681)', () => {
       isPrimary: true,
       proofData: { user_verified: true },
     });
-    const fields = fieldsOf(render(await loadDeletion(deletionRequestFor(userRow(), [passkey]))));
+    const fields = fieldsOf(
+      render(await loadDeletion(deletionRequestFor(userRow(), [passkey])))
+    );
     expect(fields['account']).toBe(USER);
     expect(fields['created']).toBe('2026-11-01T00:00:00.000Z');
     expect(fields['credential webauthn (primary)']).toBe('proved');
@@ -590,9 +724,14 @@ describe('what an approver is shown of a deletion (#681)', () => {
 
   it('caps a long list of credentials under the display limit', async () => {
     const many = Array.from({ length: 45 }, (_, index) =>
-      credential({ id: `k${String(index).padStart(2, '0')}`, providerType: 'webauthn' })
+      credential({
+        id: `k${String(index).padStart(2, '0')}`,
+        providerType: 'webauthn',
+      })
     );
-    const capped = render(await loadDeletion(deletionRequestFor(userRow(), many)));
+    const capped = render(
+      await loadDeletion(deletionRequestFor(userRow(), many))
+    );
     expect(capped.fields?.length).toBeLessThanOrEqual(50);
     expect(capped.fields?.at(-1)).toEqual({
       label: 'and more',
@@ -610,7 +749,9 @@ describe('an identifier, masked for a deletion (#681)', () => {
     expect(maskIdentifier('ada@example.com')).toBe('a***m');
     expect(maskIdentifier('ada.lovelace')).toBe('a***e');
     expect(maskIdentifier('+905551234567')).toBe('+***7');
-    expect(maskIdentifier('ada@example.com')).toBe(maskIdentifier('alice@example.com'));
+    expect(maskIdentifier('ada@example.com')).toBe(
+      maskIdentifier('alice@example.com')
+    );
   });
 
   it('keeps only the first code point of a short identifier, and nothing of an empty one', () => {
@@ -626,7 +767,9 @@ describe('an identifier, masked for a deletion (#681)', () => {
 
 describe('what the audit row keeps of a deleted account (#681)', () => {
   it('keeps ids, types, the creation time and the sessions ended, never an address', async () => {
-    const state = await loadDeletion(deletionRequestFor(userRow(), [PASSWORD, TOTP]));
+    const state = await loadDeletion(
+      deletionRequestFor(userRow(), [PASSWORD, TOTP])
+    );
     if (state.account === null) throw new Error('no account');
     const audited = deletedAccountAudit(state.userId, state.account, 3);
     expect(audited).toEqual({
@@ -669,25 +812,39 @@ describe('the verification the route answers (#1052)', () => {
 
   it('refuses an account with no verification of a known form', () => {
     expect(() =>
-      accountVerificationOf({ id: USER, operatorVerifiedAt: null, operatorVerifiedBy: null })
+      accountVerificationOf({
+        id: USER,
+        operatorVerifiedAt: null,
+        operatorVerifiedBy: null,
+      })
     ).toThrow();
     expect(() =>
-      accountVerificationOf({ id: USER, operatorVerifiedAt: 1, operatorVerifiedBy: 'someone' })
+      accountVerificationOf({
+        id: USER,
+        operatorVerifiedAt: 1,
+        operatorVerifiedBy: 'someone',
+      })
     ).toThrow();
   });
 });
 
 describe('the account routes in the admin OpenAPI document (#1052)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { userRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -695,7 +852,10 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -753,7 +913,9 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
             ['/groups/{groupId}/required-action-jobs/{jobId}', 'get'],
           ].map(([path, method]) => {
             const operation =
-              document.paths[`/admin/v1-rc.0/realms/{realmId}${path}`]?.[defined(method)];
+              document.paths[`/admin/v1-rc.0/realms/{realmId}${path}`]?.[
+                defined(method)
+              ];
             return [
               `${method} ${path}`,
               [
@@ -767,8 +929,16 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         // No effect: a required action adds a duty and takes no protection away (#700).
         'the operations on required actions'
       ).toEqual({
-        'get /users/{userId}/required-actions': ['users.requiredActions.list', 'read', undefined],
-        'post /users/{userId}/required-actions': ['users.requiredActions.add', 'write', undefined],
+        'get /users/{userId}/required-actions': [
+          'users.requiredActions.list',
+          'read',
+          undefined,
+        ],
+        'post /users/{userId}/required-actions': [
+          'users.requiredActions.add',
+          'write',
+          undefined,
+        ],
         'delete /users/{userId}/required-actions/{action}': [
           'users.requiredActions.delete',
           'write',
@@ -810,10 +980,17 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         });
       }
       expect(
-        document.paths['/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports']?.['post']
-      ).toMatchObject({ operationId: 'idJagSubjects.imports.plan', 'x-qauth-class': 'read' });
+        document.paths[
+          '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports'
+        ]?.['post']
+      ).toMatchObject({
+        operationId: 'idJagSubjects.imports.plan',
+        'x-qauth-class': 'read',
+      });
       const verify = defined(
-        document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/verification']?.['post']
+        document.paths[
+          '/admin/v1-rc.0/realms/{realmId}/users/{userId}/verification'
+        ]?.['post']
       );
       expect(verify).toMatchObject({
         operationId: 'users.verify',
@@ -821,10 +998,16 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         'x-qauth-permission': 'users.security',
         'x-qauth-effects': ['credential-path'],
       });
-      expect(JSON.stringify(verify['requestBody'])).toContain('AdminAccountVerificationRequest');
-      expect(JSON.stringify(verify['responses'])).toContain('AdminAccountVerification');
+      expect(JSON.stringify(verify['requestBody'])).toContain(
+        'AdminAccountVerificationRequest'
+      );
+      expect(JSON.stringify(verify['responses'])).toContain(
+        'AdminAccountVerification'
+      );
       const remove = defined(
-        document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}']?.['delete']
+        document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}']?.[
+          'delete'
+        ]
       );
       expect(remove).toMatchObject({
         operationId: 'users.delete',
@@ -833,23 +1016,32 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         'x-qauth-effects': ['credential-path'],
         'x-qauth-stability': 'experimental',
       });
-      expect(Object.keys(remove['responses'] as Record<string, unknown>)).toContain('204');
+      expect(
+        Object.keys(remove['responses'] as Record<string, unknown>)
+      ).toContain('204');
       expect(String(remove['description'])).toContain('Idempotent by id');
       const paths = document.paths;
       const operationsOf = (path: string) =>
         Object.fromEntries(
-          Object.entries(defined(paths[`/admin/v1-rc.0/realms/{realmId}/users${path}`])).map(
-            ([method, operation]) => [method, operation['operationId']]
-          )
+          Object.entries(
+            defined(paths[`/admin/v1-rc.0/realms/{realmId}/users${path}`])
+          ).map(([method, operation]) => [method, operation['operationId']])
         );
-      expect(operationsOf('')).toEqual({ get: 'users.list', post: 'users.create' });
+      expect(operationsOf('')).toEqual({
+        get: 'users.list',
+        post: 'users.create',
+      });
       expect(operationsOf('/{userId}')).toEqual({
         delete: 'users.delete',
         get: 'users.get',
         patch: 'users.update',
       });
-      expect(operationsOf('/{userId}/disable')).toEqual({ post: 'users.disable' });
-      expect(operationsOf('/{userId}/enable')).toEqual({ post: 'users.enable' });
+      expect(operationsOf('/{userId}/disable')).toEqual({
+        post: 'users.disable',
+      });
+      expect(operationsOf('/{userId}/enable')).toEqual({
+        post: 'users.enable',
+      });
       expect(
         paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/enable']?.['post']
       ).toMatchObject({
@@ -858,17 +1050,30 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         'x-qauth-effects': ['credential-path'],
       });
       expect(
-        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/disable']?.['post']
-      ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/disable']?.[
+          'post'
+        ]
+      ).toMatchObject({
+        'x-qauth-class': 'write',
+        'x-qauth-permission': 'users.write',
+      });
       // The operations on a user's credentials (#1323): the send a write,
       // every other one a security operation, none of them a link's creation.
-      expect(operationsOf('/{userId}/links/send')).toEqual({ post: 'users.links.send' });
-      expect(operationsOf('/{userId}/links/copy')).toEqual({ post: 'users.links.copy' });
-      expect(operationsOf('/{userId}/identifiers')).toEqual({ put: 'users.identifiers.update' });
+      expect(operationsOf('/{userId}/links/send')).toEqual({
+        post: 'users.links.send',
+      });
+      expect(operationsOf('/{userId}/links/copy')).toEqual({
+        post: 'users.links.copy',
+      });
+      expect(operationsOf('/{userId}/identifiers')).toEqual({
+        put: 'users.identifiers.update',
+      });
       expect(operationsOf('/{userId}/passkeys/{credentialId}')).toEqual({
         delete: 'users.passkeys.delete',
       });
-      expect(operationsOf('/{userId}/totp')).toEqual({ delete: 'users.totp.delete' });
+      expect(operationsOf('/{userId}/totp')).toEqual({
+        delete: 'users.totp.delete',
+      });
       expect(operationsOf('/{userId}/recovery-codes')).toEqual({
         delete: 'users.recoveryCodes.delete',
       });
@@ -876,8 +1081,13 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         delete: 'users.linkedAccounts.delete',
       });
       expect(
-        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send']?.['post']
-      ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send']?.[
+          'post'
+        ]
+      ).toMatchObject({
+        'x-qauth-class': 'write',
+        'x-qauth-permission': 'users.write',
+      });
       for (const path of [
         '/links/copy',
         '/identifiers',
@@ -887,7 +1097,9 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         '/linked-accounts/{credentialId}',
       ]) {
         for (const operation of Object.values(
-          defined(paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`])
+          defined(
+            paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]
+          )
         )) {
           expect(operation, path).toMatchObject({
             'x-qauth-class': 'security',
@@ -899,14 +1111,18 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       // An account's sessions, consents, linked accounts and export (#699):
       // the lists and the export reads, one session's end and one consent's
       // revocation writes, and the sign-out everywhere a bulk revocation.
-      expect(operationsOf('/{userId}/sessions')).toEqual({ get: 'users.sessions.list' });
+      expect(operationsOf('/{userId}/sessions')).toEqual({
+        get: 'users.sessions.list',
+      });
       expect(operationsOf('/{userId}/sessions/{sessionId}')).toEqual({
         delete: 'users.sessions.delete',
       });
       expect(operationsOf('/{userId}/sessions/revoke-all')).toEqual({
         post: 'users.sessions.revokeAll',
       });
-      expect(operationsOf('/{userId}/consents')).toEqual({ get: 'users.consents.list' });
+      expect(operationsOf('/{userId}/consents')).toEqual({
+        get: 'users.consents.list',
+      });
       expect(operationsOf('/{userId}/consents/{consentId}')).toEqual({
         delete: 'users.consents.delete',
       });
@@ -914,26 +1130,45 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         get: 'users.linkedAccounts.list',
       });
       expect(operationsOf('/{userId}/export')).toEqual({ get: 'users.export' });
-      for (const path of ['/sessions', '/consents', '/linked-accounts', '/export']) {
+      for (const path of [
+        '/sessions',
+        '/consents',
+        '/linked-accounts',
+        '/export',
+      ]) {
         expect(
-          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]?.['get'],
+          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]?.[
+            'get'
+          ],
           path
-        ).toMatchObject({ 'x-qauth-class': 'read', 'x-qauth-permission': 'users.read' });
+        ).toMatchObject({
+          'x-qauth-class': 'read',
+          'x-qauth-permission': 'users.read',
+        });
       }
       for (const path of ['/sessions/{sessionId}', '/consents/{consentId}']) {
         expect(
-          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]?.['delete'],
+          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]?.[
+            'delete'
+          ],
           path
-        ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
+        ).toMatchObject({
+          'x-qauth-class': 'write',
+          'x-qauth-permission': 'users.write',
+        });
       }
       expect(
-        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all']?.['post']
+        paths[
+          '/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all'
+        ]?.['post']
       ).toMatchObject({
         'x-qauth-class': 'security',
         'x-qauth-permission': 'users.security',
         'x-qauth-effects': ['bulk-revocation'],
       });
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(31);
     } finally {

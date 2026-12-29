@@ -1,4 +1,7 @@
-import { DISPLAY_TEXT_PATTERN, type DisplaySource } from '@qauth-labs/shared-interaction-contract';
+import {
+  DISPLAY_TEXT_PATTERN,
+  type DisplaySource,
+} from '@qauth-labs/shared-interaction-contract';
 import { z } from 'zod';
 
 import { isDateTime, isUri } from './formats';
@@ -40,7 +43,11 @@ export function matching(schema: z.ZodString, pattern: string): z.ZodString {
 }
 
 /** A display value (the contract's display rule): bounded, no markup, control or format character. */
-export function displayText(source: DisplaySource, maxLength: number, description: string) {
+export function displayText(
+  source: DisplaySource,
+  maxLength: number,
+  description: string
+) {
   return matching(z.string().min(1).max(maxLength), DISPLAY_TEXT_PATTERN).meta({
     'x-qauth-display': source,
     description,
@@ -49,7 +56,8 @@ export function displayText(source: DisplaySource, maxLength: number, descriptio
 
 /** A base64url string (RFC 4648 §5, no padding) of `min` to `max` characters. */
 export function base64url(min: number, max: number, description: string) {
-  const pattern = min === max ? `^[A-Za-z0-9_-]{${min}}$` : `^[A-Za-z0-9_-]{${min},${max}}$`;
+  const pattern =
+    min === max ? `^[A-Za-z0-9_-]{${min}}$` : `^[A-Za-z0-9_-]{${min},${max}}$`;
   return matching(z.string().min(min).max(max), pattern).meta({ description });
 }
 
@@ -85,7 +93,10 @@ const BROWSER_LOCAL_SCHEME = '^(?:javascript|data|vbscript|file|blob):';
  * scheme except those a browser runs or reads locally: a resource indicator,
  * which RFC 8707 §2 says "MUST NOT include a fragment component".
  */
-export function absoluteUriWithoutFragment(maxLength: number, description: string) {
+export function absoluteUriWithoutFragment(
+  maxLength: number,
+  description: string
+) {
   const browserLocal = new RegExp(BROWSER_LOCAL_SCHEME, 'u');
   return matching(
     z.string().max(maxLength, STOP_AT_MAX),
@@ -101,7 +112,11 @@ export function absoluteUriWithoutFragment(maxLength: number, description: strin
 }
 
 /** A URI that matches `pattern`: `format: uri`, checked as RFC 3986 reads it. */
-export function uriMatching(maxLength: number, pattern: string, description: string) {
+export function uriMatching(
+  maxLength: number,
+  pattern: string,
+  description: string
+) {
   return matching(z.string().max(maxLength, STOP_AT_MAX), pattern)
     .refine(isUri)
     .meta({ format: 'uri', description });
@@ -134,7 +149,10 @@ export function integer(min: number, max: number, description: string) {
 }
 
 /** A string that is always `value`: `{ "const": value }`. */
-export function constant<const T extends string | boolean>(value: T, description?: string) {
+export function constant<const T extends string | boolean>(
+  value: T,
+  description?: string
+) {
   const schema = z.literal(value);
   return description === undefined ? schema : schema.meta({ description });
 }
@@ -144,7 +162,10 @@ export function constant<const T extends string | boolean>(value: T, description
  * refused, as the contract's `object` closes every object it publishes. A
  * member is required unless its schema is `.optional()`.
  */
-export function object<T extends z.core.$ZodLooseShape>(shape: T, description?: string) {
+export function object<T extends z.core.$ZodLooseShape>(
+  shape: T,
+  description?: string
+) {
   const schema = z.strictObject(shape);
   return description === undefined ? schema : schema.meta({ description });
 }
@@ -200,7 +221,9 @@ export function distinctArray<T extends z.ZodType>(
     .min(min)
     .max(max)
     .refine(
-      (values) => new Set(values.map((value) => JSON.stringify(value))).size === values.length
+      (values) =>
+        new Set(values.map((value) => JSON.stringify(value))).size ===
+        values.length
     )
     .meta({ uniqueItems: true, description });
 }

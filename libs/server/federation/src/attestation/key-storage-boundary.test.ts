@@ -94,7 +94,9 @@ describe('#308 safety boundary — attested key storage authenticates nobody', (
   it('produces a ValidatedCredential that is still not an identity', async () => {
     const { validated } = await validateAttestedPresentation();
 
-    expect(validated.assurance.keyStorageAssurance.assurance).toBe('key-attested');
+    expect(validated.assurance.keyStorageAssurance.assurance).toBe(
+      'key-attested'
+    );
 
     const surface = JSON.stringify(validated);
 
@@ -132,7 +134,10 @@ describe('#308 safety boundary — attested key storage authenticates nobody', (
     const { presentation } = await validateAttestedPresentation();
 
     await expect(
-      createWalletProvider().verify({ vp_token: { pid: [presentation] }, state: 'anything' })
+      createWalletProvider().verify({
+        vp_token: { pid: [presentation] },
+        state: 'anything',
+      })
     ).rejects.toThrow(/not implemented/);
   });
 });
@@ -150,14 +155,18 @@ describe('#308 never relaxes the gates below it', () => {
       holderKeys,
       cnf: { jwk: holderKeys.jwk, key_attestation: attestation },
     });
-    const stale = await presentSdJwtVc(issued, { nonce: 'a-nonce-from-another-request' });
+    const stale = await presentSdJwtVc(issued, {
+      nonce: 'a-nonce-from-another-request',
+    });
 
     try {
       await validateSdJwtVcPresentation(
         stale,
         'pid',
         TEST_CREDENTIAL_QUERY,
-        fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate() })
+        fixtureValidationContext(issued, NONCE, {
+          keyStorageAssurance: haipGate(),
+        })
       );
       expect.fail('a presentation bound to another request must be refused');
     } catch (error) {
@@ -185,7 +194,9 @@ describe('#308 never relaxes the gates below it', () => {
         await presentSdJwtVc(issued, { nonce: NONCE }),
         'pid',
         TEST_CREDENTIAL_QUERY,
-        fixtureValidationContext(issued, NONCE, { keyStorageAssurance: haipGate() })
+        fixtureValidationContext(issued, NONCE, {
+          keyStorageAssurance: haipGate(),
+        })
       );
       expect.fail('an expired credential must be refused');
     } catch (error) {
@@ -215,7 +226,9 @@ describe('#308 never relaxes the gates below it', () => {
           keyStorageAssurance: haipGate(),
         })
       );
-      expect.fail('a credential whose issuer key cannot be resolved must be refused');
+      expect.fail(
+        'a credential whose issuer key cannot be resolved must be refused'
+      );
     } catch (error) {
       if (!isPresentationValidationRejection(error)) throw error;
       expect(error.reason).toBe('issuer-key-unresolvable');
@@ -234,7 +247,9 @@ describe('#308 structural rules', () => {
   const srcRoot = path.join(attestationDir, '..');
 
   /** Every production `.ts` under `src/`, with block comments stripped. */
-  function productionSources(directory: string): { file: string; code: string }[] {
+  function productionSources(
+    directory: string
+  ): { file: string; code: string }[] {
     const found: { file: string; code: string }[] = [];
 
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -288,7 +303,9 @@ describe('#308 structural rules', () => {
   it('names no HAIP-only level in the base profile entry', () => {
     // The other half of the same criterion, asserted on the profile most at risk
     // of acquiring one by copy-paste.
-    expect(JSON.stringify(VERIFIER_PROFILES['oid4vp-1.0-base'])).not.toContain('iso_18045');
+    expect(JSON.stringify(VERIFIER_PROFILES['oid4vp-1.0-base'])).not.toContain(
+      'iso_18045'
+    );
   });
 
   it('never produces an identity anywhere in attestation/', () => {

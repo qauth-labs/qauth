@@ -1,6 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 
-import { importPublicSigningKey, verifyWithHeader } from '@qauth-labs/core-crypto';
+import {
+  importPublicSigningKey,
+  verifyWithHeader,
+} from '@qauth-labs/core-crypto';
 import { calculateJwkThumbprint, decodeJwt, type JWK } from 'jose';
 
 import type { X509TrustAnchors } from '../x509/anchored-chain';
@@ -9,7 +12,10 @@ import {
   NO_X509_TRUST_ANCHORS,
   resolveAnchoredSigningCertificate,
 } from '../x509/anchored-chain';
-import { type AttackPotentialResistance, reduceAttackPotentialClaim } from './attack-potential';
+import {
+  type AttackPotentialResistance,
+  reduceAttackPotentialClaim,
+} from './attack-potential';
 import type { KeyStorageAssuranceRejectionReason } from './key-storage-assurance-rejection';
 
 /**
@@ -121,7 +127,8 @@ const MAX_ATTESTED_KEYS = 64;
 export type KeyAttestationTrustAnchors = X509TrustAnchors;
 
 /** A key-attestation anchor set that trusts nothing, refusing every attestation. */
-export const NO_KEY_ATTESTATION_TRUST_ANCHORS: KeyAttestationTrustAnchors = NO_X509_TRUST_ANCHORS;
+export const NO_KEY_ATTESTATION_TRUST_ANCHORS: KeyAttestationTrustAnchors =
+  NO_X509_TRUST_ANCHORS;
 
 /** How a malformed key-attestation anchor names itself to an operator. */
 const KEY_ATTESTATION_ANCHOR_DESCRIPTOR = Object.freeze({
@@ -166,8 +173,14 @@ export interface ValidatedKeyAttestation {
 
 /** Outcome of {@link validateKeyAttestation}. Never a thrown error. */
 export type KeyAttestationValidation =
-  | { readonly outcome: 'validated'; readonly attestation: ValidatedKeyAttestation }
-  | { readonly outcome: 'rejected'; readonly reason: KeyStorageAssuranceRejectionReason };
+  | {
+      readonly outcome: 'validated';
+      readonly attestation: ValidatedKeyAttestation;
+    }
+  | {
+      readonly outcome: 'rejected';
+      readonly reason: KeyStorageAssuranceRejectionReason;
+    };
 
 /** Inputs for {@link validateKeyAttestation}. */
 export interface ValidateKeyAttestationOptions {
@@ -202,7 +215,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * and pinning `alg` — and every member is re-read from the authenticated header
  * afterwards.
  */
-function decodeUnverifiedProtectedHeader(token: string): Record<string, unknown> | undefined {
+function decodeUnverifiedProtectedHeader(
+  token: string
+): Record<string, unknown> | undefined {
   const firstDot = token.indexOf('.');
   if (firstDot <= 0) return undefined;
 
@@ -216,7 +231,9 @@ function decodeUnverifiedProtectedHeader(token: string): Record<string, unknown>
   if (!/^[A-Za-z0-9_-]+$/.test(encoded)) return undefined;
 
   try {
-    const parsed: unknown = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    const parsed: unknown = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8')
+    );
     return isRecord(parsed) ? parsed : undefined;
   } catch {
     return undefined;
@@ -305,7 +322,11 @@ export async function validateKeyAttestation(
     return { outcome: 'rejected', reason: 'attestation-malformed' };
   }
 
-  const chain = resolveAnchoredSigningCertificate(unverifiedHeader['x5c'], anchors, now);
+  const chain = resolveAnchoredSigningCertificate(
+    unverifiedHeader['x5c'],
+    anchors,
+    now
+  );
   if (chain.outcome === 'rejected') {
     // HAIP §4.5.1 names two of these prohibitions explicitly, so they keep their
     // own server-side reasons: an operator debugging a wallet ecosystem needs to
@@ -315,7 +336,10 @@ export async function validateKeyAttestation(
     // not reach anything this deployment anchors".
     switch (chain.reason) {
       case 'self-signed-leaf':
-        return { outcome: 'rejected', reason: 'attestation-certificate-self-signed' };
+        return {
+          outcome: 'rejected',
+          reason: 'attestation-certificate-self-signed',
+        };
       case 'anchor-in-chain':
         return { outcome: 'rejected', reason: 'attestation-anchor-in-chain' };
       case 'malformed-x5c':
@@ -328,7 +352,10 @@ export async function validateKeyAttestation(
   let claims: Record<string, unknown>;
   let protectedHeader: Record<string, unknown>;
   try {
-    const key = await importPublicSigningKey(chain.publicKeyPem, REQUIRED_KEY_ATTESTATION_ALG);
+    const key = await importPublicSigningKey(
+      chain.publicKeyPem,
+      REQUIRED_KEY_ATTESTATION_ALG
+    );
     const verified = await verifyWithHeader(attestation, key, {
       algorithms: [REQUIRED_KEY_ATTESTATION_ALG],
       currentDate: now,
@@ -381,7 +408,9 @@ export async function validateKeyAttestation(
   }
 
   const keyStorage = reduceAttackPotentialClaim(claims['key_storage']);
-  const userAuthentication = reduceAttackPotentialClaim(claims['user_authentication']);
+  const userAuthentication = reduceAttackPotentialClaim(
+    claims['user_authentication']
+  );
 
   return {
     outcome: 'validated',
@@ -415,7 +444,9 @@ export type StatedKeyStorage =
  *
  * Never throws.
  */
-export function readUnverifiedKeyStorage(attestation: unknown): StatedKeyStorage {
+export function readUnverifiedKeyStorage(
+  attestation: unknown
+): StatedKeyStorage {
   if (typeof attestation !== 'string' || attestation.length === 0) {
     return { outcome: 'unrankable' };
   }
@@ -433,5 +464,7 @@ export function readUnverifiedKeyStorage(attestation: unknown): StatedKeyStorage
   if (claims['key_storage'] === undefined) return { outcome: 'absent' };
 
   const grade = reduceAttackPotentialClaim(claims['key_storage']);
-  return grade === undefined ? { outcome: 'unrankable' } : { outcome: 'graded', grade };
+  return grade === undefined
+    ? { outcome: 'unrankable' }
+    : { outcome: 'graded', grade };
 }

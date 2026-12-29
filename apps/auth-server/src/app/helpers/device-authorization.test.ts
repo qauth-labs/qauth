@@ -105,14 +105,17 @@ describe('the user code (RFC 8628 §6.1, unit acceptance)', () => {
   it('is 8 characters of the alphabet, shown in two groups of four', () => {
     for (let i = 0; i < 500; i++) {
       const code = generateUserCode();
-      expect(code).toMatch(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
+      expect(code).toMatch(
+        /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/
+      );
       expect(code.replace('-', '')).toHaveLength(USER_CODE_LENGTH);
     }
   });
 
   it('draws every character of the alphabet', () => {
     const seen = new Set<string>();
-    for (let i = 0; i < 400; i++) for (const c of generateUserCode().replace('-', '')) seen.add(c);
+    for (let i = 0; i < 400; i++)
+      for (const c of generateUserCode().replace('-', '')) seen.add(c);
     expect([...seen].sort().join('')).toBe(USER_CODE_ALPHABET);
   });
 
@@ -133,7 +136,9 @@ describe('the user code (RFC 8628 §6.1, unit acceptance)', () => {
 
 describe('the device code (RFC 8628 §5.2)', () => {
   it('is 32 CSPRNG bytes as 43 base64url characters, different every time', () => {
-    const codes = new Set(Array.from({ length: 64 }, () => generateDeviceCode()));
+    const codes = new Set(
+      Array.from({ length: 64 }, () => generateDeviceCode())
+    );
     expect(codes.size).toBe(64);
     for (const code of codes) {
       expect(isDeviceCode(code)).toBe(true);
@@ -148,7 +153,9 @@ describe('startDeviceAuthorization', () => {
   it('stores both codes as hashes only, in every key and every value', async () => {
     const started = await start();
     const normalized = normalizeUserCode(started.userCode) as string;
-    const everything = [...memory.strings.entries()].map(([key, { value }]) => `${key} ${value}`);
+    const everything = [...memory.strings.entries()].map(
+      ([key, { value }]) => `${key} ${value}`
+    );
     expect(everything.length).toBeGreaterThan(0);
     for (const entry of everything) {
       expect(entry).not.toContain(started.deviceCode);
@@ -156,11 +163,21 @@ describe('startDeviceAuthorization', () => {
       expect(entry).not.toContain(normalized);
     }
     expect(
-      memory.strings.has(REDIS_KEYS.DEVICE_AUTHORIZATION(REALM, deviceCodeHash(started.deviceCode)))
+      memory.strings.has(
+        REDIS_KEYS.DEVICE_AUTHORIZATION(
+          REALM,
+          deviceCodeHash(started.deviceCode)
+        )
+      )
     ).toBe(true);
     expect(
-      memory.strings.get(REDIS_KEYS.DEVICE_USER_CODE(REALM, userCodeHash(normalized)))
-    ).toEqual({ value: deviceCodeHash(started.deviceCode), deadline: started.record.expiresAt });
+      memory.strings.get(
+        REDIS_KEYS.DEVICE_USER_CODE(REALM, userCodeHash(normalized))
+      )
+    ).toEqual({
+      value: deviceCodeHash(started.deviceCode),
+      deadline: started.record.expiresAt,
+    });
   });
 
   it('lives 5 minutes by default and records the request context (unit acceptance)', async () => {
@@ -169,26 +186,43 @@ describe('startDeviceAuthorization', () => {
     expect(started.record.createdAt).toBe(T0);
     expect(started.record.expiresAt).toBe(T0 + 300_000);
     expect(started.record.interval).toBe(5);
-    expect(started.record.request).toEqual({ ipAddress: '198.51.100.23', userAgent: 'TV/1.0' });
+    expect(started.record.request).toEqual({
+      ipAddress: '198.51.100.23',
+      userAgent: 'TV/1.0',
+    });
 
     // The user code works until its expiry, and names nothing after it.
     vi.setSystemTime(T0 + 299_999);
-    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeDefined();
+    expect(
+      await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)
+    ).toBeDefined();
     vi.setSystemTime(T0 + 300_000);
-    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeUndefined();
+    expect(
+      await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)
+    ).toBeUndefined();
 
     // The record outlives the codes by the grace period, so a late poll is
     // told `expired_token`, then goes.
-    expect(await findDeviceAuthorization(redis, REALM, started.deviceCode)).toBeDefined();
+    expect(
+      await findDeviceAuthorization(redis, REALM, started.deviceCode)
+    ).toBeDefined();
     vi.setSystemTime(T0 + 300_000 + DEVICE_AUTHORIZATION_RECORD_GRACE_MS);
-    expect(await findDeviceAuthorization(redis, REALM, started.deviceCode)).toBeUndefined();
+    expect(
+      await findDeviceAuthorization(redis, REALM, started.deviceCode)
+    ).toBeUndefined();
   });
 
   it('is found only in its own realm', async () => {
     const started = await start();
-    expect(await findDeviceAuthorization(redis, OTHER_REALM, started.deviceCode)).toBeUndefined();
     expect(
-      await findDeviceAuthorizationByUserCode(redis, OTHER_REALM, started.userCode)
+      await findDeviceAuthorization(redis, OTHER_REALM, started.deviceCode)
+    ).toBeUndefined();
+    expect(
+      await findDeviceAuthorizationByUserCode(
+        redis,
+        OTHER_REALM,
+        started.userCode
+      )
     ).toBeUndefined();
   });
 
@@ -211,7 +245,11 @@ describe('startDeviceAuthorization', () => {
 describe('decideDeviceAuthorization', () => {
   it('records the first decision only, and burns the user code with it', async () => {
     const started = await start();
-    const found = await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode);
+    const found = await findDeviceAuthorizationByUserCode(
+      redis,
+      REALM,
+      started.userCode
+    );
     expect(found).toBeDefined();
     const codeHash = found?.codeHash as string;
 
@@ -221,25 +259,31 @@ describe('decideDeviceAuthorization', () => {
         approval: APPROVAL,
       })
     ).toBe('decided');
-    expect(await decideDeviceAuthorization(redis, REALM, codeHash, { kind: 'denied' })).toBe(
-      'already_decided'
-    );
+    expect(
+      await decideDeviceAuthorization(redis, REALM, codeHash, {
+        kind: 'denied',
+      })
+    ).toBe('already_decided');
     expect(await readDeviceDecision(redis, REALM, codeHash)).toEqual({
       kind: 'approved',
       decidedAt: T0,
       approval: APPROVAL,
     });
     // Used: the user code names nothing any more.
-    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeUndefined();
+    expect(
+      await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)
+    ).toBeUndefined();
   });
 
   it('records nothing once the codes expired', async () => {
     const started = await start();
     const codeHash = deviceCodeHash(started.deviceCode);
     vi.setSystemTime(T0 + 300_000);
-    expect(await decideDeviceAuthorization(redis, REALM, codeHash, { kind: 'denied' })).toBe(
-      'expired'
-    );
+    expect(
+      await decideDeviceAuthorization(redis, REALM, codeHash, {
+        kind: 'denied',
+      })
+    ).toBe('expired');
     expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
   });
 });
@@ -250,19 +294,27 @@ describe('claimDeviceDecision', () => {
     const codeHash = deviceCodeHash(started.deviceCode);
 
     expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('claimed');
-    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('already_decided');
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe(
+      'already_decided'
+    );
     // Held, not decided: the device still waits, and the code still names it.
     expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
-    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeDefined();
+    expect(
+      await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)
+    ).toBeDefined();
 
-    expect(await decideDeviceAuthorization(redis, REALM, codeHash, { kind: 'denied' })).toBe(
-      'decided'
-    );
+    expect(
+      await decideDeviceAuthorization(redis, REALM, codeHash, {
+        kind: 'denied',
+      })
+    ).toBe('decided');
     expect(await readDeviceDecision(redis, REALM, codeHash)).toEqual({
       kind: 'denied',
       decidedAt: T0,
     });
-    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('already_decided');
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe(
+      'already_decided'
+    );
   });
 
   it('may be claimed again once a claim whose writes failed is given back', async () => {
@@ -295,7 +347,9 @@ describe('recordDeviceDecision', () => {
         REALM,
         codeHash,
         async () => {
-          seenWhileWriting.push(await readDeviceDecision(redis, REALM, codeHash));
+          seenWhileWriting.push(
+            await readDeviceDecision(redis, REALM, codeHash)
+          );
         },
         { kind: 'approved', approval: APPROVAL }
       )
@@ -324,10 +378,18 @@ describe('recordDeviceDecision', () => {
       )
     ).rejects.toThrow('the database is down');
     expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
-    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeDefined();
+    expect(
+      await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)
+    ).toBeDefined();
 
     expect(
-      await recordDeviceDecision(redis, REALM, codeHash, async () => undefined, { kind: 'denied' })
+      await recordDeviceDecision(
+        redis,
+        REALM,
+        codeHash,
+        async () => undefined,
+        { kind: 'denied' }
+      )
     ).toBe('decided');
   });
 
@@ -351,7 +413,9 @@ describe('recordDeviceDecision', () => {
     );
     expect([...outcomes].sort()).toEqual(['already_decided', 'decided']);
     expect(writes).toHaveLength(1);
-    expect((await readDeviceDecision(redis, REALM, codeHash))?.kind).toBe(writes[0]);
+    expect((await readDeviceDecision(redis, REALM, codeHash))?.kind).toBe(
+      writes[0]
+    );
   });
 
   it('publishes a decision claimed in time, even when the codes expire while it is written', async () => {
@@ -381,9 +445,11 @@ describe('recordDeviceDecision', () => {
     const write = vi.fn(async () => undefined);
     vi.setSystemTime(T0 + 300_000);
 
-    expect(await recordDeviceDecision(redis, REALM, codeHash, write, { kind: 'denied' })).toBe(
-      'expired'
-    );
+    expect(
+      await recordDeviceDecision(redis, REALM, codeHash, write, {
+        kind: 'denied',
+      })
+    ).toBe('expired');
     expect(write).not.toHaveBeenCalled();
   });
 });
@@ -391,10 +457,17 @@ describe('recordDeviceDecision', () => {
 describe('pollDeviceAuthorization (RFC 8628 §3.5)', () => {
   it('lets a poll through once per interval, and slows a faster one down by 5 seconds', async () => {
     const started = await start();
-    const found = await findDeviceAuthorization(redis, REALM, started.deviceCode);
+    const found = await findDeviceAuthorization(
+      redis,
+      REALM,
+      started.deviceCode
+    );
     if (found === undefined) throw new Error('expected the authorization');
 
-    expect(await pollDeviceAuthorization(redis, found)).toEqual({ kind: 'pending', interval: 5 });
+    expect(await pollDeviceAuthorization(redis, found)).toEqual({
+      kind: 'pending',
+      interval: 5,
+    });
     // Too fast: slow_down, and the interval is 10 s from now on.
     vi.setSystemTime(T0 + 1_000);
     expect(await pollDeviceAuthorization(redis, found)).toEqual({
@@ -411,14 +484,21 @@ describe('pollDeviceAuthorization (RFC 8628 §3.5)', () => {
     });
     // A device that waits the whole interval is let through, at that interval.
     vi.setSystemTime(T0 + 21_000);
-    expect(await pollDeviceAuthorization(redis, found)).toEqual({ kind: 'pending', interval: 15 });
+    expect(await pollDeviceAuthorization(redis, found)).toEqual({
+      kind: 'pending',
+      interval: 15,
+    });
   });
 });
 
 describe('redeemDeviceAuthorization', () => {
   it('records the first redemption only', async () => {
     const started = await start();
-    const found = await findDeviceAuthorization(redis, REALM, started.deviceCode);
+    const found = await findDeviceAuthorization(
+      redis,
+      REALM,
+      started.deviceCode
+    );
     if (found === undefined) throw new Error('expected the authorization');
     const family = '0199a000-0000-7000-8000-0000000000f1';
 
@@ -437,7 +517,11 @@ describe('redeemDeviceAuthorization', () => {
 
   it('spends a code once a refusal ends it, so it is never redeemed after', async () => {
     const started = await start();
-    const found = await findDeviceAuthorization(redis, REALM, started.deviceCode);
+    const found = await findDeviceAuthorization(
+      redis,
+      REALM,
+      started.deviceCode
+    );
     if (found === undefined) throw new Error('expected the authorization');
 
     expect(await spendDeviceAuthorization(redis, found)).toBe(true);
@@ -452,13 +536,21 @@ describe('redeemDeviceAuthorization', () => {
 
   it('marks a redemption spent once issuing failed, and writes no redemption where there is none', async () => {
     const started = await start();
-    const found = await findDeviceAuthorization(redis, REALM, started.deviceCode);
+    const found = await findDeviceAuthorization(
+      redis,
+      REALM,
+      started.deviceCode
+    );
     if (found === undefined) throw new Error('expected the authorization');
 
     await markDeviceRedemptionSpent(redis, found);
     expect(await readDeviceRedemption(redis, found)).toBeUndefined();
 
-    await redeemDeviceAuthorization(redis, found, '0199a000-0000-7000-8000-0000000000f2');
+    await redeemDeviceAuthorization(
+      redis,
+      found,
+      '0199a000-0000-7000-8000-0000000000f2'
+    );
     await markDeviceRedemptionSpent(redis, found);
     expect(await readDeviceRedemption(redis, found)).toEqual({
       redeemedAt: T0,
@@ -470,14 +562,19 @@ describe('redeemDeviceAuthorization', () => {
 
 describe('withoutEmptyParameters', () => {
   it('drops a parameter sent without a value, as if omitted (RFC 8628 §3.1)', () => {
-    expect(withoutEmptyParameters({ client_id: 'tv-app', scope: '', resource: '' })).toEqual({
+    expect(
+      withoutEmptyParameters({ client_id: 'tv-app', scope: '', resource: '' })
+    ).toEqual({
       client_id: 'tv-app',
     });
   });
 
   it('drops the empty values of a repeated parameter, and the parameter once none is left (RFC 8628 §3.1)', () => {
     expect(
-      withoutEmptyParameters({ resource: ['', 'https://api.example'], scope: ['', ''] })
+      withoutEmptyParameters({
+        resource: ['', 'https://api.example'],
+        scope: ['', ''],
+      })
     ).toEqual({ resource: ['https://api.example'] });
   });
 
@@ -488,7 +585,10 @@ describe('withoutEmptyParameters', () => {
   });
 
   it('keeps every parameter with a value, a repeated one included', () => {
-    const body = { scope: 'openid', resource: ['https://a.example', 'https://b.example'] };
+    const body = {
+      scope: 'openid',
+      resource: ['https://a.example', 'https://b.example'],
+    };
 
     expect(withoutEmptyParameters(body)).toEqual(body);
   });

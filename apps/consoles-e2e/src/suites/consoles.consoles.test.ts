@@ -1,10 +1,24 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFailed,
+} from 'vitest';
 
 import { Checkout, dockerProblem, run } from '../checkout';
-import { CONSOLES_PAGE, onCi, record, RUN_RECORD, WALKTHROUGH, WORKSPACE_ROOT } from '../config';
+import {
+  CONSOLES_PAGE,
+  onCi,
+  record,
+  RUN_RECORD,
+  WALKTHROUGH,
+  WORKSPACE_ROOT,
+} from '../config';
 import { stepsOf } from '../page-commands';
 import { Person } from '../person';
 
@@ -40,175 +54,231 @@ if (problem !== undefined) {
   say(`skipped. ${problem}`);
 }
 
-describe.skipIf(problem !== undefined)('the consoles page, on an empty checkout', () => {
-  let checkout: Checkout | undefined;
-  let person: Person | undefined;
-  let enrolmentLink = '';
+describe.skipIf(problem !== undefined)(
+  'the consoles page, on an empty checkout',
+  () => {
+    let checkout: Checkout | undefined;
+    let person: Person | undefined;
+    let enrolmentLink = '';
 
-  /** The checkout, with the stack's state printed when the test fails. */
-  function stack(): Checkout {
-    const own = checkout;
-    if (own === undefined) throw new Error('the checkout was not made');
-    onTestFailed(async () => say(await own.report()), 120_000);
-    return own;
-  }
-
-  function browser(): Person {
-    if (person === undefined) throw new Error('no browser was opened');
-    return person;
-  }
-
-  /** The operator realm's id, as step 4 wrote it to `.env`. */
-  async function operatorRealmId(): Promise<string> {
-    const line = await stack().shell('sed -n "s/^ADMIN_CONSOLE_REALM_ID=//p" .env');
-    const id = line.stdout.trim();
-    if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`.env names no operator realm: "${id}"`);
-    return id;
-  }
-
-  beforeAll(async () => {
-    rmSync(join(WORKSPACE_ROOT, RUN_RECORD), { force: true });
-    if (onCi(process.env)) {
-      const install = 'pnpm exec playwright install --with-deps chromium-headless-shell';
-      const installed = await run('bash', ['-c', install], {
-        cwd: WORKSPACE_ROOT,
-        env: process.env,
-        timeoutMs: 10 * 60_000,
-      });
-      if (installed.code !== 0) throw new Error(`${install} failed: ${installed.stderr}`);
+    /** The checkout, with the stack's state printed when the test fails. */
+    function stack(): Checkout {
+      const own = checkout;
+      if (own === undefined) throw new Error('the checkout was not made');
+      onTestFailed(async () => say(await own.report()), 120_000);
+      return own;
     }
-    person = await Person.open();
 
-    const created = await Checkout.create();
-    const conflicts = await created.conflicts();
-    if (conflicts.length > 0) {
-      await created.remove();
-      throw new Error(`the page's stack cannot start here: ${conflicts.join('; ')}`);
+    function browser(): Person {
+      if (person === undefined) throw new Error('no browser was opened');
+      return person;
     }
-    checkout = created;
-  }, 15 * 60_000);
 
-  afterAll(async () => {
-    await person?.close();
-    if (checkout === undefined) return;
-    if (process.env['QAUTH_E2E_KEEP'] === '1') say(`left running in ${checkout.directory}`);
-    else await checkout.remove();
-  }, 6 * 60_000);
-
-  it('starts with every switch unset on the auth server', async () => {
-    const { services } = await stack().config('.env.docker.example');
-    const environment = services['auth-server']?.environment;
-    for (const name of Object.keys(SWITCHES)) {
-      // The bare form: named, with no value, so the server keeps its default.
-      expect(environment, name).toHaveProperty(name);
-      expect(environment?.[name] ?? null, name).toBeNull();
-    }
-  });
-
-  it(
-    'runs each command of the page',
-    async () => {
-      const own = stack();
-      const steps = stepsOf(readFileSync(join(WORKSPACE_ROOT, CONSOLES_PAGE), 'utf8'), WALKTHROUGH);
-      let output = '';
-      for (const step of steps.slice(0, COMMAND_STEPS)) {
-        for (const command of step.commands) {
-          const started = Date.now();
-          const result = await own.shell(command, BUILD_TIMEOUT_MS);
-          if (result.code !== 0) {
-            throw new Error(
-              `"${step.title}" failed (${result.code}):\n${command}\n${result.stderr.slice(-8_000)}`
-            );
-          }
-          record(`${step.title}: done in ${Math.round((Date.now() - started) / 1000)} s`);
-          output = result.stdout;
-        }
-      }
-      // The last command prints the first admin's link.
-      const link = /http:\/\/localhost:3000\/ui\/admin-enrolment#token=\S+/.exec(output)?.[0];
-      if (link === undefined) throw new Error('the last command printed no enrolment link');
-      enrolmentLink = link;
-    },
-    BUILD_TIMEOUT_MS + 10 * 60_000
-  );
-
-  it('passes the switches of .env on to the auth server', async () => {
-    const { services } = await stack().config('.env');
-    expect(services['auth-server']?.environment).toMatchObject(SWITCHES);
-  });
-
-  it('answers the admin API to the consoles alone', async () => {
-    const own = stack();
-    // The operator realm, which the admin console's overview reads.
-    const path = `/admin/v1-rc.0/realms/${await operatorRealmId()}`;
-    const probe = (url: string) =>
-      `fetch('${url}').then((r) => console.log(r.status), (e) => console.log(e.cause?.code))`;
-
-    // In the consoles' namespace it answers, and asks for a token.
-    for (const service of ['auth-server', 'admin-console']) {
-      const inside = await own.compose(
-        ...['exec', '-T', service, 'node', '-e', probe(`http://127.0.0.1:3002${path}`)]
+    /** The operator realm's id, as step 4 wrote it to `.env`. */
+    async function operatorRealmId(): Promise<string> {
+      const line = await stack().shell(
+        'sed -n "s/^ADMIN_CONSOLE_REALM_ID=//p" .env'
       );
-      expect(inside.trim(), service).toBe('401');
-      record(`the admin API answers ${inside.trim()} without a token in the ${service} container`);
+      const id = line.stdout.trim();
+      if (!/^[0-9a-f-]{36}$/.test(id))
+        throw new Error(`.env names no operator realm: "${id}"`);
+      return id;
     }
-    // Another container of the network is refused.
-    const beside = await own.compose(
-      ...['exec', '-T', 'ceremony-app', 'node', '-e', probe(`http://auth-server:3002${path}`)]
+
+    beforeAll(async () => {
+      rmSync(join(WORKSPACE_ROOT, RUN_RECORD), { force: true });
+      if (onCi(process.env)) {
+        const install =
+          'pnpm exec playwright install --with-deps chromium-headless-shell';
+        const installed = await run('bash', ['-c', install], {
+          cwd: WORKSPACE_ROOT,
+          env: process.env,
+          timeoutMs: 10 * 60_000,
+        });
+        if (installed.code !== 0)
+          throw new Error(`${install} failed: ${installed.stderr}`);
+      }
+      person = await Person.open();
+
+      const created = await Checkout.create();
+      const conflicts = await created.conflicts();
+      if (conflicts.length > 0) {
+        await created.remove();
+        throw new Error(
+          `the page's stack cannot start here: ${conflicts.join('; ')}`
+        );
+      }
+      checkout = created;
+    }, 15 * 60_000);
+
+    afterAll(async () => {
+      await person?.close();
+      if (checkout === undefined) return;
+      if (process.env['QAUTH_E2E_KEEP'] === '1')
+        say(`left running in ${checkout.directory}`);
+      else await checkout.remove();
+    }, 6 * 60_000);
+
+    it('starts with every switch unset on the auth server', async () => {
+      const { services } = await stack().config('.env.docker.example');
+      const environment = services['auth-server']?.environment;
+      for (const name of Object.keys(SWITCHES)) {
+        // The bare form: named, with no value, so the server keeps its default.
+        expect(environment, name).toHaveProperty(name);
+        expect(environment?.[name] ?? null, name).toBeNull();
+      }
+    });
+
+    it(
+      'runs each command of the page',
+      async () => {
+        const own = stack();
+        const steps = stepsOf(
+          readFileSync(join(WORKSPACE_ROOT, CONSOLES_PAGE), 'utf8'),
+          WALKTHROUGH
+        );
+        let output = '';
+        for (const step of steps.slice(0, COMMAND_STEPS)) {
+          for (const command of step.commands) {
+            const started = Date.now();
+            const result = await own.shell(command, BUILD_TIMEOUT_MS);
+            if (result.code !== 0) {
+              throw new Error(
+                `"${step.title}" failed (${result.code}):\n${command}\n${result.stderr.slice(-8_000)}`
+              );
+            }
+            record(
+              `${step.title}: done in ${Math.round((Date.now() - started) / 1000)} s`
+            );
+            output = result.stdout;
+          }
+        }
+        // The last command prints the first admin's link.
+        const link =
+          /http:\/\/localhost:3000\/ui\/admin-enrolment#token=\S+/.exec(
+            output
+          )?.[0];
+        if (link === undefined)
+          throw new Error('the last command printed no enrolment link');
+        enrolmentLink = link;
+      },
+      BUILD_TIMEOUT_MS + 10 * 60_000
     );
-    expect(beside.trim()).toBe('ECONNREFUSED');
-    record(`the admin API's port answers ${beside.trim()} in the ceremony-app container`);
 
-    // No published port leads to it: not by the containers' own list...
-    const containers = await own.containers();
-    const published = (service: string) =>
-      (containers.find((container) => container.Service === service)?.Publishers ?? [])
-        .filter((port) => port.PublishedPort !== 0)
-        .map((port) => `${port.URL}:${port.PublishedPort}:${port.TargetPort}`)
-        .sort();
-    expect(published('auth-server')).toEqual(['127.0.0.1:3003:3003', '127.0.0.1:3004:3004']);
-    expect(published('admin-console')).toEqual([]);
-    expect(published('account-console')).toEqual([]);
-    // ...and not by asking each one.
-    for (const port of [3000, 3001, 3002, 3003, 3004]) {
-      const response = await fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' });
-      expect(response.status, `port ${port}`).not.toBe(200);
-      expect(response.status, `port ${port}`).not.toBe(401);
-      record(`port ${port} of the host answers ${response.status} on the admin API's path`);
-    }
-  });
+    it('passes the switches of .env on to the auth server', async () => {
+      const { services } = await stack().config('.env');
+      expect(services['auth-server']?.environment).toMatchObject(SWITCHES);
+    });
 
-  it('enrols the first admin from the link the page has them open', async () => {
-    stack();
-    expect(await browser().enrol(enrolmentLink)).toEqual(['passkey']);
-    record('the first admin has a passkey');
-  });
+    it('answers the admin API to the consoles alone', async () => {
+      const own = stack();
+      // The operator realm, which the admin console's overview reads.
+      const path = `/admin/v1-rc.0/realms/${await operatorRealmId()}`;
+      const probe = (url: string) =>
+        `fetch('${url}').then((r) => console.log(r.status), (e) => console.log(e.cause?.code))`;
 
-  it('signs the admin in to the admin console with the passkey', async () => {
-    stack();
-    // As the page says it: the passkey, the recovery codes, the consent.
-    expect(await browser().signIn(ADMIN_CONSOLE)).toEqual(['passkey', 'recovery codes', 'consent']);
+      // In the consoles' namespace it answers, and asks for a token.
+      for (const service of ['auth-server', 'admin-console']) {
+        const inside = await own.compose(
+          ...[
+            'exec',
+            '-T',
+            service,
+            'node',
+            '-e',
+            probe(`http://127.0.0.1:3002${path}`),
+          ]
+        );
+        expect(inside.trim(), service).toBe('401');
+        record(
+          `the admin API answers ${inside.trim()} without a token in the ${service} container`
+        );
+      }
+      // Another container of the network is refused.
+      const beside = await own.compose(
+        ...[
+          'exec',
+          '-T',
+          'ceremony-app',
+          'node',
+          '-e',
+          probe(`http://auth-server:3002${path}`),
+        ]
+      );
+      expect(beside.trim()).toBe('ECONNREFUSED');
+      record(
+        `the admin API's port answers ${beside.trim()} in the ceremony-app container`
+      );
 
-    // The overview shows the operator realm as the admin API returned it.
-    const overview = await browser().text();
-    expect(overview).toContain(await operatorRealmId());
-    expect(overview).toContain('master');
-    expect(overview).toContain('http://localhost:3000');
-    record(`signed in to the admin console at ${browser().page.url()}:\n${overview}`);
-  });
+      // No published port leads to it: not by the containers' own list...
+      const containers = await own.containers();
+      const published = (service: string) =>
+        (
+          containers.find((container) => container.Service === service)
+            ?.Publishers ?? []
+        )
+          .filter((port) => port.PublishedPort !== 0)
+          .map((port) => `${port.URL}:${port.PublishedPort}:${port.TargetPort}`)
+          .sort();
+      expect(published('auth-server')).toEqual([
+        '127.0.0.1:3003:3003',
+        '127.0.0.1:3004:3004',
+      ]);
+      expect(published('admin-console')).toEqual([]);
+      expect(published('account-console')).toEqual([]);
+      // ...and not by asking each one.
+      for (const port of [3000, 3001, 3002, 3003, 3004]) {
+        const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+          redirect: 'manual',
+        });
+        expect(response.status, `port ${port}`).not.toBe(200);
+        expect(response.status, `port ${port}`).not.toBe(401);
+        record(
+          `port ${port} of the host answers ${response.status} on the admin API's path`
+        );
+      }
+    });
 
-  it('signs the same account in to the account console, beside the admin console', async () => {
-    stack();
-    const { page } = browser();
-    const asked = await browser().signIn(ACCOUNT_CONSOLE);
-    record(`signed in to the account console, asked for: ${asked.join(', ') || 'nothing'}`);
+    it('enrols the first admin from the link the page has them open', async () => {
+      stack();
+      expect(await browser().enrol(enrolmentLink)).toEqual(['passkey']);
+      record('the first admin has a passkey');
+    });
 
-    // The account that signed in to the admin console a moment ago.
-    await page.goto(`${ACCOUNT_CONSOLE}/connected-apps`);
-    expect(await browser().text()).toContain('Admin console');
+    it('signs the admin in to the admin console with the passkey', async () => {
+      stack();
+      // As the page says it: the passkey, the recovery codes, the consent.
+      expect(await browser().signIn(ADMIN_CONSOLE)).toEqual([
+        'passkey',
+        'recovery codes',
+        'consent',
+      ]);
 
-    // The consoles are on two host names, so neither signed the other out.
-    await page.goto(ADMIN_CONSOLE);
-    expect(page.url()).toBe(`${ADMIN_CONSOLE}/`);
-  });
-});
+      // The overview shows the operator realm as the admin API returned it.
+      const overview = await browser().text();
+      expect(overview).toContain(await operatorRealmId());
+      expect(overview).toContain('master');
+      expect(overview).toContain('http://localhost:3000');
+      record(
+        `signed in to the admin console at ${browser().page.url()}:\n${overview}`
+      );
+    });
+
+    it('signs the same account in to the account console, beside the admin console', async () => {
+      stack();
+      const { page } = browser();
+      const asked = await browser().signIn(ACCOUNT_CONSOLE);
+      record(
+        `signed in to the account console, asked for: ${asked.join(', ') || 'nothing'}`
+      );
+
+      // The account that signed in to the admin console a moment ago.
+      await page.goto(`${ACCOUNT_CONSOLE}/connected-apps`);
+      expect(await browser().text()).toContain('Admin console');
+
+      // The consoles are on two host names, so neither signed the other out.
+      await page.goto(ADMIN_CONSOLE);
+      expect(page.url()).toBe(`${ADMIN_CONSOLE}/`);
+    });
+  }
+);

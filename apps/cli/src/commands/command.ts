@@ -29,14 +29,18 @@ export interface CommandGroup {
 
 /** The usage of `group`: its commands, one line each. */
 export function groupUsage(group: CommandGroup): string {
-  const width = Math.max(...group.commands.map((command) => command.name.length));
+  const width = Math.max(
+    ...group.commands.map((command) => command.name.length)
+  );
   return [
     `Usage: qauth ${group.name} <command> [flags]`,
     '',
     group.summary,
     '',
     'Commands:',
-    ...group.commands.map((command) => `  ${command.name.padEnd(width)}  ${command.summary}`),
+    ...group.commands.map(
+      (command) => `  ${command.name.padEnd(width)}  ${command.summary}`
+    ),
     '',
     `Run qauth ${group.name} <command> --help for a command's flags.`,
   ].join('\n');

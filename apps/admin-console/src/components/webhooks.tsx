@@ -1,12 +1,32 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, CopyField, Heading, Input, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  CopyField,
+  Heading,
+  Input,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
-import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ConsoleView } from '../server/console-data';
-import { type DeliveryResult, isTestEventType, WEBHOOKS_PATH } from '../server/webhook-path';
+import {
+  type DeliveryResult,
+  isTestEventType,
+  WEBHOOKS_PATH,
+} from '../server/webhook-path';
 import {
   type DescribedField,
   NativeCheckbox,
@@ -58,7 +78,9 @@ export function WebhooksNavigation({ view }: { readonly view: ConsoleView }) {
   const { t } = useTranslator();
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-2">
-      <Link href={usersHref(view, WEBHOOKS_PATH)}>{t('admin.webhooks.back')}</Link>
+      <Link href={usersHref(view, WEBHOOKS_PATH)}>
+        {t('admin.webhooks.back')}
+      </Link>
       <Link href={WEBHOOKS_DOCS}>{t('admin.webhooks.docs')}</Link>
     </p>
   );
@@ -125,9 +147,11 @@ export function useLastResult(): (last: LastDelivery | null) => string {
   return (last) => {
     if (last === null) return t('admin.webhooks.last.none');
     const at = time(last.updatedAt);
-    if (last.status === 'delivered') return t('admin.webhooks.last.delivered', { time: at });
+    if (last.status === 'delivered')
+      return t('admin.webhooks.last.delivered', { time: at });
     const reason = failureText(t, last.errorClass, last.statusCode);
-    if (last.status === 'failed') return t('admin.webhooks.last.failed', { time: at, reason });
+    if (last.status === 'failed')
+      return t('admin.webhooks.last.failed', { time: at, reason });
     // No failure yet: a new delivery, or one that arrived and is sent again, whose status is of then.
     return last.errorClass === null
       ? t('admin.webhooks.last.queued', { time: at })
@@ -136,16 +160,24 @@ export function useLastResult(): (last: LastDelivery | null) => string {
 }
 
 /** A category's name: whose activity its events are. */
-export function categoryName(t: Translator['t'], category: WebhookCategory): string {
+export function categoryName(
+  t: Translator['t'],
+  category: WebhookCategory
+): string {
   return category === 'user'
     ? t('admin.webhooks.category.user')
     : t('admin.webhooks.category.admin');
 }
 
 /** The events a webhook gets, in a few words: every one of its categories, or how many types. */
-export function eventsSummary(t: Translator['t'], webhook: WebhookEvents): string {
+export function eventsSummary(
+  t: Translator['t'],
+  webhook: WebhookEvents
+): string {
   if (webhook.eventTypes !== 'all') {
-    return t('admin.webhooks.events.count', { count: webhook.eventTypes.length });
+    return t('admin.webhooks.events.count', {
+      count: webhook.eventTypes.length,
+    });
   }
   if (webhook.categories.length > 1) return t('admin.webhooks.events.every');
   return webhook.categories[0] === 'admin'
@@ -154,8 +186,10 @@ export function eventsSummary(t: Translator['t'], webhook: WebhookEvents): strin
 }
 
 /** The readable title of an event type; the type itself when the catalog does not hold it. */
-export const titleOf = (catalog: readonly EventType[] | null, type: string): string =>
-  catalog?.find((entry) => entry.type === type)?.title ?? type;
+export const titleOf = (
+  catalog: readonly EventType[] | null,
+  type: string
+): string => catalog?.find((entry) => entry.type === type)?.title ?? type;
 
 /** What a diff says of the events: every one of its categories, or the title of each type. */
 function eventsLines(
@@ -165,7 +199,9 @@ function eventsLines(
 ): string | string[] {
   return events.eventTypes === 'all'
     ? eventsSummary(t, events)
-    : events.eventTypes.map((type) => titleOf(catalog, type)).sort((a, b) => a.localeCompare(b));
+    : events.eventTypes
+        .map((type) => titleOf(catalog, type))
+        .sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -202,7 +238,10 @@ export function useWebhookFields(): (
         direction: 'neutral',
       });
     }
-    if (Object.hasOwn(body, 'eventTypes') || Object.hasOwn(body, 'categories')) {
+    if (
+      Object.hasOwn(body, 'eventTypes') ||
+      Object.hasOwn(body, 'categories')
+    ) {
       const before: WebhookEvents = held ?? { eventTypes: [], categories: [] };
       const after = {
         eventTypes: body['eventTypes'] ?? before.eventTypes,
@@ -254,7 +293,8 @@ export function useWebhookRefusals(): {
     setRefused(found);
   }, []);
   const edited = useCallback(
-    (field: WebhookField) => setRefused((current) => ({ ...current, [field]: undefined })),
+    (field: WebhookField) =>
+      setRefused((current) => ({ ...current, [field]: undefined })),
     []
   );
   const clear = useCallback(() => setRefused({}), []);
@@ -291,7 +331,9 @@ export function WebhookForm({
   const { t } = useTranslator();
   const id = useId();
   const [draft, setDraft] = useState(initial);
-  const [problems, setProblems] = useState<Partial<Record<WebhookField, WebhookProblem>>>({});
+  const [problems, setProblems] = useState<
+    Partial<Record<WebhookField, WebhookProblem>>
+  >({});
   const [unchanged, setUnchanged] = useState(false);
   const set = (field: WebhookField | null, change: Partial<WebhookDraft>) => {
     setDraft((current) => ({ ...current, ...change }));
@@ -306,7 +348,9 @@ export function WebhookForm({
       case 'url':
         return t('admin.webhooks.problem.url');
       case 'description':
-        return t('admin.webhooks.problem.description', { count: DESCRIPTION_MAX_LENGTH });
+        return t('admin.webhooks.problem.description', {
+          count: DESCRIPTION_MAX_LENGTH,
+        });
       case 'types':
         return t('admin.webhooks.problem.types');
       case 'categories':
@@ -335,7 +379,9 @@ export function WebhookForm({
       data-webhook-form
     >
       <Heading level={2} id={`${id}-heading`}>
-        {isNew ? t('admin.webhooks.create.form') : t('admin.webhooks.update.form')}
+        {isNew
+          ? t('admin.webhooks.create.form')
+          : t('admin.webhooks.update.form')}
       </Heading>
       <TextField
         id={`${id}-url`}
@@ -490,21 +536,28 @@ function EventTypePicker({
     () => (catalog ?? []).filter((entry) => !isTestEventType(entry.type)),
     [catalog]
   );
-  const unlisted = initial.filter((type) => !offered.some((entry) => entry.type === type));
+  const unlisted = initial.filter(
+    (type) => !offered.some((entry) => entry.type === type)
+  );
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (text: string) => words.every((word) => text.toLowerCase().includes(word));
+  const matches = (text: string) =>
+    words.every((word) => text.toLowerCase().includes(word));
   const shown = offered.filter((entry) =>
     matches(`${entry.title} ${entry.description} ${entry.type}`)
   );
   const toggle = (type: string, checked: boolean) =>
-    onChange(checked ? [...picked, type] : picked.filter((entry) => entry !== type));
+    onChange(
+      checked ? [...picked, type] : picked.filter((entry) => entry !== type)
+    );
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {catalog === null ? (
         <Alert variant="info">{t('admin.webhooks.events.unreadable')}</Alert>
       ) : (
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-type-search`}>{t('admin.webhooks.events.search')}</Label>
+          <Label htmlFor={`${id}-type-search`}>
+            {t('admin.webhooks.events.search')}
+          </Label>
           <Input
             id={`${id}-type-search`}
             type="search"
@@ -520,7 +573,11 @@ function EventTypePicker({
           />
         </div>
       )}
-      <p role="status" className="text-muted-foreground text-sm" data-picked={picked.length}>
+      <p
+        role="status"
+        className="text-muted-foreground text-sm"
+        data-picked={picked.length}
+      >
         {t('admin.webhooks.events.picked', { count: picked.length })}
         {words.length > 0 && shown.length === 0 ? (
           <> {t('admin.webhooks.events.no-match')}</>
@@ -529,7 +586,11 @@ function EventTypePicker({
       {unlisted.length === 0 ? null : (
         <TypeGroup
           name={t('admin.webhooks.events.stored')}
-          types={unlisted.map((type) => ({ type, title: type, description: undefined }))}
+          types={unlisted.map((type) => ({
+            type,
+            title: type,
+            description: undefined,
+          }))}
           picked={picked}
           toggle={toggle}
           searching
@@ -592,13 +653,18 @@ function TypeGroup({
           {t('admin.webhooks.events.of', { count, total: types.length })}
         </span>
       </summary>
-      <fieldset aria-labelledby={id} className="flex min-w-0 flex-col gap-3 pt-3">
+      <fieldset
+        aria-labelledby={id}
+        className="flex min-w-0 flex-col gap-3 pt-3"
+      >
         {types.map((entry) => (
           <NativeCheckbox
             key={entry.type}
             checked={picked.includes(entry.type)}
             onChange={(checked) => toggle(entry.type, checked)}
-            {...(entry.description === undefined ? {} : { description: entry.description })}
+            {...(entry.description === undefined
+              ? {}
+              : { description: entry.description })}
           >
             {entry.title}
           </NativeCheckbox>
@@ -619,13 +685,18 @@ export interface AnsweredSecret {
 /** The secret in the answer of `webhooks.create` or `webhooks.rotateSecret`, or `null`. */
 export function answeredSecretOf(data: unknown): AnsweredSecret | null {
   if (typeof data !== 'object' || data === null) return null;
-  const { id, secret, previousSecretExpiresAt } = data as Record<string, unknown>;
+  const { id, secret, previousSecretExpiresAt } = data as Record<
+    string,
+    unknown
+  >;
   if (typeof id !== 'string' || typeof secret !== 'string') return null;
   return {
     id,
     secret,
     previousSecretExpiresAt:
-      typeof previousSecretExpiresAt === 'string' ? previousSecretExpiresAt : null,
+      typeof previousSecretExpiresAt === 'string'
+        ? previousSecretExpiresAt
+        : null,
   };
 }
 
@@ -640,7 +711,10 @@ export type HeldSecret =
  * answer. However the page is left, the secret goes first: a page the browser keeps for Back (its
  * back/forward cache) holds none.
  */
-export function useAnsweredSecret(): [HeldSecret | null, (data: unknown) => void] {
+export function useAnsweredSecret(): [
+  HeldSecret | null,
+  (data: unknown) => void,
+] {
   const [held, setHeld] = useState<HeldSecret | null>(null);
   const shown = held?.kind === 'shown';
   useEffect(() => {
@@ -651,7 +725,9 @@ export function useAnsweredSecret(): [HeldSecret | null, (data: unknown) => void
   }, [shown]);
   const take = useCallback((data: unknown) => {
     const answered = answeredSecretOf(data);
-    setHeld(answered === null ? { kind: 'unread' } : { kind: 'shown', answered });
+    setHeld(
+      answered === null ? { kind: 'unread' } : { kind: 'shown', answered }
+    );
   }, []);
   return [held, take];
 }
@@ -697,7 +773,9 @@ export function WebhookSecretDialog({
   return (
     <Dialog
       title={
-        rotated ? t('admin.webhooks.secret.rotated-title') : t('admin.webhooks.secret.new-title')
+        rotated
+          ? t('admin.webhooks.secret.rotated-title')
+          : t('admin.webhooks.secret.new-title')
       }
       dismissible={false}
       onClose={onDone}
@@ -708,7 +786,10 @@ export function WebhookSecretDialog({
       }
     >
       <Alert variant="warning">{t('admin.webhooks.secret.once')}</Alert>
-      <CopyField label={t('admin.webhooks.field.secret')} value={answered.secret} />
+      <CopyField
+        label={t('admin.webhooks.field.secret')}
+        value={answered.secret}
+      />
       <Text size="sm">{t('admin.webhooks.secret.use')}</Text>
       {rotated ? (
         <p data-old-secret className="font-medium">

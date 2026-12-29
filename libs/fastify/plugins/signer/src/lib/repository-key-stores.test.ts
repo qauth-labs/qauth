@@ -41,8 +41,9 @@ beforeEach(() => {
 
 describe('findUpstreamClient', () => {
   it("answers the realm's configured client of a plugin, with its assertion issuer", async () => {
-    plugins.listAssertionClients.mockImplementation(async (realmId: string, type: string) =>
-      realmId === REALM && type === 'apple' ? [APPLE_CLIENT] : []
+    plugins.listAssertionClients.mockImplementation(
+      async (realmId: string, type: string) =>
+        realmId === REALM && type === 'apple' ? [APPLE_CLIENT] : []
     );
     const store = createRepositorySignerKeyStore(DB);
 
@@ -55,7 +56,9 @@ describe('findUpstreamClient', () => {
   });
 
   it('answers the client id alone for a preset that names no assertion issuer', async () => {
-    plugins.listAssertionClients.mockResolvedValue([{ clientId: 'qauth', algorithm: 'RS256' }]);
+    plugins.listAssertionClients.mockResolvedValue([
+      { clientId: 'qauth', algorithm: 'RS256' },
+    ]);
     const store = createRepositorySignerKeyStore(DB);
 
     await expect(store.findUpstreamClient(REALM, 'corp_sso')).resolves.toEqual({
@@ -64,13 +67,18 @@ describe('findUpstreamClient', () => {
   });
 
   it('answers none for a realm without the provider', async () => {
-    plugins.listAssertionClients.mockImplementation(async (realmId: string, type: string) =>
-      realmId === REALM && type === 'apple' ? [APPLE_CLIENT] : []
+    plugins.listAssertionClients.mockImplementation(
+      async (realmId: string, type: string) =>
+        realmId === REALM && type === 'apple' ? [APPLE_CLIENT] : []
     );
     const store = createRepositorySignerKeyStore(DB);
 
-    await expect(store.findUpstreamClient(OTHER_REALM, 'apple')).resolves.toBeUndefined();
-    await expect(store.findUpstreamClient(REALM, 'other_provider')).resolves.toBeUndefined();
+    await expect(
+      store.findUpstreamClient(OTHER_REALM, 'apple')
+    ).resolves.toBeUndefined();
+    await expect(
+      store.findUpstreamClient(REALM, 'other_provider')
+    ).resolves.toBeUndefined();
   });
 
   it('answers none when two enabled plugin states share the type, rather than pick one', async () => {
@@ -80,21 +88,33 @@ describe('findUpstreamClient', () => {
     ]);
     const store = createRepositorySignerKeyStore(DB);
 
-    await expect(store.findUpstreamClient(REALM, 'apple')).resolves.toBeUndefined();
+    await expect(
+      store.findUpstreamClient(REALM, 'apple')
+    ).resolves.toBeUndefined();
   });
 
   it("reads a generic provider's own row, and never the plugin states, for an oidc_ type", async () => {
-    providers.findAssertionClient.mockResolvedValue({ clientId: 'qauth-rp', algorithm: 'RS256' });
+    providers.findAssertionClient.mockResolvedValue({
+      clientId: 'qauth-rp',
+      algorithm: 'RS256',
+    });
     const store = createRepositorySignerKeyStore(DB);
 
-    await expect(store.findUpstreamClient(REALM, 'oidc_corp')).resolves.toEqual({
-      clientId: 'qauth-rp',
-    });
-    expect(providers.findAssertionClient).toHaveBeenCalledWith(REALM, 'oidc_corp');
+    await expect(store.findUpstreamClient(REALM, 'oidc_corp')).resolves.toEqual(
+      {
+        clientId: 'qauth-rp',
+      }
+    );
+    expect(providers.findAssertionClient).toHaveBeenCalledWith(
+      REALM,
+      'oidc_corp'
+    );
     expect(plugins.listAssertionClients).not.toHaveBeenCalled();
 
     providers.findAssertionClient.mockResolvedValue(undefined);
-    await expect(store.findUpstreamClient(REALM, 'oidc_other')).resolves.toBeUndefined();
+    await expect(
+      store.findUpstreamClient(REALM, 'oidc_other')
+    ).resolves.toBeUndefined();
   });
 });
 
@@ -107,18 +127,19 @@ function readAssertion(jws: string, jwk: Record<string, unknown>) {
   const verified = verify(
     'sha256',
     Buffer.from(`${header}.${payload}`),
-    { key: createPublicKey({ key: jwk as never, format: 'jwk' }), dsaEncoding: 'ieee-p1363' },
+    {
+      key: createPublicKey({ key: jwk as never, format: 'jwk' }),
+      dsaEncoding: 'ieee-p1363',
+    },
     Buffer.from(signature, 'base64url')
   );
   return {
-    header: JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >,
-    payload: JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >,
+    header: JSON.parse(
+      Buffer.from(header, 'base64url').toString('utf8')
+    ) as Record<string, unknown>,
+    payload: JSON.parse(
+      Buffer.from(payload, 'base64url').toString('utf8')
+    ) as Record<string, unknown>,
     verified,
   };
 }
@@ -130,9 +151,14 @@ describe('the signer, reading the client record through findUpstreamClient', () 
       refreshIntervalMs: 0,
       upstreamClients: createRepositorySignerKeyStore(DB),
     });
-    const realmId = await test.addRealm({ issuer: 'https://login.example.com' });
+    const realmId = await test.addRealm({
+      issuer: 'https://login.example.com',
+    });
     // Only the provider's ES256 key: its client record is the stored one above.
-    await test.addUpstreamClient(realmId, 'apple', { clientId: 'unread', algorithm: 'ES256' });
+    await test.addUpstreamClient(realmId, 'apple', {
+      clientId: 'unread',
+      algorithm: 'ES256',
+    });
     const assertion = await test.signer.signClientAssertion('api', {
       realmId,
       providerId: 'apple',
@@ -164,10 +190,15 @@ describe('the signer, reading the client record through findUpstreamClient', () 
     ]);
 
     expect(verified).toBe(true);
-    expect(payload).toMatchObject({ iss: 'com.example.signin', sub: 'com.example.signin' });
+    expect(payload).toMatchObject({
+      iss: 'com.example.signin',
+      sub: 'com.example.signin',
+    });
   });
 
   it('signs nothing for a realm whose provider holds no client record', async () => {
-    await expect(signFor([])).rejects.toMatchObject({ code: 'SIGNER_UPSTREAM_CLIENT_NOT_FOUND' });
+    await expect(signFor([])).rejects.toMatchObject({
+      code: 'SIGNER_UPSTREAM_CLIENT_NOT_FOUND',
+    });
   });
 });

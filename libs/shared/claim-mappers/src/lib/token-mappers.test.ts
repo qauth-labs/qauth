@@ -19,9 +19,16 @@ const NO_ONE: MapperSubject = {
 };
 
 /** A valid mapper of each type that writes a claim, at `claim`. */
-function claimMappers(claim: readonly string[]): Record<string, Record<string, unknown>> {
+function claimMappers(
+  claim: readonly string[]
+): Record<string, Record<string, unknown>> {
   return {
-    attribute: { type: 'attribute', claim, tokens: ['access_token'], attribute: 'department' },
+    attribute: {
+      type: 'attribute',
+      claim,
+      tokens: ['access_token'],
+      attribute: 'department',
+    },
     role: { type: 'role', claim, tokens: ['access_token'] },
     group: { type: 'group', claim, tokens: ['id_token'] },
     constant: { type: 'constant', claim, tokens: ['userinfo'], value: 'x' },
@@ -38,7 +45,9 @@ describe('checkTokenMapper (#703)', () => {
       const check = checkTokenMapper(mapper, CONTEXT);
       expect(check.ok, type).toBe(true);
     }
-    expect(checkTokenMapper({ type: 'audience', resource: RESOURCE }, CONTEXT)).toEqual({
+    expect(
+      checkTokenMapper({ type: 'audience', resource: RESOURCE }, CONTEXT)
+    ).toEqual({
       ok: true,
       mapper: { type: 'audience', resource: RESOURCE },
     });
@@ -69,39 +78,74 @@ describe('checkTokenMapper (#703)', () => {
     for (const reserved of RESERVED_CLAIMS) {
       for (const spelling of [reserved, reserved.toUpperCase()]) {
         it(`refuses ${spelling}`, () => {
-          for (const [type, mapper] of Object.entries(claimMappers([spelling, 'nested']))) {
+          for (const [type, mapper] of Object.entries(
+            claimMappers([spelling, 'nested'])
+          )) {
             // At save.
             const check = checkTokenMapper(mapper, CONTEXT);
             expect(codes(check), type).toContain('reserved_claim');
             // At apply: a stored mapper that names it adds nothing.
-            const output = applyTokenMappers([{ id: type, definition: mapper }], NO_ONE, CONTEXT);
-            expect(output.claims, type).toEqual({ access_token: {}, id_token: {}, userinfo: {} });
-            expect(output.skipped, type).toEqual([{ id: type, reason: 'reserved_claim' }]);
+            const output = applyTokenMappers(
+              [{ id: type, definition: mapper }],
+              NO_ONE,
+              CONTEXT
+            );
+            expect(output.claims, type).toEqual({
+              access_token: {},
+              id_token: {},
+              userinfo: {},
+            });
+            expect(output.skipped, type).toEqual([
+              { id: type, reason: 'reserved_claim' },
+            ]);
           }
           // The audience mapper names no claim: a claim member is refused at
           // save, and a stored one that carries it adds nothing at apply.
-          const audience = { type: 'audience', resource: RESOURCE, claim: [spelling] };
-          expect(codes(checkTokenMapper(audience, CONTEXT))).toContain('unknown_member');
+          const audience = {
+            type: 'audience',
+            resource: RESOURCE,
+            claim: [spelling],
+          };
+          expect(codes(checkTokenMapper(audience, CONTEXT))).toContain(
+            'unknown_member'
+          );
           const output = applyTokenMappers(
             [{ id: 'audience', definition: audience }],
             NO_ONE,
             CONTEXT
           );
           expect(output.audiences).toEqual([]);
-          expect(output.claims).toEqual({ access_token: {}, id_token: {}, userinfo: {} });
+          expect(output.claims).toEqual({
+            access_token: {},
+            id_token: {},
+            userinfo: {},
+          });
         });
       }
     }
   });
 
   it('refuses an audience mapper for a resource the realm has not registered, at save and at apply', () => {
-    const mapper = { type: 'audience', resource: 'https://unregistered.example.com/' };
-    expect(codes(checkTokenMapper(mapper, CONTEXT))).toEqual(['unregistered_resource']);
-    const output = applyTokenMappers([{ id: 'm', definition: mapper }], NO_ONE, CONTEXT);
+    const mapper = {
+      type: 'audience',
+      resource: 'https://unregistered.example.com/',
+    };
+    expect(codes(checkTokenMapper(mapper, CONTEXT))).toEqual([
+      'unregistered_resource',
+    ]);
+    const output = applyTokenMappers(
+      [{ id: 'm', definition: mapper }],
+      NO_ONE,
+      CONTEXT
+    );
     expect(output.audiences).toEqual([]);
-    expect(output.skipped).toEqual([{ id: 'm', reason: 'unregistered_resource' }]);
+    expect(output.skipped).toEqual([
+      { id: 'm', reason: 'unregistered_resource' },
+    ]);
     // Registered when saved, gone when applied: nothing is added.
-    expect(checkTokenMapper({ type: 'audience', resource: RESOURCE }, CONTEXT).ok).toBe(true);
+    expect(
+      checkTokenMapper({ type: 'audience', resource: RESOURCE }, CONTEXT).ok
+    ).toBe(true);
     expect(
       applyTokenMappers(
         [{ id: 'm', definition: { type: 'audience', resource: RESOURCE } }],
@@ -139,16 +183,19 @@ describe('checkTokenMapper (#703)', () => {
   });
 
   it('refuses an attribute the server reads itself, or one that is no field name', () => {
-    const mapper = claimMappers(['contact'])['attribute'] as Record<string, unknown>;
-    expect(codes(checkTokenMapper({ ...mapper, attribute: 'email' }, CONTEXT))).toEqual([
-      'reserved_attribute',
-    ]);
-    expect(codes(checkTokenMapper({ ...mapper, attribute: 'Department' }, CONTEXT))).toEqual([
-      'invalid_attribute',
-    ]);
-    expect(codes(checkTokenMapper({ ...mapper, transform: 'eval' }, CONTEXT))).toEqual([
-      'invalid_transform',
-    ]);
+    const mapper = claimMappers(['contact'])['attribute'] as Record<
+      string,
+      unknown
+    >;
+    expect(
+      codes(checkTokenMapper({ ...mapper, attribute: 'email' }, CONTEXT))
+    ).toEqual(['reserved_attribute']);
+    expect(
+      codes(checkTokenMapper({ ...mapper, attribute: 'Department' }, CONTEXT))
+    ).toEqual(['invalid_attribute']);
+    expect(
+      codes(checkTokenMapper({ ...mapper, transform: 'eval' }, CONTEXT))
+    ).toEqual(['invalid_transform']);
   });
 
   it('refuses a mapper that is no document of a known type: no script mappers', () => {
@@ -158,7 +205,12 @@ describe('checkTokenMapper (#703)', () => {
     expect(
       codes(
         checkTokenMapper(
-          { type: 'script', claim: ['x'], tokens: ['access_token'], script: 'return 1' },
+          {
+            type: 'script',
+            claim: ['x'],
+            tokens: ['access_token'],
+            script: 'return 1',
+          },
           CONTEXT
         )
       )
@@ -166,7 +218,13 @@ describe('checkTokenMapper (#703)', () => {
     expect(
       codes(
         checkTokenMapper(
-          { type: 'constant', claim: ['x'], tokens: ['access_token'], value: 'x', script: 'y' },
+          {
+            type: 'constant',
+            claim: ['x'],
+            tokens: ['access_token'],
+            value: 'x',
+            script: 'y',
+          },
           CONTEXT
         )
       )
@@ -174,16 +232,37 @@ describe('checkTokenMapper (#703)', () => {
   });
 
   it('refuses missing members, a bad claim path and bad tokens', () => {
-    expect(codes(checkTokenMapper({ type: 'group' }, CONTEXT))).toEqual(['missing', 'missing']);
-    for (const claim of [[], 'roles', ['a b'], ['__proto__'], ['a', 'b', 'c', 'd', 'e']]) {
+    expect(codes(checkTokenMapper({ type: 'group' }, CONTEXT))).toEqual([
+      'missing',
+      'missing',
+    ]);
+    for (const claim of [
+      [],
+      'roles',
+      ['a b'],
+      ['__proto__'],
+      ['a', 'b', 'c', 'd', 'e'],
+    ]) {
       expect(
-        codes(checkTokenMapper({ type: 'group', claim, tokens: ['id_token'] }, CONTEXT)),
+        codes(
+          checkTokenMapper(
+            { type: 'group', claim, tokens: ['id_token'] },
+            CONTEXT
+          )
+        ),
         JSON.stringify(claim)
       ).toEqual(['invalid_claim']);
     }
-    for (const tokens of [[], ['access_token', 'access_token'], ['logout_token'], 'id_token']) {
+    for (const tokens of [
+      [],
+      ['access_token', 'access_token'],
+      ['logout_token'],
+      'id_token',
+    ]) {
       expect(
-        codes(checkTokenMapper({ type: 'group', claim: ['g'], tokens }, CONTEXT)),
+        codes(
+          checkTokenMapper({ type: 'group', claim: ['g'], tokens }, CONTEXT)
+        ),
         JSON.stringify(tokens)
       ).toEqual(['invalid_tokens']);
     }
@@ -193,7 +272,10 @@ describe('checkTokenMapper (#703)', () => {
     for (const client of ['', 'a b', 7]) {
       expect(
         codes(
-          checkTokenMapper({ type: 'role', claim: ['r'], tokens: ['id_token'], client }, CONTEXT)
+          checkTokenMapper(
+            { type: 'role', claim: ['r'], tokens: ['id_token'], client },
+            CONTEXT
+          )
         ),
         String(client)
       ).toEqual(['invalid_client']);
@@ -202,7 +284,10 @@ describe('checkTokenMapper (#703)', () => {
 
   it('takes a JSON constant within its limits, and refuses one beyond them', () => {
     const constant = (value: unknown) =>
-      checkTokenMapper({ type: 'constant', claim: ['c'], tokens: ['id_token'], value }, CONTEXT);
+      checkTokenMapper(
+        { type: 'constant', claim: ['c'], tokens: ['id_token'], value },
+        CONTEXT
+      );
     for (const value of [
       'x',
       0,
@@ -223,7 +308,9 @@ describe('checkTokenMapper (#703)', () => {
       [[[[['too deep']]]]],
       'x'.repeat(MAX_CONSTANT_VALUE_LENGTH),
     ]) {
-      expect(codes(constant(value)), JSON.stringify(value)).toEqual(['invalid_value']);
+      expect(codes(constant(value)), JSON.stringify(value)).toEqual([
+        'invalid_value',
+      ]);
     }
   });
 
@@ -233,7 +320,8 @@ describe('checkTokenMapper (#703)', () => {
       { type: 'constant', claim: ['c'], tokens: ['id_token'], value },
       CONTEXT
     );
-    if (!check.ok || check.mapper.type !== 'constant') throw new Error('refused');
+    if (!check.ok || check.mapper.type !== 'constant')
+      throw new Error('refused');
     expect(check.mapper.value).toEqual(value);
     expect(check.mapper.value).not.toBe(value);
   });

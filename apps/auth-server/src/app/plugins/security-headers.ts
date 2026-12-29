@@ -1,5 +1,10 @@
 import helmet from '@fastify/helmet';
-import type { FastifyInstance, FastifyPluginOptions, FastifyReply, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginOptions,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import fp from 'fastify-plugin';
 
 import { env } from '../../config/env';
@@ -124,7 +129,11 @@ export const securityHeadersPlugin = fp<FastifyPluginOptions>(
     // header, so we overwrite rather than append.
     fastify.addHook(
       'onSend',
-      async (request: FastifyRequest, reply: FastifyReply, payload: unknown) => {
+      async (
+        request: FastifyRequest,
+        reply: FastifyReply,
+        payload: unknown
+      ) => {
         if (isSwaggerRequest(request)) {
           reply.header('Content-Security-Policy', SWAGGER_CSP);
         }

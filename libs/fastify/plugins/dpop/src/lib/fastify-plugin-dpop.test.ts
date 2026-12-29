@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { CACHE_PLUGIN_NAME } from '@qauth-labs/fastify-plugin-cache';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
-import { calculateJwkThumbprint, CompactSign, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  calculateJwkThumbprint,
+  CompactSign,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import { createHmacDpopNonceSource, DpopProofError } from '../index';
@@ -71,7 +77,11 @@ async function buildApp(options: {
 
 /** What the service reads of a request to the token endpoint, for a call without the route. */
 function tokenRequest(headers: Record<string, string>): FastifyRequest {
-  return { method: 'POST', url: '/oauth/token', headers } as unknown as FastifyRequest;
+  return {
+    method: 'POST',
+    url: '/oauth/token',
+    headers,
+  } as unknown as FastifyRequest;
 }
 
 interface ProofKey {
@@ -81,12 +91,21 @@ interface ProofKey {
 }
 
 async function proofKey(): Promise<ProofKey> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
   const jwk = await exportJWK(publicKey);
-  return { privateKey, jwk, thumbprint: await calculateJwkThumbprint(jwk, 'sha256') };
+  return {
+    privateKey,
+    jwk,
+    thumbprint: await calculateJwkThumbprint(jwk, 'sha256'),
+  };
 }
 
-async function proof(key: ProofKey, claims: Record<string, unknown> = {}): Promise<string> {
+async function proof(
+  key: ProofKey,
+  claims: Record<string, unknown> = {}
+): Promise<string> {
   const payload = {
     jti: randomUUID(),
     htm: 'POST',
@@ -129,7 +148,9 @@ describe('dpopPlugin (#480)', () => {
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ thumbprint: key.thumbprint });
       expect([...redis.keys.keys()]).toEqual([
-        expect.stringMatching(new RegExp(`^${DPOP_REPLAY_KEY_PREFIX}[A-Za-z0-9_-]{43}$`)),
+        expect.stringMatching(
+          new RegExp(`^${DPOP_REPLAY_KEY_PREFIX}[A-Za-z0-9_-]{43}$`)
+        ),
       ]);
       expect(app.dpop?.algorithms).toContain('ES256');
     } finally {
@@ -145,11 +166,15 @@ describe('dpopPlugin (#480)', () => {
     const app = await buildApp({
       enabled: true,
       check: { requireNonce: true },
-      nonces: (request) => (request.headers['x-server'] === 'b' ? sources.b : sources.a),
+      nonces: (request) =>
+        request.headers['x-server'] === 'b' ? sources.b : sources.a,
     });
     try {
       const key = await proofKey();
-      const send = async (server: string, claims: Record<string, unknown> = {}) =>
+      const send = async (
+        server: string,
+        claims: Record<string, unknown> = {}
+      ) =>
         app.inject({
           method: 'POST',
           url: '/oauth/token',
@@ -157,7 +182,10 @@ describe('dpopPlugin (#480)', () => {
         });
 
       const missing = await send('a');
-      expect(missing.json()).toEqual({ error: 'use_dpop_nonce', reason: 'nonce-required' });
+      expect(missing.json()).toEqual({
+        error: 'use_dpop_nonce',
+        reason: 'nonce-required',
+      });
       expect(missing.headers['dpop-nonce']).toBe(sources.a.current());
 
       const accepted = await send('a', { nonce: sources.a.current() });
@@ -175,7 +203,10 @@ describe('dpopPlugin (#480)', () => {
 
       // Another server's nonce is none of this one's.
       const foreign = await send('b', { nonce: sources.a.current() });
-      expect(foreign.json()).toEqual({ error: 'use_dpop_nonce', reason: 'nonce-invalid' });
+      expect(foreign.json()).toEqual({
+        error: 'use_dpop_nonce',
+        reason: 'nonce-invalid',
+      });
       expect(foreign.headers['dpop-nonce']).toBe(sources.b.current());
     } finally {
       await app.close();
@@ -191,7 +222,9 @@ describe('dpopPlugin (#480)', () => {
     });
     try {
       const key = await proofKey();
-      const verified = await app.dpop?.verifyRequest(tokenRequest({ dpop: await proof(key) }));
+      const verified = await app.dpop?.verifyRequest(
+        tokenRequest({ dpop: await proof(key) })
+      );
       expect(verified?.thumbprint).toBe(key.thumbprint);
       expect(verified?.nextNonce).toBeUndefined();
     } finally {
@@ -203,10 +236,21 @@ describe('dpopPlugin (#480)', () => {
     const app = await buildApp({ enabled: true });
     try {
       const dpop = await proof(await proofKey());
-      const first = await app.inject({ method: 'POST', url: '/oauth/token', headers: { dpop } });
-      const second = await app.inject({ method: 'POST', url: '/oauth/token', headers: { dpop } });
+      const first = await app.inject({
+        method: 'POST',
+        url: '/oauth/token',
+        headers: { dpop },
+      });
+      const second = await app.inject({
+        method: 'POST',
+        url: '/oauth/token',
+        headers: { dpop },
+      });
       expect(first.statusCode).toBe(200);
-      expect(second.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'replayed' });
+      expect(second.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'replayed',
+      });
     } finally {
       await app.close();
     }
@@ -224,7 +268,10 @@ describe('dpopPlugin (#480)', () => {
           dpop: await proof(key, { htu: 'https://evil.example/oauth/token' }),
         },
       });
-      expect(response.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'htu' });
+      expect(response.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'htu',
+      });
     } finally {
       await app.close();
     }
@@ -236,7 +283,9 @@ describe('dpopPlugin (#480)', () => {
     const app = await buildApp({
       enabled: true,
       baseUrl: (request) =>
-        request.headers['x-test-realm'] === 'b' ? 'https://b.example.com/' : ORIGIN,
+        request.headers['x-test-realm'] === 'b'
+          ? 'https://b.example.com/'
+          : ORIGIN,
     });
     try {
       const key = await proofKey();
@@ -255,13 +304,21 @@ describe('dpopPlugin (#480)', () => {
         url: '/oauth/token',
         headers: { 'x-test-realm': 'b', dpop: await proof(key) },
       });
-      expect(forAAtB.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'htu' });
+      expect(forAAtB.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'htu',
+      });
       const forBAtA = await app.inject({
         method: 'POST',
         url: '/oauth/token',
-        headers: { dpop: await proof(key, { htu: 'https://b.example.com/oauth/token' }) },
+        headers: {
+          dpop: await proof(key, { htu: 'https://b.example.com/oauth/token' }),
+        },
       });
-      expect(forBAtA.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'htu' });
+      expect(forBAtA.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'htu',
+      });
     } finally {
       await app.close();
     }
@@ -274,7 +331,9 @@ describe('dpopPlugin (#480)', () => {
       const withPath = await app.inject({
         method: 'POST',
         url: '/oauth/token',
-        headers: { dpop: await proof(key, { htu: `${ORIGIN}/tenant/oauth/token` }) },
+        headers: {
+          dpop: await proof(key, { htu: `${ORIGIN}/tenant/oauth/token` }),
+        },
       });
       expect(withPath.json()).toEqual({ thumbprint: key.thumbprint });
       const withoutPath = await app.inject({
@@ -282,7 +341,10 @@ describe('dpopPlugin (#480)', () => {
         url: '/oauth/token',
         headers: { dpop: await proof(key) },
       });
-      expect(withoutPath.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'htu' });
+      expect(withoutPath.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'htu',
+      });
     } finally {
       await app.close();
     }
@@ -291,15 +353,24 @@ describe('dpopPlugin (#480)', () => {
   it('refuses a request without a proof', async () => {
     const app = await buildApp({ enabled: true });
     try {
-      const response = await app.inject({ method: 'POST', url: '/oauth/token' });
-      expect(response.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'missing-proof' });
+      const response = await app.inject({
+        method: 'POST',
+        url: '/oauth/token',
+      });
+      expect(response.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'missing-proof',
+      });
     } finally {
       await app.close();
     }
   });
 
   it('refuses every proof while Redis fails', async () => {
-    const app = await buildApp({ enabled: true, redis: fakeRedis({ failing: true }) });
+    const app = await buildApp({
+      enabled: true,
+      redis: fakeRedis({ failing: true }),
+    });
     try {
       const response = await app.inject({
         method: 'POST',
@@ -317,14 +388,20 @@ describe('dpopPlugin (#480)', () => {
 
   it('passes the expected thumbprint through: a proof under another key is refused', async () => {
     const bound = await proofKey();
-    const app = await buildApp({ enabled: true, check: { expectedThumbprint: bound.thumbprint } });
+    const app = await buildApp({
+      enabled: true,
+      check: { expectedThumbprint: bound.thumbprint },
+    });
     try {
       const other = await app.inject({
         method: 'POST',
         url: '/oauth/token',
         headers: { dpop: await proof(await proofKey()) },
       });
-      expect(other.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'key-mismatch' });
+      expect(other.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'key-mismatch',
+      });
       const same = await app.inject({
         method: 'POST',
         url: '/oauth/token',
@@ -337,14 +414,20 @@ describe('dpopPlugin (#480)', () => {
   });
 
   it('passes the access token through: a proof without its ath is refused', async () => {
-    const app = await buildApp({ enabled: true, check: { accessToken: 'the-token' } });
+    const app = await buildApp({
+      enabled: true,
+      check: { accessToken: 'the-token' },
+    });
     try {
       const response = await app.inject({
         method: 'POST',
         url: '/oauth/token',
         headers: { dpop: await proof(await proofKey()) },
       });
-      expect(response.json()).toEqual({ error: 'invalid_dpop_proof', reason: 'ath' });
+      expect(response.json()).toEqual({
+        error: 'invalid_dpop_proof',
+        reason: 'ath',
+      });
     } finally {
       await app.close();
     }
@@ -362,7 +445,10 @@ describe('dpopPlugin (#480)', () => {
     );
     await expect(
       (async () => {
-        await app.register(dpopPlugin, { enabled: true, baseUrl: 'auth.example.com' });
+        await app.register(dpopPlugin, {
+          enabled: true,
+          baseUrl: 'auth.example.com',
+        });
         await app.ready();
       })()
     ).rejects.toThrow('must be an absolute http(s) URL');
@@ -430,17 +516,23 @@ describe('createDpopService (#520)', () => {
     const key = await proofKey();
     const htu = 'https://admin.auth.example.com/admin/v1-rc.0/realms/r1';
     const iat = Math.floor(now / 1000);
-    const old = await check(service, await proof(key, { htm: 'GET', htu, iat: iat - 31 }));
+    const old = await check(
+      service,
+      await proof(key, { htm: 'GET', htu, iat: iat - 31 })
+    );
     expect(old).toEqual({ error: 'invalid_dpop_proof', reason: 'iat' });
-    const fresh = await check(service, await proof(key, { htm: 'GET', htu, iat: iat - 29 }));
+    const fresh = await check(
+      service,
+      await proof(key, { htm: 'GET', htu, iat: iat - 29 })
+    );
     expect(fresh).toEqual({ thumbprint: key.thumbprint });
     const [ttl] = [...redis.keys.values()];
     expect(ttl).toBeGreaterThanOrEqual(2 * 30 * 1000);
   });
 
   it('refuses a base URL that is not an absolute http(s) URL when it is built', () => {
-    expect(() => createDpopService(fakeRedis(), { baseUrl: 'admin.example.com' })).toThrow(
-      TypeError
-    );
+    expect(() =>
+      createDpopService(fakeRedis(), { baseUrl: 'admin.example.com' })
+    ).toThrow(TypeError);
   });
 });

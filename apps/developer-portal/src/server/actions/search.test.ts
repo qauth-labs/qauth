@@ -34,17 +34,29 @@ describe('the search server function (#607)', () => {
   it('searches with the portal session token as a Bearer credential, never cached', async () => {
     vi.mocked(readAccessToken).mockResolvedValue('dev-token');
     const answer: SearchResults = {
-      clients: [{ id: 'row-1', client_id: 'app-1', name: 'App', enabled: true }],
+      clients: [
+        { id: 'row-1', client_id: 'app-1', name: 'App', enabled: true },
+      ],
       sessions: [],
       tokens: [],
     };
-    vi.mocked(authServerClient.searchRealm).mockResolvedValue({ ok: true, data: answer });
+    vi.mocked(authServerClient.searchRealm).mockResolvedValue({
+      ok: true,
+      data: answer,
+    });
 
     const result = await searchHandler({ data: { q: 'app', limit: 20 } });
 
     expect(result).toEqual({ ok: true, data: { ...answer, clientPages: {} } });
-    expect(authServerClient.searchRealm).toHaveBeenCalledWith('dev-token', 'app', 20);
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(authServerClient.searchRealm).toHaveBeenCalledWith(
+      'dev-token',
+      'app',
+      20
+    );
+    expect(mockSetResponseHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'no-store'
+    );
     // Clients carry their record id already: the client list is not read.
     expect(authServerClient.listClients).not.toHaveBeenCalled();
   });
@@ -54,7 +66,10 @@ describe('the search server function (#607)', () => {
 
     const result = await searchHandler({ data: { q: 'app' } });
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'UNAUTHENTICATED' } });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'UNAUTHENTICATED' },
+    });
     expect(authServerClient.searchRealm).not.toHaveBeenCalled();
   });
 
@@ -110,7 +125,10 @@ describe('the search server function (#607)', () => {
     vi.mocked(readAccessToken).mockResolvedValue('dev-token');
     vi.mocked(authServerClient.searchRealm).mockResolvedValue({
       ok: true,
-      data: { ...NO_RESULTS, tokens: [{ jti: 'jti-1', client_id: 'app-3', revoked: true }] },
+      data: {
+        ...NO_RESULTS,
+        tokens: [{ jti: 'jti-1', client_id: 'app-3', revoked: true }],
+      },
     });
     vi.mocked(authServerClient.listClients).mockResolvedValue({
       ok: false,

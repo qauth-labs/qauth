@@ -2,13 +2,23 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
-import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
+import {
+  type PageQuery,
+  pageQuerySchema,
+  pageSchema,
+} from '../../api-conventions/paging';
 import { accountOperation } from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
-import { pageConsents, revokeConsentForUser } from '../../helpers/consent-management';
+import {
+  pageConsents,
+  revokeConsentForUser,
+} from '../../helpers/consent-management';
 import { toFamilyConsent } from '../../helpers/family-consents';
 import { requestRealm } from '../../helpers/request-realm';
-import { consentParamsSchema, familyConsentSchema } from '../../schemas/family-consents';
+import {
+  consentParamsSchema,
+  familyConsentSchema,
+} from '../../schemas/family-consents';
 import { tokenUserIdOf } from './token-subject';
 
 /**

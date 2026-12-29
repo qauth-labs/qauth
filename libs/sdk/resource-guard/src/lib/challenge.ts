@@ -87,7 +87,9 @@ export function challengeForError(
   dpop?: DpopChallengeOptions
 ): string {
   if (dpop === undefined) {
-    return buildWwwAuthenticate(challengeParams(error, resourceMetadataUrl, true));
+    return buildWwwAuthenticate(
+      challengeParams(error, resourceMetadataUrl, true)
+    );
   }
   // RFC 9449 §7.2: with both schemes, the error goes on the challenge of the
   // scheme the request used, and the other challenge carries none. With
@@ -129,7 +131,11 @@ function challengeParams(
   // carries no `error`, and we avoid leaking validator internals beyond the
   // short, non-sensitive reason already on the error. A refused DPoP proof
   // gets its fixed message alone, never which check failed (#667).
-  if (carriesError && error.bearerError === 'invalid_token' && 'reason' in error) {
+  if (
+    carriesError &&
+    error.bearerError === 'invalid_token' &&
+    'reason' in error
+  ) {
     params.errorDescription = (error as { reason: string }).reason;
   }
   if (carriesError && error instanceof DpopProofError) {
@@ -149,7 +155,9 @@ function challengeParams(
   if (error.bearerError !== 'invalid_token' && 'requiredScopes' in error) {
     // `buildWwwAuthenticate` omits an empty `scope`, so a route with no
     // configured scopes yields a bare challenge rather than `scope=""`.
-    params.scope = advertisableScopes((error as { requiredScopes: string[] }).requiredScopes);
+    params.scope = advertisableScopes(
+      (error as { requiredScopes: string[] }).requiredScopes
+    );
   }
   return params;
 }

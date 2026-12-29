@@ -15,7 +15,12 @@ import { providerConfigRule, providerRule } from './identity-provider-rules';
 import type { ProfileFields } from './profile-fields';
 import { elementOf, type Finding, type ReportLine } from './report';
 import { isOff, Ledger, OFF } from './rules';
-import { issuersOf, knownIssuerOf, PLUGIN_PROVIDERS, upstreamAliasesOf } from './upstream-links';
+import {
+  issuersOf,
+  knownIssuerOf,
+  PLUGIN_PROVIDERS,
+  upstreamAliasesOf,
+} from './upstream-links';
 import {
   cut,
   elementNamed,
@@ -79,15 +84,25 @@ const redirectUriLine = (element: string, type: string): ReportLine => ({
 });
 
 /** Why QAuth cannot take `issuer`, if it cannot: what the server's own check refuses. */
-function issuerProblem(issuer: string, secrets: readonly string[]): string | undefined {
+function issuerProblem(
+  issuer: string,
+  secrets: readonly string[]
+): string | undefined {
   if (holdsCredentials(issuer)) {
     return 'The issuer holds a user name or a password, which goes in no file.';
   }
-  if (holdsSecret(issuer, secrets)) return `The issuer cannot go in a file. ${HOLDS_SECRET}`;
-  const written = /^https:\/\/([^/?#\\]+)(?:\/[^?#\\]*)?$/.exec(issuer)?.[1]?.toLowerCase();
+  if (holdsSecret(issuer, secrets))
+    return `The issuer cannot go in a file. ${HOLDS_SECRET}`;
+  const written = /^https:\/\/([^/?#\\]+)(?:\/[^?#\\]*)?$/
+    .exec(issuer)?.[1]
+    ?.toLowerCase();
   const host = URL.parse(issuer)?.host;
   const isAscii = /^[\x21-\x7e]+$/.test(issuer);
-  if (written === undefined || !isAscii || (written !== host && written !== `${host}:443`)) {
+  if (
+    written === undefined ||
+    !isAscii ||
+    (written !== host && written !== `${host}:443`)
+  ) {
     return 'QAuth takes an issuer that is an `https` URL with no query and no fragment, its host in the form that is called (`xn--…` for a name with other letters).';
   }
   return needsAllowedHost(URL.parse(issuer)?.hostname ?? '')
@@ -98,7 +113,9 @@ function issuerProblem(issuer: string, secrets: readonly string[]): string | und
 /** The place of a provider among the realm's, as Keycloak reads it; `undefined` when it says none. */
 function guiOrderOf({ config }: KeycloakIdentityProvider): number | undefined {
   const text = filled(config?.['guiOrder']);
-  return text !== undefined && /^[+-]?\d{1,9}$/.test(text) ? Number(text) : undefined;
+  return text !== undefined && /^[+-]?\d{1,9}$/.test(text)
+    ? Number(text)
+    : undefined;
 }
 
 /** What the rest of the realm says about its providers. */
@@ -135,11 +152,18 @@ class ProviderConversion {
   }
 
   /** The provider's entry, if it can have one, and its lines. */
-  convert(): { readonly entry?: ProviderEntry; readonly lines: readonly ReportLine[] } {
+  convert(): {
+    readonly entry?: ProviderEntry;
+    readonly lines: readonly ReportLine[];
+  } {
     const issuer = this.#issuer();
     const clientId = this.#clientId();
     const authentication = this.#authentication();
-    if (issuer === undefined || clientId === undefined || authentication === undefined) {
+    if (
+      issuer === undefined ||
+      clientId === undefined ||
+      authentication === undefined
+    ) {
       return { lines: this.#refusals };
     }
     const entry: ProviderEntry = {
@@ -168,19 +192,28 @@ class ProviderConversion {
     // Keycloak does neither unless it is told to.
     for (const name of ['validateSignature', 'pkceEnabled']) {
       const unset = providerConfigRule(name)?.('false');
-      if (this.#setting(name) === undefined && unset !== undefined) this.#configLine(name, unset);
+      if (this.#setting(name) === undefined && unset !== undefined)
+        this.#configLine(name, unset);
     }
     // Keycloak reads the access token of another Keycloak whatever the setting says.
     const readsToken = providerConfigRule(READS_ACCESS_TOKEN)?.('true');
-    if (this.#provider.providerId === 'keycloak-oidc' && readsToken !== undefined) {
+    if (
+      this.#provider.providerId === 'keycloak-oidc' &&
+      readsToken !== undefined
+    ) {
       this.#configLine(READS_ACCESS_TOKEN, readsToken);
     }
-    for (const member of ['alias', 'providerId', 'config']) this.#members.claim(member);
+    for (const member of ['alias', 'providerId', 'config'])
+      this.#members.claim(member);
     return {
       entry,
       lines: [
         redirectUriLine(this.#element, `oidc_${this.#alias}`),
-        ...this.#members.settle(this.#provider, providerRule, (name) => `${this.#element}.${name}`),
+        ...this.#members.settle(
+          this.#provider,
+          providerRule,
+          (name) => `${this.#element}.${name}`
+        ),
         ...this.#config.settle(
           this.#provider.config ?? {},
           providerConfigRule,
@@ -211,7 +244,8 @@ class ProviderConversion {
 
   /** The same for a setting the export may leave out: then there is nothing to say. */
   #configLineIfSet(name: string, finding: Finding): void {
-    if (this.#provider.config?.[name] !== undefined) this.#configLine(name, finding);
+    if (this.#provider.config?.[name] !== undefined)
+      this.#configLine(name, finding);
   }
 
   /** Where a setting is in `realm.json`. */
@@ -220,7 +254,12 @@ class ProviderConversion {
   }
 
   /** Keep the provider out of `realm.json`, because of the setting `name` of `config`. */
-  #refuse(name: string, status: Finding['status'], detail: string, value?: string): undefined {
+  #refuse(
+    name: string,
+    status: Finding['status'],
+    detail: string,
+    value?: string
+  ): undefined {
     this.#refusals.push({
       element: `${this.#element}.config.${name}`,
       status,
@@ -247,7 +286,8 @@ class ProviderConversion {
       );
     }
     const problem = issuerProblem(issuer, this.#context.secrets);
-    if (problem !== undefined) return this.#refuse('issuer', 'needs-operator', problem);
+    if (problem !== undefined)
+      return this.#refuse('issuer', 'needs-operator', problem);
     this.#configLine('issuer', {
       status: 'mapped',
       value: issuer,
@@ -260,7 +300,11 @@ class ProviderConversion {
   #clientId(): string | undefined {
     const clientId = this.#setting('clientId');
     if (clientId === undefined) {
-      return this.#refuse('clientId', 'needs-operator', 'The export names no client id.');
+      return this.#refuse(
+        'clientId',
+        'needs-operator',
+        'The export names no client id.'
+      );
     }
     if (holdsSecret(clientId, this.#context.secrets)) {
       return this.#refuse('clientId', 'needs-operator', HOLDS_SECRET);
@@ -284,7 +328,10 @@ class ProviderConversion {
 
   /** How QAuth signs in to the provider, with the lines of the client's secret. */
   #authentication():
-    | Pick<ProviderEntry, 'token_endpoint_auth_method' | 'token_endpoint_auth_signing_alg'>
+    | Pick<
+        ProviderEntry,
+        'token_endpoint_auth_method' | 'token_endpoint_auth_signing_alg'
+      >
     | undefined {
     const method = this.#setting('clientAuthMethod');
     const line = (finding: Omit<Finding, 'target'>) =>
@@ -297,7 +344,8 @@ class ProviderConversion {
       case undefined:
         line({
           status: 'mapped',
-          detail: 'Not set. Keycloak then uses `client_secret_post`, and so does realm.json.',
+          detail:
+            'Not set. Keycloak then uses `client_secret_post`, and so does realm.json.',
         });
         this.#secret();
         return { token_endpoint_auth_method: 'client_secret_post' };
@@ -320,7 +368,10 @@ class ProviderConversion {
           detail:
             'QAuth has no operation yet that makes the key for this, so nobody can sign in through the provider. Have the provider give the registration a client secret, and write `client_secret_basic` or `client_secret_post` here.',
         });
-        return { token_endpoint_auth_method: method, ...this.#assertionAlgorithm() };
+        return {
+          token_endpoint_auth_method: method,
+          ...this.#assertionAlgorithm(),
+        };
       }
       case 'client_secret_jwt':
         return this.#refuse(
@@ -338,11 +389,16 @@ class ProviderConversion {
     }
   }
 
-  #assertionAlgorithm(): Pick<ProviderEntry, 'token_endpoint_auth_signing_alg'> {
+  #assertionAlgorithm(): Pick<
+    ProviderEntry,
+    'token_endpoint_auth_signing_alg'
+  > {
     const name = 'clientAssertionSigningAlg';
     const given = this.#setting(name);
     if (given === undefined) return {};
-    const algorithm = IDENTITY_PROVIDER_ASSERTION_ALGORITHMS.find((known) => known === given);
+    const algorithm = IDENTITY_PROVIDER_ASSERTION_ALGORITHMS.find(
+      (known) => known === given
+    );
     const target = this.#target('token_endpoint_auth_signing_alg');
     this.#configLine(
       name,
@@ -355,7 +411,9 @@ class ProviderConversion {
           }
         : { status: 'mapped', value: given, target, detail: SAME }
     );
-    return algorithm === undefined ? {} : { token_endpoint_auth_signing_alg: algorithm };
+    return algorithm === undefined
+      ? {}
+      : { token_endpoint_auth_signing_alg: algorithm };
   }
 
   /** The client secret, which is in no file: the provider signs nobody in before an admin sets it. */
@@ -369,7 +427,10 @@ class ProviderConversion {
   #displayName(): string {
     const name = filled(this.#provider.displayName);
     const target = this.#target('display_name');
-    const shown = cut((name ?? '').replace(NOT_SHOWN, ' ').trim(), MAX_NAME_LENGTH).trim();
+    const shown = cut(
+      (name ?? '').replace(NOT_SHOWN, ' ').trim(),
+      MAX_NAME_LENGTH
+    ).trim();
     // As one line it may hold a secret that a line break parts in the export.
     const isSecret = [name, shown].some(
       (text) => text !== undefined && holdsSecret(text, this.#context.secrets)
@@ -399,7 +460,8 @@ class ProviderConversion {
   /** Its place on the sign-in page, and whether it is there. */
   #place(): Pick<ProviderEntry, 'order' | 'hidden'> {
     const given = guiOrderOf(this.#provider);
-    const order = given === undefined ? MAX_ORDER : Math.min(Math.max(given, 0), MAX_ORDER);
+    const order =
+      given === undefined ? MAX_ORDER : Math.min(Math.max(given, 0), MAX_ORDER);
     this.#configLineIfSet(
       'guiOrder',
       this.#setting('guiOrder') === undefined
@@ -445,7 +507,8 @@ class ProviderConversion {
         target,
         detail: `${rule} QAuth has no such rule, so realm.json has the provider off (\`enabled\`). ${before}`,
       };
-      if (name.startsWith('config.')) this.#configLine(name.slice('config.'.length), finding);
+      if (name.startsWith('config.'))
+        this.#configLine(name.slice('config.'.length), finding);
       else this.#memberLine(name, finding);
     }
     if (rules.some(({ name }) => name === 'config.filteredByClaim')) {
@@ -487,10 +550,16 @@ class ProviderConversion {
   #scopes(): string[] {
     const setting = this.#setting('defaultScope');
     const asked = [
-      ...new Set(['openid', ...(setting ?? '').split(/\s+/).filter((scope) => scope !== '')]),
+      ...new Set([
+        'openid',
+        ...(setting ?? '').split(/\s+/).filter((scope) => scope !== ''),
+      ]),
     ];
     const taken = asked
-      .filter((scope) => SCOPE_TOKEN.test(scope) && !holdsSecret(scope, this.#context.secrets))
+      .filter(
+        (scope) =>
+          SCOPE_TOKEN.test(scope) && !holdsSecret(scope, this.#context.secrets)
+      )
       .slice(0, MAX_SCOPES);
     const isWhole = taken.length === asked.length;
     this.#configLine('defaultScope', {
@@ -537,7 +606,8 @@ class ProviderConversion {
 }
 
 /** Where the docs list the provider plugins, with the package of each. */
-const PLUGINS_PAGE = 'https://docs.qauth.dev/operate/images/#qauths-provider-plugins';
+const PLUGINS_PAGE =
+  'https://docs.qauth.dev/operate/images/#qauths-provider-plugins';
 
 /** The finding for a provider that is not in the realm file because of its type, if so. */
 function typeFinding(providerId: string): Finding | undefined {
@@ -547,7 +617,8 @@ function typeFinding(providerId: string): Finding | undefined {
     return {
       status: 'unsupported',
       ...value,
-      detail: 'QAuth has no SAML. No issue adds it yet: ADR-018 puts it after 1.0.',
+      detail:
+        'QAuth has no SAML. No issue adds it yet: ADR-018 puts it after 1.0.',
     };
   }
   const issuer = knownIssuerOf(providerId);
@@ -569,7 +640,10 @@ function typeFinding(providerId: string): Finding | undefined {
 }
 
 /** The line of the client secret of a provider that is not in `realm.json`, when the export has one. */
-function secretLine(provider: KeycloakIdentityProvider, element: string): ReportLine[] {
+function secretLine(
+  provider: KeycloakIdentityProvider,
+  element: string
+): ReportLine[] {
   const state = secretState(provider.config?.['clientSecret']);
   if (state === 'absent') return [];
   return [
@@ -615,15 +689,23 @@ export function convertIdentityProviders(
   const context: ProviderContext = {
     realm,
     secrets,
-    isOrdered: (providers ?? []).some((provider) => guiOrderOf(provider) !== undefined),
+    isOrdered: (providers ?? []).some(
+      (provider) => guiOrderOf(provider) !== undefined
+    ),
   };
   const outcomes = new Map<string, ProviderOutcome>();
   const entries = new Map<string, ProviderEntry>();
 
   /** Convert `provider`: its lines, the one about it first. */
-  const convert = (provider: KeycloakIdentityProvider, element: string): readonly ReportLine[] => {
+  const convert = (
+    provider: KeycloakIdentityProvider,
+    element: string
+  ): readonly ReportLine[] => {
     const type = filled(provider.providerId) ?? '';
-    outcomes.set(provider.alias, PLUGIN_PROVIDERS.has(type) ? 'plugin' : 'left out');
+    outcomes.set(
+      provider.alias,
+      PLUGIN_PROVIDERS.has(type) ? 'plugin' : 'left out'
+    );
     const byType = typeFinding(type);
     if (byType !== undefined) {
       return [
@@ -634,16 +716,30 @@ export function convertIdentityProviders(
         ...secretLine(provider, element),
       ];
     }
-    const leftOut = (why: string, reasons: readonly ReportLine[] = []): ReportLine[] => [
-      { element, status: 'needs-operator', value: type, detail: `It is not in realm.json. ${why}` },
+    const leftOut = (
+      why: string,
+      reasons: readonly ReportLine[] = []
+    ): ReportLine[] => [
+      {
+        element,
+        status: 'needs-operator',
+        value: type,
+        detail: `It is not in realm.json. ${why}`,
+      },
       ...reasons,
       ...heldBackLines(provider, realm, element),
       ...secretLine(provider, element),
     ];
     const alias = aliases.get(provider.alias);
     const problem = entryProblem(provider.alias, alias, entries.size, secrets);
-    if (alias === undefined || problem !== undefined) return leftOut(problem ?? '');
-    const { entry, lines } = new ProviderConversion(provider, alias, element, context).convert();
+    if (alias === undefined || problem !== undefined)
+      return leftOut(problem ?? '');
+    const { entry, lines } = new ProviderConversion(
+      provider,
+      alias,
+      element,
+      context
+    ).convert();
     if (entry === undefined) return leftOut(SEE_REASONS, lines);
 
     outcomes.set(provider.alias, 'converted');
@@ -665,10 +761,19 @@ export function convertIdentityProviders(
   };
 
   for (const [index, provider] of (providers ?? []).entries()) {
-    ledger.addAll(MEMBER, convert(provider, elementNamed(MEMBER, provider.alias, index, secrets)));
+    ledger.addAll(
+      MEMBER,
+      convert(provider, elementNamed(MEMBER, provider.alias, index, secrets))
+    );
   }
 
-  const mappers = convertProviderMappers(realm, outcomes, fields, ledger, secrets);
+  const mappers = convertProviderMappers(
+    realm,
+    outcomes,
+    fields,
+    ledger,
+    secrets
+  );
   return [...entries].map(([alias, entry]) => {
     const own = mappers.get(alias) ?? [];
     return own.length === 0 ? entry : { ...entry, mappers: own };

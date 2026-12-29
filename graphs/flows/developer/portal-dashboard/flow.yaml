@@ -78,7 +78,7 @@ initial: browser
 states:
   browser:
     title: A browser at the developer portal
-    source: apps/developer-portal/src/node-entry.ts:85
+    source: apps/developer-portal/src/node-entry.ts:92
     on:
       OPEN_ROOT:
         target: checkingSession
@@ -118,7 +118,7 @@ states:
           source: apps/developer-portal/src/routes/index.tsx:12
         - target: dashboard_shown
           say: 'the developer is signed in: the gate lets the page through'
-          source: apps/developer-portal/src/routes/_authed.tsx:14
+          source: apps/developer-portal/src/routes/_authed.tsx:19
       FAIL.refused:
         target: sign_in_required.userinfo_refused
         say: 'the realm refuses the token, answers an error, or cannot be reached: it is read as no developer'
@@ -147,7 +147,7 @@ states:
       Under the portal's header, a greeting with the developer's address (or their subject when the realm names none)
       and one card for each tool: OAuth Clients, API Keys, Resource Servers, CIMD Validator and Token Inspector. A
       client's API keys are on the client's own page, so their card leads to the client list, as the clients' does.
-    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:65
+    source: apps/developer-portal/src/routes/_authed/dashboard.tsx:67
     response:
       status: 200
       headers:

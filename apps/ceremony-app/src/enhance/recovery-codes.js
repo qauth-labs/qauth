@@ -5,22 +5,32 @@
   if (!list || !form) return;
   const json = 'application/json';
   const shown = () => {
-    for (const el of document.querySelectorAll('[data-codes-unshown]')) el.hidden = true;
-    for (const el of document.querySelectorAll('[data-codes-shown]')) el.hidden = false;
+    for (const el of document.querySelectorAll('[data-codes-unshown]'))
+      el.hidden = true;
+    for (const el of document.querySelectorAll('[data-codes-shown]'))
+      el.hidden = false;
   };
   let url;
   // The set's codes: the step's personal data, which needs the flow cookie. This read takes them.
-  fetch(form.action.replace(/answer$/, 'personal'), { headers: { accept: json } })
+  fetch(form.action.replace(/answer$/, 'personal'), {
+    headers: { accept: json },
+  })
     .then(async (r) => {
       if (!r.ok) {
         // Another read took them (a download, another tab): say they were shown.
-        if (r.status == 410 && (await r.json()).code == 'already_shown') shown();
+        if (r.status == 410 && (await r.json()).code == 'already_shown')
+          shown();
         return;
       }
       const { step, data } = await r.json();
       const codes = (data[step] || {}).codes;
-      if (!Array.isArray(codes) || codes.some((code) => typeof code != 'string')) return;
-      for (const code of codes) list.appendChild(document.createElement('li')).textContent = code;
+      if (
+        !Array.isArray(codes) ||
+        codes.some((code) => typeof code != 'string')
+      )
+        return;
+      for (const code of codes)
+        list.appendChild(document.createElement('li')).textContent = code;
       list.parentElement.hidden = false;
       const text = codes.map((code) => `${code}\n`).join('');
       // The server keeps them no longer: the download is the codes read here.

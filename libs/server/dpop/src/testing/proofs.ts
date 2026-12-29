@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { CompactSign, type CryptoKey, exportJWK, generateKeyPair, type JWK } from 'jose';
+import {
+  CompactSign,
+  type CryptoKey,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+} from 'jose';
 
 import type { DpopReplayStore } from '../lib/replay-store';
 
@@ -21,7 +27,9 @@ export interface TestKey {
 
 /** A fresh key pair for `alg`. */
 export async function testKey(alg = 'ES256'): Promise<TestKey> {
-  const { privateKey, publicKey } = await generateKeyPair(alg, { extractable: true });
+  const { privateKey, publicKey } = await generateKeyPair(alg, {
+    extractable: true,
+  });
   return {
     alg,
     privateKey,
@@ -41,15 +49,21 @@ export interface ProofParts {
 export const TEST_METHOD = 'POST';
 export const TEST_URL = 'https://auth.example.com/oauth/token';
 
-function withoutUndefined(value: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(value).filter(([, member]) => member !== undefined));
+function withoutUndefined(
+  value: Record<string, unknown>
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, member]) => member !== undefined)
+  );
 }
 
 /**
  * A signed proof for {@link TEST_METHOD} {@link TEST_URL} at `iat`, with a
  * fresh `jti`, overridden by `header` and `claims`.
  */
-export async function signProof(parts: ProofParts & { readonly iat: number }): Promise<string> {
+export async function signProof(
+  parts: ProofParts & { readonly iat: number }
+): Promise<string> {
   const header = withoutUndefined({
     typ: 'dpop+jwt',
     alg: parts.key.alg,
@@ -74,7 +88,8 @@ export function rawJws(
   claims: unknown,
   signature = 'c2lnbmF0dXJl'
 ): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
   return `${encode(header)}.${encode(claims)}.${signature}`;
 }
 

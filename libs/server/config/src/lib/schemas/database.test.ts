@@ -11,7 +11,9 @@ const URL = 'postgresql://qauth:pw@localhost:5432/qauth';
 describe('databaseEnvSchema DB_MIGRATION_WAIT_MS', () => {
   const wait = (raw?: string) =>
     databaseEnvSchema.parse(
-      raw === undefined ? { DATABASE_URL: URL } : { DATABASE_URL: URL, DB_MIGRATION_WAIT_MS: raw }
+      raw === undefined
+        ? { DATABASE_URL: URL }
+        : { DATABASE_URL: URL, DB_MIGRATION_WAIT_MS: raw }
     ).DB_MIGRATION_WAIT_MS;
 
   it('defaults to 60 seconds', () => {
@@ -52,18 +54,25 @@ describe('databaseEnvSchema time limits', () => {
     ['DB_STATEMENT_TIMEOUT', 30_000],
     ['DB_LOCK_TIMEOUT', 10_000],
     ['DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT', 60_000],
-  ] as const)('%s takes 0 and what Postgres takes, and reads blank as unset', (name, unset) => {
-    expect(parse({ [name]: '0' })[name]).toBe(0);
-    expect(parse({ [name]: '2147483647' })[name]).toBe(2_147_483_647);
-    expect(parse({ [name]: ' ' })[name]).toBe(unset);
-    for (const raw of ['-1', '1.5', '2147483648', '30s']) {
-      expect(() => parse({ [name]: raw }), raw).toThrow();
+  ] as const)(
+    '%s takes 0 and what Postgres takes, and reads blank as unset',
+    (name, unset) => {
+      expect(parse({ [name]: '0' })[name]).toBe(0);
+      expect(parse({ [name]: '2147483647' })[name]).toBe(2_147_483_647);
+      expect(parse({ [name]: ' ' })[name]).toBe(unset);
+      for (const raw of ['-1', '1.5', '2147483648', '30s']) {
+        expect(() => parse({ [name]: raw }), raw).toThrow();
+      }
     }
-  });
+  );
 
   it('takes a name Postgres shows as it is', () => {
-    expect(parse({ DB_APPLICATION_NAME: 'qauth web 1' }).DB_APPLICATION_NAME).toBe('qauth web 1');
-    expect(parse({ DB_APPLICATION_NAME: '' }).DB_APPLICATION_NAME).toBe('qauth-auth-server');
+    expect(
+      parse({ DB_APPLICATION_NAME: 'qauth web 1' }).DB_APPLICATION_NAME
+    ).toBe('qauth web 1');
+    expect(parse({ DB_APPLICATION_NAME: '' }).DB_APPLICATION_NAME).toBe(
+      'qauth-auth-server'
+    );
     for (const raw of ['a'.repeat(64), 'qäuth', 'a\nb']) {
       expect(() => parse({ DB_APPLICATION_NAME: raw }), raw).toThrow();
     }

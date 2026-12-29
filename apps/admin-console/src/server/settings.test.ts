@@ -15,12 +15,16 @@ import {
 
 describe('checkSessionSecret', () => {
   it('takes a secret of 32 characters or more', () => {
-    expect(() => checkSessionSecret('s'.repeat(MIN_SESSION_SECRET_LENGTH))).not.toThrow();
+    expect(() =>
+      checkSessionSecret('s'.repeat(MIN_SESSION_SECRET_LENGTH))
+    ).not.toThrow();
     expect(() => checkSessionSecret('a'.repeat(64))).not.toThrow();
   });
 
   it('refuses a missing, blank or short secret, and never names its value', () => {
-    expect(() => checkSessionSecret(undefined)).toThrow(/ADMIN_CONSOLE_SESSION_SECRET is not set/);
+    expect(() => checkSessionSecret(undefined)).toThrow(
+      /ADMIN_CONSOLE_SESSION_SECRET is not set/
+    );
     expect(() => checkSessionSecret('   ')).toThrow(/is not set/);
     const short = 'short-secret-value';
     expect(() => checkSessionSecret(short)).toThrow(/is too short/);
@@ -57,7 +61,10 @@ const RAW: RawConsoleSettings = {
   adminApiUrl: 'https://admin-api.example/',
 };
 
-const read = (changes: Partial<RawConsoleSettings> = {}, file = JSON.stringify(KEY)) => {
+const read = (
+  changes: Partial<RawConsoleSettings> = {},
+  file = JSON.stringify(KEY)
+) => {
   const settings = readConsoleSettings({ ...RAW, ...changes }, () => file);
   if (settings === undefined) throw new Error('sign-in is not set up');
   return settings;
@@ -99,33 +106,52 @@ describe('readConsoleSettings', () => {
       })
     ).toBeUndefined();
     // The session secret is checked first, sign-in or not.
-    expect(() => readConsoleSettings({ ...none, sessionSecret: undefined }, () => '')).toThrow(
-      /ADMIN_CONSOLE_SESSION_SECRET is not set/
-    );
+    expect(() =>
+      readConsoleSettings({ ...none, sessionSecret: undefined }, () => '')
+    ).toThrow(/ADMIN_CONSOLE_SESSION_SECRET is not set/);
     // Some of them without the others is a mistake.
-    expect(() => readConsoleSettings({ ...none, issuer: RAW.issuer }, () => '')).toThrow(
-      /ADMIN_CONSOLE_URL is not set/
-    );
+    expect(() =>
+      readConsoleSettings({ ...none, issuer: RAW.issuer }, () => '')
+    ).toThrow(/ADMIN_CONSOLE_URL is not set/);
   });
 
   it('takes plain http on this machine alone', () => {
     expect(
-      read({ issuer: 'http://127.0.0.1:4451', publicUrl: 'http://localhost:4450' })
+      read({
+        issuer: 'http://127.0.0.1:4451',
+        publicUrl: 'http://localhost:4450',
+      })
     ).toMatchObject({
       issuer: 'http://127.0.0.1:4451',
       publicOrigin: 'http://localhost:4450',
     });
-    expect(() => read({ issuer: 'http://operator.example' })).toThrow(/must use https/);
-    expect(() => read({ adminApiUrl: 'http://10.0.0.5:8081' })).toThrow(/must use https/);
+    expect(() => read({ issuer: 'http://operator.example' })).toThrow(
+      /must use https/
+    );
+    expect(() => read({ adminApiUrl: 'http://10.0.0.5:8081' })).toThrow(
+      /must use https/
+    );
   });
 
   it('refuses a missing or malformed setting, naming it', () => {
-    expect(() => read({ issuer: undefined })).toThrow(/ADMIN_CONSOLE_ISSUER is not set/);
-    expect(() => read({ issuer: 'operator.example' })).toThrow(/ADMIN_CONSOLE_ISSUER is not a URL/);
-    expect(() => read({ issuer: 'https://user:pass@operator.example' })).toThrow(/no user/);
-    expect(() => read({ publicUrl: 'https://admin.example/console' })).toThrow(/with no path/);
-    expect(() => read({ realmId: 'operator' })).toThrow(/ADMIN_CONSOLE_REALM_ID/);
-    expect(() => read({ clientKeyFile: ' ' })).toThrow(/ADMIN_CONSOLE_CLIENT_KEY_FILE is not set/);
+    expect(() => read({ issuer: undefined })).toThrow(
+      /ADMIN_CONSOLE_ISSUER is not set/
+    );
+    expect(() => read({ issuer: 'operator.example' })).toThrow(
+      /ADMIN_CONSOLE_ISSUER is not a URL/
+    );
+    expect(() =>
+      read({ issuer: 'https://user:pass@operator.example' })
+    ).toThrow(/no user/);
+    expect(() => read({ publicUrl: 'https://admin.example/console' })).toThrow(
+      /with no path/
+    );
+    expect(() => read({ realmId: 'operator' })).toThrow(
+      /ADMIN_CONSOLE_REALM_ID/
+    );
+    expect(() => read({ clientKeyFile: ' ' })).toThrow(
+      /ADMIN_CONSOLE_CLIENT_KEY_FILE is not set/
+    );
     expect(() => read({ sessionSecret: 'short' })).toThrow(/is too short/);
   });
 
@@ -134,7 +160,9 @@ describe('readConsoleSettings', () => {
       readConsoleSettings(RAW, () => {
         throw new Error('EACCES: the content of /run/secrets');
       })
-    ).toThrow(/^ADMIN_CONSOLE_CLIENT_KEY_FILE names a file the console cannot read\.$/);
+    ).toThrow(
+      /^ADMIN_CONSOLE_CLIENT_KEY_FILE names a file the console cannot read\.$/
+    );
   });
 });
 
@@ -149,10 +177,16 @@ describe('parseClientKey', () => {
     for (const [text, problem] of [
       ['not json', /not JSON/],
       ['[]', /holds no JWK/],
-      [JSON.stringify({ kty: 'oct', k: 'c2VjcmV0' }), /not an EC, OKP or RSA key/],
+      [
+        JSON.stringify({ kty: 'oct', k: 'c2VjcmV0' }),
+        /not an EC, OKP or RSA key/,
+      ],
       [JSON.stringify(publicKey), /no private part/],
       [JSON.stringify({ ...KEY, alg: undefined }), /no alg/],
-      [JSON.stringify({ ...KEY, alg: 'HS256' }), /no alg, or one a client assertion/],
+      [
+        JSON.stringify({ ...KEY, alg: 'HS256' }),
+        /no alg, or one a client assertion/,
+      ],
     ] as const) {
       expect(() => parseClientKey(text)).toThrow(problem);
       try {
@@ -173,17 +207,16 @@ describe('parseTrustProxy', () => {
   });
 
   it('refuses true and a hop count', () => {
-    expect(() => parseTrustProxy('true')).toThrow(/ADMIN_CONSOLE_TRUST_PROXY=true/);
+    expect(() => parseTrustProxy('true')).toThrow(
+      /ADMIN_CONSOLE_TRUST_PROXY=true/
+    );
     expect(() => parseTrustProxy('1')).toThrow(/not a hop count/);
   });
 
   it('takes single addresses, in the form srvx compares', () => {
-    expect(parseTrustProxy('10.0.4.12, ::1,2001:DB8:0:0::7, ::ffff:192.0.2.5')).toEqual([
-      '10.0.4.12',
-      '::1',
-      '2001:db8::7',
-      '192.0.2.5',
-    ]);
+    expect(
+      parseTrustProxy('10.0.4.12, ::1,2001:DB8:0:0::7, ::ffff:192.0.2.5')
+    ).toEqual(['10.0.4.12', '::1', '2001:db8::7', '192.0.2.5']);
     expect(parseTrustProxy('::ffff:7f00:1')).toEqual(['127.0.0.1']);
   });
 

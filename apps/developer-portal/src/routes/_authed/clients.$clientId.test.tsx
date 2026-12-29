@@ -35,11 +35,14 @@ vi.mock('../../server/actions/client-sessions', () => ({
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     useRouter: vi.fn(() => ({ navigate: vi.fn() })),
-    Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+    Link: ({ children }: { children: React.ReactNode }) => (
+      <span>{children}</span>
+    ),
   };
 });
 
@@ -48,7 +51,9 @@ import { Route } from './clients.$clientId';
 // Route.useParams() reads the route id; stub it to return our test param.
 vi.spyOn(Route, 'useParams').mockReturnValue({ clientId: 'row-1' } as never);
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 describe('ClientDetailsPage', () => {
   it('renders a loading state and a back link before data resolves', () => {

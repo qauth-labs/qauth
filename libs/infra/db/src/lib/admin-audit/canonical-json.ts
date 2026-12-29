@@ -18,11 +18,14 @@
  */
 
 /** A lone UTF-16 surrogate: not well-formed Unicode, refused by I-JSON. */
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 function serializeString(value: string, path: string): string {
   if (LONE_SURROGATE.test(value)) {
-    throw new TypeError(`canonicalizeJson: lone surrogate in a string at ${path}`);
+    throw new TypeError(
+      `canonicalizeJson: lone surrogate in a string at ${path}`
+    );
   }
   // ECMAScript's string serialization is the one RFC 8785 §3.2.2.2 specifies.
   return JSON.stringify(value);
@@ -40,7 +43,9 @@ function serialize(value: unknown, path: string): string {
       return value ? 'true' : 'false';
     case 'number':
       if (!Number.isFinite(value)) {
-        throw new TypeError(`canonicalizeJson: ${value} at ${path} is not a JSON number`);
+        throw new TypeError(
+          `canonicalizeJson: ${value} at ${path} is not a JSON number`
+        );
       }
       // Number::toString, as RFC 8785 §3.2.2.3 specifies; -0 becomes "0".
       return JSON.stringify(value);
@@ -67,11 +72,16 @@ function serialize(value: unknown, path: string): string {
       const members = Object.keys(value)
         .filter((key) => value[key] !== undefined)
         .sort()
-        .map((key) => `${serializeString(key, path)}:${serialize(value[key], `${path}.${key}`)}`);
+        .map(
+          (key) =>
+            `${serializeString(key, path)}:${serialize(value[key], `${path}.${key}`)}`
+        );
       return `{${members.join(',')}}`;
     }
     default:
-      throw new TypeError(`canonicalizeJson: ${path} is a ${typeof value}, not a JSON value`);
+      throw new TypeError(
+        `canonicalizeJson: ${path} is a ${typeof value}, not a JSON value`
+      );
   }
 }
 

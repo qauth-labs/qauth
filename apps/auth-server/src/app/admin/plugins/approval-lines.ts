@@ -51,7 +51,9 @@ export function pluginApprovalState(
     type: plugin.type,
     enabled: state.enabled,
     config: withoutConfigMembers(state.config, plugin.secretPaths),
-    secretsSet: plugin.secretPaths.filter((path) => Object.hasOwn(state.secrets, path)),
+    secretsSet: plugin.secretPaths.filter((path) =>
+      Object.hasOwn(state.secrets, path)
+    ),
     mismatch: state.mismatch,
     version: state.version,
   };
@@ -75,7 +77,8 @@ const json = (value: unknown): string => JSON.stringify(value) ?? 'null';
 function wholeLines(label: string, text: string): RenderedField[] {
   const parts = lineParts(text);
   return parts.map((value, index) => ({
-    label: parts.length === 1 ? label : `${label} (${index + 1}/${parts.length})`,
+    label:
+      parts.length === 1 ? label : `${label} (${index + 1}/${parts.length})`,
     value,
   }));
 }
@@ -105,7 +108,9 @@ function configLines(
 ): RenderedField[] {
   const fields: RenderedField[] = [];
   const kept: string[] = [];
-  for (const member of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
+  for (const member of [
+    ...new Set([...Object.keys(before), ...Object.keys(after)]),
+  ].sort()) {
     const label = `config.${member}`;
     if (!Object.hasOwn(after, member)) {
       fields.push(...wholeLines(`${label} removed`, json(before[member])));
@@ -116,20 +121,29 @@ function configLines(
     } else {
       const was = json(before[member]);
       const now = json(after[member]);
-      if (fitsLine(was) && fitsLine(now)) fields.push({ label, before: was, value: now });
+      if (fitsLine(was) && fitsLine(now))
+        fields.push({ label, before: was, value: now });
       else {
-        fields.push(...wholeLines(`${label} before`, was), ...wholeLines(`${label} after`, now));
+        fields.push(
+          ...wholeLines(`${label} before`, was),
+          ...wholeLines(`${label} after`, now)
+        );
       }
     }
   }
   if (kept.length > 0) {
-    fields.push(...wholeLines('config members kept as they are', kept.join(', ')));
+    fields.push(
+      ...wholeLines('config members kept as they are', kept.join(', '))
+    );
   }
   return fields;
 }
 
 /** The lines of a configure (`plugins.update`) of `body` over `state`. */
-export function pluginUpdateLines(state: PluginApprovalState, body: unknown): PluginChangeLines {
+export function pluginUpdateLines(
+  state: PluginApprovalState,
+  body: unknown
+): PluginChangeLines {
   const { version, config, secrets } = recordOf(body);
   const changes = recordOf(secrets);
   const isSet = (path: string) => state.secretsSet.includes(path);
@@ -146,24 +160,34 @@ export function pluginUpdateLines(state: PluginApprovalState, body: unknown): Pl
   for (const [path, value] of Object.entries(changes)) {
     fields.push({
       label: `secret ${path}`,
-      value: value === null ? 'cleared' : 'set to a new sealed value (not shown)',
+      value:
+        value === null ? 'cleared' : 'set to a new sealed value (not shown)',
       before: isSet(path) ? 'set (not shown)' : 'not set',
     });
   }
   const kept = state.secretsSet.filter((path) => !Object.hasOwn(changes, path));
-  if (kept.length > 0) fields.push(...wholeLines('secrets kept', kept.join(', ')));
+  if (kept.length > 0)
+    fields.push(...wholeLines('secrets kept', kept.join(', ')));
   return checked(fields);
 }
 
 /** The lines of an enable (`plugins.enable`): all it turns on. */
-export function pluginEnableLines(state: PluginApprovalState, body: unknown): PluginChangeLines {
+export function pluginEnableLines(
+  state: PluginApprovalState,
+  body: unknown
+): PluginChangeLines {
   return checked([
-    { label: 'acts on the state of version', value: json(recordOf(body)['version']) },
+    {
+      label: 'acts on the state of version',
+      value: json(recordOf(body)['version']),
+    },
     ...wholeLines('package', state.package),
     ...wholeLines('type', state.type),
     ...Object.keys(state.config)
       .sort()
-      .flatMap((member) => wholeLines(`config.${member}`, json(state.config[member]))),
+      .flatMap((member) =>
+        wholeLines(`config.${member}`, json(state.config[member]))
+      ),
     ...wholeLines('secrets set', state.secretsSet.join(', ') || 'none'),
   ]);
 }

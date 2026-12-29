@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 // The helpers' modules read the environment at import; these rules read none of it.
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
-import { type AddressChangeDependencies, startAddressChange } from './account-addresses';
+import {
+  type AddressChangeDependencies,
+  startAddressChange,
+} from './account-addresses';
 import type { RealmRow } from './request-realm';
 
 /**
@@ -35,10 +38,15 @@ interface Trace {
 }
 
 /** Start a change to {@link NEW_ADDRESS}, whose password credential is `holder`'s. */
-async function startWith(holder: { readonly userId: string } | undefined): Promise<Trace> {
+async function startWith(
+  holder: { readonly userId: string } | undefined
+): Promise<Trace> {
   const steps: string[] = [];
   /** A step that answers only on a later turn, as a store does. */
-  const step = <Args extends unknown[], Result>(name: string, answer: (...args: Args) => Result) =>
+  const step = <Args extends unknown[], Result>(
+    name: string,
+    answer: (...args: Args) => Result
+  ) =>
     vi.fn(async (...args: Args): Promise<Result> => {
       steps.push(name);
       await new Promise((resolve) => setImmediate(resolve));
@@ -71,7 +79,10 @@ async function startWith(holder: { readonly userId: string } | undefined): Promi
     redis: { eval: redisEval, get: step('read the answers left', () => null) },
   } as unknown as FastifyInstance;
 
-  const sendCode = step('ask the send caps', () => ({ kind: 'accepted', passUsed: false }));
+  const sendCode = step('ask the send caps', () => ({
+    kind: 'accepted',
+    passUsed: false,
+  }));
   // Only a taken address has one.
   const addressChangeTaken = vi.fn();
   const deps = {
@@ -91,7 +102,12 @@ async function startWith(holder: { readonly userId: string } | undefined): Promi
     unknown,
     { mail?: unknown; countQuiet?: unknown },
   ];
-  const [, , , held] = redisEval.mock.calls[0] as unknown as [string, number, string, string];
+  const [, , , held] = redisEval.mock.calls[0] as unknown as [
+    string,
+    number,
+    string,
+    string,
+  ];
   return {
     steps,
     answer,
@@ -124,14 +140,28 @@ describe('startAddressChange — a taken address costs what a free one does (#69
     const free = await startWith(undefined);
     const taken = await startWith({ userId: 'user-2' });
 
-    expect(free.codeMail).toMatchObject({ template: 'code', purpose: 'confirm_address' });
+    expect(free.codeMail).toMatchObject({
+      template: 'code',
+      purpose: 'confirm_address',
+    });
     expect(free.addressChangeTaken).not.toHaveBeenCalled();
-    expect(free.held).toMatchObject({ address: NEW_ADDRESS, from: OWN_ADDRESS, taken: false });
+    expect(free.held).toMatchObject({
+      address: NEW_ADDRESS,
+      from: OWN_ADDRESS,
+      taken: false,
+    });
 
     expect(taken.codeMail).toBeUndefined();
-    expect(taken.addressChangeTaken).toHaveBeenCalledExactlyOnceWith(REALM, NEW_ADDRESS);
+    expect(taken.addressChangeTaken).toHaveBeenCalledExactlyOnceWith(
+      REALM,
+      NEW_ADDRESS
+    );
     // Either way a quietly dropped start counts on the account's own limit.
     expect([free.countQuiet, taken.countQuiet]).toEqual([true, true]);
-    expect(taken.held).toMatchObject({ address: NEW_ADDRESS, from: OWN_ADDRESS, taken: true });
+    expect(taken.held).toMatchObject({
+      address: NEW_ADDRESS,
+      from: OWN_ADDRESS,
+      taken: true,
+    });
   });
 });

@@ -110,7 +110,10 @@ export interface FakeUsers {
   /** Whether the realm holds the account. */
   exists(realmId: string, userId: string): boolean;
   /** The account's attributes, by key, as a token mapper reads them (#704); `undefined` for none. */
-  attributesOf(realmId: string, userId: string): Readonly<Record<string, string>> | undefined;
+  attributesOf(
+    realmId: string,
+    userId: string
+  ): Readonly<Record<string, string>> | undefined;
   /**
    * Require `action` of the account, as a group's required-action job asks it of one member
    * (#700): `added`, `pending` when it owed the action already, or `skipped` for a service
@@ -125,7 +128,10 @@ export interface FakeUsers {
   /** Every live session of the realm, newest first (#1510). */
   liveSessions(realmId: string): readonly FakeLiveSession[];
   /** End the realm's live sessions used since `since`, or every one: those that ended (#1510). */
-  endSessions(realmId: string, since: string | null): readonly FakeLiveSession[];
+  endSessions(
+    realmId: string,
+    since: string | null
+  ): readonly FakeLiveSession[];
 }
 
 /** Who asked for a required action, as the admin API names an admin (#700). */
@@ -180,7 +186,10 @@ export interface FakeProfileField {
 }
 
 /** The sources of a profile value (#697): the person's, and an admin's. */
-const PROFILE_SOURCES = { user: 'self_reported', admin: 'admin_reported' } as const;
+const PROFILE_SOURCES = {
+  user: 'self_reported',
+  admin: 'admin_reported',
+} as const;
 /** The source of a profile value a user import brought (#1343). */
 const IMPORTED_SOURCE = 'imported';
 
@@ -217,11 +226,13 @@ export const GRACE_SESSION_ID = 'e3000000-0000-4000-8000-000000000001';
 export const GRACE_LOGOUT_SESSION_ID = 'e3000000-0000-4000-8000-000000000002';
 /** Grace's consents (#699): to an app an admin registered, and to one nothing verified. */
 export const GRACE_CONSENT_ID = 'e4000000-0000-4000-8000-000000000001';
-export const GRACE_UNVERIFIED_CONSENT_ID = 'e4000000-0000-4000-8000-000000000002';
+export const GRACE_UNVERIFIED_CONSENT_ID =
+  'e4000000-0000-4000-8000-000000000002';
 /** Christine's session and consents (#699): the end-to-end check revokes the first consent. */
 export const CHRISTINE_SESSION_ID = 'e3000000-0000-4000-8000-000000000013';
 export const CHRISTINE_CONSENT_ID = 'e4000000-0000-4000-8000-000000000013';
-export const CHRISTINE_OTHER_CONSENT_ID = 'e4000000-0000-4000-8000-000000000014';
+export const CHRISTINE_OTHER_CONSENT_ID =
+  'e4000000-0000-4000-8000-000000000014';
 /** Annie's session and consent (#699). */
 export const ANNIE_SESSION_ID = 'e3000000-0000-4000-8000-000000000012';
 export const ANNIE_CONSENT_ID = 'e4000000-0000-4000-8000-000000000012';
@@ -235,7 +246,11 @@ const INVITATION_MS = 72 * 3600 * 1000;
 const COPIED_LINK_MINUTES = { default: 60, min: 5, max: 1440 } as const;
 
 /** The provider types that are no linked account: the rest are upstream or wallet links. */
-const NOT_LINKED_TYPES: ReadonlySet<string> = new Set(['password', 'webauthn', 'totp']);
+const NOT_LINKED_TYPES: ReadonlySet<string> = new Set([
+  'password',
+  'webauthn',
+  'totp',
+]);
 
 /** An enterprise ID-JAG subject's link type: `oidc_` and the issuer's URL. */
 const ID_JAG_TYPE = /^oidc_https?:\/\//;
@@ -334,7 +349,9 @@ const DECLARED_CLIENT: FakeClient = {
 };
 
 /** The upstream providers' button names the fake's realms set. */
-const PROVIDER_NAMES: Readonly<Record<string, string>> = { 'oidc_acme-sso': 'Acme SSO' };
+const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  'oidc_acme-sso': 'Acme SSO',
+};
 
 /** An address as the fake takes one: one `@`, something on each side. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -343,21 +360,37 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0003' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0003',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 /** The accounts, seeded with fixed dates. */
 export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   const { operatorRealmId, tenantRealmId } = options;
   const SEEDED = '2026-11-01T00:00:00.000Z';
-  const person = (fields: Partial<FakeUser> & Pick<FakeUser, 'id' | 'realmId'>): FakeUser => ({
+  const person = (
+    fields: Partial<FakeUser> & Pick<FakeUser, 'id' | 'realmId'>
+  ): FakeUser => ({
     enabled: true,
     firstName: null,
     lastName: null,
@@ -485,7 +518,11 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         },
       ],
     }),
-    person({ id: SERVICE_ACCOUNT_USER_ID, realmId: operatorRealmId, serviceAccount: true }),
+    person({
+      id: SERVICE_ACCOUNT_USER_ID,
+      realmId: operatorRealmId,
+      serviceAccount: true,
+    }),
     person({
       id: MARY_USER_ID,
       realmId: tenantRealmId,
@@ -643,7 +680,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           signedInAt: '2026-11-21T07:00:00.000Z',
           methods: ['hwk', 'user'],
           assuranceLevel: 'substantial',
-          clients: [{ ...PAGES_CLIENT, firstSeenAt: '2026-11-21T07:01:00.000Z' }],
+          clients: [
+            { ...PAGES_CLIENT, firstSeenAt: '2026-11-21T07:01:00.000Z' },
+          ],
         }),
       ],
     ],
@@ -652,7 +691,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       [
         session(CHRISTINE_SESSION_ID, {
           signedInAt: '2026-11-22T13:00:00.000Z',
-          clients: [{ ...NOTES_CLIENT, firstSeenAt: '2026-11-22T13:01:00.000Z' }],
+          clients: [
+            { ...NOTES_CLIENT, firstSeenAt: '2026-11-22T13:01:00.000Z' },
+          ],
         }),
       ],
     ],
@@ -750,7 +791,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   function linkedAccountsOf(user: FakeUser): Record<string, unknown>[] {
     return user.credentials
       .filter(
-        (credential) => !NOT_LINKED_TYPES.has(credential.type) && !ID_JAG_TYPE.test(credential.type)
+        (credential) =>
+          !NOT_LINKED_TYPES.has(credential.type) &&
+          !ID_JAG_TYPE.test(credential.type)
       )
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((credential) => ({
@@ -767,7 +810,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   /** One page of `items`, at the offset `cursor` names, as the admin API pages a list. */
   function pageOf(items: readonly unknown[], query: URLSearchParams): Response {
     const limit = Number(query.get('limit') ?? '50');
-    const offset = Number(/^o:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0');
+    const offset = Number(
+      /^o:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0'
+    );
     return json(200, {
       items: items.slice(offset, offset + limit),
       nextCursor: offset + limit < items.length ? `o:${offset + limit}` : null,
@@ -778,7 +823,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   const emptyBody = (body: unknown) =>
     body === undefined ||
     body === null ||
-    (typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 0);
+    (typeof body === 'object' &&
+      !Array.isArray(body) &&
+      Object.keys(body).length === 0);
 
   const etagOf = (user: FakeUser) => `"user-${user.id}-${user.version}"`;
 
@@ -808,13 +855,18 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     return options.profileFields(user.realmId).map((field) => {
       const held = (source: string) =>
         user.attributes.find(
-          (attribute) => attribute.key === field.name && attribute.source === source
+          (attribute) =>
+            attribute.key === field.name && attribute.source === source
         );
       const row =
         held(PROFILE_SOURCES[field.editor]) ??
         held(PROFILE_SOURCES[field.editor === 'user' ? 'admin' : 'user']) ??
         held(IMPORTED_SOURCE);
-      return { ...field, value: row?.value ?? null, source: row?.source ?? null };
+      return {
+        ...field,
+        value: row?.value ?? null,
+        source: row?.source ?? null,
+      };
     });
   }
 
@@ -834,8 +886,15 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
    * characters, or a required field emptied is refused 422, and the change is all or nothing. The
    * fake keeps to those rules: a screen checks the rest first.
    */
-  function profileRefusal(user: FakeUser, change: unknown): Response | undefined {
-    if (typeof change !== 'object' || change === null || Array.isArray(change)) {
+  function profileRefusal(
+    user: FakeUser,
+    change: unknown
+  ): Response | undefined {
+    if (
+      typeof change !== 'object' ||
+      change === null ||
+      Array.isArray(change)
+    ) {
       return problem(400, 'invalid_request', 'Bad Request');
     }
     const fields = options.profileFields(user.realmId);
@@ -846,13 +905,17 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         field.editor !== 'admin' ||
         (value !== null && (typeof value !== 'string' || value.length > 255)) ||
         (value === null && field.required);
-      if (refused) return problem(422, 'unprocessable_content', 'Unprocessable Content');
+      if (refused)
+        return problem(422, 'unprocessable_content', 'Unprocessable Content');
     }
     return undefined;
   }
 
   /** Store the profile values of a change {@link profileRefusal} took, each under an admin's source. */
-  function changeProfile(user: FakeUser, change: Readonly<Record<string, string | null>>): void {
+  function changeProfile(
+    user: FakeUser,
+    change: Readonly<Record<string, string | null>>
+  ): void {
     for (const [name, value] of Object.entries(change)) {
       const others = user.attributes.filter(
         (attribute) =>
@@ -887,24 +950,30 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         user.invitation?.address ?? null,
       ];
       const found =
-        user.id === q || texts.some((text) => text !== null && text.toLowerCase().includes(q));
+        user.id === q ||
+        texts.some((text) => text !== null && text.toLowerCase().includes(q));
       if (!found) return false;
     }
     const enabled = query.get('enabled');
     if (enabled !== null && String(user.enabled) !== enabled) return false;
     const type = query.get('credentialType');
-    if (type !== null && !user.credentials.some((credential) => credential.type === type)) {
+    if (
+      type !== null &&
+      !user.credentials.some((credential) => credential.type === type)
+    ) {
       return false;
     }
     const role = query.get('role');
-    if (role !== null && !options.rolesGroups().holdsDirectly(user.id, role)) return false;
+    if (role !== null && !options.rolesGroups().holdsDirectly(user.id, role))
+      return false;
     const attribute = query.get('attribute');
     const attributeValue = query.get('attributeValue');
     if (
       attribute !== null &&
       !user.attributes.some(
         (held) =>
-          held.key === attribute && (attributeValue === null || held.value === attributeValue)
+          held.key === attribute &&
+          (attributeValue === null || held.value === attributeValue)
       )
     ) {
       return false;
@@ -918,11 +987,19 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     const createdBefore = at('createdBefore');
     if (createdAfter !== null && created < createdAfter) return false;
     if (createdBefore !== null && created >= createdBefore) return false;
-    const signedIn = user.lastSignInAt === null ? null : Date.parse(user.lastSignInAt);
+    const signedIn =
+      user.lastSignInAt === null ? null : Date.parse(user.lastSignInAt);
     const signedInAfter = at('lastSignInAfter');
     const signedInBefore = at('lastSignInBefore');
-    if (signedInAfter !== null && (signedIn === null || signedIn < signedInAfter)) return false;
-    if (signedInBefore !== null && (signedIn === null || signedIn >= signedInBefore)) {
+    if (
+      signedInAfter !== null &&
+      (signedIn === null || signedIn < signedInAfter)
+    )
+      return false;
+    if (
+      signedInBefore !== null &&
+      (signedIn === null || signedIn >= signedInBefore)
+    ) {
       return false;
     }
     return true;
@@ -930,15 +1007,22 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
 
   /** The account's contact address: its password's, else the one its link went to. */
   const contactOf = (user: FakeUser): string | null =>
-    user.credentials.find((credential) => credential.type === 'password')?.identifier ??
+    user.credentials.find((credential) => credential.type === 'password')
+      ?.identifier ??
     user.invitation?.address ??
     null;
 
   /** A new link of `user`'s, replacing any earlier one; a mailed one recorded, never its token. */
-  function newLink(user: FakeUser, delivery: 'mail' | 'copy', minutes: number): void {
+  function newLink(
+    user: FakeUser,
+    delivery: 'mail' | 'copy',
+    minutes: number
+  ): void {
     const now = Date.now();
     const address = contactOf(user);
-    const password = user.credentials.some((credential) => credential.type === 'password');
+    const password = user.credentials.some(
+      (credential) => credential.type === 'password'
+    );
     user.invitation = {
       // The contact address of an account with no password; a password's is its own.
       address: password ? null : address,
@@ -961,7 +1045,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   /** Whether `If-Match` names the account as it stands: its ETag, or `*`. */
   function ifMatch(headers: Headers, user: FakeUser): Response | undefined {
     const value = headers.get('if-match');
-    if (value === null) return problem(428, 'precondition_required', 'Precondition Required');
+    if (value === null)
+      return problem(428, 'precondition_required', 'Precondition Required');
     if (value !== '*' && value !== etagOf(user)) {
       return problem(412, 'precondition_failed', 'Precondition Failed');
     }
@@ -977,7 +1062,10 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     query: URLSearchParams
   ): AdministrationRoute | undefined {
     const [resource, id, sub, subId] = rest;
-    const write = (operation: string, run: () => Response): AdministrationRoute => ({
+    const write = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -992,7 +1080,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     ): AdministrationRoute => ({
       operation,
       security: true,
-      params: credentialId === undefined ? { userId } : { userId, credentialId },
+      params:
+        credentialId === undefined ? { userId } : { userId, credentialId },
       title: SECURITY_TITLES[operation] ?? operation,
       run,
     });
@@ -1001,14 +1090,17 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     if (id === undefined && method === 'GET') {
       return write('users.list', () => {
         const limit = Number(query.get('limit') ?? '50');
-        const offset = Number(/^o:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0');
+        const offset = Number(
+          /^o:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0'
+        );
         const found = users
           .filter((user) => user.realmId === realmId && matches(user, query))
           .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
         const page = found.slice(offset, offset + limit);
         return json(200, {
           items: page.map(summary),
-          nextCursor: offset + limit < found.length ? `o:${offset + limit}` : null,
+          nextCursor:
+            offset + limit < found.length ? `o:${offset + limit}` : null,
         });
       });
     }
@@ -1017,11 +1109,15 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         const request = (body ?? {}) as Record<string, unknown>;
         const { firstName, lastName, email } = request;
         const name = (value: unknown) =>
-          value === undefined || (typeof value === 'string' && value.length <= 255);
+          value === undefined ||
+          (typeof value === 'string' && value.length <= 255);
         if (!name(firstName) || !name(lastName)) {
           return problem(400, 'invalid_request', 'Bad Request');
         }
-        if (email !== undefined && (typeof email !== 'string' || !EMAIL.test(email))) {
+        if (
+          email !== undefined &&
+          (typeof email !== 'string' || !EMAIL.test(email))
+        ) {
           return problem(400, 'invalid_request', 'Bad Request');
         }
         const now = new Date();
@@ -1045,7 +1141,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
                   address,
                   delivery: 'mail',
                   createdAt: now.toISOString(),
-                  expiresAt: new Date(now.getTime() + INVITATION_MS).toISOString(),
+                  expiresAt: new Date(
+                    now.getTime() + INVITATION_MS
+                  ).toISOString(),
                   usedAt: null,
                 },
           attributes: [],
@@ -1056,12 +1154,15 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         users.push(user);
         // A new account joins the realm's default groups, as the admin API adds it.
         options.rolesGroups().joinDefaultGroups(realmId, user.id);
-        if (address !== null) mails.push({ realmId, userId: user.id, to: address });
+        if (address !== null)
+          mails.push({ realmId, userId: user.id, to: address });
         return json(201, summary(user), { etag: etagOf(user) });
       });
     }
     if (id === undefined) return undefined;
-    const user = users.find((candidate) => candidate.id === id && candidate.realmId === realmId);
+    const user = users.find(
+      (candidate) => candidate.id === id && candidate.realmId === realmId
+    );
     const missing = () => problem(404, 'not_found', 'Not Found');
     if (sub === undefined && method === 'GET') {
       return write('users.get', () =>
@@ -1075,7 +1176,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         if (user === undefined) return missing();
         const refused = ifMatch(headers, user);
         if (refused !== undefined) return refused;
-        if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
+        if (user.serviceAccount)
+          return problem(409, 'service_account', 'Conflict');
         const patch = (body ?? {}) as Record<string, unknown>;
         const refusedProfile = Object.hasOwn(patch, 'profile')
           ? profileRefusal(user, patch['profile'])
@@ -1084,13 +1186,19 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         for (const member of ['firstName', 'lastName'] as const) {
           if (!Object.hasOwn(patch, member)) continue;
           const value = patch[member];
-          if (value !== null && (typeof value !== 'string' || value.length > 255)) {
+          if (
+            value !== null &&
+            (typeof value !== 'string' || value.length > 255)
+          ) {
             return problem(400, 'invalid_request', 'Bad Request');
           }
           user[member] = value as string | null;
         }
         if (Object.hasOwn(patch, 'profile')) {
-          changeProfile(user, patch['profile'] as Record<string, string | null>);
+          changeProfile(
+            user,
+            patch['profile'] as Record<string, string | null>
+          );
         }
         user.version += 1;
         user.updatedAt = new Date().toISOString();
@@ -1102,9 +1210,11 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         if (user === undefined) return missing();
         const refused = ifMatch(headers, user);
         if (refused !== undefined) return refused;
-        if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
+        if (user.serviceAccount)
+          return problem(409, 'service_account', 'Conflict');
         if (user.admin) return problem(409, 'admin_account', 'Conflict');
-        if (!user.enabled) return json(200, summary(user), { etag: etagOf(user) });
+        if (!user.enabled)
+          return json(200, summary(user), { etag: etagOf(user) });
         user.enabled = false;
         user.version += 1;
         user.updatedAt = new Date().toISOString();
@@ -1117,7 +1227,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         if (user === undefined) return missing();
         const refused = ifMatch(headers, user);
         if (refused !== undefined) return refused;
-        if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
+        if (user.serviceAccount)
+          return problem(409, 'service_account', 'Conflict');
         if (user.admin) return problem(409, 'admin_account', 'Conflict');
         if (!user.enabled) {
           user.enabled = true;
@@ -1132,7 +1243,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         if (user === undefined) return new Response(null, { status: 204 });
         const refused = ifMatch(headers, user);
         if (refused !== undefined) return refused;
-        if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
+        if (user.serviceAccount)
+          return problem(409, 'service_account', 'Conflict');
         if (user.admin) return problem(409, 'admin_account', 'Conflict');
         users.splice(users.indexOf(user), 1);
         options.rolesGroups().forget(user.id);
@@ -1140,7 +1252,18 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       });
     }
     return (
-      dataRoute(method, sub, subId, id, user, body, headers, query, write, security) ??
+      dataRoute(
+        method,
+        sub,
+        subId,
+        id,
+        user,
+        body,
+        headers,
+        query,
+        write,
+        security
+      ) ??
       credentialRoute(method, sub, subId, id, user, body, headers, security)
     );
   }
@@ -1161,7 +1284,11 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     headers: Headers,
     query: URLSearchParams,
     write: (operation: string, run: () => Response) => AdministrationRoute,
-    security: (operation: string, userId: string, run: () => Response) => AdministrationRoute
+    security: (
+      operation: string,
+      userId: string,
+      run: () => Response
+    ) => AdministrationRoute
   ): AdministrationRoute | undefined {
     const missing = () => problem(404, 'not_found', 'Not Found');
     const held = <T>(map: Map<string, T[]>): T[] => {
@@ -1179,7 +1306,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     if (sub === 'sessions' && subId === 'revoke-all' && method === 'POST') {
       const check = () => {
         if (user === undefined) return missing();
-        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        if (!emptyBody(body))
+          return problem(400, 'invalid_request', 'Bad Request');
         return ifMatch(headers, user);
       };
       return {
@@ -1197,9 +1325,11 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     if (sub === 'sessions' && subId !== undefined && method === 'DELETE') {
       return write('users.sessions.delete', () => {
         if (user === undefined) return missing();
-        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        if (!emptyBody(body))
+          return problem(400, 'invalid_request', 'Bad Request');
         // An admin is signed out by the security operation alone.
-        if (user.admin) return problem(409, 'administrator_sessions', 'Conflict');
+        if (user.admin)
+          return problem(409, 'administrator_sessions', 'Conflict');
         const live = held(sessions);
         const index = live.findIndex((entry) => entry.sessionId === subId);
         if (index === -1) return missing();
@@ -1215,8 +1345,10 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     if (sub === 'consents' && subId !== undefined && method === 'DELETE') {
       return write('users.consents.delete', () => {
         if (user === undefined) return missing();
-        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
-        if (user.admin) return problem(409, 'administrator_sessions', 'Conflict');
+        if (!emptyBody(body))
+          return problem(400, 'invalid_request', 'Bad Request');
+        if (user.admin)
+          return problem(409, 'administrator_sessions', 'Conflict');
         const active = held(consents);
         const index = active.findIndex((entry) => entry.id === subId);
         if (index === -1) return missing();
@@ -1229,7 +1361,11 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         user === undefined ? missing() : pageOf(held(requiredActions), query)
       );
     }
-    if (sub === 'required-actions' && subId === undefined && method === 'POST') {
+    if (
+      sub === 'required-actions' &&
+      subId === undefined &&
+      method === 'POST'
+    ) {
       return write('users.requiredActions.add', () => {
         if (user === undefined) return missing();
         const request = (body ?? {}) as Record<string, unknown>;
@@ -1245,7 +1381,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         }
         if (
           action === 'complete_profile' &&
-          !options.profileFields(user.realmId).some((field) => field.editor === 'user')
+          !options
+            .profileFields(user.realmId)
+            .some((field) => field.editor === 'user')
         ) {
           return problem(409, 'profile_schema_missing', 'Conflict');
         }
@@ -1260,13 +1398,22 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           requestedAt: new Date().toISOString(),
         };
         if (before === undefined) owed.push(entry);
-        return json(200, { ...entry, userId: user.id, changed: before === undefined });
+        return json(200, {
+          ...entry,
+          userId: user.id,
+          changed: before === undefined,
+        });
       });
     }
-    if (sub === 'required-actions' && subId !== undefined && method === 'DELETE') {
+    if (
+      sub === 'required-actions' &&
+      subId !== undefined &&
+      method === 'DELETE'
+    ) {
       return write('users.requiredActions.delete', () => {
         if (user === undefined) return missing();
-        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        if (!emptyBody(body))
+          return problem(400, 'invalid_request', 'Bad Request');
         const refused = requiredActionRefusal(user);
         if (refused !== undefined) return refused;
         const owed = held(requiredActions);
@@ -1335,8 +1482,10 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         const refused = ifMatch(headers, user);
         if (refused !== undefined) return refused;
       }
-      if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
-      if (user.admin) return problem(409, 'administrator_credentials', 'Conflict');
+      if (user.serviceAccount)
+        return problem(409, 'service_account', 'Conflict');
+      if (user.admin)
+        return problem(409, 'administrator_credentials', 'Conflict');
       return user;
     };
     /** The refusal of the account's classification, or `undefined` when it passes. */
@@ -1354,7 +1503,12 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       run: (account: FakeUser) => Response,
       credentialId?: string
     ): AdministrationRoute => ({
-      ...security(operation, id, () => check() ?? run(user as FakeUser), credentialId),
+      ...security(
+        operation,
+        id,
+        () => check() ?? run(user as FakeUser),
+        credentialId
+      ),
       check,
     });
     /** Remove the credential `holds` picks, and answer the account. */
@@ -1365,7 +1519,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     ) =>
       guarded(
         operation,
-        () => classified() ?? ((user as FakeUser).credentials.some(holds) ? undefined : missing()),
+        () =>
+          classified() ??
+          ((user as FakeUser).credentials.some(holds) ? undefined : missing()),
         (account) => {
           account.credentials.splice(account.credentials.findIndex(holds), 1);
           changed(account);
@@ -1383,14 +1539,18 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           // It takes no body but an empty object: an address in it is refused, never sent to.
           if (
             body !== undefined &&
-            (typeof body !== 'object' || body === null || Object.keys(body).length > 0)
+            (typeof body !== 'object' ||
+              body === null ||
+              Object.keys(body).length > 0)
           ) {
             return problem(400, 'invalid_request', 'Bad Request');
           }
           const account = changeable(false);
           if (account instanceof Response) return account;
-          if (!account.enabled) return problem(409, 'account_disabled', 'Conflict');
-          if (contactOf(account) === null) return problem(409, 'no_contact_address', 'Conflict');
+          if (!account.enabled)
+            return problem(409, 'account_disabled', 'Conflict');
+          if (contactOf(account) === null)
+            return problem(409, 'no_contact_address', 'Conflict');
           // Mailed to the account's own address only when a mailbox proved it, or as the invitation
           // of an account that holds no credential yet (migration 0100).
           const hasPassword = account.credentials.some(
@@ -1409,16 +1569,19 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       };
     }
     if (sub === 'links' && subId === 'copy' && method === 'POST') {
-      const asked = (body as { expiresInMinutes?: unknown } | null | undefined)?.expiresInMinutes;
+      const asked = (body as { expiresInMinutes?: unknown } | null | undefined)
+        ?.expiresInMinutes;
       const minutes = asked ?? COPIED_LINK_MINUTES.default;
       const valid =
         typeof minutes === 'number' &&
         Number.isInteger(minutes) &&
         minutes >= COPIED_LINK_MINUTES.min &&
         minutes <= COPIED_LINK_MINUTES.max;
-      const check = () => (valid ? classified() : problem(400, 'invalid_request', 'Bad Request'));
+      const check = () =>
+        valid ? classified() : problem(400, 'invalid_request', 'Bad Request');
       return guarded('users.links.copy', check, (account) => {
-        if (!account.enabled) return problem(409, 'account_disabled', 'Conflict');
+        if (!account.enabled)
+          return problem(409, 'account_disabled', 'Conflict');
         newLink(account, 'copy', minutes as number);
         changed(account);
         // The link's one copy: the fake keeps no token, as the admin API keeps only its hash.
@@ -1449,7 +1612,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
             other !== account &&
             other.realmId === account.realmId &&
             other.credentials.some(
-              (credential) => credential.type === 'password' && credential.identifier === address
+              (credential) =>
+                credential.type === 'password' &&
+                credential.identifier === address
             )
         );
         if (taken) return problem(409, 'identifier_taken', 'Conflict');
@@ -1457,7 +1622,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           (credential) => credential.type === 'password'
         );
         if (password === -1) {
-          if (!account.enabled) return problem(409, 'account_disabled', 'Conflict');
+          if (!account.enabled)
+            return problem(409, 'account_disabled', 'Conflict');
           // An account with no password: its contact address, and a new set-up link mailed there.
           account.invitation = {
             address,
@@ -1466,7 +1632,11 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
             expiresAt: new Date(Date.now() + INVITATION_MS).toISOString(),
             usedAt: null,
           };
-          mails.push({ realmId: account.realmId, userId: account.id, to: address });
+          mails.push({
+            realmId: account.realmId,
+            userId: account.id,
+            to: address,
+          });
         } else {
           const held = account.credentials[password] as FakeCredential;
           if (held.identifier === address) {
@@ -1485,23 +1655,36 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     if (sub === 'passkeys' && subId !== undefined && method === 'DELETE') {
       return remove(
         'users.passkeys.delete',
-        (credential) => credential.id === subId && credential.type === 'webauthn',
+        (credential) =>
+          credential.id === subId && credential.type === 'webauthn',
         subId
       );
     }
     if (sub === 'totp' && subId === undefined && method === 'DELETE') {
-      return remove('users.totp.delete', (credential) => credential.type === 'totp');
+      return remove(
+        'users.totp.delete',
+        (credential) => credential.type === 'totp'
+      );
     }
-    if (sub === 'recovery-codes' && subId === undefined && method === 'DELETE') {
+    if (
+      sub === 'recovery-codes' &&
+      subId === undefined &&
+      method === 'DELETE'
+    ) {
       const check = () =>
-        classified() ?? ((user as FakeUser).recoveryCodes === null ? missing() : undefined);
+        classified() ??
+        ((user as FakeUser).recoveryCodes === null ? missing() : undefined);
       return guarded('users.recoveryCodes.delete', check, (account) => {
         account.recoveryCodes = null;
         changed(account);
         return json(200, summary(account), { etag: etagOf(account) });
       });
     }
-    if (sub === 'linked-accounts' && subId !== undefined && method === 'DELETE') {
+    if (
+      sub === 'linked-accounts' &&
+      subId !== undefined &&
+      method === 'DELETE'
+    ) {
       return remove(
         'users.linkedAccounts.delete',
         (credential) =>
@@ -1513,13 +1696,18 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     }
     if (sub === 'id-jag-subjects' && subId === undefined && method === 'POST') {
       const link = (body ?? {}) as { issuer?: unknown; subject?: unknown };
-      const issuer = typeof link.issuer === 'string' ? link.issuer.replace(/\/$/, '') : '';
+      const issuer =
+        typeof link.issuer === 'string' ? link.issuer.replace(/\/$/, '') : '';
       const subject = typeof link.subject === 'string' ? link.subject : '';
       const check = () => {
         const refused = classified() ?? linkRefusal(user as FakeUser);
         if (refused !== undefined) return refused;
         // The issuer must be one ID_JAG_TRUSTED_ISSUERS lists; the subject, one line of text.
-        if (issuer !== TRUSTED_ID_JAG_ISSUER || subject === '' || /\p{Cc}/u.test(subject)) {
+        if (
+          issuer !== TRUSTED_ID_JAG_ISSUER ||
+          subject === '' ||
+          /\p{Cc}/u.test(subject)
+        ) {
           return problem(422, 'unprocessable_content', 'Unprocessable Content');
         }
         return undefined;
@@ -1530,11 +1718,14 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           (other) =>
             other.realmId === account.realmId &&
             other.credentials.some(
-              (credential) => credential.type === type && credential.identifier === subject
+              (credential) =>
+                credential.type === type && credential.identifier === subject
             )
         );
-        if (holder === account) return json(200, summary(account), { etag: etagOf(account) });
-        if (holder !== undefined) return problem(409, 'id_jag_subject_taken', 'Conflict');
+        if (holder === account)
+          return json(200, summary(account), { etag: etagOf(account) });
+        if (holder !== undefined)
+          return problem(409, 'id_jag_subject_taken', 'Conflict');
         account.credentials.push({
           id: crypto.randomUUID(),
           type,
@@ -1547,10 +1738,15 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         return json(200, summary(account), { etag: etagOf(account) });
       });
     }
-    if (sub === 'id-jag-subjects' && subId !== undefined && method === 'DELETE') {
+    if (
+      sub === 'id-jag-subjects' &&
+      subId !== undefined &&
+      method === 'DELETE'
+    ) {
       return remove(
         'users.idJagSubjects.delete',
-        (credential) => credential.id === subId && ID_JAG_TYPE.test(credential.type),
+        (credential) =>
+          credential.id === subId && ID_JAG_TYPE.test(credential.type),
         subId
       );
     }
@@ -1560,7 +1756,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   /** Why no admin requires or clears an action of `user` (#700), or `undefined`. */
   function requiredActionRefusal(user: FakeUser): Response | undefined {
     if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
-    if (user.admin) return problem(409, 'administrator_required_actions', 'Conflict');
+    if (user.admin)
+      return problem(409, 'administrator_required_actions', 'Conflict');
     return undefined;
   }
 
@@ -1592,7 +1789,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     return users
       .filter((user) => user.realmId === realmId)
       .flatMap((user) => {
-        const name = [user.firstName, user.lastName].filter((part) => part !== null).join(' ');
+        const name = [user.firstName, user.lastName]
+          .filter((part) => part !== null)
+          .join(' ');
         return (sessions.get(user.id) ?? []).map((live) => ({
           kind: live.kind,
           user: { id: user.id, displayName: name === '' ? null : name },
@@ -1618,23 +1817,36 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       }
       return gone;
     },
-    accounts: (realmId) => users.filter((user) => user.realmId === realmId).map(detail),
+    accounts: (realmId) =>
+      users.filter((user) => user.realmId === realmId).map(detail),
     mails: () => [...mails],
     exists: (realmId, userId) =>
       users.some((user) => user.id === userId && user.realmId === realmId),
     attributesOf(realmId, userId) {
-      const user = users.find((entry) => entry.id === userId && entry.realmId === realmId);
+      const user = users.find(
+        (entry) => entry.id === userId && entry.realmId === realmId
+      );
       return user === undefined
         ? undefined
-        : Object.fromEntries(user.attributes.map((attribute) => [attribute.key, attribute.value]));
+        : Object.fromEntries(
+            user.attributes.map((attribute) => [attribute.key, attribute.value])
+          );
     },
     requireAction(realmId, userId, action, requestedBy) {
-      const user = users.find((entry) => entry.id === userId && entry.realmId === realmId);
-      if (user === undefined || requiredActionRefusal(user) !== undefined) return 'skipped';
+      const user = users.find(
+        (entry) => entry.id === userId && entry.realmId === realmId
+      );
+      if (user === undefined || requiredActionRefusal(user) !== undefined)
+        return 'skipped';
       const owed = requiredActions.get(userId) ?? [];
       requiredActions.set(userId, owed);
       if (owed.some((entry) => entry.action === action)) return 'pending';
-      owed.push({ action, source: 'admin', requestedBy, requestedAt: new Date().toISOString() });
+      owed.push({
+        action,
+        source: 'admin',
+        requestedBy,
+        requestedAt: new Date().toISOString(),
+      });
       return 'added';
     },
   };

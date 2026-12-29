@@ -27,7 +27,10 @@ const SOURCE_PATH = 'libs/server/realm-policy';
  * backtick or a space is padded, which the span strips again.
  */
 function code(value: string): string {
-  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
+  const longest = Math.max(
+    0,
+    ...(value.match(/`+/g) ?? []).map((run) => run.length)
+  );
   const fence = '`'.repeat(longest + 1);
   const padded = /^[\s`]|[\s`]$/.test(value) ? ` ${value} ` : value;
   return `${fence}${padded}${fence}`;
@@ -40,7 +43,8 @@ function code(value: string): string {
  * holds either is an HTML `code` element with every markup character as a
  * character reference, and any other value is a code span.
  */
-const valueCode = (value: string) => (/[\\|]/.test(value) ? htmlCode(value) : code(value));
+const valueCode = (value: string) =>
+  /[\\|]/.test(value) ? htmlCode(value) : code(value);
 
 /** An HTML `code` element showing `value` as it is, with no markup character left raw. */
 function htmlCode(value: string): string {
@@ -124,12 +128,17 @@ function fieldRow(entry: RegisteredPolicyField): string {
   }
   if (field.environmentBound) notes.push('Environment-bound.');
   if (!field.doc.link.startsWith(REALM_POLICIES_PAGE_URL)) {
-    notes.push(`[More](${field.doc.link.replace('https://docs.qauth.dev', '')}).`);
+    notes.push(
+      `[More](${field.doc.link.replace('https://docs.qauth.dev', '')}).`
+    );
   }
   return `| ${code(entry.path)} | ${describePolicyDefault(field)} | ${field.seedEnv === null ? 'none' : code(field.seedEnv)} | ${describeStricterWhen(field)} | ${describeClass(field)} | ${tableCell(notes.join(' '))} |`;
 }
 
-function groupSection(group: string, entries: readonly RegisteredPolicyField[]): string {
+function groupSection(
+  group: string,
+  entries: readonly RegisteredPolicyField[]
+): string {
   return [
     `### ${code(group)}`,
     '',

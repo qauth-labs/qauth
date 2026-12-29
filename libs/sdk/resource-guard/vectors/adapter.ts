@@ -55,7 +55,10 @@ function refusalOf(guard: ResourceGuard, error: unknown): JsonObject {
     error instanceof InvalidTokenError ||
     error instanceof InsufficientScopeError
   ) {
-    return { status: error.statusCode, www_authenticate: guard.challengeHeader(error) };
+    return {
+      status: error.statusCode,
+      www_authenticate: guard.challengeHeader(error),
+    };
   }
   throw error;
 }
@@ -82,7 +85,9 @@ async function accessToken(input: JsonObject): Promise<JsonObject> {
   });
   vi.setSystemTime((input['now'] as number) * 1000);
   try {
-    const token = await guard.authenticate(`Bearer ${input['token'] as string}`);
+    const token = await guard.authenticate(
+      `Bearer ${input['token'] as string}`
+    );
     return { valid: true, claims: token.raw };
   } catch (error) {
     if (!(error instanceof InvalidTokenError)) throw error;
@@ -140,7 +145,11 @@ async function jwksCache(input: JsonObject): Promise<JsonObject> {
           results.push({ valid: true, fetches });
         } catch (error) {
           if (!(error instanceof InvalidTokenError)) throw error;
-          results.push({ valid: false, reason: keyReasonOf(error.reason), fetches });
+          results.push({
+            valid: false,
+            reason: keyReasonOf(error.reason),
+            fetches,
+          });
         }
       } else {
         throw new Error(`unknown step ${JSON.stringify(step)}`);
@@ -160,7 +169,10 @@ function keyReasonOf(reason: string): string {
 }
 
 /** The issuer and audience to point a guard at for a case that checks neither: those the token names. */
-function issuerAndAudienceOf(token: string): { issuer: string; audience: string } {
+function issuerAndAudienceOf(token: string): {
+  issuer: string;
+  audience: string;
+} {
   const payload = JSON.parse(
     Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')
   ) as JsonObject;
@@ -168,7 +180,12 @@ function issuerAndAudienceOf(token: string): { issuer: string; audience: string 
 }
 
 /** The members of a case's input the AS delivers beside a token: its detached signatures and their algorithms. */
-const DELIVERED_MEMBERS = ['pqc_signature', 'pqc_alg', 'pqc_hbs_signature', 'pqc_hbs_alg'] as const;
+const DELIVERED_MEMBERS = [
+  'pqc_signature',
+  'pqc_alg',
+  'pqc_hbs_signature',
+  'pqc_hbs_alg',
+] as const;
 
 /** Whether a case's key set has a `kty: AKP` SLH-DSA key. */
 function publishesSlhDsaKey(jwks: unknown): boolean {
@@ -177,7 +194,9 @@ function publishesSlhDsaKey(jwks: unknown): boolean {
     Array.isArray(keys) &&
     keys.some(
       (key: JsonObject) =>
-        key['kty'] === 'AKP' && typeof key['alg'] === 'string' && key['alg'].startsWith('SLH-DSA-')
+        key['kty'] === 'AKP' &&
+        typeof key['alg'] === 'string' &&
+        key['alg'].startsWith('SLH-DSA-')
     )
   );
 }
@@ -191,8 +210,11 @@ function publishesSlhDsaKey(jwks: unknown): boolean {
  */
 function pqcModeOf(input: JsonObject): 'required' | 'accept' {
   const requiresHbs = input['require_pqc_hbs'] === true;
-  const mode = input['require_pqc'] === true || requiresHbs ? 'required' : 'accept';
-  if (requiresHbs !== (mode === 'required' && publishesSlhDsaKey(input['jwks']))) {
+  const mode =
+    input['require_pqc'] === true || requiresHbs ? 'required' : 'accept';
+  if (
+    requiresHbs !== (mode === 'required' && publishesSlhDsaKey(input['jwks']))
+  ) {
     throw new Error(
       `the guard has no option for require_pqc ${String(input['require_pqc'])} and require_pqc_hbs ${String(requiresHbs)} with this key set`
     );
@@ -220,11 +242,17 @@ async function parallelHybridJws(input: JsonObject): Promise<JsonObject> {
   };
   const builtin = process.getBuiltinModule.bind(process);
   vi.spyOn(process, 'getBuiltinModule').mockImplementation(((id: string) =>
-    id === 'node:crypto' ? undefined : builtin(id)) as typeof process.getBuiltinModule);
+    id === 'node:crypto'
+      ? undefined
+      : builtin(id)) as typeof process.getBuiltinModule);
   try {
-    outcomes['reference, @noble/post-quantum'] = await parallelHybridOutcome(input, 'jwt', {
-      byReference: true,
-    });
+    outcomes['reference, @noble/post-quantum'] = await parallelHybridOutcome(
+      input,
+      'jwt',
+      {
+        byReference: true,
+      }
+    );
   } finally {
     vi.restoreAllMocks();
   }
@@ -247,13 +275,13 @@ async function parallelHybridOutcome(
   const token = input['token'] as string;
   const jwks = input['jwks'];
   const { issuer, audience } = issuerAndAudienceOf(token);
-  const introspectionEndpoint = 'https://introspection.vectors.invalid/introspect';
+  const introspectionEndpoint =
+    'https://introspection.vectors.invalid/introspect';
   const referenceEndpoint = `${issuer}/pqc/signature?`;
   const delivered = Object.fromEntries(
-    DELIVERED_MEMBERS.filter((member) => input[member] !== undefined).map((member) => [
-      member,
-      input[member],
-    ])
+    DELIVERED_MEMBERS.filter((member) => input[member] !== undefined).map(
+      (member) => [member, input[member]]
+    )
   );
   const digest = createHash('sha256')
     .update(token.slice(0, token.lastIndexOf('.')), 'ascii')
@@ -266,7 +294,9 @@ async function parallelHybridOutcome(
     introspectionEndpoint,
     ...(options.byReference === true
       ? {}
-      : { introspectionClient: { clientId: 'vectors', clientSecret: 'vectors' } }),
+      : {
+          introspectionClient: { clientId: 'vectors', clientSecret: 'vectors' },
+        }),
     requireAccessTokenTyp: true,
     pqc: pqcModeOf(input),
     logger: { warn: () => undefined, error: () => undefined },
@@ -275,7 +305,13 @@ async function parallelHybridOutcome(
       let status = 200;
       let body: unknown = jwks;
       if (href === introspectionEndpoint) {
-        body = { active: true, iss: issuer, aud: audience, token_type: 'Bearer', ...delivered };
+        body = {
+          active: true,
+          iss: issuer,
+          aud: audience,
+          token_type: 'Bearer',
+          ...delivered,
+        };
       } else if (href.startsWith(referenceEndpoint)) {
         // The endpoint keeps the signatures under the digest they were signed
         // for, and answers only for a token it holds the ML-DSA signature of.
@@ -301,7 +337,9 @@ async function parallelHybridOutcome(
     const validated = await guard.authenticate(`Bearer ${token}`);
     // A token that asserts a post-quantum signature is valid only with it verified.
     if (validated.pqcVerified !== hasPqcHeader(token)) {
-      throw new Error(`pqcVerified is ${String(validated.pqcVerified)} for a valid token`);
+      throw new Error(
+        `pqcVerified is ${String(validated.pqcVerified)} for a valid token`
+      );
     }
     return { valid: true };
   } catch (error) {
@@ -378,12 +416,18 @@ async function bearerChallenge(input: JsonObject): Promise<JsonObject> {
   try {
     switch (refusal['kind']) {
       case 'no_token':
-        await guard.authenticate(refusal['authorization'] as string | null, operationScopes);
+        await guard.authenticate(
+          refusal['authorization'] as string | null,
+          operationScopes
+        );
         break;
       case 'invalid_token':
         throw new InvalidTokenError(refusal['error_description'] as string);
       case 'insufficient_scope':
-        guard.assertScopes(tokenWithScopes(refusal['token_scopes'] as string[]), operationScopes);
+        guard.assertScopes(
+          tokenWithScopes(refusal['token_scopes'] as string[]),
+          operationScopes
+        );
         break;
       default:
         throw new Error(`unknown refusal kind ${String(refusal['kind'])}`);
@@ -408,7 +452,10 @@ async function metadata(input: JsonObject): Promise<JsonObject> {
       fetch: noNetwork,
     });
   } catch (error) {
-    if (error instanceof ResourceGuardConfigError && error.message.includes('scopesSupported')) {
+    if (
+      error instanceof ResourceGuardConfigError &&
+      error.message.includes('scopesSupported')
+    ) {
       return { error: 'required_scope_not_supported' };
     }
     throw error;
@@ -428,7 +475,9 @@ async function scopeCheck(input: JsonObject): Promise<JsonObject> {
     requiredScopes: input['required_scopes'] as string[],
     fetch: noNetwork,
   });
-  const token = tokenWithScopes(parseScopes(input['token_scope'] as string | undefined));
+  const token = tokenWithScopes(
+    parseScopes(input['token_scope'] as string | undefined)
+  );
   try {
     guard.assertScopes(token, input['operation_scopes'] as string[]);
     return { allowed: true };
@@ -477,7 +526,9 @@ async function dpopProof(input: JsonObject): Promise<JsonObject> {
           accessToken,
           expectedThumbprint:
             (request['jkt'] as string | undefined) ??
-            (accessToken === undefined ? undefined : await ownThumbprint(proof)),
+            (accessToken === undefined
+              ? undefined
+              : await ownThumbprint(proof)),
         });
         results.push({ valid: true, jkt: verified.thumbprint });
       } catch (error) {
@@ -562,7 +613,8 @@ async function actChain(input: JsonObject): Promise<JsonObject> {
   const act = input['act'];
   const { actors, depth } = readActChain(act);
   const withinCap = depth <= DEFAULT_MAX_ACT_DEPTH;
-  const readsWhole = readActChain(act, Number.POSITIVE_INFINITY).actors.length === depth;
+  const readsWhole =
+    readActChain(act, Number.POSITIVE_INFINITY).actors.length === depth;
   if (readsWhole) {
     const { guard, sign } = await actChainGuardOnce();
     let accepted: boolean;
@@ -573,18 +625,30 @@ async function actChain(input: JsonObject): Promise<JsonObject> {
       }
       accepted = true;
     } catch (error) {
-      if (!(error instanceof InvalidTokenError) || !error.reason.includes('deeper')) throw error;
+      if (
+        !(error instanceof InvalidTokenError) ||
+        !error.reason.includes('deeper')
+      )
+        throw error;
       accepted = false;
     }
     if (accepted !== withinCap) {
-      throw new Error(`the guard ${accepted ? 'accepted' : 'refused'} a chain of depth ${depth}`);
+      throw new Error(
+        `the guard ${accepted ? 'accepted' : 'refused'} a chain of depth ${depth}`
+      );
     }
   }
-  return { chain: actors.map((actor) => actor.sub), depth, within_cap: withinCap };
+  return {
+    chain: actors.map((actor) => actor.sub),
+    depth,
+    within_cap: withinCap,
+  };
 }
 
 /** One function per family claimed in `claims.json`, and no other. */
-export const adapters: Readonly<Record<string, (input: JsonObject) => Promise<JsonObject>>> = {
+export const adapters: Readonly<
+  Record<string, (input: JsonObject) => Promise<JsonObject>>
+> = {
   'agent/act-chain': actChain,
   'dpop/proof': dpopProof,
   'jwt/access-token': accessToken,

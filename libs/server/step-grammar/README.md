@@ -58,7 +58,10 @@ step, an error only from the current step's closed set, no step twice, no member
 not define) and then wraps it:
 
 ```ts
-import { createFipaMapper, createInteractionMapper } from '@qauth-labs/server-step-grammar';
+import {
+  createFipaMapper,
+  createInteractionMapper,
+} from '@qauth-labs/server-step-grammar';
 
 const offer = {
   current: { step: 'password', params: {}, error: 'invalid_credentials' },
@@ -69,7 +72,9 @@ createInteractionMapper().stepView(offer);
 // { step: 'urn:qauth:ia:password:v1-rc.0', error: 'invalid_credentials',
 //   alternatives: ['urn:qauth:ia:password_reset:v1-rc.0'], params: { …: {}, …: {} } }
 
-createFipaMapper({ serves: ['identifier', 'password', 'password_reset'] }).challenge(offer, {
+createFipaMapper({
+  serves: ['identifier', 'password', 'password_reset'],
+}).challenge(offer, {
   issuer: 'https://auth.example.com',
   newAuthSession, // makes the round's new handle, called only when the body carries it
   interactionTypesSupported, // the client's list, parsed

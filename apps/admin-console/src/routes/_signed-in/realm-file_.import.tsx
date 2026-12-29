@@ -2,9 +2,20 @@ import { Alert, Button, Heading, Link, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { type ChangeEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
-import { ListFailureNotice, NativeCheckbox, ScreenHeading } from '../../components/administration';
+import {
+  ListFailureNotice,
+  NativeCheckbox,
+  ScreenHeading,
+} from '../../components/administration';
 import {
   ConsoleShell,
   headTranslator,
@@ -62,8 +73,9 @@ export const Route = createFileRoute('/_signed-in/realm-file_/import')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    const data = matches.find((match) => match.routeId === '/_signed-in/realm-file_/import')
-      ?.loaderData as RealmFileImportView | undefined;
+    const data = matches.find(
+      (match) => match.routeId === '/_signed-in/realm-file_/import'
+    )?.loaderData as RealmFileImportView | undefined;
     const title =
       data?.promotion === null || data === undefined
         ? translator.t('admin.realm-file.import.title')
@@ -79,13 +91,18 @@ function RealmFileImportPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="realm-file">
-      <section aria-labelledby="realm-import-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="realm-import-heading"
+        className="flex flex-col gap-6"
+      >
         {data.promotion === null ? (
           <>
             <ScreenHeading
               id="realm-import-heading"
               heading={t('admin.realm-file.import.heading')}
-              body={t('admin.realm-file.import.body', { realm: data.realm.name })}
+              body={t('admin.realm-file.import.body', {
+                realm: data.realm.name,
+              })}
             />
             <FileImport view={view} />
           </>
@@ -94,13 +111,17 @@ function RealmFileImportPage() {
             <ScreenHeading
               id="realm-import-heading"
               heading={t('admin.realm-file.promote.heading')}
-              body={t('admin.realm-file.promote.body', { realm: data.realm.name })}
+              body={t('admin.realm-file.promote.body', {
+                realm: data.realm.name,
+              })}
             />
             <Promotion view={view} data={data} promotion={data.promotion} />
           </>
         )}
         <Text size="sm">
-          <Link href={sectionHref(REALM_FILE_PATH, view)}>{t('admin.realm-file.back')}</Link>
+          <Link href={sectionHref(REALM_FILE_PATH, view)}>
+            {t('admin.realm-file.back')}
+          </Link>
         </Text>
       </section>
     </ConsoleShell>
@@ -120,7 +141,9 @@ type FilePlanState =
 function FileImport({ view }: { readonly view: ConsoleView }) {
   const { t } = useTranslator();
   const inputId = useId();
-  const [file, setFile] = useState<Readonly<Record<string, unknown>> | null>(null);
+  const [file, setFile] = useState<Readonly<Record<string, unknown>> | null>(
+    null
+  );
   const [prune, setPrune] = useState(false);
   // The prune box as it stands now, which a file read before it changed plans with.
   const pruneNow = useRef(false);
@@ -130,7 +153,10 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
   // The last dry run asked: an answer to an earlier one, which a later pick or prune replaced, is
   // not shown.
   const latest = useRef(0);
-  const source = useMemo<ImportSourceInput | null>(() => (file === null ? null : { file }), [file]);
+  const source = useMemo<ImportSourceInput | null>(
+    () => (file === null ? null : { file }),
+    [file]
+  );
 
   const plan = useCallback(
     async (content: Readonly<Record<string, unknown>>, withPrune: boolean) => {
@@ -138,7 +164,11 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
       const asked = latest.current;
       setState({ kind: 'planning' });
       const answer = await planRealmImport(
-        { realmId: view.selected.id, prune: withPrune, source: { file: content } },
+        {
+          realmId: view.selected.id,
+          prune: withPrune,
+          source: { file: content },
+        },
         { csrf: view.csrf }
       );
       if (asked === latest.current) setState(answer ?? { kind: 'lost' });
@@ -166,10 +196,15 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
       if (picking !== latest.current) return;
       content = JSON.parse(text);
     } catch {
-      if (picking === latest.current) setState({ kind: 'unreadable', reason: 'json' });
+      if (picking === latest.current)
+        setState({ kind: 'unreadable', reason: 'json' });
       return;
     }
-    if (typeof content !== 'object' || content === null || Array.isArray(content)) {
+    if (
+      typeof content !== 'object' ||
+      content === null ||
+      Array.isArray(content)
+    ) {
       setState({ kind: 'unreadable', reason: 'json' });
       return;
     }
@@ -186,12 +221,18 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="realm-import-file-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="realm-import-file-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="realm-import-file-heading">
           {t('admin.realm-file.file.heading')}
         </Heading>
         <div className="flex flex-col gap-1">
-          <label htmlFor={inputId} className="text-foreground text-sm font-medium">
+          <label
+            htmlFor={inputId}
+            className="text-foreground text-sm font-medium"
+          >
             {t('admin.realm-file.file.label')}
           </label>
           <input
@@ -205,7 +246,9 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
             data-realm-file-input=""
             className="text-body file:rounded-control file:border-input file:bg-background file:text-foreground text-sm file:me-3 file:min-h-10 file:border file:px-3"
           />
-          <p className="text-muted-foreground text-sm">{t('admin.realm-file.file.help')}</p>
+          <p className="text-muted-foreground text-sm">
+            {t('admin.realm-file.file.help')}
+          </p>
         </div>
         <NativeCheckbox
           checked={prune}
@@ -300,11 +343,16 @@ function Promotion({
   const { t } = useTranslator();
   switch (promotion.kind) {
     case 'no-sandbox':
-      return <Alert variant="info">{t('admin.realm-file.promote.no-sandbox')}</Alert>;
+      return (
+        <Alert variant="info">{t('admin.realm-file.promote.no-sandbox')}</Alert>
+      );
     case 'refused':
     case 'failed':
       return (
-        <ListFailureNotice failure={promotion} refused={t('admin.realm-file.promote.refused')} />
+        <ListFailureNotice
+          failure={promotion}
+          refused={t('admin.realm-file.promote.refused')}
+        />
       );
     case 'invalid':
       return (
@@ -315,7 +363,9 @@ function Promotion({
             traceId={promotion.traceId}
           />
           <Text>
-            <Link href={promotionHref(data.realm.id)}>{t('admin.realm-file.promote.restart')}</Link>
+            <Link href={promotionHref(data.realm.id)}>
+              {t('admin.realm-file.promote.restart')}
+            </Link>
           </Text>
         </div>
       );
@@ -362,7 +412,9 @@ function PromotionPlan({
         source={source}
         // Planned again from what this plan selected, by a navigation of the page's own.
         onPlanAgain={() =>
-          window.location.assign(promotionHref(data.realm.id, { prune: data.query.prune, select }))
+          window.location.assign(
+            promotionHref(data.realm.id, { prune: data.query.prune, select })
+          )
         }
         onApplying={setApplying}
       />
@@ -399,7 +451,10 @@ function EnvironmentSelection({
     >
       <input type="hidden" name="realm" value={realmId} />
       <input type="hidden" name="source" value={PROMOTION_SOURCE} />
-      <fieldset aria-describedby={`${legendId}-help`} className="flex flex-col gap-3">
+      <fieldset
+        aria-describedby={`${legendId}-help`}
+        className="flex flex-col gap-3"
+      >
         <legend id={legendId} className="text-foreground font-semibold">
           {t('admin.realm-file.environment.heading')}
         </legend>
@@ -407,9 +462,13 @@ function EnvironmentSelection({
           {t('admin.realm-file.environment.body')}
         </p>
         {options.length === 0 ? (
-          <p className="text-body text-sm">{t('admin.realm-file.environment.none')}</p>
+          <p className="text-body text-sm">
+            {t('admin.realm-file.environment.none')}
+          </p>
         ) : (
-          options.map((option) => <EnvironmentCheckbox key={option.path} option={option} />)
+          options.map((option) => (
+            <EnvironmentCheckbox key={option.path} option={option} />
+          ))
         )}
       </fieldset>
       <PruneCheckbox prune={prune} />
@@ -422,11 +481,18 @@ function EnvironmentSelection({
   );
 }
 
-function EnvironmentCheckbox({ option }: { readonly option: EnvironmentOption }) {
+function EnvironmentCheckbox({
+  option,
+}: {
+  readonly option: EnvironmentOption;
+}) {
   const { t } = useTranslator();
   const id = useId();
   return (
-    <div className="flex items-start gap-2" data-environment-option={option.path}>
+    <div
+      className="flex items-start gap-2"
+      data-environment-option={option.path}
+    >
       <input
         id={id}
         type="checkbox"
@@ -437,7 +503,10 @@ function EnvironmentCheckbox({ option }: { readonly option: EnvironmentOption })
         className="accent-primary mt-0.5 size-5 shrink-0"
       />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={id} className="text-foreground text-sm font-medium wrap-anywhere">
+        <label
+          htmlFor={id}
+          className="text-foreground text-sm font-medium wrap-anywhere"
+        >
           <code className="font-mono">{option.path}</code>
         </label>
         <p id={`${id}-help`} className="text-muted-foreground text-sm">

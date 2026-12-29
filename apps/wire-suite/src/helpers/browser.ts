@@ -1,5 +1,11 @@
 import { CookieJar } from './cookie-jar';
-import { answerStep, interactionIdOf, readStep, STEPS, type StepView } from './interaction';
+import {
+  answerStep,
+  interactionIdOf,
+  readStep,
+  STEPS,
+  type StepView,
+} from './interaction';
 import { followRedirects, type Hop } from './redirects';
 
 /**
@@ -59,7 +65,9 @@ const MAX_STEPS = 5;
 
 /** Whether `url` is the redirect URI, whatever query the server added. */
 function isRedirectTarget(url: URL, redirectUri: URL): boolean {
-  return url.origin === redirectUri.origin && url.pathname === redirectUri.pathname;
+  return (
+    url.origin === redirectUri.origin && url.pathname === redirectUri.pathname
+  );
 }
 
 export class Browser {
@@ -91,16 +99,26 @@ export class Browser {
         return { url: next, params: next.searchParams, pages, steps, hops };
       }
 
-      const id = next.origin === authorizationUrl.origin ? interactionIdOf(next) : undefined;
+      const id =
+        next.origin === authorizationUrl.origin
+          ? interactionIdOf(next)
+          : undefined;
       if (id !== undefined) {
-        next = await this.#answerInteraction(id, next.origin, options, pages, steps);
+        next = await this.#answerInteraction(
+          id,
+          next.origin,
+          options,
+          pages,
+          steps
+        );
         continue;
       }
 
       const result = await followRedirects(this.jar, next, {
         stopAt: (url) =>
           isRedirectTarget(url, target) ||
-          (url.origin === authorizationUrl.origin && interactionIdOf(url) !== undefined),
+          (url.origin === authorizationUrl.origin &&
+            interactionIdOf(url) !== undefined),
       });
       hops.push(...result.hops);
       if (result.stoppedAt === undefined) {
@@ -128,14 +146,18 @@ export class Browser {
       const context = `the step ${view.step}, error ${JSON.stringify(view.error ?? null)}`;
       if (steps.some((shown) => shown.step === view.step)) {
         if (view.step === STEPS.consent) {
-          throw new Error(`the server asked for consent a second time — ${context}`);
+          throw new Error(
+            `the server asked for consent a second time — ${context}`
+          );
         }
         throw new Error(
           `the server refused the answer of ${options.credentials.email} and asked again — ${context}`
         );
       }
       if (steps.length >= MAX_STEPS) {
-        throw new Error(`more than ${MAX_STEPS} steps before the redirect URI — ${context}`);
+        throw new Error(
+          `more than ${MAX_STEPS} steps before the redirect URI — ${context}`
+        );
       }
       steps.push(view);
 
@@ -162,17 +184,22 @@ export class Browser {
         case STEPS.profile: {
           const { mailedCode } = options;
           if (mailedCode === undefined) {
-            throw new Error(`the server asked a sign-in to sign up — ${context}`);
+            throw new Error(
+              `the server asked a sign-in to sign up — ${context}`
+            );
           }
           if (!pages.includes('sign-up')) pages.push('sign-up');
           // A new realm asks for a display name, which may stay empty.
           if (view.step === STEPS.profile) fields = {};
-          else if (view.step === STEPS.emailCode) fields = { otp: await mailedCode() };
+          else if (view.step === STEPS.emailCode)
+            fields = { otp: await mailedCode() };
           else fields = { new_password: options.credentials.password };
           break;
         }
         default:
-          throw new Error(`expected the identifier, password or consent step — ${context}`);
+          throw new Error(
+            `expected the identifier, password or consent step — ${context}`
+          );
       }
 
       const answered = await answerStep(this.jar, origin, id, view, fields);

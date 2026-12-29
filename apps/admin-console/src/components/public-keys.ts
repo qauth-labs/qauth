@@ -37,10 +37,18 @@ export function publicKeysOf(
   }
   const keys = (parsed as { keys?: unknown } | null)?.keys;
   if (!Array.isArray(keys) || keys.length === 0) return { problem: 'empty' };
-  if (keys.some((key) => typeof key !== 'object' || key === null || Array.isArray(key))) {
+  if (
+    keys.some(
+      (key) => typeof key !== 'object' || key === null || Array.isArray(key)
+    )
+  ) {
     return { problem: 'json' };
   }
-  if (keys.some((key) => PRIVATE_MEMBERS.some((member) => Object.hasOwn(key as object, member)))) {
+  if (
+    keys.some((key) =>
+      PRIVATE_MEMBERS.some((member) => Object.hasOwn(key as object, member))
+    )
+  ) {
     return { problem: 'private' };
   }
   return { keys: keys as Record<string, unknown>[] };

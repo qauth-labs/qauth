@@ -92,7 +92,10 @@ await app.register(qauthLogin, {
   client: qauth,
   onLogin: async (result, request, reply) => {
     // The request lets it drop a session the browser held before the sign-in.
-    const { cookie } = await sessions.create(result, toWebRequest(request, ORIGIN));
+    const { cookie } = await sessions.create(
+      result,
+      toWebRequest(request, ORIGIN)
+    );
     reply.header('set-cookie', cookie);
   },
 });
@@ -139,9 +142,13 @@ app.post('/logout', async (request, reply) => {
   if (request.headers.origin !== ORIGIN) return reply.code(403).send();
   const session = await sessions.get(toWebRequest(request, ORIGIN));
   if (session === undefined) return reply.redirect('/', 303);
-  const result = await sessions.logout(session, { postLogoutRedirectUri: `${ORIGIN}/` });
+  const result = await sessions.logout(session, {
+    postLogoutRedirectUri: `${ORIGIN}/`,
+  });
   // To QAuth's end-session URL, with the session cookie removed.
-  return reply.header('set-cookie', result.clearCookie).redirect(result.url ?? '/', 303);
+  return reply
+    .header('set-cookie', result.clearCookie)
+    .redirect(result.url ?? '/', 303);
 });
 ```
 

@@ -57,21 +57,27 @@ export const DEFAULT_NONCE_ROTATE_SECONDS = 60;
 export function createHmacDpopNonceSource(
   options: HmacDpopNonceSourceOptions
 ): SyncDpopNonceSource {
-  if (!(options.secret instanceof Uint8Array) || options.secret.length < MIN_NONCE_SECRET_BYTES) {
+  if (
+    !(options.secret instanceof Uint8Array) ||
+    options.secret.length < MIN_NONCE_SECRET_BYTES
+  ) {
     throw new TypeError(
       `The DPoP nonce secret must be at least ${MIN_NONCE_SECRET_BYTES} bytes of random data`
     );
   }
   const rotateSeconds = options.rotateSeconds ?? DEFAULT_NONCE_ROTATE_SECONDS;
   if (!Number.isInteger(rotateSeconds) || rotateSeconds <= 0) {
-    throw new TypeError('rotateSeconds must be a positive whole number of seconds');
+    throw new TypeError(
+      'rotateSeconds must be a positive whole number of seconds'
+    );
   }
   const secret = Buffer.from(options.secret);
   const now = options.now ?? Date.now;
 
   const period = (): number => {
     const time = now();
-    if (!Number.isFinite(time)) throw new TypeError('The DPoP nonce clock gave no time');
+    if (!Number.isFinite(time))
+      throw new TypeError('The DPoP nonce clock gave no time');
     return Math.floor(time / 1000 / rotateSeconds);
   };
   const nonceOf = (index: number): Buffer =>
@@ -85,7 +91,10 @@ export function createHmacDpopNonceSource(
       let accepted = false;
       for (const candidate of [nonceOf(index), nonceOf(index - 1)]) {
         const expected = Buffer.from(candidate.toString('base64url'), 'utf8');
-        if (presented.length === expected.length && timingSafeEqual(presented, expected)) {
+        if (
+          presented.length === expected.length &&
+          timingSafeEqual(presented, expected)
+        ) {
           accepted = true;
         }
       }

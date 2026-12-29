@@ -93,7 +93,12 @@ describe('policy store over the realms table (integration)', () => {
     secrets?: RealmSecretStore<DbClient>
   ): RealmPolicyStore<Realm, DbClient> {
     const realms = createRealmsRepository(instance.db, {
-      seeds: { policies: { document: seeds, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: seeds,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     });
     return createPolicyStore({
       storage: createRealmPolicyStorage(instance.db, realms),
@@ -126,7 +131,12 @@ describe('policy store over the realms table (integration)', () => {
 
   it('gives a new realm defaultsFromEnv, at counter 1', async () => {
     const realms = createRealmsRepository(db().db, {
-      seeds: { policies: { document: SEEDS, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: SEEDS,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     });
     const { realm } = await realms.createWithPrimaryHost(
       { name: 'fresh', issuer: 'https://fresh.example.com' },
@@ -135,7 +145,11 @@ describe('policy store over the realms table (integration)', () => {
 
     const snapshot = await storeOn(db()).get(realm.id);
 
-    expect(snapshot).toMatchObject({ version: 1, hasPolicies: true, policies: SEEDS });
+    expect(snapshot).toMatchObject({
+      version: 1,
+      hasPolicies: true,
+      policies: SEEDS,
+    });
     expect(await row(realm.id)).toMatchObject({
       access_token_lifespan: '600',
       refresh_token_lifespan: '7200',
@@ -149,13 +163,21 @@ describe('policy store over the realms table (integration)', () => {
   it('round-trips the four column-backed fields, which land in their columns only', async () => {
     const store = storeOn(db());
     const realm = await createRealmsRepository(db().db, {
-      seeds: { policies: { document: SEEDS, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: SEEDS,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     }).create({ name: 'columns' });
 
     const updated = await store.update(
       realm.id,
       {
-        tokens: { accessTokenLifespanSeconds: 120, refreshTokenLifespanSeconds: 3600 },
+        tokens: {
+          accessTokenLifespanSeconds: 120,
+          refreshTokenLifespanSeconds: 3600,
+        },
         registration: { dynamicRegistrationAllowedScopes: ['openid', 'email'] },
         posture: { maxEnvironmentLaxity: 'staging' },
       },
@@ -171,9 +193,16 @@ describe('policy store over the realms table (integration)', () => {
       max_environment_laxity: 'staging',
       policies_version: 2,
     });
-    const members = stored['policies'] as Record<string, Record<string, unknown>>;
-    expect(Object.keys(defined(members['tokens']))).not.toContain('accessTokenLifespanSeconds');
-    expect(Object.keys(defined(members['tokens']))).not.toContain('refreshTokenLifespanSeconds');
+    const members = stored['policies'] as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(Object.keys(defined(members['tokens']))).not.toContain(
+      'accessTokenLifespanSeconds'
+    );
+    expect(Object.keys(defined(members['tokens']))).not.toContain(
+      'refreshTokenLifespanSeconds'
+    );
     expect(Object.keys(defined(members['registration']))).not.toContain(
       'dynamicRegistrationAllowedScopes'
     );
@@ -184,14 +213,17 @@ describe('policy store over the realms table (integration)', () => {
       accessTokenLifespanSeconds: 120,
       refreshTokenLifespanSeconds: 3600,
     });
-    expect(read?.policies.registration.dynamicRegistrationAllowedScopes).toEqual([
-      'openid',
-      'email',
-    ]);
+    expect(
+      read?.policies.registration.dynamicRegistrationAllowedScopes
+    ).toEqual(['openid', 'email']);
     expect(read?.policies.posture.maxEnvironmentLaxity).toBe('staging');
 
     // Another field's update leaves them as they are.
-    await store.update(realm.id, { password: { minScore: 4 } }, { expectedVersion: 2 });
+    await store.update(
+      realm.id,
+      { password: { minScore: 4 } },
+      { expectedVersion: 2 }
+    );
     expect((await store.get(realm.id))?.policies).toEqual({
       ...read?.policies,
       password: { minLength: 15, minScore: 4, breachListSource: 'off' },
@@ -201,13 +233,26 @@ describe('policy store over the realms table (integration)', () => {
   it('refuses an update with a stale expected counter and changes nothing', async () => {
     const store = storeOn(db());
     const realm = await createRealmsRepository(db().db, {
-      seeds: { policies: { document: SEEDS, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: SEEDS,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     }).create({ name: 'stale' });
-    await store.update(realm.id, { password: { minScore: 4 } }, { expectedVersion: 1 });
+    await store.update(
+      realm.id,
+      { password: { minScore: 4 } },
+      { expectedVersion: 1 }
+    );
     const before = await row(realm.id);
 
     await expect(
-      store.update(realm.id, { password: { minScore: 0 } }, { expectedVersion: 1 })
+      store.update(
+        realm.id,
+        { password: { minScore: 0 } },
+        { expectedVersion: 1 }
+      )
     ).rejects.toBeInstanceOf(PolicyVersionConflictError);
 
     expect(await row(realm.id)).toEqual(before);
@@ -216,7 +261,12 @@ describe('policy store over the realms table (integration)', () => {
   it('refuses a stale counter after a plain realm UPDATE moved it, through the trigger', async () => {
     const store = storeOn(db());
     const realms = createRealmsRepository(db().db, {
-      seeds: { policies: { document: SEEDS, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: SEEDS,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     });
     const realm = await realms.create({ name: 'trigger' });
     const read = await store.get(realm.id);
@@ -230,24 +280,44 @@ describe('policy store over the realms table (integration)', () => {
     );
 
     await expect(
-      store.update(realm.id, { password: { minScore: 4 } }, { expectedVersion: read?.version ?? 0 })
-    ).rejects.toMatchObject({ name: 'PolicyVersionConflictError', currentVersion: 2 });
+      store.update(
+        realm.id,
+        { password: { minScore: 4 } },
+        { expectedVersion: read?.version ?? 0 }
+      )
+    ).rejects.toMatchObject({
+      name: 'PolicyVersionConflictError',
+      currentVersion: 2,
+    });
     expect(
-      (await store.get(realm.id))?.policies.registration.dynamicRegistrationAllowedScopes
+      (await store.get(realm.id))?.policies.registration
+        .dynamicRegistrationAllowedScopes
     ).toEqual(['openid']);
   });
 
   it("upgrades a document of an earlier schema version once, at the next release's boot (#908)", async () => {
     const realms = createRealmsRepository(db().db, {
-      seeds: { policies: { document: SEEDS, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: SEEDS,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     });
     const realm = await realms.create({ name: 'earlier' });
-    await storeOn(db()).update(realm.id, { password: { minScore: 4 } }, { expectedVersion: 1 });
+    await storeOn(db()).update(
+      realm.id,
+      { password: { minScore: 4 } },
+      { expectedVersion: 1 }
+    );
 
     // The release that changes the version to the next one and renames
     // password.minScore, whose seed it reads as 0: looser than stored.
     const nextVersion = `1-rc.${Number(REALM_POLICY_SCHEMA_VERSION.slice('1-rc.'.length)) + 1}`;
-    const registry = createPolicyRegistry({ version: nextVersion, env: REALM_POLICY_ENV });
+    const registry = createPolicyRegistry({
+      version: nextVersion,
+      env: REALM_POLICY_ENV,
+    });
     for (const [name, shape] of Object.entries(BUILT_IN_POLICY_GROUPS)) {
       registry.registerPolicyGroup(
         name,
@@ -282,18 +352,30 @@ describe('policy store over the realms table (integration)', () => {
       schemaVersion: nextVersion,
       policies: { password: { minimumScore: 4 } },
     });
-    expect((await row(realm.id))['policy_schema_version']).toBe(REALM_POLICY_SCHEMA_VERSION);
+    expect((await row(realm.id))['policy_schema_version']).toBe(
+      REALM_POLICY_SCHEMA_VERSION
+    );
 
     expect((await next.seedRealms()).upgraded).toEqual([
-      { realmId: realm.id, realmName: 'earlier', from: REALM_POLICY_SCHEMA_VERSION, paths: [] },
+      {
+        realmId: realm.id,
+        realmName: 'earlier',
+        from: REALM_POLICY_SCHEMA_VERSION,
+        paths: [],
+      },
     ]);
     const stored = await row(realm.id);
-    expect(stored).toMatchObject({ policy_schema_version: nextVersion, policies_version: 3 });
-    expect((stored['policies'] as Record<string, unknown>)['password']).toEqual({
-      minLength: 15,
-      minimumScore: 4,
-      breachListSource: 'off',
+    expect(stored).toMatchObject({
+      policy_schema_version: nextVersion,
+      policies_version: 3,
     });
+    expect((stored['policies'] as Record<string, unknown>)['password']).toEqual(
+      {
+        minLength: 15,
+        minimumScore: 4,
+        breachListSource: 'off',
+      }
+    );
     expect((await next.seedRealms()).upgraded).toEqual([]);
     // A node of the previous release, during the roll, reads it with its own
     // schema: the renamed field as its seed (3), looser than stored, which is
@@ -305,7 +387,9 @@ describe('policy store over the realms table (integration)', () => {
       schemaVersion: nextVersion,
       policies: { password: { minScore: 3 } },
     });
-    await expect(previous.update(realm.id, {}, { expectedVersion: 3 })).rejects.toMatchObject({
+    await expect(
+      previous.update(realm.id, {}, { expectedVersion: 3 })
+    ).rejects.toMatchObject({
       name: 'PolicySchemaVersionError',
       reason: 'newer',
     });
@@ -313,7 +397,12 @@ describe('policy store over the realms table (integration)', () => {
 
   it("refuses a policy column in the repository's plain update, writing nothing", async () => {
     const realms = createRealmsRepository(db().db, {
-      seeds: { policies: { document: SEEDS, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: SEEDS,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     });
     const realm = await realms.create({ name: 'plain-update' });
     const before = await row(realm.id);
@@ -339,7 +428,8 @@ describe('policy store over the realms table (integration)', () => {
       enabled: before['enabled'],
       access_token_lifespan: before['access_token_lifespan'],
       refresh_token_lifespan: before['refresh_token_lifespan'],
-      dynamic_registration_allowed_scopes: before['dynamic_registration_allowed_scopes'],
+      dynamic_registration_allowed_scopes:
+        before['dynamic_registration_allowed_scopes'],
       max_environment_laxity: before['max_environment_laxity'],
       policies: before['policies'],
       policy_schema_version: before['policy_schema_version'],
@@ -365,12 +455,19 @@ describe('policy store over the realms table (integration)', () => {
       { path: 'retention.userEventDays', differsFromSeed: false },
       { path: 'retention.adminEventDays', differsFromSeed: false },
     ];
-    expect(report.filled.find((realm) => realm.realmId === kept)?.keptFromRow).toEqual([
-      { path: 'registration.dynamicRegistrationAllowedScopes', differsFromSeed: true },
+    expect(
+      report.filled.find((realm) => realm.realmId === kept)?.keptFromRow
+    ).toEqual([
+      {
+        path: 'registration.dynamicRegistrationAllowedScopes',
+        differsFromSeed: true,
+      },
       { path: 'posture.maxEnvironmentLaxity', differsFromSeed: true },
       ...retention,
     ]);
-    expect(report.filled.find((realm) => realm.realmId === empty)?.keptFromRow).toEqual([
+    expect(
+      report.filled.find((realm) => realm.realmId === empty)?.keptFromRow
+    ).toEqual([
       { path: 'posture.maxEnvironmentLaxity', differsFromSeed: true },
       ...retention,
     ]);
@@ -378,16 +475,23 @@ describe('policy store over the realms table (integration)', () => {
     expect(master).toMatchObject({ version: 1, hasPolicies: true });
     expect(master?.policies).toEqual({
       ...SEEDS,
-      registration: { ...SEEDS.registration, dynamicRegistrationAllowedScopes: ['openid'] },
+      registration: {
+        ...SEEDS.registration,
+        dynamicRegistrationAllowedScopes: ['openid'],
+      },
       posture: { maxEnvironmentLaxity: 'development' },
     });
     // An empty list took the environment's, as /oauth/register used it.
     expect(
-      (await storeOn(db()).get(empty))?.policies.registration.dynamicRegistrationAllowedScopes
+      (await storeOn(db()).get(empty))?.policies.registration
+        .dynamicRegistrationAllowedScopes
     ).toEqual(['openid', 'profile']);
 
     // A later boot with another environment changes no realm.
-    const later = defaultsFromEnv({ ACCESS_TOKEN_LIFESPAN: '30', PASSWORD_MIN_SCORE: '0' });
+    const later = defaultsFromEnv({
+      ACCESS_TOKEN_LIFESPAN: '30',
+      PASSWORD_MIN_SCORE: '0',
+    });
     const before = await row(kept);
     expect(await storeOn(db(), later).seedRealms()).toEqual({
       filled: [],
@@ -402,7 +506,10 @@ describe('policy store over the realms table (integration)', () => {
     const id = await insertPreviousRealm('partial');
     await storeOn(db()).seedRealms();
     // As a realm filled by a release without the password group stands.
-    await db().pool.query(`UPDATE realms SET policies = policies - 'password' WHERE id = $1`, [id]);
+    await db().pool.query(
+      `UPDATE realms SET policies = policies - 'password' WHERE id = $1`,
+      [id]
+    );
     const { policies_version: version } = await row(id);
 
     const report = await storeOn(db()).seedRealms();
@@ -411,7 +518,11 @@ describe('policy store over the realms table (integration)', () => {
       {
         realmId: id,
         realmName: 'partial',
-        paths: ['password.minLength', 'password.minScore', 'password.breachListSource'],
+        paths: [
+          'password.minLength',
+          'password.minScore',
+          'password.breachListSource',
+        ],
       },
     ]);
     expect(await row(id)).toMatchObject({
@@ -424,12 +535,21 @@ describe('policy store over the realms table (integration)', () => {
   });
 
   describe('two nodes booting at once', () => {
-    const seedsA = defaultsFromEnv({ ACCESS_TOKEN_LIFESPAN: '600', PASSWORD_MIN_SCORE: '1' });
-    const seedsB = defaultsFromEnv({ ACCESS_TOKEN_LIFESPAN: '1200', PASSWORD_MIN_SCORE: '4' });
+    const seedsA = defaultsFromEnv({
+      ACCESS_TOKEN_LIFESPAN: '600',
+      PASSWORD_MIN_SCORE: '1',
+    });
+    const seedsB = defaultsFromEnv({
+      ACCESS_TOKEN_LIFESPAN: '1200',
+      PASSWORD_MIN_SCORE: '4',
+    });
 
     /** Whether a stored document is wholly one node's fill: no field of the other. */
     function fillOf(policies: RealmPolicies | undefined): 'A' | 'B' | 'mixed' {
-      const pair = [policies?.tokens.accessTokenLifespanSeconds, policies?.password.minScore];
+      const pair = [
+        policies?.tokens.accessTokenLifespanSeconds,
+        policies?.password.minScore,
+      ];
       if (pair[0] === 600 && pair[1] === 1) return 'A';
       if (pair[0] === 1200 && pair[1] === 4) return 'B';
       return 'mixed';
@@ -461,8 +581,15 @@ describe('policy store over the realms table (integration)', () => {
       const { report: reportA, b } = await a;
       await b;
 
-      expect(reportA.filled).toMatchObject([{ realmId: id, realmName: 'race' }]);
-      expect(reportB).toEqual({ filled: [], completed: [], upgraded: [], skipped: [] });
+      expect(reportA.filled).toMatchObject([
+        { realmId: id, realmName: 'race' },
+      ]);
+      expect(reportB).toEqual({
+        filled: [],
+        completed: [],
+        upgraded: [],
+        skipped: [],
+      });
       const stored = await storeOn(db()).get(id);
       expect(stored?.version).toBe(1);
       expect(fillOf(stored?.policies)).toBe('A');
@@ -475,7 +602,9 @@ describe('policy store over the realms table (integration)', () => {
       // The trigger keeps the counter at 0, so the counter compare alone would
       // let the fill write the ceiling it read before.
       const client = await db().pool.connect();
-      let fill: ReturnType<RealmPolicyStore<Realm, DbClient>['seedRealms']> | undefined;
+      let fill:
+        | ReturnType<RealmPolicyStore<Realm, DbClient>['seedRealms']>
+        | undefined;
       try {
         await client.query('BEGIN');
         await client.query(
@@ -489,7 +618,9 @@ describe('policy store over the realms table (integration)', () => {
         client.release();
       }
 
-      expect((await fill)?.filled).toMatchObject([{ realmId: id, realmName: 'tightened' }]);
+      expect((await fill)?.filled).toMatchObject([
+        { realmId: id, realmName: 'tightened' },
+      ]);
       const stored = await storeOn(db()).get(id);
       expect(stored).toMatchObject({ version: 1, hasPolicies: true });
       expect(stored?.policies.posture.maxEnvironmentLaxity).toBe('production');
@@ -502,7 +633,9 @@ describe('policy store over the realms table (integration)', () => {
       const client = await second.pool.connect();
       try {
         await db().db.transaction(async (tx) => {
-          expect(await realms.lockPolicyRecord(id, tx)).toMatchObject({ realmId: id });
+          expect(await realms.lockPolicyRecord(id, tx)).toMatchObject({
+            realmId: id,
+          });
           // A foreign key check takes FOR KEY SHARE on the realm row, which
           // FOR NO KEY UPDATE does not conflict with: the insert goes through
           // while the fill holds the row. FOR UPDATE would hold it off.
@@ -513,9 +646,10 @@ describe('policy store over the realms table (integration)', () => {
           );
           // A plain write of the realm row still waits for the lock.
           await expect(
-            client.query(`UPDATE realms SET max_environment_laxity = 'production' WHERE id = $1`, [
-              id,
-            ])
+            client.query(
+              `UPDATE realms SET max_environment_laxity = 'production' WHERE id = $1`,
+              [id]
+            )
           ).rejects.toThrow(/lock timeout/);
         });
       } finally {
@@ -532,12 +666,17 @@ describe('policy store over the realms table (integration)', () => {
       for (let round = 0; round < 25; round++) {
         await db().pool.query('TRUNCATE realms CASCADE');
         const id = await insertPreviousRealm(`round-${round}`);
-        const [reportA, reportB] = await Promise.all([nodeA.seedRealms(), nodeB.seedRealms()]);
+        const [reportA, reportB] = await Promise.all([
+          nodeA.seedRealms(),
+          nodeB.seedRealms(),
+        ]);
 
         expect(reportA.filled.length + reportB.filled.length).toBe(1);
         const stored = await storeOn(db()).get(id);
         expect(stored?.version).toBe(1);
-        expect(fillOf(stored?.policies)).toBe(reportA.filled.length === 1 ? 'A' : 'B');
+        expect(fillOf(stored?.policies)).toBe(
+          reportA.filled.length === 1 ? 'A' : 'B'
+        );
       }
     });
 
@@ -557,7 +696,11 @@ describe('policy store over the realms table (integration)', () => {
   });
 
   it('keeps a secret out of realms.policies and hands it to the secret store in the write transaction', async () => {
-    const puts: { path: string; value: string | null; inTransaction: boolean }[] = [];
+    const puts: {
+      path: string;
+      value: string | null;
+      inTransaction: boolean;
+    }[] = [];
     const secrets: RealmSecretStore<DbClient> = {
       async put(_realmId, path, value, tx) {
         puts.push({ path, value, inTransaction: tx !== undefined });
@@ -567,7 +710,12 @@ describe('policy store over the realms table (integration)', () => {
     };
     const store = storeOn(db(), SEEDS, secrets);
     const realm = await createRealmsRepository(db().db, {
-      seeds: { policies: { document: SEEDS, schemaVersion: REALM_POLICY_SCHEMA_VERSION } },
+      seeds: {
+        policies: {
+          document: SEEDS,
+          schemaVersion: REALM_POLICY_SCHEMA_VERSION,
+        },
+      },
     }).create({ name: 'secrets' });
 
     // A complete smtp transport: the mail rule (#529) refuses one without its
@@ -578,13 +726,20 @@ describe('policy store over the realms table (integration)', () => {
         mail: {
           provider: 'smtp',
           fromAddress: 'no-reply@example.com',
-          smtp: { host: 'smtp.example.com', port: 587, user: 'mailer', password: SECRET },
+          smtp: {
+            host: 'smtp.example.com',
+            port: 587,
+            user: 'mailer',
+            password: SECRET,
+          },
         },
       },
       { expectedVersion: 1 }
     );
 
-    expect(puts).toEqual([{ path: 'mail.smtp.password', value: SECRET, inTransaction: true }]);
+    expect(puts).toEqual([
+      { path: 'mail.smtp.password', value: SECRET, inTransaction: true },
+    ]);
     const {
       rows: [stored],
     } = await db().pool.query<{ text: string }>(

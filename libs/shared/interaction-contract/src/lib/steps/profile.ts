@@ -32,7 +32,9 @@ const fullDate = (description: string): JsonSchema => ({
 
 const profileField = object(
   {
-    name: fieldName('The field’s name: the member of `values` that answers it.'),
+    name: fieldName(
+      'The field’s name: the member of `values` that answers it.'
+    ),
     label: displayText('realm', 64, 'What the form calls the field.'),
     help: displayText(
       'realm',
@@ -59,14 +61,19 @@ const profileField = object(
       type: 'integer',
       minimum: 1,
       maximum: 255,
-      description: 'For a `text` field: the most characters a value has, in code points.',
+      description:
+        'For a `text` field: the most characters a value has, in code points.',
     },
     format: closedEnum(
       ['email', 'url'],
       'For a `text` field whose value is a mail address or an `http` or `https` URL. It is a value of the profile, never an address QAuth verifies or sends to.'
     ),
-    min: fullDate('For a `date` field with a range: the first day it takes, `YYYY-MM-DD`.'),
-    max: fullDate('For a `date` field with a range: the last day it takes, `YYYY-MM-DD`.'),
+    min: fullDate(
+      'For a `date` field with a range: the first day it takes, `YYYY-MM-DD`.'
+    ),
+    max: fullDate(
+      'For a `date` field with a range: the last day it takes, `YYYY-MM-DD`.'
+    ),
     options: array(
       object(
         {
@@ -98,7 +105,8 @@ const profileField = object(
 export const profile = defineStep({
   name: 'profile',
   transports: ['interaction'],
-  summary: 'Asks for the details the realm’s user profile schema has the person fill in.',
+  summary:
+    'Asks for the details the realm’s user profile schema has the person fill in.',
   description:
     'The fields of the realm’s user profile schema that the person edits (ADR-020 fork E), with the values the account already has. `purpose` says why the page is shown: at sign-up, once the account is created; at the first sign-in through an upstream provider, with the values that provider sent; at a later sign-in, after every factor it needs, when a required field has no value; or because an admin asked for it (the `complete_profile` required action). A field only an admin edits is never listed. The answer gives each field’s value by name; a form post sends each as `values.<name>`. Every value is checked by the server with the realm’s own validators, and the change is stored whole or not at all: a refusal comes back with `profile_rejected` and, in `rejected`, each refused field with a code that says why. A required field needs a value; any other field can be left empty. An accepted value is stored as what the person said about themselves, unverified: it verifies no address, and it never finds, links or matches an account. The account exists by the time this step is shown, so a person who leaves is asked again at the next sign-in while a required field has no value. The authorization challenge endpoint serves no such step and answers `redirect_to_web`. Works without JavaScript.',
   params: object(

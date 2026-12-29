@@ -16,14 +16,25 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { EmitEvent, EventsRepository } from '../../types';
 import { realms, userDevices, users } from '../schema';
 import { USER_DEVICES_MAX_PER_USER } from '../schema/user-devices';
 import { createEventsRepository } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
-import { createUserDevicesRepository, type UserDevicesRepository } from './user-devices.repository';
+import {
+  createUserDevicesRepository,
+  type UserDevicesRepository,
+} from './user-devices.repository';
 
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGN_IN_FAILED = 'urn:qauth:event:user.sign_in_failed:v1-rc.0';
@@ -48,13 +59,20 @@ function hashOf(deviceId: string): string {
   return createHash('sha256').update(deviceId).digest('hex');
 }
 
-function signedIn(realm: string, userId: string, sid?: string): EmitEvent<typeof SIGNED_IN> {
+function signedIn(
+  realm: string,
+  userId: string,
+  sid?: string
+): EmitEvent<typeof SIGNED_IN> {
   return {
     type: SIGNED_IN,
     realm,
     actor: { type: 'user', id: userId },
     subject: { type: 'user', id: userId },
-    request: { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0' },
+    request: {
+      ip: '203.0.113.7',
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0',
+    },
     data: { method: 'password', ...(sid === undefined ? {} : { sid }) },
   };
 }
@@ -94,9 +112,15 @@ describe('device records and the security log reads (real Postgres, #689)', () =
   }
 
   async function seedUser(name: string) {
-    const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [realm] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(realm);
-    const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    const [user] = await db()
+      .insert(users)
+      .values({ realmId: realm.id })
+      .returning();
     assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
@@ -105,28 +129,43 @@ describe('device records and the security log reads (real Postgres, #689)', () =
     it('adds a browser the account has not seen, then knows it and moves its last-seen time', async () => {
       const { realmId, userId } = await seedUser('realm-devices');
       const deviceHash = hashOf(randomUUID());
-      await expect(devices.recordSignIn({ realmId, userId, deviceHash, at: 1_000 })).resolves.toBe(
-        'new'
-      );
-      await expect(devices.recordSignIn({ realmId, userId, deviceHash, at: 5_000 })).resolves.toBe(
-        'known'
-      );
+      await expect(
+        devices.recordSignIn({ realmId, userId, deviceHash, at: 1_000 })
+      ).resolves.toBe('new');
+      await expect(
+        devices.recordSignIn({ realmId, userId, deviceHash, at: 5_000 })
+      ).resolves.toBe('known');
       // A clock behind the last sign-in keeps the later time.
-      await expect(devices.recordSignIn({ realmId, userId, deviceHash, at: 3_000 })).resolves.toBe(
-        'known'
-      );
-      const [row] = await db().select().from(userDevices).where(eq(userDevices.userId, userId));
-      expect(row).toMatchObject({ deviceHash, firstSeenAt: 1_000, lastSeenAt: 5_000 });
+      await expect(
+        devices.recordSignIn({ realmId, userId, deviceHash, at: 3_000 })
+      ).resolves.toBe('known');
+      const [row] = await db()
+        .select()
+        .from(userDevices)
+        .where(eq(userDevices.userId, userId));
+      expect(row).toMatchObject({
+        deviceHash,
+        firstSeenAt: 1_000,
+        lastSeenAt: 5_000,
+      });
     });
 
     it('keeps one browser apart per account: the same browser is new to a second account', async () => {
       const first = await seedUser('realm-first');
-      const [second] = await db().insert(users).values({ realmId: first.realmId }).returning();
+      const [second] = await db()
+        .insert(users)
+        .values({ realmId: first.realmId })
+        .returning();
       assert.isDefined(second);
       const deviceHash = hashOf(randomUUID());
       await devices.recordSignIn({ ...first, deviceHash, at: 1_000 });
       await expect(
-        devices.recordSignIn({ realmId: first.realmId, userId: second.id, deviceHash, at: 2_000 })
+        devices.recordSignIn({
+          realmId: first.realmId,
+          userId: second.id,
+          deviceHash,
+          at: 2_000,
+        })
       ).resolves.toBe('new');
     });
 
@@ -135,7 +174,12 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const other = await seedUser('realm-other');
       const deviceHash = hashOf(randomUUID());
       await expect(
-        devices.recordSignIn({ realmId: other.realmId, userId: own.userId, deviceHash, at: 1_000 })
+        devices.recordSignIn({
+          realmId: other.realmId,
+          userId: own.userId,
+          deviceHash,
+          at: 1_000,
+        })
       ).rejects.toThrow();
       await devices.recordSignIn({ ...own, deviceHash, at: 1_000 });
       // The conflict's update is held to the realm: the row stays as it was.
@@ -148,20 +192,43 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const [row] = await db()
         .select()
         .from(userDevices)
-        .where(and(eq(userDevices.userId, own.userId), eq(userDevices.deviceHash, deviceHash)));
+        .where(
+          and(
+            eq(userDevices.userId, own.userId),
+            eq(userDevices.deviceHash, deviceHash)
+          )
+        );
       expect(row).toMatchObject({ realmId: own.realmId, lastSeenAt: 1_000 });
     });
 
     it('forgets the browser seen longest ago past the cap, and keeps the new one', async () => {
       const { realmId, userId } = await seedUser('realm-cap');
       const oldest = hashOf('oldest');
-      await devices.recordSignIn({ realmId, userId, deviceHash: oldest, at: 1 });
+      await devices.recordSignIn({
+        realmId,
+        userId,
+        deviceHash: oldest,
+        at: 1,
+      });
       for (let i = 1; i < USER_DEVICES_MAX_PER_USER; i++) {
-        await devices.recordSignIn({ realmId, userId, deviceHash: hashOf(`d-${i}`), at: 1 + i });
+        await devices.recordSignIn({
+          realmId,
+          userId,
+          deviceHash: hashOf(`d-${i}`),
+          at: 1 + i,
+        });
       }
       const newest = hashOf('newest');
-      await devices.recordSignIn({ realmId, userId, deviceHash: newest, at: 10_000 });
-      const rows = await db().select().from(userDevices).where(eq(userDevices.userId, userId));
+      await devices.recordSignIn({
+        realmId,
+        userId,
+        deviceHash: newest,
+        at: 10_000,
+      });
+      const rows = await db()
+        .select()
+        .from(userDevices)
+        .where(eq(userDevices.userId, userId));
       expect(rows).toHaveLength(USER_DEVICES_MAX_PER_USER);
       expect(rows.map((row) => row.deviceHash)).toContain(newest);
       expect(rows.map((row) => row.deviceHash)).not.toContain(oldest);
@@ -169,7 +236,12 @@ describe('device records and the security log reads (real Postgres, #689)', () =
 
     it('goes with the account', async () => {
       const { realmId, userId } = await seedUser('realm-cascade');
-      await devices.recordSignIn({ realmId, userId, deviceHash: hashOf('gone'), at: 1 });
+      await devices.recordSignIn({
+        realmId,
+        userId,
+        deviceHash: hashOf('gone'),
+        at: 1,
+      });
       await db().delete(users).where(eq(users.id, userId));
       await expect(db().select().from(userDevices)).resolves.toEqual([]);
     });
@@ -181,17 +253,27 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const userId = randomUUID();
       let at = 1_000;
       const store = storeAt(() => at);
-      const first = await store.emitInOwnTransaction(signedIn(realm, userId, SID_1));
+      const first = await store.emitInOwnTransaction(
+        signedIn(realm, userId, SID_1)
+      );
       at = 2_000;
-      await store.emitInOwnTransaction(signedIn(realm, randomUUID(), SID_SOMEONE_ELSE));
-      await store.emitInOwnTransaction(signedIn(randomUUID(), userId, SID_ANOTHER_REALM));
+      await store.emitInOwnTransaction(
+        signedIn(realm, randomUUID(), SID_SOMEONE_ELSE)
+      );
+      await store.emitInOwnTransaction(
+        signedIn(randomUUID(), userId, SID_ANOTHER_REALM)
+      );
       at = 3_000;
       // A refused password is not listed; a refused TOTP code is.
       await store.emitInOwnTransaction({
         type: SIGN_IN_FAILED,
         realm,
         subject: { type: 'user', id: userId },
-        data: { method: 'password', reason: 'invalid_credentials', step: PASSWORD },
+        data: {
+          method: 'password',
+          reason: 'invalid_credentials',
+          step: PASSWORD,
+        },
       });
       at = 4_000;
       const totp = await store.emitInOwnTransaction({
@@ -212,7 +294,10 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const read = await store.readSecurityLog(realm, userId, {
         matches: [
           { type: SIGNED_IN },
-          { type: SIGN_IN_FAILED, data: { step: TOTP, reason: 'invalid_credentials' } },
+          {
+            type: SIGN_IN_FAILED,
+            data: { step: TOTP, reason: 'invalid_credentials' },
+          },
         ],
         fromTime: 0,
         limit: 10,
@@ -262,7 +347,11 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       });
       expect(end).toEqual([]);
       await expect(
-        store.readSecurityLog(realm, userId, { matches: [], fromTime: 0, limit: 2 })
+        store.readSecurityLog(realm, userId, {
+          matches: [],
+          fromTime: 0,
+          limit: 2,
+        })
       ).resolves.toEqual([]);
     });
 
@@ -271,7 +360,9 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const userId = randomUUID();
       let at = 1_000;
       const store = storeAt(() => at);
-      const listed = await store.emitInOwnTransaction(signedIn(realm, userId, SID_1));
+      const listed = await store.emitInOwnTransaction(
+        signedIn(realm, userId, SID_1)
+      );
       at = 2_000;
       await store.emitInOwnTransaction({
         type: SIGNED_OUT,
@@ -298,7 +389,11 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       await pool.query('VACUUM ANALYZE events');
 
       const matches = [{ type: SIGNED_IN }];
-      const read = await store.readSecurityLog(realm, userId, { matches, fromTime: 0, limit: 50 });
+      const read = await store.readSecurityLog(realm, userId, {
+        matches,
+        fromTime: 0,
+        limit: 50,
+      });
       expect(read.map((event) => event.id)).toEqual([listed]);
       // Pages the database touched for it: a handful, not the account's events.
       // On one connection, whose first call also reads the catalog.
@@ -309,16 +404,16 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const { rows: plan } = await (async () => {
         try {
           await client.query(explain, values);
-          return await client.query<{ 'QUERY PLAN': [{ Plan: Record<string, number> }] }>(
-            explain,
-            values
-          );
+          return await client.query<{
+            'QUERY PLAN': [{ Plan: Record<string, number> }];
+          }>(explain, values);
         } finally {
           client.release();
         }
       })();
       const root = plan[0]?.['QUERY PLAN'][0].Plan ?? {};
-      const touched = (root['Shared Hit Blocks'] ?? 0) + (root['Shared Read Blocks'] ?? 0);
+      const touched =
+        (root['Shared Hit Blocks'] ?? 0) + (root['Shared Read Blocks'] ?? 0);
       expect(touched).toBeGreaterThan(0);
       expect(touched).toBeLessThan(100);
     }, 60_000);
@@ -327,7 +422,9 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const realm = randomUUID();
       const userId = randomUUID();
       const store = storeAt(() => 1_000);
-      const id = await store.emitInOwnTransaction(signedIn(realm, userId, SID_1));
+      const id = await store.emitInOwnTransaction(
+        signedIn(realm, userId, SID_1)
+      );
       const read = await store.readSecurityLog(realm, userId, {
         matches: [
           { type: SIGNED_IN },
@@ -344,21 +441,33 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       const realm = randomUUID();
       const userId = randomUUID();
       const store = storeAt(() => 1_000);
-      const own = await store.emitInOwnTransaction(signedIn(realm, userId, SID_OWN));
-      const other = await store.emitInOwnTransaction(signedIn(realm, randomUUID(), SID_OTHER));
-      await expect(store.findSecurityLogEntry(realm, userId, own)).resolves.toMatchObject({
+      const own = await store.emitInOwnTransaction(
+        signedIn(realm, userId, SID_OWN)
+      );
+      const other = await store.emitInOwnTransaction(
+        signedIn(realm, randomUUID(), SID_OTHER)
+      );
+      await expect(
+        store.findSecurityLogEntry(realm, userId, own)
+      ).resolves.toMatchObject({
         id: own,
         data: { sid: SID_OWN },
       });
-      await expect(store.findSecurityLogEntry(realm, userId, other)).resolves.toBeUndefined();
-      await expect(store.findSecurityLogEntry(randomUUID(), userId, own)).resolves.toBeUndefined();
+      await expect(
+        store.findSecurityLogEntry(realm, userId, other)
+      ).resolves.toBeUndefined();
+      await expect(
+        store.findSecurityLogEntry(randomUUID(), userId, own)
+      ).resolves.toBeUndefined();
     });
 
     it('answers which of the sessions given the account already reported', async () => {
       const realm = randomUUID();
       const userId = randomUUID();
       const store = storeAt(() => 1_000);
-      const entry = await store.emitInOwnTransaction(signedIn(realm, userId, SID_REPORTED));
+      const entry = await store.emitInOwnTransaction(
+        signedIn(realm, userId, SID_REPORTED)
+      );
       await store.emitInOwnTransaction({
         type: REPORTED,
         realm,
@@ -375,16 +484,24 @@ describe('device records and the security log reads (real Postgres, #689)', () =
         data: { entry, sid: SID_ELSEWHERE },
       });
       await expect(
-        store.reportedSessions(realm, userId, REPORTED, [SID_REPORTED, SID_ELSEWHERE, SID_NEVER])
+        store.reportedSessions(realm, userId, REPORTED, [
+          SID_REPORTED,
+          SID_ELSEWHERE,
+          SID_NEVER,
+        ])
       ).resolves.toEqual(new Set([SID_REPORTED]));
-      await expect(store.reportedSessions(realm, userId, REPORTED, [])).resolves.toEqual(new Set());
+      await expect(
+        store.reportedSessions(realm, userId, REPORTED, [])
+      ).resolves.toEqual(new Set());
     });
 
     it('holds a second report of one session until the first commits, and then answers it was reported', async () => {
       const realm = randomUUID();
       const userId = randomUUID();
       const store = storeAt(() => 1_000);
-      const entry = await store.emitInOwnTransaction(signedIn(realm, userId, SID_RACED));
+      const entry = await store.emitInOwnTransaction(
+        signedIn(realm, userId, SID_RACED)
+      );
       let release = (): void => undefined;
       const held = new Promise<void>((resolve) => {
         release = resolve;
@@ -394,7 +511,13 @@ describe('device records and the security log reads (real Postgres, #689)', () =
         locked = resolve;
       });
       const first = db().transaction(async (tx) => {
-        const already = await store.lockSessionReport(realm, userId, REPORTED, SID_RACED, tx);
+        const already = await store.lockSessionReport(
+          realm,
+          userId,
+          REPORTED,
+          SID_RACED,
+          tx
+        );
         locked();
         await held;
         if (!already) {
@@ -411,7 +534,13 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       await firstLocked;
       let secondLocked = false;
       const second = db().transaction(async (tx) => {
-        const already = await store.lockSessionReport(realm, userId, REPORTED, SID_RACED, tx);
+        const already = await store.lockSessionReport(
+          realm,
+          userId,
+          REPORTED,
+          SID_RACED,
+          tx
+        );
         secondLocked = true;
         return already;
       });
@@ -422,7 +551,9 @@ describe('device records and the security log reads (real Postgres, #689)', () =
       await expect(second).resolves.toBe(true);
       // Another session of the account is not held by it, and not reported.
       await expect(
-        db().transaction((tx) => store.lockSessionReport(realm, userId, REPORTED, SID_FREE, tx))
+        db().transaction((tx) =>
+          store.lockSessionReport(realm, userId, REPORTED, SID_FREE, tx)
+        )
       ).resolves.toBe(false);
     });
   });

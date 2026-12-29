@@ -71,7 +71,10 @@ async function main(argv: readonly string[]): Promise<number> {
     return 0;
   }
 
-  const file = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+  const file = JSON.parse(await readFile(path, 'utf8')) as Record<
+    string,
+    unknown
+  >;
   const report = await checkRealmDrift({ client, realmId, file });
   for (const warning of report.warnings) console.log(`warning: ${warning}`);
   if (report.inSync) {

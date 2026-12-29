@@ -1,7 +1,10 @@
 import { InMemoryLogRecordExporter } from '@opentelemetry/sdk-logs';
 import { resetSignatureBackends } from '@qauth-labs/core-crypto';
 import { registerDeliveryMetrics } from '@qauth-labs/fastify-plugin-event-delivery';
-import { bootMlDsaBackend, resetMlDsaBackendBoot } from '@qauth-labs/fastify-plugin-signer';
+import {
+  bootMlDsaBackend,
+  resetMlDsaBackendBoot,
+} from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +18,10 @@ vi.mock('../../config/env', () => ({
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
-import { createEventTelemetry, type EventTelemetry } from '../helpers/event-telemetry';
+import {
+  createEventTelemetry,
+  type EventTelemetry,
+} from '../helpers/event-telemetry';
 import metricsRoute from '../internal/routes/metrics';
 import metricsPlugin from './metrics';
 
@@ -32,7 +38,11 @@ import metricsPlugin from './metrics';
  */
 
 type MetricType = 'counter' | 'gauge' | 'histogram' | 'summary';
-type Family = readonly [name: string, type: MetricType, labels: readonly string[]];
+type Family = readonly [
+  name: string,
+  type: MetricType,
+  labels: readonly string[],
+];
 
 /** The default label every series carries (`plugins/metrics.ts`). */
 const DEFAULT_LABEL = 'app';
@@ -45,13 +55,21 @@ const QAUTH_FAMILIES: readonly Family[] = [
   ['qauth_session_cache_lookups_total', 'counter', ['result']],
   ['qauth_session_postgres_reads_total', 'counter', ['result']],
   ['qauth_session_last_seen_writes_total', 'counter', ['result']],
-  ['qauth_breached_password_checks_total', 'counter', ['source', 'result', 'reason']],
+  [
+    'qauth_breached_password_checks_total',
+    'counter',
+    ['source', 'result', 'reason'],
+  ],
   ['qauth_signer_refusals_total', 'counter', ['role', 'operation', 'reason']],
   ['qauth_first_party_steps_total', 'counter', ['step', 'outcome']],
   ['qauth_security_notices_total', 'counter', ['notice', 'result']],
   ['qauth_events_oldest_unread_age_seconds', 'gauge', []],
   ['qauth_events_oldest_age_seconds', 'gauge', ['category']],
-  ['qauth_egress_tls_key_exchanges_total', 'counter', ['purpose', 'group', 'post_quantum']],
+  [
+    'qauth_egress_tls_key_exchanges_total',
+    'counter',
+    ['purpose', 'group', 'post_quantum'],
+  ],
   ['qauth_ml_dsa_backend_info', 'gauge', ['backend', 'integrity', 'signs']],
   ['qauth_ml_dsa_signatures_total', 'counter', ['backend']],
   ['qauth_events_telemetry_dropped_total', 'counter', ['reason']],
@@ -139,14 +157,21 @@ function readScrape(body: string): Scrape {
     if (line === '' || line.startsWith('# HELP ')) continue;
     const type = /^# TYPE (\S+) (\S+)$/.exec(line);
     if (type !== null) {
-      expect(types.has(defined(type[1])), `${type[1]} has a single TYPE line`).toBe(false);
+      expect(
+        types.has(defined(type[1])),
+        `${type[1]} has a single TYPE line`
+      ).toBe(false);
       types.set(defined(type[1]), defined(type[2]));
       continue;
     }
     const sample = /^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{(.*)\})? \S+$/.exec(line);
     expect(sample, `"${line}" is a sample line`).not.toBeNull();
     if (sample === null) continue;
-    const labels = [...(sample[2] ?? '').matchAll(/([a-zA-Z_][a-zA-Z0-9_]*)="(?:[^"\\]|\\.)*"/g)];
+    const labels = [
+      ...(sample[2] ?? '').matchAll(
+        /([a-zA-Z_][a-zA-Z0-9_]*)="(?:[^"\\]|\\.)*"/g
+      ),
+    ];
     samples.push({
       line,
       name: defined(sample[1]),
@@ -172,7 +197,10 @@ function familyOf(
   if (suffix === null) return undefined;
   const parentType = types.get(defined(suffix[1]));
   if (parentType === 'histogram') {
-    return { family: defined(suffix[1]), added: suffix[2] === 'bucket' ? ['le'] : [] };
+    return {
+      family: defined(suffix[1]),
+      added: suffix[2] === 'bucket' ? ['le'] : [],
+    };
   }
   if (parentType === 'summary' && suffix[2] !== 'bucket')
     return { family: defined(suffix[1]), added: [] };
@@ -182,18 +210,25 @@ function familyOf(
 const quiet = { info: () => undefined, warn: () => undefined };
 
 /** The metrics plugin and route with every optional source a process can have. */
-async function buildFullApp(telemetry: EventTelemetry): Promise<FastifyInstance> {
+async function buildFullApp(
+  telemetry: EventTelemetry
+): Promise<FastifyInstance> {
   bootMlDsaBackend({
     log: quiet,
     enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65'],
     holdsSigner: true,
     setting: 'typescript',
-    status: { state: 'absent', expected: ['qauth-crypto-native.linux-x64-gnu.node'] },
+    status: {
+      state: 'absent',
+      expected: ['qauth-crypto-native.linux-x64-gnu.node'],
+    },
   });
   const app = Fastify({ logger: false });
   app.decorate('repositories', {
     events: { oldestUnreadEventAge: async () => 0 },
-    eventRetention: { oldestEventTimes: async () => ({ user: null, admin: null }) },
+    eventRetention: {
+      oldestEventTimes: async () => ({ user: null, admin: null }),
+    },
   } as unknown as FastifyInstance['repositories']);
   app.decorate('egress', {
     keyExchanges: () => ({ jwks: { X25519MLKEM768: 1 } }),
@@ -203,7 +238,10 @@ async function buildFullApp(telemetry: EventTelemetry): Promise<FastifyInstance>
   await app.register(metricsRoute);
 
   const delivery = registerDeliveryMetrics(app.metrics.registry, {
-    store: { pendingByKind: async () => ({ webhook: 1 }), deliveryLagSeconds: async () => 0 },
+    store: {
+      pendingByKind: async () => ({ webhook: 1 }),
+      deliveryLagSeconds: async () => 0,
+    },
     kinds: ['webhook', 'ssf'],
     now: () => Date.now(),
     warn: () => undefined,
@@ -212,16 +250,33 @@ async function buildFullApp(telemetry: EventTelemetry): Promise<FastifyInstance>
 
   // One series of every labelled family, with all its labels.
   delivery.attempt('webhook', 'delivered');
-  app.metrics.tokensIssued.inc({ type: 'access', grant_type: 'authorization_code' });
+  app.metrics.tokensIssued.inc({
+    type: 'access',
+    grant_type: 'authorization_code',
+  });
   app.metrics.jobRuns.inc({ job: 'purge-expired', result: 'success' });
   app.metrics.eventsRetentionDeleted.inc({ category: 'user' });
   app.metrics.sessionCacheLookups.inc({ result: 'hit' });
   app.metrics.sessionPostgresReads.inc({ result: 'ok' });
   app.metrics.sessionLastSeenWrites.inc({ result: 'written' });
-  app.metrics.breachedPasswordChecks.inc({ source: 'local', result: 'failed', reason: 'x' });
-  app.metrics.signerRefusals.inc({ role: 'web', operation: 'signJws', reason: 'not_allowed' });
-  app.metrics.firstPartySteps.inc({ step: 'initial', outcome: 'redirect_to_web' });
-  app.metrics.securityNotices.inc({ notice: 'password_changed', result: 'sent' });
+  app.metrics.breachedPasswordChecks.inc({
+    source: 'local',
+    result: 'failed',
+    reason: 'x',
+  });
+  app.metrics.signerRefusals.inc({
+    role: 'web',
+    operation: 'signJws',
+    reason: 'not_allowed',
+  });
+  app.metrics.firstPartySteps.inc({
+    step: 'initial',
+    outcome: 'redirect_to_web',
+  });
+  app.metrics.securityNotices.inc({
+    notice: 'password_changed',
+    result: 'sent',
+  });
   return app;
 }
 
@@ -238,7 +293,10 @@ describe('the /metrics surface (#801)', () => {
   it('serves the same metric names, types and label names', async () => {
     telemetry = createEventTelemetry(
       { enabled: true, serviceName: 'qauth-test', exporterTimeoutMillis: 1000 },
-      { log: quiet as unknown as FastifyBaseLogger, exporter: new InMemoryLogRecordExporter() }
+      {
+        log: quiet as unknown as FastifyBaseLogger,
+        exporter: new InMemoryLogRecordExporter(),
+      }
     );
     if (telemetry === undefined) throw new Error('the export is on');
     const app = await buildFullApp(telemetry);
@@ -247,20 +305,28 @@ describe('the /metrics surface (#801)', () => {
     await app.close();
 
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toBe('text/plain; version=0.0.4; charset=utf-8');
+    expect(res.headers['content-type']).toBe(
+      'text/plain; version=0.0.4; charset=utf-8'
+    );
     const { types, samples } = readScrape(res.body);
     const expected = expectedFamilies();
 
     // Names and types: nothing missing, nothing renamed, nothing added but
     // the families listed as added.
-    expect(Object.fromEntries([...types].sort(([a], [b]) => a.localeCompare(b)))).toEqual(
+    expect(
+      Object.fromEntries([...types].sort(([a], [b]) => a.localeCompare(b)))
+    ).toEqual(
       Object.fromEntries(
-        expected.map(([name, type]) => [name, type] as const).sort(([a], [b]) => a.localeCompare(b))
+        expected
+          .map(([name, type]) => [name, type] as const)
+          .sort(([a], [b]) => a.localeCompare(b))
       )
     );
 
     // Labels: every series carries its family's label names, and the default one.
-    const labelsOf = new Map(expected.map(([name, , labels]) => [name, labels]));
+    const labelsOf = new Map(
+      expected.map(([name, , labels]) => [name, labels])
+    );
     const sampled = new Set<string>();
     for (const sample of samples) {
       const owner = familyOf(sample, types);
@@ -268,10 +334,16 @@ describe('the /metrics surface (#801)', () => {
       if (owner === undefined) continue;
       sampled.add(owner.family);
       expect([...sample.labels].sort(), sample.line).toEqual(
-        [...(labelsOf.get(owner.family) ?? []), ...owner.added, DEFAULT_LABEL].sort()
+        [
+          ...(labelsOf.get(owner.family) ?? []),
+          ...owner.added,
+          DEFAULT_LABEL,
+        ].sort()
       );
     }
     // Every QAuth family was read with its labels, not only named.
-    expect(QAUTH_FAMILIES.map(([name]) => name).filter((name) => !sampled.has(name))).toEqual([]);
+    expect(
+      QAUTH_FAMILIES.map(([name]) => name).filter((name) => !sampled.has(name))
+    ).toEqual([]);
   });
 });

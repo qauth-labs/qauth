@@ -65,7 +65,8 @@ function anotherWay(body: ReturnType<typeof read>): string {
 
 /** The one element of `html` that `pattern` matches. */
 function only(html: string, pattern: RegExp): string {
-  const found = html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
+  const found =
+    html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
   expect(found).toHaveLength(1);
   return found[0] as string;
 }
@@ -87,18 +88,26 @@ describe('the realm’s own words on the sign-in pages (#1599)', () => {
     ['identifier', {}],
     ['webauthn_get', { alternatives: [urn('password'), urn('identifier')] }],
     ['upstream', { params: { [urn('upstream')]: { providers: [] } } }],
-  ] as const)('head the first page of a sign-in, at the %s step', async (step, extra) => {
-    const html = await page(read(step, { ...extra, brand: TITLED }));
-    expect(only(html, /<h1[^>]*>.*?<\/h1>/)).toContain('>Sign in to Example</h1>');
-    // The page's name for the browser stays QAuth's.
-    expect(html).toContain('<title>Sign in</title>');
-  });
+  ] as const)(
+    'head the first page of a sign-in, at the %s step',
+    async (step, extra) => {
+      const html = await page(read(step, { ...extra, brand: TITLED }));
+      expect(only(html, /<h1[^>]*>.*?<\/h1>/)).toContain(
+        '>Sign in to Example</h1>'
+      );
+      // The page's name for the browser stays QAuth's.
+      expect(html).toContain('<title>Sign in</title>');
+    }
+  );
 
   it('mark a heading in another language than the page’s', async () => {
     const html = await page(
       read('identifier', {
         uiLocales: ['fr-CA'],
-        brand: { ...TITLED, strings: { 'fr-CA': { title: 'Connexion à Exemple' } } },
+        brand: {
+          ...TITLED,
+          strings: { 'fr-CA': { title: 'Connexion à Exemple' } },
+        },
       })
     );
     const heading = only(html, /<h1[^>]*>.*?<\/h1>/);
@@ -134,7 +143,9 @@ describe('the realm’s own words on the sign-in pages (#1599)', () => {
       })
     );
     expect(html).toContain('<title>Welcome back</title>');
-    expect(html).toMatch(/<label[^>]*for="login-hint"[^>]*>Work email<\/label>/);
+    expect(html).toMatch(
+      /<label[^>]*for="login-hint"[^>]*>Work email<\/label>/
+    );
     expect(html).toContain('>Continue</button>');
     expect(html).toContain('>Sign in</h1>');
     expect(html).not.toContain('Go on');
@@ -160,7 +171,9 @@ describe('the identifier screen', () => {
     expect(field).toContain('required=""');
     expect(field).toContain('maxLength="254"');
     // Its label names it.
-    expect(html).toMatch(/<label[^>]*for="login-hint"[^>]*>Email address<\/label>/);
+    expect(html).toMatch(
+      /<label[^>]*for="login-hint"[^>]*>Email address<\/label>/
+    );
     expect(field).toContain('id="login-hint"');
     // The request's login_hint is personal data: the server never renders a value.
     expect(field).not.toContain('value=');
@@ -173,7 +186,9 @@ describe('the identifier screen', () => {
     expect(formsAnswering(plain, 'register')).toEqual([]);
 
     const offered = await page(
-      read('identifier', { alternatives: [urn('register'), urn('password_reset')] })
+      read('identifier', {
+        alternatives: [urn('register'), urn('password_reset')],
+      })
     );
     const [register] = formsAnswering(offered, 'register');
     expect(register).toContain('>Create account</button>');
@@ -184,9 +199,13 @@ describe('the identifier screen', () => {
   });
 
   it('shows the re-authentication variant when the app asked for a sign-in again', async () => {
-    const html = await page(read('identifier', { alternatives: [urn('add_account')] }));
+    const html = await page(
+      read('identifier', { alternatives: [urn('add_account')] })
+    );
     expect(html).toContain('>Confirm it’s you</h1>');
-    expect(html).toContain('The app asked you to sign in again before it continues.');
+    expect(html).toContain(
+      'The app asked you to sign in again before it continues.'
+    );
     const [another] = formsAnswering(html, 'add_account');
     expect(another).toContain('>Use another account</button>');
   });
@@ -213,8 +232,12 @@ describe('the identifier screen', () => {
   it('holds the throttled and unavailable messages hidden in its form, for the script', async () => {
     const html = await page(read('identifier'));
     const [form] = formsAnswering(html, 'identifier');
-    expect(form).toMatch(/<div role="alert"[^>]*data-answer-alert="429"[^>]*hidden=""/);
-    expect(form).toMatch(/<div role="alert"[^>]*data-answer-alert="503"[^>]*hidden=""/);
+    expect(form).toMatch(
+      /<div role="alert"[^>]*data-answer-alert="429"[^>]*hidden=""/
+    );
+    expect(form).toMatch(
+      /<div role="alert"[^>]*data-answer-alert="503"[^>]*hidden=""/
+    );
     expect(form).toContain('Too many attempts');
     expect(form).toContain('<span data-wait="">in a little while</span>');
   });
@@ -225,7 +248,9 @@ describe('a form post the server refused (#1369)', () => {
   const aboveTheForms = (html: string) => html.slice(0, html.indexOf('<form'));
 
   it('shows the wait the read names above the step, in the page’s words', async () => {
-    const html = await page(read('identifier', { notice: 'throttled', retryAfter: 30 }));
+    const html = await page(
+      read('identifier', { notice: 'throttled', retryAfter: 30 })
+    );
     expect(html).toContain('>Sign in</h1>');
     const above = aboveTheForms(html);
     expect(above).toMatch(/<div role="alert"(?![^>]*hidden)[^>]*>/);
@@ -236,10 +261,14 @@ describe('a form post the server refused (#1369)', () => {
   });
 
   it('names a longer wait in whole minutes, and none it does not know', async () => {
-    const minutes = await page(read('password', { notice: 'throttled', retryAfter: 900 }));
+    const minutes = await page(
+      read('password', { notice: 'throttled', retryAfter: 900 })
+    );
     expect(minutes).toContain('You can try again <span>in 15 minutes</span>.');
     const unknown = await page(read('password', { notice: 'throttled' }));
-    expect(unknown).toContain('You can try again <span>in a little while</span>.');
+    expect(unknown).toContain(
+      'You can try again <span>in a little while</span>.'
+    );
   });
 
   it('says the service could not answer', async () => {
@@ -254,7 +283,9 @@ describe('a form post the server refused (#1369)', () => {
   it('shows neither without the notice', async () => {
     const html = await page(read('password'));
     expect(aboveTheForms(html)).not.toContain('Too many attempts');
-    expect(aboveTheForms(html)).not.toContain('Sign-in is not available right now');
+    expect(aboveTheForms(html)).not.toContain(
+      'Sign-in is not available right now'
+    );
   });
 });
 
@@ -273,7 +304,10 @@ describe('the password screen', () => {
     expect(field).not.toMatch(/onpaste|readonly/i);
     expect(html).not.toMatch(/onpaste|oncopy|autocomplete="off"/i);
     // The account a password manager stores the password for: an unnamed, hidden username input.
-    const username = only(form as string, /<input[^>]*autoComplete="username"[^>]*>/);
+    const username = only(
+      form as string,
+      /<input[^>]*autoComplete="username"[^>]*>/
+    );
     expect(username).toContain('hidden=""');
     expect(username).toContain('data-personal="identifier"');
     expect(username).not.toContain('name=');
@@ -281,7 +315,9 @@ describe('the password screen', () => {
 
   it('says who is signing in only once the script reads it', async () => {
     const html = await page(PASSWORD);
-    expect(html).toMatch(/<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>Signing in as <strong/);
+    expect(html).toMatch(
+      /<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>Signing in as <strong/
+    );
   });
 
   it('offers "Not you? Sign out" as the switch the read offers', async () => {
@@ -297,9 +333,17 @@ describe('the password screen', () => {
   });
 
   it('says the same about a wrong password for any account, with the trace id', async () => {
-    const html = await page({ ...PASSWORD, error: 'invalid_credentials', trace_id: 'trace-1' });
-    expect(html).toContain('The email address or password is not right. Check them and try again.');
-    expect(html).toContain('<code class="font-mono wrap-anywhere">trace-1</code>');
+    const html = await page({
+      ...PASSWORD,
+      error: 'invalid_credentials',
+      trace_id: 'trace-1',
+    });
+    expect(html).toContain(
+      'The email address or password is not right. Check them and try again.'
+    );
+    expect(html).toContain(
+      '<code class="font-mono wrap-anywhere">trace-1</code>'
+    );
     const field = only(html, /<input[^>]*name="password"[^>]*>/);
     expect(field).toContain('aria-invalid="true"');
     expect(field).toContain('aria-describedby="password-error"');
@@ -308,19 +352,32 @@ describe('the password screen', () => {
 
   it('draws the same markup for every account: the read is all it shows', async () => {
     // Two reads of two accounts' password steps differ in their CSRF values alone.
-    const first = await page({ ...PASSWORD, csrf: 'Zmlyc3QtYWNjb3VudC1jc3JmLXZhbHVlLW9mLTMyLWI' });
-    const second = await page({ ...PASSWORD, csrf: 'c2Vjb25kLWFjY291bnQtY3NyZi12YWx1ZS1vZi0zMmI' });
-    const strip = (html: string) => html.replace(/name="csrf" value="[^"]*"/g, 'csrf');
+    const first = await page({
+      ...PASSWORD,
+      csrf: 'Zmlyc3QtYWNjb3VudC1jc3JmLXZhbHVlLW9mLTMyLWI',
+    });
+    const second = await page({
+      ...PASSWORD,
+      csrf: 'c2Vjb25kLWFjY291bnQtY3NyZi12YWx1ZS1vZi0zMmI',
+    });
+    const strip = (html: string) =>
+      html.replace(/name="csrf" value="[^"]*"/g, 'csrf');
     expect(strip(first)).toBe(strip(second));
   });
 
   it('shows the re-authentication variant beside "Use another account"', async () => {
     const html = await page(
-      read('password', { alternatives: [urn('identifier'), urn('add_account')] })
+      read('password', {
+        alternatives: [urn('identifier'), urn('add_account')],
+      })
     );
     expect(html).toContain('>Confirm it’s you</h1>');
-    expect(formsAnswering(html, 'add_account')[0]).toContain('>Use another account</button>');
-    expect(formsAnswering(html, 'identifier')[0]).toContain('>Not you? Sign out</button>');
+    expect(formsAnswering(html, 'add_account')[0]).toContain(
+      '>Use another account</button>'
+    );
+    expect(formsAnswering(html, 'identifier')[0]).toContain(
+      '>Not you? Sign out</button>'
+    );
   });
 });
 
@@ -328,17 +385,29 @@ describe('try another way', () => {
   it('lists the methods the read offers that the app can show, each with its own form', () => {
     const html = anotherWay(
       read('webauthn_get', {
-        alternatives: [urn('totp'), urn('password'), urn('register'), urn('upstream')],
+        alternatives: [
+          urn('totp'),
+          urn('password'),
+          urn('register'),
+          urn('upstream'),
+        ],
       })
     );
-    const section = only(html, /<section aria-labelledby="another-way".*?<\/section>/s);
+    const section = only(
+      html,
+      /<section aria-labelledby="another-way".*?<\/section>/s
+    );
     expect(section).toContain('>Try another way</h2>');
     // The TOTP code and the password, in the read's order, each with its form.
     expect(section).toContain('<summary');
     expect(
-      [...section.matchAll(/<summary[^>]*>([^<]*)<\/summary>/g)].map(([, label]) => label)
+      [...section.matchAll(/<summary[^>]*>([^<]*)<\/summary>/g)].map(
+        ([, label]) => label
+      )
     ).toEqual(['Use a code from your authenticator app', 'Use your password']);
-    expect(formsAnswering(section, 'totp')[0]).toContain('id="another-way-totp-totp"');
+    expect(formsAnswering(section, 'totp')[0]).toContain(
+      'id="another-way-totp-totp"'
+    );
     // Path markers are not methods.
     expect(section).not.toContain('Create account');
     const [password] = formsAnswering(section, 'password');
@@ -347,25 +416,33 @@ describe('try another way', () => {
   });
 
   it('is not drawn when the read offers no method', async () => {
-    const html = await page(read('password', { alternatives: [urn('identifier')] }));
+    const html = await page(
+      read('password', { alternatives: [urn('identifier')] })
+    );
     expect(html).not.toContain('Try another way');
   });
 
   it('offers no password beside the identifier step, whose answer would need the address too', async () => {
-    const html = await page(read('identifier', { alternatives: [urn('password')] }));
+    const html = await page(
+      read('identifier', { alternatives: [urn('password')] })
+    );
     expect(html).not.toContain('Try another way');
     expect(formsAnswering(html, 'password')).toEqual([]);
   });
 
   it('is the same for every account before a factor succeeds: it shows the read alone', () => {
     const offered = { alternatives: [urn('password'), urn('register')] };
-    const first = anotherWay(read('webauthn_get', { ...offered, csrf: 'a'.repeat(43) }));
-    const second = anotherWay(read('webauthn_get', { ...offered, csrf: 'b'.repeat(43) }));
+    const first = anotherWay(
+      read('webauthn_get', { ...offered, csrf: 'a'.repeat(43) })
+    );
+    const second = anotherWay(
+      read('webauthn_get', { ...offered, csrf: 'b'.repeat(43) })
+    );
     const section = (html: string) =>
-      only(html, /<section aria-labelledby="another-way".*?<\/section>/s).replace(
-        /name="csrf" value="[^"]*"/g,
-        'csrf'
-      );
+      only(
+        html,
+        /<section aria-labelledby="another-way".*?<\/section>/s
+      ).replace(/name="csrf" value="[^"]*"/g, 'csrf');
     expect(section(first)).toBe(section(second));
   });
 });

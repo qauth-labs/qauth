@@ -23,7 +23,12 @@ import {
   parseFlow,
   transferBytesOf,
 } from './ceremony.js';
-import { loadPages, parsePages, targetsOf, UI_CHECKS_ROOT } from './registry.js';
+import {
+  loadPages,
+  parsePages,
+  targetsOf,
+  UI_CHECKS_ROOT,
+} from './registry.js';
 
 const app = (overrides: Record<string, unknown> = {}) => ({
   project: 'ceremony',
@@ -36,7 +41,12 @@ const app = (overrides: Record<string, unknown> = {}) => ({
       path: '/ui/start',
       states: [{ name: 'german', path: '/ui/start', locale: 'de' }],
     },
-    { id: 'passkey', path: '/ui/passkey', requiresJs: true, requiresJsFor: 'passkey' },
+    {
+      id: 'passkey',
+      path: '/ui/passkey',
+      requiresJs: true,
+      requiresJsFor: 'passkey',
+    },
   ],
   ...overrides,
 });
@@ -58,23 +68,33 @@ const flow = (overrides: Partial<Flow> = {}): Flow => ({
 
 describe('requiresJs in pages.json', () => {
   it('is allowed on a ceremony page, for a passkey, the wallet or a bot challenge only', () => {
-    const passkey = targetsOf(firstApp(app())).find((target) => target.page === 'passkey');
+    const passkey = targetsOf(firstApp(app())).find(
+      (target) => target.page === 'passkey'
+    );
     expect(passkey).toMatchObject({
       id: 'ceremony/passkey',
       ceremony: true,
       requiresJsFor: 'passkey',
     });
-    const challenge = { id: 'challenge', path: '/ui/challenge', requiresJs: true };
+    const challenge = {
+      id: 'challenge',
+      path: '/ui/challenge',
+      requiresJs: true,
+    };
     expect(() =>
-      pagesOf(app({ pages: [{ ...challenge, requiresJsFor: 'bot-challenge' }] }))
+      pagesOf(
+        app({ pages: [{ ...challenge, requiresJsFor: 'bot-challenge' }] })
+      )
     ).not.toThrow();
     const page = { id: 'password', path: '/ui/password', requiresJs: true };
-    expect(() => pagesOf(app({ pages: [{ ...page, requiresJsFor: 'password' }] }))).toThrow(
-      /requiresJsFor/
-    );
+    expect(() =>
+      pagesOf(app({ pages: [{ ...page, requiresJsFor: 'password' }] }))
+    ).toThrow(/requiresJsFor/);
     expect(() => pagesOf(app({ pages: [page] }))).toThrow(/go together/);
     expect(() =>
-      pagesOf(app({ pages: [{ id: 'p', path: '/p', requiresJsFor: 'wallet' }] }))
+      pagesOf(
+        app({ pages: [{ id: 'p', path: '/p', requiresJsFor: 'wallet' }] })
+      )
     ).toThrow(/go together/);
   });
 
@@ -86,7 +106,10 @@ describe('requiresJs in pages.json', () => {
   });
 
   it('leaves the pages of other apps outside the ceremony checks', () => {
-    const gallery = app({ ceremony: undefined, pages: [{ id: 'index', path: '/' }] });
+    const gallery = app({
+      ceremony: undefined,
+      pages: [{ id: 'index', path: '/' }],
+    });
     const [target] = targetsOf(firstApp(gallery));
     expect(target).toMatchObject({ ceremony: false });
     expect(target).not.toHaveProperty('requiresJsFor');
@@ -96,12 +119,17 @@ describe('requiresJs in pages.json', () => {
 describe('what runs where', () => {
   it('skips the no-JavaScript check of a page that needs JavaScript, and still measures it', () => {
     const pages = pagesOf(app());
-    const plan = ceremonyPlan(pages.apps, [flow(), flow({ name: 'other', page: 'other/start' })]);
+    const plan = ceremonyPlan(pages.apps, [
+      flow(),
+      flow({ name: 'other', page: 'other/start' }),
+    ]);
     expect(plan.noJs.map((target) => target.id)).toEqual([
       'ceremony/start',
       'ceremony/start/german',
     ]);
-    expect(plan.skipped.map((target) => target.id)).toEqual(['ceremony/passkey']);
+    expect(plan.skipped.map((target) => target.id)).toEqual([
+      'ceremony/passkey',
+    ]);
     expect(plan.size.map((target) => target.id)).toEqual([
       'ceremony/start',
       'ceremony/start/german',
@@ -111,7 +139,10 @@ describe('what runs where', () => {
   });
 
   it('checks nothing on an app with no ceremony pages', () => {
-    const gallery = app({ ceremony: undefined, pages: [{ id: 'index', path: '/' }] });
+    const gallery = app({
+      ceremony: undefined,
+      pages: [{ id: 'index', path: '/' }],
+    });
     const plan = ceremonyPlan(pagesOf(gallery).apps, []);
     expect([...plan.noJs, ...plan.skipped, ...plan.size]).toEqual([]);
   });
@@ -122,7 +153,9 @@ describe('size-budget.json', () => {
     const budgets = loadBudgets();
     const pages = loadPages();
     expect(budgetProblems(budgets, pages)).toEqual([]);
-    for (const target of pages.apps.filter((app) => app.ceremony).flatMap(targetsOf)) {
+    for (const target of pages.apps
+      .filter((app) => app.ceremony)
+      .flatMap(targetsOf)) {
       expect(budgetOf(budgets, target), target.id).toBeDefined();
     }
   });
@@ -151,32 +184,59 @@ describe('size-budget.json', () => {
     expect(start && german).toBeTruthy();
     if (!start || !german) return;
     expect(budgetOf({ 'ceremony/start': budget }, german)).toBe(budget);
-    expect(budgetOf({ 'ceremony/start': budget, 'ceremony/start/german': own }, german)).toBe(own);
-    expect(budgetOf({ 'ceremony/start': budget, 'ceremony/start/german': own }, start)).toBe(
-      budget
-    );
+    expect(
+      budgetOf(
+        { 'ceremony/start': budget, 'ceremony/start/german': own },
+        german
+      )
+    ).toBe(own);
+    expect(
+      budgetOf(
+        { 'ceremony/start': budget, 'ceremony/start/german': own },
+        start
+      )
+    ).toBe(budget);
     // A state's budget does not stand for its page.
     expect(
-      budgetProblems({ 'ceremony/start/german': own, 'ceremony/passkey': budget }, pagesOf(app()))
-    ).toEqual(['the ceremony page ceremony/start has no budget in size-budget.json']);
+      budgetProblems(
+        { 'ceremony/start/german': own, 'ceremony/passkey': budget },
+        pagesOf(app())
+      )
+    ).toEqual([
+      'the ceremony page ceremony/start has no budget in size-budget.json',
+    ]);
   });
 
   it('refuses a budget that is not whole bytes, or a key that names no page or state', () => {
     const file = (pages: unknown) => JSON.stringify({ pages });
-    expect(() => parseBudgets(file({ 'a/b': { ...budget, transferBytes: 1.5 } }))).toThrow();
-    expect(() => parseBudgets(file({ 'a/b': { ...budget, requests: 0 } }))).toThrow();
-    expect(() => parseBudgets(file({ 'a/b': { ...budget, scriptBytes: 2000 } }))).toThrow(
-      /scriptBytes/
+    expect(() =>
+      parseBudgets(file({ 'a/b': { ...budget, transferBytes: 1.5 } }))
+    ).toThrow();
+    expect(() =>
+      parseBudgets(file({ 'a/b': { ...budget, requests: 0 } }))
+    ).toThrow();
+    expect(() =>
+      parseBudgets(file({ 'a/b': { ...budget, scriptBytes: 2000 } }))
+    ).toThrow(/scriptBytes/);
+    expect(parseBudgets(file({ 'a/b/state': budget }))).toEqual({
+      'a/b/state': budget,
+    });
+    expect(() => parseBudgets(file({ 'a/b/c/d': budget }))).toThrow(
+      /Invalid key/
     );
-    expect(parseBudgets(file({ 'a/b/state': budget }))).toEqual({ 'a/b/state': budget });
-    expect(() => parseBudgets(file({ 'a/b/c/d': budget }))).toThrow(/Invalid key/);
     expect(() => parseBudgets(file({ a: budget }))).toThrow(/Invalid key/);
-    expect(() => parseBudgets(file({ 'a/b': { ...budget, note: 'x' } }))).toThrow();
+    expect(() =>
+      parseBudgets(file({ 'a/b': { ...budget, note: 'x' } }))
+    ).toThrow();
   });
 
   it('fails each number over its budget with the page, the size and the budget', () => {
     expect(
-      overBudget('ceremony/start', { transferBytes: 1000, scriptBytes: 100, requests: 3 }, budget)
+      overBudget(
+        'ceremony/start',
+        { transferBytes: 1000, scriptBytes: 100, requests: 3 },
+        budget
+      )
     ).toEqual([]);
     expect(
       overBudget(
@@ -207,11 +267,18 @@ describe('the bytes of a response', () => {
     ]) {
       expect(compressible(type), type).toBe(true);
     }
-    expect(transferBytesOf(text, 'text/html')).toBe(gzipSync(text, { level: 9 }).length);
+    expect(transferBytesOf(text, 'text/html')).toBe(
+      gzipSync(text, { level: 9 }).length
+    );
   });
 
   it('are the body as it is for a font, an image, or when gzip would not shrink it', () => {
-    for (const type of ['font/woff2', 'image/png', 'application/octet-stream', undefined]) {
+    for (const type of [
+      'font/woff2',
+      'image/png',
+      'application/octet-stream',
+      undefined,
+    ]) {
       expect(compressible(type), String(type)).toBe(false);
       expect(transferBytesOf(text, type)).toBe(text.length);
     }
@@ -228,7 +295,8 @@ describe('flows', () => {
   });
 
   it('describe goto, fill, submit and expect steps, and start with goto', () => {
-    const text = (steps: unknown) => JSON.stringify({ page: 'a/b', description: 'A flow.', steps });
+    const text = (steps: unknown) =>
+      JSON.stringify({ page: 'a/b', description: 'A flow.', steps });
     expect(
       parseFlow(
         text([
@@ -240,8 +308,12 @@ describe('flows', () => {
         'x'
       ).steps
     ).toHaveLength(4);
-    expect(() => parseFlow(text([{ submit: 'Sign in' }]), 'x')).toThrow(/must start with goto/);
-    expect(() => parseFlow(text([{ goto: '/x' }, { expect: {} }]), 'x')).toThrow(/expects nothing/);
+    expect(() => parseFlow(text([{ submit: 'Sign in' }]), 'x')).toThrow(
+      /must start with goto/
+    );
+    expect(() =>
+      parseFlow(text([{ goto: '/x' }, { expect: {} }]), 'x')
+    ).toThrow(/expects nothing/);
     expect(() => parseFlow(text([{ goto: '//evil.test/' }]), 'x')).toThrow();
     expect(() =>
       parseFlow(text([{ goto: '/x', fill: { label: 'a', value: 'b' } }]), 'x')
@@ -262,8 +334,16 @@ describe('flows', () => {
       flowProblems(
         [
           flow({ name: 'gone', page: 'ceremony/gone' }),
-          flow({ name: 'gallery', page: 'gallery/index', steps: [{ goto: '/' }] }),
-          flow({ name: 'passkey', page: 'ceremony/passkey', steps: [{ goto: '/ui/passkey' }] }),
+          flow({
+            name: 'gallery',
+            page: 'gallery/index',
+            steps: [{ goto: '/' }],
+          }),
+          flow({
+            name: 'passkey',
+            page: 'ceremony/passkey',
+            steps: [{ goto: '/ui/passkey' }],
+          }),
         ],
         pages
       )
@@ -280,7 +360,10 @@ describe('flows', () => {
       flowProblems(
         [
           flow({ steps: [{ goto: '/ui/passkey' }] }),
-          flow({ name: 'wander', steps: [{ goto: '/ui/start' }, { goto: '/ui/elsewhere' }] }),
+          flow({
+            name: 'wander',
+            steps: [{ goto: '/ui/start' }, { goto: '/ui/elsewhere' }],
+          }),
         ],
         pages
       )
@@ -293,32 +376,47 @@ describe('flows', () => {
 
 describe('the CSRF member', () => {
   it('is the name the Interaction API contract gives the CSRF value of a step', () => {
-    expect(loadFormContract().csrf).toEqual({ name: 'csrf', pattern: '^[A-Za-z0-9_-]{43}$' });
+    expect(loadFormContract().csrf).toEqual({
+      name: 'csrf',
+      pattern: '^[A-Za-z0-9_-]{43}$',
+    });
   });
 
   it('is one every answer of the contract carries', () => {
-    const contract = JSON.parse(readFileSync(INTERACTION_CONTRACT_FILE, 'utf8')) as {
-      components: { schemas: Record<string, { oneOf?: { $ref: string }[]; required?: string[] }> };
+    const contract = JSON.parse(
+      readFileSync(INTERACTION_CONTRACT_FILE, 'utf8')
+    ) as {
+      components: {
+        schemas: Record<
+          string,
+          { oneOf?: { $ref: string }[]; required?: string[] }
+        >;
+      };
     };
     const { name } = csrfFieldOf(contract);
     const answers = contract.components.schemas['AnswerRequest']?.oneOf ?? [];
     expect(answers.length).toBeGreaterThan(0);
     for (const { $ref } of answers) {
-      const schema = contract.components.schemas[$ref.replace('#/components/schemas/', '')];
+      const schema =
+        contract.components.schemas[$ref.replace('#/components/schemas/', '')];
       expect(schema?.required, $ref).toContain(name);
     }
   });
 
   it('is read from the one contract version there is', () => {
     // A new version (v1-rc.1) moves INTERACTION_CONTRACT_FILE.
-    expect(readdirSync(dirname(dirname(INTERACTION_CONTRACT_FILE)))).toEqual(['v1-rc.0']);
+    expect(readdirSync(dirname(dirname(INTERACTION_CONTRACT_FILE)))).toEqual([
+      'v1-rc.0',
+    ]);
   });
 
   it('is refused unless the contract names exactly one', () => {
     expect(() => csrfFieldOf({})).toThrow(/does not name one CSRF member/);
     const ref = { $ref: '#/components/schemas/Csrf' };
     const contract = (properties: object) => ({
-      components: { schemas: { Csrf: { pattern: '^x$' }, Interaction: { properties } } },
+      components: {
+        schemas: { Csrf: { pattern: '^x$' }, Interaction: { properties } },
+      },
     });
     expect(csrfFieldOf(contract({ token: ref, step: {} }))).toEqual({
       name: 'token',
@@ -331,23 +429,31 @@ describe('the CSRF member', () => {
 describe('the starts a form may post to (#622)', () => {
   it('are the admin enrolment’s, as its published step document names it', () => {
     expect(loadFormContract().starts).toEqual([
-      { step: 'admin_enrolment', path: '/auth/admin-enrolment', member: 'token' },
+      {
+        step: 'admin_enrolment',
+        path: '/auth/admin-enrolment',
+        member: 'token',
+      },
     ]);
   });
 
   it('throw when a step document no longer names its start', () => {
-    expect(() => formStartsOf({})).toThrow(/admin_enrolment step does not name its start/);
+    expect(() => formStartsOf({})).toThrow(
+      /admin_enrolment step does not name its start/
+    );
     expect(() =>
       formStartsOf({
         admin_enrolment: {
-          description: 'posts it as a form with the one member `token` to `POST /auth/other`',
+          description:
+            'posts it as a form with the one member `token` to `POST /auth/other`',
         },
       })
     ).toThrow(/does not name its start/);
     expect(
       formStartsOf({
         admin_enrolment: {
-          description: 'posts it with the one member `token` to `POST /auth/admin-enrolment`',
+          description:
+            'posts it with the one member `token` to `POST /auth/admin-enrolment`',
         },
       })
     ).toHaveLength(1);
@@ -364,7 +470,8 @@ describe('the operations a form may post to', () => {
       '/interaction/v1-rc.0/{interactionId}/cancel',
       '/interaction/v1-rc.0/{interactionId}/locale',
     ]);
-    const posts = (path: string) => actions.some((action) => new RegExp(action.pattern).test(path));
+    const posts = (path: string) =>
+      actions.some((action) => new RegExp(action.pattern).test(path));
     expect(posts(`/interaction/v1-rc.0/${ID}/answer`)).toBe(true);
     expect(posts(`/interaction/v1-rc.0/${ID}/cancel`)).toBe(true);
     expect(posts(`/interaction/v1-rc.0/${ID}/locale`)).toBe(true);
@@ -386,24 +493,33 @@ describe('the operations a form may post to', () => {
     const contract = (schema: object) => ({
       paths: {
         '/a/{id}': {
-          post: { parameters: [{ name: 'id', in: 'path', schema }], requestBody: form },
+          post: {
+            parameters: [{ name: 'id', in: 'path', schema }],
+            requestBody: form,
+          },
         },
       },
       components: { schemas: { Id: { pattern: '^[a-z]{3}$' } } },
     });
-    expect(formActionsOf(contract({ $ref: '#/components/schemas/Id' }))).toEqual([
-      { path: '/a/{id}', pattern: '^/a/(?:[a-z]{3})$' },
-    ]);
-    expect(() => formActionsOf(contract({ pattern: '[a-z]{3}' }))).toThrow(/no anchored pattern/);
+    expect(
+      formActionsOf(contract({ $ref: '#/components/schemas/Id' }))
+    ).toEqual([{ path: '/a/{id}', pattern: '^/a/(?:[a-z]{3})$' }]);
+    expect(() => formActionsOf(contract({ pattern: '[a-z]{3}' }))).toThrow(
+      /no anchored pattern/
+    );
     expect(() => formActionsOf(contract({}))).toThrow(/no anchored pattern/);
-    expect(() => formActionsOf({ paths: { '/a': { get: {} } } })).toThrow(/no POST operation/);
+    expect(() => formActionsOf({ paths: { '/a': { get: {} } } })).toThrow(
+      /no POST operation/
+    );
   });
 });
 
 describe('fixtures/flows', () => {
   it('parse: the self-test runs them on the fixture origin', () => {
     expect(
-      loadFlows(join(UI_CHECKS_ROOT, 'fixtures/flows')).map((candidate) => candidate.name)
+      loadFlows(join(UI_CHECKS_ROOT, 'fixtures/flows')).map(
+        (candidate) => candidate.name
+      )
     ).toEqual(['password']);
   });
 });

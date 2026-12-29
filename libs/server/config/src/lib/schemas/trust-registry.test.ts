@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { type TrustRegistryEnv, trustRegistryEnvSchema } from './trust-registry';
+import {
+  type TrustRegistryEnv,
+  trustRegistryEnvSchema,
+} from './trust-registry';
 
 function parse(raw?: string): TrustRegistryEnv['OID4VP_TRUSTED_ISSUERS'] {
-  return trustRegistryEnvSchema.parse(raw === undefined ? {} : { OID4VP_TRUSTED_ISSUERS: raw })
-    .OID4VP_TRUSTED_ISSUERS;
+  return trustRegistryEnvSchema.parse(
+    raw === undefined ? {} : { OID4VP_TRUSTED_ISSUERS: raw }
+  ).OID4VP_TRUSTED_ISSUERS;
 }
 
 describe('trustRegistryEnvSchema (OID4VP_TRUSTED_ISSUERS — #236)', () => {
@@ -35,9 +39,14 @@ describe('trustRegistryEnvSchema (OID4VP_TRUSTED_ISSUERS — #236)', () => {
   });
 
   it('accepts several issuers for one realm', () => {
-    const parsed = parse('{"master":["https://a.example","https://b.example"]}');
+    const parsed = parse(
+      '{"master":["https://a.example","https://b.example"]}'
+    );
 
-    expect(parsed?.['master']).toEqual(['https://a.example', 'https://b.example']);
+    expect(parsed?.['master']).toEqual([
+      'https://a.example',
+      'https://b.example',
+    ]);
   });
 
   it('does not canonicalize — that belongs to server-federation, applied to both sides', () => {
@@ -59,7 +68,9 @@ describe('trustRegistryEnvSchema (OID4VP_TRUSTED_ISSUERS — #236)', () => {
       // Writing `__proto__` back onto a plain object re-invokes the setter and
       // the entry disappears — a trust policy the operator wrote and the server
       // did not apply. Failing loudly is the only honest outcome.
-      expect(() => parse(JSON.stringify({ [realmName]: ['https://issuer.example'] }))).toThrow();
+      expect(() =>
+        parse(JSON.stringify({ [realmName]: ['https://issuer.example'] }))
+      ).toThrow();
       expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
     }
   );
@@ -75,11 +86,17 @@ describe('trustRegistryEnvSchema (OID4VP_TRUSTED_ISSUERS — #236)', () => {
 describe('trustRegistryEnvSchema — hard failures (#236)', () => {
   it.each([
     ['invalid JSON', '{not json'],
-    ['a bare array with no realm to attach trust to', '["https://issuer.example"]'],
+    [
+      'a bare array with no realm to attach trust to',
+      '["https://issuer.example"]',
+    ],
     ['a JSON string', '"https://issuer.example"'],
     ['JSON null', 'null'],
     ['a number', '7'],
-    ['a realm mapped to a string instead of an array', '{"master":"https://issuer.example"}'],
+    [
+      'a realm mapped to a string instead of an array',
+      '{"master":"https://issuer.example"}',
+    ],
     ['a realm mapped to null', '{"master":null}'],
     ['a non-string issuer', '{"master":[42]}'],
     ['an empty realm name', '{"":["https://issuer.example"]}'],
@@ -99,7 +116,9 @@ describe('trustRegistryEnvSchema — hard failures (#236)', () => {
   });
 
   it('names the variable in the failure message so an operator can find it', () => {
-    expect(() => parse('{"master":["http://issuer.example"]}')).toThrow(/OID4VP_TRUSTED_ISSUERS/);
+    expect(() => parse('{"master":["http://issuer.example"]}')).toThrow(
+      /OID4VP_TRUSTED_ISSUERS/
+    );
   });
 
   it('rejects a realm name longer than realms.name allows', () => {
@@ -107,14 +126,21 @@ describe('trustRegistryEnvSchema — hard failures (#236)', () => {
   });
 
   it('rejects more than 64 issuers for one realm', () => {
-    const issuers = Array.from({ length: 65 }, (_, i) => `https://issuer-${i}.example`);
+    const issuers = Array.from(
+      { length: 65 },
+      (_, i) => `https://issuer-${i}.example`
+    );
 
     expect(() => parse(JSON.stringify({ master: issuers }))).toThrow();
-    expect(() => parse(JSON.stringify({ master: issuers.slice(0, 64) }))).not.toThrow();
+    expect(() =>
+      parse(JSON.stringify({ master: issuers.slice(0, 64) }))
+    ).not.toThrow();
   });
 
   it('rejects more than 256 realms', () => {
-    const many = Object.fromEntries(Array.from({ length: 257 }, (_, i) => [`realm-${i}`, []]));
+    const many = Object.fromEntries(
+      Array.from({ length: 257 }, (_, i) => [`realm-${i}`, []])
+    );
 
     expect(() => parse(JSON.stringify(many))).toThrow();
   });
@@ -134,12 +160,16 @@ describe('trustRegistryEnvSchema — composition', () => {
   it('exposes a plain object shape so auth-server can spread it into its env schema', () => {
     // A `.superRefine()`/`.transform()`-wrapped OBJECT has no `.shape`; the
     // wrapping here is per field, which is fine.
-    expect(Object.keys(trustRegistryEnvSchema.shape)).toEqual(['OID4VP_TRUSTED_ISSUERS']);
+    expect(Object.keys(trustRegistryEnvSchema.shape)).toEqual([
+      'OID4VP_TRUSTED_ISSUERS',
+    ]);
   });
 
   it('is separate from the verifier-profile config — the other trust direction', () => {
     // #299 owns `OID4VP_VERIFIER_PROFILE` (how QAuth proves it is the Verifier).
     // The two directions must never share configuration.
-    expect(Object.keys(trustRegistryEnvSchema.shape)).not.toContain('OID4VP_VERIFIER_PROFILE');
+    expect(Object.keys(trustRegistryEnvSchema.shape)).not.toContain(
+      'OID4VP_VERIFIER_PROFILE'
+    );
   });
 });

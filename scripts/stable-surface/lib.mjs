@@ -46,7 +46,16 @@ export const FORMATS = ['openapi', 'json-schema'];
  */
 export const ROLES = ['input', 'output', 'both'];
 
-export const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+export const HTTP_METHODS = [
+  'get',
+  'put',
+  'post',
+  'delete',
+  'options',
+  'head',
+  'patch',
+  'trace',
+];
 
 /** oasdiff's numeric levels in its JSON output. */
 export const LEVEL = Object.freeze({ ERR: 3, WARN: 2, INFO: 1 });
@@ -94,7 +103,8 @@ export function severityLevelsFile() {
 /** A problem with the inputs themselves: the check could not run. Exits 2. */
 export class InputError extends Error {}
 
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value) =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -122,8 +132,11 @@ const NAME_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** A forward-slash path inside the repository: no absolute path, no `..`. */
 export function isRepoRelativePath(value) {
   if (typeof value !== 'string' || value === '') return false;
-  if (value.startsWith('/') || value.includes('\\') || /^[A-Za-z]:/.test(value)) return false;
-  return value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+  if (value.startsWith('/') || value.includes('\\') || /^[A-Za-z]:/.test(value))
+    return false;
+  return value
+    .split('/')
+    .every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
 
 /**
@@ -138,11 +151,14 @@ export function isRepoRelativePath(value) {
  */
 export function parseRegistry(data, source = REGISTRY_PATH) {
   if (!isObject(data) || !Array.isArray(data.surfaces)) {
-    throw new InputError(`${source}: expected an object with a "surfaces" array`);
+    throw new InputError(
+      `${source}: expected an object with a "surfaces" array`
+    );
   }
   const errors = [];
   for (const key of Object.keys(data)) {
-    if (key !== 'surfaces' && key !== '$schema') errors.push(`unknown top-level key "${key}"`);
+    if (key !== 'surfaces' && key !== '$schema')
+      errors.push(`unknown top-level key "${key}"`);
   }
 
   const surfaces = data.surfaces.map((entry, index) => {
@@ -161,40 +177,59 @@ export function parseRegistry(data, source = REGISTRY_PATH) {
       errors.push(`${at}: "format" must be one of ${FORMATS.join(', ')}`);
     }
     if (typeof entry.generator !== 'string' || entry.generator.trim() === '') {
-      errors.push(`${at}: "generator" must be the command that writes the file`);
+      errors.push(
+        `${at}: "generator" must be the command that writes the file`
+      );
     }
     if (!isRepoRelativePath(entry.path)) {
       errors.push(`${at}: "path" must be a repository-relative path`);
     }
     if (!STABILITIES.includes(entry.stability)) {
-      errors.push(`${at}: "stability" must be one of ${STABILITIES.join(', ')}`);
+      errors.push(
+        `${at}: "stability" must be one of ${STABILITIES.join(', ')}`
+      );
     }
-    if (entry.description !== undefined && typeof entry.description !== 'string') {
+    if (
+      entry.description !== undefined &&
+      typeof entry.description !== 'string'
+    ) {
       errors.push(`${at}: "description" must be a string`);
     }
     if (entry.format === 'json-schema' && !ROLES.includes(entry.role)) {
-      errors.push(`${at}: a json-schema surface needs "role": one of ${ROLES.join(', ')}`);
+      errors.push(
+        `${at}: a json-schema surface needs "role": one of ${ROLES.join(', ')}`
+      );
     }
     if (entry.format === 'openapi' && entry.role !== undefined) {
       errors.push(`${at}: "role" applies to json-schema surfaces only`);
     }
     const formerPaths = entry.formerPaths ?? [];
     if (!Array.isArray(formerPaths) || !formerPaths.every(isRepoRelativePath)) {
-      errors.push(`${at}: "formerPaths" must be an array of repository-relative paths`);
+      errors.push(
+        `${at}: "formerPaths" must be an array of repository-relative paths`
+      );
     }
     const formerExperimental = entry.formerExperimental ?? [];
     if (
       !Array.isArray(formerExperimental) ||
-      !formerExperimental.every((key) => typeof key === 'string' && OPERATION_KEY.test(key))
+      !formerExperimental.every(
+        (key) => typeof key === 'string' && OPERATION_KEY.test(key)
+      )
     ) {
-      errors.push(`${at}: "formerExperimental" must be an array of operations, as "METHOD /path"`);
+      errors.push(
+        `${at}: "formerExperimental" must be an array of operations, as "METHOD /path"`
+      );
     } else if (formerExperimental.length > 0 && entry.format !== 'openapi') {
-      errors.push(`${at}: "formerExperimental" applies to openapi surfaces only`);
+      errors.push(
+        `${at}: "formerExperimental" applies to openapi surfaces only`
+      );
     }
     return {
       ...entry,
       formerPaths: Array.isArray(formerPaths) ? formerPaths : [],
-      formerExperimental: Array.isArray(formerExperimental) ? formerExperimental : [],
+      formerExperimental: Array.isArray(formerExperimental)
+        ? formerExperimental
+        : [],
     };
   });
 
@@ -202,7 +237,8 @@ export function parseRegistry(data, source = REGISTRY_PATH) {
   const byPath = new Map();
   for (const surface of surfaces) {
     if (!surface) continue;
-    if (byName.has(surface.name)) errors.push(`surface name "${surface.name}" is used twice`);
+    if (byName.has(surface.name))
+      errors.push(`surface name "${surface.name}" is used twice`);
     byName.set(surface.name, surface);
     if (byPath.has(surface.path)) {
       errors.push(
@@ -216,8 +252,15 @@ export function parseRegistry(data, source = REGISTRY_PATH) {
     if (!surface || surface.maximalOf === undefined) continue;
     const base = byName.get(surface.maximalOf);
     if (surface.format !== 'openapi') {
-      errors.push(`${surface.name}: "maximalOf" applies to openapi surfaces only`);
-    } else if (!base || base === surface || base.format !== 'openapi' || base.maximalOf) {
+      errors.push(
+        `${surface.name}: "maximalOf" applies to openapi surfaces only`
+      );
+    } else if (
+      !base ||
+      base === surface ||
+      base.format !== 'openapi' ||
+      base.maximalOf
+    ) {
       errors.push(
         `${surface.name}: "maximalOf" must name another openapi surface that is not itself a maximal export`
       );
@@ -318,7 +361,9 @@ export function selectBaselineTag(tags) {
   const stable = releases.filter((r) => r.prerelease.length === 0);
   const pool = stable.length > 0 ? stable : releases;
   if (pool.length === 0) return null;
-  return pool.reduce((latest, r) => (compareReleases(r, latest) > 0 ? r : latest)).tag;
+  return pool.reduce((latest, r) =>
+    compareReleases(r, latest) > 0 ? r : latest
+  ).tag;
 }
 
 // ---------------------------------------------------------------------------
@@ -372,7 +417,9 @@ export function checkStabilityTags(surfaces, docs) {
   const problems = [];
   const counts = new Map();
   const maximalOf = new Map(
-    surfaces.filter((surface) => surface.maximalOf).map((surface) => [surface.maximalOf, surface])
+    surfaces
+      .filter((surface) => surface.maximalOf)
+      .map((surface) => [surface.maximalOf, surface])
   );
   for (const surface of surfaces) {
     if (surface.format !== 'openapi' || !docs.has(surface.name)) continue;
@@ -402,7 +449,9 @@ export function checkStabilityTags(surfaces, docs) {
 
     if (surface.maximalOf && docs.has(surface.maximalOf)) {
       const defaults = stabilityIndex(docs.get(surface.maximalOf));
-      const defaultKeys = new Set(listOperations(docs.get(surface.maximalOf)).map((op) => op.key));
+      const defaultKeys = new Set(
+        listOperations(docs.get(surface.maximalOf)).map((op) => op.key)
+      );
       for (const { key, operation } of listOperations(doc)) {
         const value = operation[STABILITY_EXTENSION];
         if (!defaultKeys.has(key)) {
@@ -416,7 +465,9 @@ export function checkStabilityTags(surfaces, docs) {
           STABILITIES.includes(value) &&
           defaults.get(key) !== value
         ) {
-          report(`${key} is ${value} here but ${defaults.get(key)} in ${surface.maximalOf}`);
+          report(
+            `${key} is ${value} here but ${defaults.get(key)} in ${surface.maximalOf}`
+          );
         }
       }
     }
@@ -437,7 +488,8 @@ export function withoutOperations(doc, isExperimental) {
         delete item[method];
       }
     }
-    if (!HTTP_METHODS.some((method) => isObject(item[method]))) delete copy.paths[path];
+    if (!HTTP_METHODS.some((method) => isObject(item[method])))
+      delete copy.paths[path];
   }
   return copy;
 }
@@ -460,7 +512,11 @@ export function withoutOperations(doc, isExperimental) {
  *
  * @param {{baseline: object, current: object, formerExperimental?: string[]}} documents
  */
-export function prepareOpenApiPair({ baseline, current, formerExperimental = [] }) {
+export function prepareOpenApiPair({
+  baseline,
+  current,
+  formerExperimental = [],
+}) {
   const untaggedExperimental = new Set(formerExperimental);
   const baselineStability = (key, operation) => {
     const own = operation[STABILITY_EXTENSION];
@@ -486,7 +542,10 @@ export function prepareOpenApiPair({ baseline, current, formerExperimental = [] 
 // ---------------------------------------------------------------------------
 
 /** The rules oasdiff reports an added security requirement under, raised to a break. */
-const SECURITY_ADDED_RULES = new Set(['api-security-added', 'api-global-security-added']);
+const SECURITY_ADDED_RULES = new Set([
+  'api-security-added',
+  'api-global-security-added',
+]);
 
 /** One security requirement, as a string that ignores key and scope order. */
 function requirementKey(requirement) {
@@ -496,7 +555,9 @@ function requirementKey(requirement) {
     Array.isArray(scopes) ? [...new Set(scopes.map(String))].sort() : null,
   ]);
   if (entries.some(([, scopes]) => scopes === null)) return null;
-  return JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return JSON.stringify(
+    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  );
 }
 
 /**
@@ -508,7 +569,8 @@ function requirementKey(requirement) {
  * stays a break, which an approval a reviewer sees must cover.
  */
 function keepsEveryAlternative(before, after) {
-  if (!Array.isArray(before) || before.length === 0 || !Array.isArray(after)) return false;
+  if (!Array.isArray(before) || before.length === 0 || !Array.isArray(after))
+    return false;
   const beforeKeys = before.map(requirementKey);
   if (beforeKeys.some((key) => key === null)) return false;
   const afterKeys = after.map(requirementKey);
@@ -526,7 +588,9 @@ function keepsEveryAlternative(before, after) {
 function effectiveSecurity(doc, path, method) {
   const operation = doc?.paths?.[path]?.[method];
   if (!isObject(operation)) return undefined;
-  return Object.hasOwn(operation, 'security') ? operation.security : doc.security;
+  return Object.hasOwn(operation, 'security')
+    ? operation.security
+    : doc.security;
 }
 
 /**
@@ -544,14 +608,18 @@ function effectiveSecurity(doc, path, method) {
  */
 export function rateFindings(findings, base, revision) {
   return findings.map((finding) => {
-    if (!SECURITY_ADDED_RULES.has(finding.id) || finding.level !== LEVEL.ERR) return finding;
+    if (!SECURITY_ADDED_RULES.has(finding.id) || finding.level !== LEVEL.ERR)
+      return finding;
     let before;
     let after;
     if (finding.id === 'api-global-security-added') {
       before = base?.security;
       after = revision?.security;
     } else {
-      const method = typeof finding.operation === 'string' ? finding.operation.toLowerCase() : '';
+      const method =
+        typeof finding.operation === 'string'
+          ? finding.operation.toLowerCase()
+          : '';
       before = effectiveSecurity(base, finding.path, method);
       after = effectiveSecurity(revision, finding.path, method);
     }
@@ -587,12 +655,16 @@ const DEFINITION_REF = /^#\/(\$defs|definitions)\/([^/]+)$/;
  */
 export function wrapJsonSchema(schema, { name, role }) {
   if (!isObject(schema)) {
-    throw new InputError(`${name}: a json-schema surface must hold one schema object`);
+    throw new InputError(
+      `${name}: a json-schema surface must hold one schema object`
+    );
   }
   const { $defs, definitions, ...root } = clone(schema);
   delete root.$id;
   delete root.$schema;
-  const clash = Object.keys(definitions ?? {}).filter((key) => Object.hasOwn($defs ?? {}, key));
+  const clash = Object.keys(definitions ?? {}).filter((key) =>
+    Object.hasOwn($defs ?? {}, key)
+  );
   if (clash.length > 0) {
     throw new InputError(
       `${name}: ${clash.join(', ')} is defined in both $defs and definitions; keep one`
@@ -628,7 +700,8 @@ export function wrapJsonSchema(schema, { name, role }) {
         ? { 204: { description: 'Accepted' } }
         : { 200: { description: 'Emitted', content } },
   };
-  if (role !== 'output') operation.requestBody = { required: true, content: clone(content) };
+  if (role !== 'output')
+    operation.requestBody = { required: true, content: clone(content) };
 
   const doc = {
     openapi: '3.1.0',
@@ -637,7 +710,9 @@ export function wrapJsonSchema(schema, { name, role }) {
   };
   if (Object.keys(schemas).length > 0) {
     doc.components = {
-      schemas: Object.fromEntries(Object.entries(schemas).map(([k, v]) => [k, rewrite(v)])),
+      schemas: Object.fromEntries(
+        Object.entries(schemas).map(([k, v]) => [k, rewrite(v)])
+      ),
     };
   }
   return doc;
@@ -667,14 +742,23 @@ const FINGERPRINT_SHAPE = /^[0-9a-f]{12}$/;
  * @param {{surfaces: ReturnType<typeof parseRegistry>, tagExists: (tag: string) => boolean,
  *   baselineTag: string|null, baselineSurfaces?: ReturnType<typeof parseRegistry>|null}} context
  */
-export function validateApprovals(data, { surfaces, tagExists, baselineTag, baselineSurfaces }) {
+export function validateApprovals(
+  data,
+  { surfaces, tagExists, baselineTag, baselineSurfaces }
+) {
   if (!isObject(data) || !Array.isArray(data.approvals)) {
-    throw new InputError(`${APPROVALS_PATH}: expected an object with an "approvals" array`);
+    throw new InputError(
+      `${APPROVALS_PATH}: expected an object with an "approvals" array`
+    );
   }
   const baseline = baselineTag ? parseReleaseTag(baselineTag) : null;
-  const stableNow = new Set(surfaces.filter((s) => s.stability === 'stable').map((s) => s.name));
+  const stableNow = new Set(
+    surfaces.filter((s) => s.stability === 'stable').map((s) => s.name)
+  );
   const stableThen = new Set(
-    (baselineSurfaces ?? []).filter((s) => s.stability === 'stable').map((s) => s.name)
+    (baselineSurfaces ?? [])
+      .filter((s) => s.stability === 'stable')
+      .map((s) => s.name)
   );
   const accepted = [];
   const problems = [];
@@ -697,7 +781,9 @@ export function validateApprovals(data, { surfaces, tagExists, baselineTag, base
 
     const change = entry.change;
     if (!isObject(change)) {
-      reasons.push('"change" must be an object with rule, operation, fingerprint and text');
+      reasons.push(
+        '"change" must be an object with rule, operation, fingerprint and text'
+      );
     } else {
       for (const key of Object.keys(change)) {
         if (!CHANGE_KEYS.has(key)) reasons.push(`unknown key "change.${key}"`);
@@ -705,20 +791,30 @@ export function validateApprovals(data, { surfaces, tagExists, baselineTag, base
       if (typeof change.rule !== 'string' || change.rule === '')
         reasons.push('"change.rule" must be the oasdiff rule id');
       if (typeof change.operation !== 'string' || change.operation === '') {
-        reasons.push('"change.operation" must be the operation, as "METHOD /path"');
+        reasons.push(
+          '"change.operation" must be the operation, as "METHOD /path"'
+        );
       }
-      if (typeof change.fingerprint !== 'string' || !FINGERPRINT_SHAPE.test(change.fingerprint)) {
-        reasons.push('"change.fingerprint" must be the 12-character fingerprint the check printed');
+      if (
+        typeof change.fingerprint !== 'string' ||
+        !FINGERPRINT_SHAPE.test(change.fingerprint)
+      ) {
+        reasons.push(
+          '"change.fingerprint" must be the 12-character fingerprint the check printed'
+        );
       }
       if (typeof change.text !== 'string' || change.text === '') {
         reasons.push('"change.text" must be the text the check printed');
       }
     }
     if (typeof entry.ref !== 'string' || !REF_SHAPE.test(entry.ref)) {
-      reasons.push('"ref" must be an issue ("#123") or an ADR ("ADR-018", "ADR-018 §5")');
+      reasons.push(
+        '"ref" must be an issue ("#123") or an ADR ("ADR-018", "ADR-018 §5")'
+      );
     }
 
-    const release = typeof entry.release === 'string' ? parseReleaseTag(entry.release) : null;
+    const release =
+      typeof entry.release === 'string' ? parseReleaseTag(entry.release) : null;
     if (!release) {
       reasons.push('"release" must be a release tag such as "v0.2.0"');
     } else if (tagExists(entry.release)) {
@@ -726,7 +822,9 @@ export function validateApprovals(data, { surfaces, tagExists, baselineTag, base
         `release ${entry.release} is already tagged; a break cannot be approved for a release that has shipped`
       );
     } else if (baseline && compareReleases(release, baseline) <= 0) {
-      reasons.push(`release ${entry.release} is not later than the baseline ${baselineTag}`);
+      reasons.push(
+        `release ${entry.release} is not later than the baseline ${baselineTag}`
+      );
     }
 
     if (reasons.length > 0) {
@@ -756,7 +854,12 @@ export function findingOperation(finding) {
  *
  * @param {Set<object>} [used] approvals spent already, shared across surfaces
  */
-export function matchApprovals(surfaceName, breaking, approvals, used = new Set()) {
+export function matchApprovals(
+  surfaceName,
+  breaking,
+  approvals,
+  used = new Set()
+) {
   const approved = [];
   const unapproved = [];
   for (const finding of breaking) {
@@ -800,7 +903,8 @@ export function approvalTemplate(surfaceName, finding) {
 
 function decodePointer(pointer) {
   if (pointer === '') return [];
-  if (!pointer.startsWith('/')) throw new InputError(`"${pointer}" is not a JSON Pointer`);
+  if (!pointer.startsWith('/'))
+    throw new InputError(`"${pointer}" is not a JSON Pointer`);
   return pointer
     .slice(1)
     .split('/')
@@ -833,7 +937,8 @@ export function applyJsonPatch(doc, operations) {
         throw new InputError(`patch path ${path} does not resolve`);
       }
       if (op === 'add') parent.splice(index, 0, clone(value));
-      else if (index >= parent.length) throw new InputError(`patch path ${path} does not resolve`);
+      else if (index >= parent.length)
+        throw new InputError(`patch path ${path} does not resolve`);
       else if (op === 'remove') parent.splice(index, 1);
       else if (op === 'replace') parent[index] = clone(value);
       else throw new InputError(`unsupported patch op "${op}"`);
@@ -864,7 +969,8 @@ export function applyJsonPatch(doc, operations) {
  */
 export async function runBreakRuleCase(testCase, bases, differ) {
   const shared = bases[testCase.base ?? testCase.format];
-  if (shared === undefined) throw new InputError(`${testCase.name}: no base "${testCase.base}"`);
+  if (shared === undefined)
+    throw new InputError(`${testCase.name}: no base "${testCase.base}"`);
   const base = applyJsonPatch(shared, testCase.basePatch ?? []);
   const revised = applyJsonPatch(base, testCase.patch);
   const pair =
@@ -872,9 +978,16 @@ export async function runBreakRuleCase(testCase, bases, differ) {
       ? prepareOpenApiPair({ baseline: base, current: revised })
       : {
           base: wrapJsonSchema(base, { name: 'fixture', role: testCase.role }),
-          revision: wrapJsonSchema(revised, { name: 'fixture', role: testCase.role }),
+          revision: wrapJsonSchema(revised, {
+            name: 'fixture',
+            role: testCase.role,
+          }),
         };
-  const findings = rateFindings(await differ(pair.base, pair.revision), pair.base, pair.revision);
+  const findings = rateFindings(
+    await differ(pair.base, pair.revision),
+    pair.base,
+    pair.revision
+  );
   const actual = Array.from(
     new Set(findings.filter((f) => f.level === LEVEL.ERR).map((f) => f.id)),
     String
@@ -884,7 +997,9 @@ export async function runBreakRuleCase(testCase, bases, differ) {
     name: testCase.name,
     expected,
     actual,
-    ok: actual.length === expected.length && actual.every((id, i) => id === expected[i]),
+    ok:
+      actual.length === expected.length &&
+      actual.every((id, i) => id === expected[i]),
   };
 }
 
@@ -931,7 +1046,8 @@ export async function runChecks({
   };
   const entry = (name) => report.surfaces.find((s) => s.surface.name === name);
 
-  if (steps.drift) checkDrift({ root, surfaces, git, runCommand, entry, report });
+  if (steps.drift)
+    checkDrift({ root, surfaces, git, runCommand, entry, report });
 
   const docs = new Map();
   for (const surface of surfaces) {
@@ -952,7 +1068,10 @@ export async function runChecks({
     const tag = baselineRef ? null : selectBaselineTag(git.releaseTags());
     const ref = baselineRef ?? tag;
     report.baseline = ref
-      ? { ref, reason: baselineRef ? 'given with --baseline' : 'latest release tag' }
+      ? {
+          ref,
+          reason: baselineRef ? 'given with --baseline' : 'latest release tag',
+        }
       : null;
     if (!ref && requireBaseline) {
       report.errors.push(
@@ -967,7 +1086,8 @@ export async function runChecks({
     const { approvals, problems } = validateApprovals(approvalsData, {
       surfaces,
       tagExists: git.tagExists,
-      baselineTag: baselineRef && parseReleaseTag(baselineRef) ? baselineRef : tag,
+      baselineTag:
+        baselineRef && parseReleaseTag(baselineRef) ? baselineRef : tag,
       baselineSurfaces,
     });
     report.approvalProblems = problems.map((p) => p.message);
@@ -977,7 +1097,12 @@ export async function runChecks({
       const now = surfaces.find((s) => s.name === former.name);
       if (now?.stability === 'stable') continue;
       const finding = withdrawnFinding(former.name, now);
-      const { approved } = matchApprovals(former.name, [finding], approvals, used);
+      const { approved } = matchApprovals(
+        former.name,
+        [finding],
+        approvals,
+        used
+      );
       report.withdrawn.push({
         name: former.name,
         path: former.path,
@@ -994,13 +1119,17 @@ export async function runChecks({
       }
       if (!docs.has(surface.name)) continue;
       if (!ref) {
-        result.breaks = { status: 'no-baseline', note: 'no release tag to compare with' };
+        result.breaks = {
+          status: 'no-baseline',
+          note: 'no release tag to compare with',
+        };
         continue;
       }
       try {
         result.breaks = await compareSurface({
           surface,
-          formerPath: baselineSurfaces?.find((s) => s.name === surface.name)?.path,
+          formerPath: baselineSurfaces?.find((s) => s.name === surface.name)
+            ?.path,
           docs,
           ref,
           git,
@@ -1042,7 +1171,9 @@ function checkDrift({ root, surfaces, git, runCommand, entry, report }) {
     if (status !== 0) {
       failedGenerators.add(generator);
       const tail = output.trimEnd().split('\n').slice(-40).join('\n');
-      report.errors.push(`generator failed (exit ${status}): ${generator}\n${tail}`);
+      report.errors.push(
+        `generator failed (exit ${status}): ${generator}\n${tail}`
+      );
     }
   }
 
@@ -1061,7 +1192,9 @@ function checkDrift({ root, surfaces, git, runCommand, entry, report }) {
     const committed = before.get(surface.name);
     if (after === null) {
       result.drift = { status: 'error' };
-      report.errors.push(`${surface.name}: the generator did not write ${surface.path}`);
+      report.errors.push(
+        `${surface.name}: the generator did not write ${surface.path}`
+      );
     } else if (committed === null) {
       result.drift = {
         status: 'drift',
@@ -1069,7 +1202,10 @@ function checkDrift({ root, surfaces, git, runCommand, entry, report }) {
         note: 'not committed',
       };
     } else if (committed !== after) {
-      result.drift = { status: 'drift', diff: git.diff(committed, after, surface.path) };
+      result.drift = {
+        status: 'drift',
+        diff: git.diff(committed, after, surface.path),
+      };
     } else {
       result.drift = { status: 'ok' };
     }
@@ -1087,7 +1223,9 @@ function readBaselineRegistry(git, ref) {
   if (text === null) return null;
   const data = parseJsonText(text, `${ref}:${REGISTRY_PATH}`);
   if (!isObject(data) || !Array.isArray(data.surfaces)) {
-    throw new InputError(`${ref}:${REGISTRY_PATH}: expected an object with a "surfaces" array`);
+    throw new InputError(
+      `${ref}:${REGISTRY_PATH}: expected an object with a "surfaces" array`
+    );
   }
   return data.surfaces
     .filter((s) => isObject(s) && s.stability === 'stable')
@@ -1104,15 +1242,29 @@ export function withdrawnFinding(name, now) {
       : 'stable at the baseline, no longer registered',
     level: LEVEL.ERR,
     section: 'surface',
-    fingerprint: createHash('sha256').update(`${id}:${name}`).digest('hex').slice(0, 12),
+    fingerprint: createHash('sha256')
+      .update(`${id}:${name}`)
+      .digest('hex')
+      .slice(0, 12),
   };
 }
 
-async function compareSurface({ surface, formerPath, docs, ref, git, differ, approvals, used }) {
+async function compareSurface({
+  surface,
+  formerPath,
+  docs,
+  ref,
+  git,
+  differ,
+  approvals,
+  used,
+}) {
   // The registry's own record of where the file was comes last, after the
   // paths an entry lists, so a rename needs no `formerPaths` entry.
   const candidates = [
-    ...new Set([surface.path, ...surface.formerPaths, formerPath].filter(Boolean)),
+    ...new Set(
+      [surface.path, ...surface.formerPaths, formerPath].filter(Boolean)
+    ),
   ];
   let baselineText = null;
   let baselinePath = null;
@@ -1125,7 +1277,9 @@ async function compareSurface({ surface, formerPath, docs, ref, git, differ, app
   }
   if (baselineText === null) {
     if (formerPath) {
-      throw new InputError(`stable at ${ref}, but none of ${candidates.join(', ')} is in ${ref}`);
+      throw new InputError(
+        `stable at ${ref}, but none of ${candidates.join(', ')} is in ${ref}`
+      );
     }
     return {
       status: 'no-baseline',
@@ -1137,12 +1291,28 @@ async function compareSurface({ surface, formerPath, docs, ref, git, differ, app
 
   const pair =
     surface.format === 'openapi'
-      ? prepareOpenApiPair({ baseline, current, formerExperimental: surface.formerExperimental })
-      : { base: wrapJsonSchema(baseline, surface), revision: wrapJsonSchema(current, surface) };
+      ? prepareOpenApiPair({
+          baseline,
+          current,
+          formerExperimental: surface.formerExperimental,
+        })
+      : {
+          base: wrapJsonSchema(baseline, surface),
+          revision: wrapJsonSchema(current, surface),
+        };
 
-  const findings = rateFindings(await differ(pair.base, pair.revision), pair.base, pair.revision);
+  const findings = rateFindings(
+    await differ(pair.base, pair.revision),
+    pair.base,
+    pair.revision
+  );
   const breaking = findings.filter((f) => f.level === LEVEL.ERR);
-  const { approved, unapproved } = matchApprovals(surface.name, breaking, approvals, used);
+  const { approved, unapproved } = matchApprovals(
+    surface.name,
+    breaking,
+    approvals,
+    used
+  );
   return {
     status: unapproved.length > 0 ? 'breaks' : 'ok',
     source: `${ref}:${baselinePath}`,
@@ -1160,7 +1330,9 @@ export function exitCodeOf(report) {
     report.tagProblems.length > 0 ||
     report.approvalProblems.length > 0 ||
     report.withdrawn.some((w) => !w.approval) ||
-    report.surfaces.some((s) => s.drift?.status === 'drift' || s.breaks?.status === 'breaks');
+    report.surfaces.some(
+      (s) => s.drift?.status === 'drift' || s.breaks?.status === 'breaks'
+    );
   return failed ? 1 : 0;
 }
 
@@ -1172,7 +1344,10 @@ const MAX_DIFF_LINES = 400;
 
 /** One Markdown table cell. Backslashes go first, so a `\` already before a `|` cannot unescape it. */
 export const escapeCell = (text) =>
-  String(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\r?\n/g, ' ');
 
 function truncate(diff) {
   const lines = diff.split('\n');
@@ -1182,7 +1357,9 @@ function truncate(diff) {
 
 function driftCell(result) {
   if (!result.drift) return 'not run';
-  return { ok: 'none', drift: '**drift**', error: '**error**' }[result.drift.status];
+  return { ok: 'none', drift: '**drift**', error: '**error**' }[
+    result.drift.status
+  ];
 }
 
 function tagsCell(result) {
@@ -1236,12 +1413,16 @@ export function renderSummary(report) {
 
   if (report.tagProblems.length > 0) {
     lines.push('### Stability tags', '');
-    for (const p of report.tagProblems) lines.push(`- \`${p.file}\`: ${p.message}`);
+    for (const p of report.tagProblems)
+      lines.push(`- \`${p.file}\`: ${p.message}`);
     lines.push('');
   }
 
   if (report.withdrawn.length > 0) {
-    lines.push(`### Surfaces stable at \`${report.baseline.ref}\` and not stable now`, '');
+    lines.push(
+      `### Surfaces stable at \`${report.baseline.ref}\` and not stable now`,
+      ''
+    );
     for (const w of report.withdrawn) {
       lines.push(
         w.approval
@@ -1277,7 +1458,12 @@ export function renderSummary(report) {
     const breaks = result.breaks;
     if (!breaks || breaks.status === 'not-checked') continue;
     if (breaks.status === 'no-baseline') {
-      lines.push(`### ${result.surface.name}: no baseline`, '', breaks.note, '');
+      lines.push(
+        `### ${result.surface.name}: no baseline`,
+        '',
+        breaks.note,
+        ''
+      );
       continue;
     }
     const all = [
@@ -1286,12 +1472,18 @@ export function renderSummary(report) {
       ...breaks.warnings,
       ...breaks.changes,
     ];
-    lines.push(`### ${result.surface.name}: changes since \`${breaks.source}\``, '');
+    lines.push(
+      `### ${result.surface.name}: changes since \`${breaks.source}\``,
+      ''
+    );
     if (all.length === 0) {
       lines.push('No change to the stable operations.', '');
       continue;
     }
-    lines.push('| | Rule | Operation | Change | Approval |', '| --- | --- | --- | --- | --- |');
+    lines.push(
+      '| | Rule | Operation | Change | Approval |',
+      '| --- | --- | --- | --- | --- |'
+    );
     for (const f of breaks.unapproved) {
       lines.push(
         `| ❌ break | \`${f.id}\` | ${escapeCell(findingOperation(f))} | ${escapeCell(f.text)} | not approved |`
@@ -1321,7 +1513,9 @@ export function renderSummary(report) {
       );
       lines.push(
         JSON.stringify(
-          breaks.unapproved.map((f) => approvalTemplate(result.surface.name, f)),
+          breaks.unapproved.map((f) =>
+            approvalTemplate(result.surface.name, f)
+          ),
           null,
           2
         )
@@ -1350,7 +1544,11 @@ export function renderSummary(report) {
 export function annotations(report) {
   const out = [];
   for (const error of report.errors)
-    out.push({ level: 'error', file: undefined, message: error.split('\n')[0] });
+    out.push({
+      level: 'error',
+      file: undefined,
+      message: error.split('\n')[0],
+    });
   for (const p of report.tagProblems)
     out.push({ level: 'error', file: p.file, message: p.message });
   for (const message of report.approvalProblems)

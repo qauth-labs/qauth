@@ -38,7 +38,9 @@ function statementsOf(tag: string): string[] {
 
 describe('migration 0052 (user_credentials.disabled_at)', () => {
   it('is in the journal, after 0051', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
       '0051_oauth_client_client_credentials_scopes'

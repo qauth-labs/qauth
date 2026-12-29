@@ -25,13 +25,22 @@ import { resolveWorkspaceRoot } from './workspace-root';
  * link into the void and nothing will notice until a reader does.
  */
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'link-resolution');
+const FIXTURES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '__fixtures__',
+  'link-resolution'
+);
 const REPO_ROOT = resolveWorkspaceRoot();
 const SITE_ORIGIN = resolveSiteOrigin(REPO_ROOT);
 
 function loadFixturePage(relativePath: string, route?: string): LinkablePage {
   const filePath = join(FIXTURES, relativePath);
-  return { id: relativePath, filePath, content: readFileSync(filePath, 'utf8'), route };
+  return {
+    id: relativePath,
+    filePath,
+    content: readFileSync(filePath, 'utf8'),
+    route,
+  };
 }
 
 describe('findBrokenLinks — fixtures', () => {
@@ -57,7 +66,10 @@ describe('findBrokenLinks — fixtures', () => {
       siteOrigin: SITE_ORIGIN,
     });
     expect(violations).toHaveLength(2);
-    expect(violations.map((v) => v.link).sort()).toEqual(['./nope.md', '/does-not-exist/']);
+    expect(violations.map((v) => v.link).sort()).toEqual([
+      './nope.md',
+      '/does-not-exist/',
+    ]);
   });
 
   it('MUTATION: fails a link whose anchor fragment does not exist on the target page', () => {
@@ -67,7 +79,9 @@ describe('findBrokenLinks — fixtures', () => {
       routedPages,
       siteOrigin: SITE_ORIGIN,
     });
-    expect(violations).toEqual([expect.objectContaining({ link: '/guide/#missing-heading' })]);
+    expect(violations).toEqual([
+      expect.objectContaining({ link: '/guide/#missing-heading' }),
+    ]);
   });
 
   it('resolves an anchor whose heading has punctuation glued to a word, using the real github-slugger slug (qauth-labs/qauth#351 fix round 1)', () => {
@@ -89,7 +103,9 @@ describe('findBrokenLinks — fixtures', () => {
     // would have computed "redirect-to-oauth-authorize" (an extra hyphen)
     // for the same heading. That string is not a real anchor, so a link
     // using it must still be reported broken.
-    const gluedApproximated = loadFixturePage('glued-punctuation-approximated-slug.md');
+    const gluedApproximated = loadFixturePage(
+      'glued-punctuation-approximated-slug.md'
+    );
     const violations = findBrokenLinks([home, guide, gluedApproximated], {
       repoRoot: REPO_ROOT,
       routedPages,
@@ -158,7 +174,8 @@ describe('findBrokenLinks — fixtures', () => {
     const external: LinkablePage = {
       id: 'external.md',
       filePath: join(FIXTURES, 'external.md'),
-      content: '[spec](https://example.com/rfc) and [mail](mailto:a@example.com)',
+      content:
+        '[spec](https://example.com/rfc) and [mail](mailto:a@example.com)',
     };
     const violations = findBrokenLinks([external], {
       repoRoot: REPO_ROOT,
@@ -202,7 +219,9 @@ describe('findBrokenLinks — repo-root-absolute paths the deployed site never s
     expect(violations).toEqual([
       expect.objectContaining({
         link: '/docs/adr/001-jwt-key-management.md',
-        reason: expect.stringContaining('/reference/records/adr/001-jwt-key-management/'),
+        reason: expect.stringContaining(
+          '/reference/records/adr/001-jwt-key-management/'
+        ),
       }),
     ]);
   });
@@ -290,7 +309,11 @@ describe('findBrokenLinks — real content tree', () => {
   /** A repo-root `docs/*.md` file — scan-only, owns no route. */
   function loadRepoDocsPage(fileName: string): LinkablePage {
     const filePath = join(REPO_ROOT, 'docs', fileName);
-    return { id: `docs/${fileName}`, filePath, content: readFileSync(filePath, 'utf8') };
+    return {
+      id: `docs/${fileName}`,
+      filePath,
+      content: readFileSync(filePath, 'utf8'),
+    };
   }
 
   /**
@@ -302,7 +325,10 @@ describe('findBrokenLinks — real content tree', () => {
    * reads out of `astro.config.mjs`, so a domain change cannot leave a
    * second hardcoded copy of the origin behind here.
    */
-  const ESCAPED_SITE_ORIGIN = SITE_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const ESCAPED_SITE_ORIGIN = SITE_ORIGIN.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    '\\$&'
+  );
   const POINTER_STUB_RE = new RegExp(
     `has moved to the documentation site: \\[[^\\]]*\\]\\(${ESCAPED_SITE_ORIGIN}/`
   );
@@ -349,7 +375,14 @@ describe('findBrokenLinks — real content tree', () => {
   }
 
   it('every link in the shipped docs-site content resolves, INCLUDING the repo-root pointer stubs', () => {
-    const contentDir = join(REPO_ROOT, 'apps', 'docs-site', 'src', 'content', 'docs');
+    const contentDir = join(
+      REPO_ROOT,
+      'apps',
+      'docs-site',
+      'src',
+      'content',
+      'docs'
+    );
     const pages = loadContentTree(contentDir).map((page): LinkablePage => ({
       id: page.slug,
       filePath: page.filePath,

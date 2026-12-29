@@ -13,11 +13,12 @@ export interface ResourceServerReviewedEmailProps {
 }
 
 /** The subject of the notice for each outcome. */
-export const RESOURCE_SERVER_REVIEWED_SUBJECTS: Readonly<Record<ResourceServerReview, string>> =
-  Object.freeze({
-    approved: 'Your resource server was approved',
-    rejected: 'Your resource server was not approved',
-  });
+export const RESOURCE_SERVER_REVIEWED_SUBJECTS: Readonly<
+  Record<ResourceServerReview, string>
+> = Object.freeze({
+  approved: 'Your resource server was approved',
+  rejected: 'Your resource server was not approved',
+});
 
 /**
  * The notice that an administrator approved or rejected a resource server
@@ -35,7 +36,12 @@ export function ResourceServerReviewedEmail({
 }: ResourceServerReviewedEmailProps) {
   const subject = RESOURCE_SERVER_REVIEWED_SUBJECTS[outcome];
   return (
-    <EngineMailLayout brand={brand} baseUrl={baseUrl} preview={subject} title={subject}>
+    <EngineMailLayout
+      brand={brand}
+      baseUrl={baseUrl}
+      preview={subject}
+      title={subject}
+    >
       <Paragraph brand={brand}>
         {outcome === 'approved'
           ? 'An administrator of this service approved a resource server you registered. The developer portal lists it with its new status.'

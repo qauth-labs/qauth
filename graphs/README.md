@@ -729,7 +729,7 @@ From `flows/developer/token-inspection`, with one of its body fields added:
 unauthorized.token:
   type: final
   title: Refuse a request without an access token
-  source: apps/auth-server/src/app/helpers/family-token.ts:264
+  source: apps/auth-server/src/app/helpers/family-token.ts:289
   response:
     status: 401
     headers:
@@ -1035,7 +1035,11 @@ server's side of a flow with screens.
 const { id, walk } = flowWalks('core/backchannel-logout');
 
 await walk(
-  { given: { answer: 'refused' }, events: ['DONE', 'FAN_OUT', 'ATTEMPT'], ends: 'refusedByApp' },
+  {
+    given: { answer: 'refused' },
+    events: ['DONE', 'FAN_OUT', 'ATTEMPT'],
+    ends: 'refusedByApp',
+  },
   async () => {
     // make it happen in the real code, and return what that code answered
   }

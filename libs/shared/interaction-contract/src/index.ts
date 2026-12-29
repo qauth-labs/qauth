@@ -33,7 +33,11 @@ export {
   type ErrorPageParameter,
 } from './lib/error-page';
 export * from './lib/identifiers';
-export { buildInteractionOpenApi, INTERACTION_OPENAPI, type OpenApiDocument } from './lib/openapi';
+export {
+  buildInteractionOpenApi,
+  INTERACTION_OPENAPI,
+  type OpenApiDocument,
+} from './lib/openapi';
 export {
   INTERACTION_PROBLEM_CODES,
   type InteractionProblemCodeName,
@@ -86,4 +90,8 @@ export {
   PROOF_OF_WORK_DIFFICULTY_DESCRIPTION,
   PROOF_OF_WORK_RULE,
 } from './lib/steps/sign-in';
-export { WALLET_STATUSES, type WalletStatus, walletStatusPath } from './lib/wallet-status';
+export {
+  WALLET_STATUSES,
+  type WalletStatus,
+  walletStatusPath,
+} from './lib/wallet-status';

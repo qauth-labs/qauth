@@ -38,7 +38,9 @@ describe('Input', () => {
   });
 
   it('passes through standard input attributes', () => {
-    const html = renderToString(<Input type="email" placeholder="Enter email" disabled />);
+    const html = renderToString(
+      <Input type="email" placeholder="Enter email" disabled />
+    );
     expect(html).toContain('type="email"');
     expect(html).toContain('placeholder="Enter email"');
     expect(html).toContain('disabled');

@@ -14,7 +14,11 @@ class Duplicate extends Error {}
 
 /** Repositories that record every write in one array, as one transaction's would. */
 function build(options: { duplicate?: boolean; allowed?: boolean } = {}) {
-  const writes: { readonly what: string; readonly data: unknown; readonly tx: unknown }[] = [];
+  const writes: {
+    readonly what: string;
+    readonly data: unknown;
+    readonly tx: unknown;
+  }[] = [];
   let committed: typeof writes = [];
   const stores: AccountRegistrationRepositories<string> = {
     users: {
@@ -40,7 +44,9 @@ function build(options: { duplicate?: boolean; allowed?: boolean } = {}) {
       writes.push({ what: 'event', data: input, tx });
     }),
   };
-  const transaction = async <T>(work: (tx: string) => Promise<T>): Promise<T> => {
+  const transaction = async <T>(
+    work: (tx: string) => Promise<T>
+  ): Promise<T> => {
     const before = writes.length;
     try {
       const result = await work('tx-1');
@@ -51,7 +57,11 @@ function build(options: { duplicate?: boolean; allowed?: boolean } = {}) {
       throw error;
     }
   };
-  const registrations = createRepositoryAccountRegistrations(stores, transaction, policy);
+  const registrations = createRepositoryAccountRegistrations(
+    stores,
+    transaction,
+    policy
+  );
   return { registrations, policy, writes, committed: () => committed };
 }
 
@@ -176,6 +186,9 @@ describe('createRepositoryAccountRegistrations', () => {
     await expect(
       built.registrations.allowed({ realmId: REALM, clientId: 'notes-web' })
     ).resolves.toBe(false);
-    expect(built.policy.allowed).toHaveBeenCalledWith({ realmId: REALM, clientId: 'notes-web' });
+    expect(built.policy.allowed).toHaveBeenCalledWith({
+      realmId: REALM,
+      clientId: 'notes-web',
+    });
   });
 });

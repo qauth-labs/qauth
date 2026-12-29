@@ -1,11 +1,26 @@
 import { randomUUID } from 'node:crypto';
 
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -26,7 +41,11 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { type AtPage, type FlowBrowser, flowBrowser } from '../testing/flow-browser';
+import {
+  type AtPage,
+  type FlowBrowser,
+  flowBrowser,
+} from '../testing/flow-browser';
 import { before, failOnce, failTransactionOnce } from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { ageAdminAccount } from '../testing/two-admin';
@@ -58,13 +77,33 @@ const ERROR_PAGE_NAMED: Given = { errorPage: 'named' };
 
 const AT_STEP: WalkEvent[] = ['START', 'READ'];
 /** `count` effects that end well before the event after them. */
-const done = (count: number): WalkEvent[] => Array.from({ length: count }, () => 'DONE');
+const done = (count: number): WalkEvent[] =>
+  Array.from({ length: count }, () => 'DONE');
 /** The effects of an event, in order, by the state each belongs to. */
 const STARTS = ['session', 'approval', 'challenge', 'interaction'];
-const APPROVES = ['turn', 'session', 'approver', 'assertion', 'credential', 'write', 'end'];
+const APPROVES = [
+  'turn',
+  'session',
+  'approver',
+  'assertion',
+  'credential',
+  'write',
+  'end',
+];
 const DENIES = ['turn', 'session', 'approver', 'write', 'end'];
-const ASKS_AGAIN = ['turn', 'session', 'approver', 'assertion', 'reread', 'challenge'];
-const failsAt = (effects: readonly string[], effect: string, event = 'FAIL.server') => {
+const ASKS_AGAIN = [
+  'turn',
+  'session',
+  'approver',
+  'assertion',
+  'reread',
+  'challenge',
+];
+const failsAt = (
+  effects: readonly string[],
+  effect: string,
+  event = 'FAIL.server'
+) => {
   expect(effects).toContain(effect);
   return [...done(effects.indexOf(effect)), event];
 };
@@ -86,7 +125,9 @@ async function fixtureAdminApi() {
     }),
   });
   return {
-    registry: operations.createAdminOperationRegistry([rotate], { reserved: [] }),
+    registry: operations.createAdminOperationRegistry([rotate], {
+      reserved: [],
+    }),
     routes: (scope: FastifyInstance) => {
       scope.post(
         '/admin/v1-rc.0/realms/:realmId/fixture-keys/:keyId/rotate',
@@ -97,7 +138,10 @@ async function fixtureAdminApi() {
             'x-qauth-stability': 'experimental',
             'x-qauth-errors': [400, 401, 403, 404],
             security: [{ dpopAuth: [] }],
-            params: z.object({ realmId: z.uuid(), keyId: z.string().min(1).max(64) }),
+            params: z.object({
+              realmId: z.uuid(),
+              keyId: z.string().min(1).max(64),
+            }),
             body: z.strictObject({ retireAfterDays: z.int().min(1).max(30) }),
           },
         },
@@ -142,9 +186,11 @@ describe(`${flowId}, on the real server`, () => {
   /** The factor the server is booted with: each call goes to the test factor, made after the boot. */
   const factor: ApprovalFactor = {
     name: 'test',
-    createChallenge: (approval, approver) => test.factor.createChallenge(approval, approver),
+    createChallenge: (approval, approver) =>
+      test.factor.createChallenge(approval, approver),
     verify: (assertion) => test.factor.verify(assertion),
-    isRegisteredTo: (credentialId, account) => test.factor.isRegisteredTo(credentialId, account),
+    isRegisteredTo: (credentialId, account) =>
+      test.factor.isRegisteredTo(credentialId, account),
     credentialsOf: (account) => test.factor.credentialsOf(account),
   };
 
@@ -163,12 +209,22 @@ describe(`${flowId}, on the real server`, () => {
     );
     app = server.app;
     browser = flowBrowser(app, ORIGIN);
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
-    const operator = defined(await app.repositories.realms.findByName(E2E_REALM_NAME));
-    operatorRealm = { id: operator.id, issuer: defined(operator.issuer ?? undefined) };
+    const operator = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    );
+    operatorRealm = {
+      id: operator.id,
+      issuer: defined(operator.issuer ?? undefined),
+    };
     const { realm } = await app.repositories.realms.createWithPrimaryHost(
-      { name: 'approval-walks', issuer: 'https://approval-walks.example.com', enabled: true },
+      {
+        name: 'approval-walks',
+        issuer: 'https://approval-walks.example.com',
+        enabled: true,
+      },
       'approval-walks.example.com'
     );
     tenantId = realm.id;
@@ -190,7 +246,8 @@ describe(`${flowId}, on the real server`, () => {
     vi.restoreAllMocks();
   });
 
-  const sql = (text: string, values: unknown[] = []) => app.dbPool.query(text, values);
+  const sql = (text: string, values: unknown[] = []) =>
+    app.dbPool.query(text, values);
 
   // --- The admins and their approvals --------------------------------------------------------------
 
@@ -239,9 +296,15 @@ describe(`${flowId}, on the real server`, () => {
       },
     });
     expect(response.statusCode, response.body).toBe(201);
-    const { id, approvalUrl } = response.json<{ id: string; approvalUrl: string }>();
+    const { id, approvalUrl } = response.json<{
+      id: string;
+      approvalUrl: string;
+    }>();
     // A realm that makes a second admin mandatory files it needing two; the rule is admin-two-admin's.
-    await sql('UPDATE admin_approvals SET approvals_required = $2 WHERE id = $1', [id, needs]);
+    await sql(
+      'UPDATE admin_approvals SET approvals_required = $2 WHERE id = $1',
+      [id, needs]
+    );
     return { id, path: new URL(approvalUrl).pathname };
   }
 
@@ -263,7 +326,9 @@ describe(`${flowId}, on the real server`, () => {
   const UNDECIDED = { status: 'pending', given: 0 };
 
   async function signOut({ userId }: Admin): Promise<void> {
-    const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [userId]);
+    const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [
+      userId,
+    ]);
     const actor = { type: 'user', id: userId } as const;
     for (const { id: sid } of rows as { id: string }[]) {
       await app.sessionService.revoke({
@@ -278,7 +343,10 @@ describe(`${flowId}, on the real server`, () => {
   /** Takes an admin's role away. */
   async function dismiss({ userId }: Admin): Promise<void> {
     const { adminGrants } = app.repositories;
-    for (const { id } of await adminGrants.listByUser(operatorRealm.id, userId)) {
+    for (const { id } of await adminGrants.listByUser(
+      operatorRealm.id,
+      userId
+    )) {
       await adminGrants.revoke(operatorRealm.id, id);
     }
   }
@@ -297,7 +365,8 @@ describe(`${flowId}, on the real server`, () => {
 
   // --- The browser ---------------------------------------------------------------------------------
 
-  const visit = ({ path }: Filed, who = requester) => browser.get(browser.copyOf(who.jar), path);
+  const visit = ({ path }: Filed, who = requester) =>
+    browser.get(browser.copyOf(who.jar), path);
 
   /** Opens the approval's URL, which leads to a page at the approval step. */
   async function open({ path }: Filed, who = requester): Promise<AtPage> {
@@ -311,14 +380,21 @@ describe(`${flowId}, on the real server`, () => {
     const challenge = String(params?.[APPROVAL]?.['challenge']);
     return {
       decision: 'approve',
-      webauthn_response: test.assertion({ challenge }, who.approver, credentialId),
+      webauthn_response: test.assertion(
+        { challenge },
+        who.approver,
+        credentialId
+      ),
     };
   }
   const DENY = { decision: 'deny' };
   /** An assertion that answers no challenge of the approval. */
   const wrongAssertion = () => ({
     decision: 'approve',
-    webauthn_response: test.assertion({ challenge: 'c3BlbnQ' }, requester.approver),
+    webauthn_response: test.assertion(
+      { challenge: 'c3BlbnQ' },
+      requester.approver
+    ),
   });
 
   const expectEnd = (response: LightMyRequestResponse, result: string) =>
@@ -352,37 +428,53 @@ describe(`${flowId}, on the real server`, () => {
       return response;
     });
 
-  const later = () => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
+  const later = () =>
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60 * 60_000 });
 
   describe('an admin opens the approval URL', () => {
     it('is sent to the ceremony page, which reads the step and the operation', async () => {
       const at = await open(await file());
       await answers({}, ['START'], 'atCeremonyPage', async () => at.response);
-      await walk({ events: AT_STEP, ends: 'showingStep' }, () => browser.stepAnswer(at));
+      await walk({ events: AT_STEP, ends: 'showingStep' }, () =>
+        browser.stepAnswer(at)
+      );
       await answers({}, [...AT_STEP, 'READ_PERSONAL'], 'showingPersonal', () =>
         browser.personalOf(at)
       );
-      await walk({ events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: 'showingStep' }, () =>
-        browser.stepAnswer(at)
+      await walk(
+        { events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: 'showingStep' },
+        () => browser.stepAnswer(at)
       );
     });
 
     it('is asked to sign in first, and told nothing else apart', async () => {
-      const refused = (given: Given, ends: string, run: () => Promise<LightMyRequestResponse>) =>
+      const refused = (
+        given: Given,
+        ends: string,
+        run: () => Promise<LightMyRequestResponse>
+      ) =>
         answers(given, ['START'], ends, async () => {
           const page = await run();
           expect(page.headers['set-cookie']).toBeUndefined();
           return page;
         });
       const filed = await file();
-      await refused({ session: 'absent' }, 'sign_in_required.no_session', async () => {
-        const page = await browser.get(new CookieJar(), filed.path);
-        expect(page.body).toContain('Sign in to approve');
-        return page;
-      });
+      await refused(
+        { session: 'absent' },
+        'sign_in_required.no_session',
+        async () => {
+          const page = await browser.get(new CookieJar(), filed.path);
+          expect(page.body).toContain('Sign in to approve');
+          return page;
+        }
+      );
 
       const pages: string[] = [];
-      const alike = (given: Given, ends: string, run: () => Promise<LightMyRequestResponse>) =>
+      const alike = (
+        given: Given,
+        ends: string,
+        run: () => Promise<LightMyRequestResponse>
+      ) =>
         refused(given, ends, async () => {
           const page = await run();
           pages.push(page.body);
@@ -397,20 +489,30 @@ describe(`${flowId}, on the real server`, () => {
       await alike({ approval: 'unknown' }, 'bad_request.not_found', () =>
         visit({ ...filed, path: `/approvals/${tenantId}/${randomUUID()}` })
       );
-      await alike({ approval: 'decided' }, 'bad_request.not_pending', async () => {
-        const late = await file();
-        await expire(late);
-        return visit(late);
-      });
-      // An admin granted the role a moment ago, whom the two-admin rule refuses.
-      await alike({ ...TWO_NEEDED, approver: 'barred' }, 'bad_request.not_allowed', async () =>
-        visit(await file({ needs: 2 }), await newAdmin())
+      await alike(
+        { approval: 'decided' },
+        'bad_request.not_pending',
+        async () => {
+          const late = await file();
+          await expire(late);
+          return visit(late);
+        }
       );
-      await alike({ approval: 'unrenderable' }, 'bad_request.display', async () => {
-        const spoilt = await file();
-        await spoilDisplay(spoilt);
-        return visit(spoilt);
-      });
+      // An admin granted the role a moment ago, whom the two-admin rule refuses.
+      await alike(
+        { ...TWO_NEEDED, approver: 'barred' },
+        'bad_request.not_allowed',
+        async () => visit(await file({ needs: 2 }), await newAdmin())
+      );
+      await alike(
+        { approval: 'unrenderable' },
+        'bad_request.display',
+        async () => {
+          const spoilt = await file();
+          await spoilDisplay(spoilt);
+          return visit(spoilt);
+        }
+      );
       expect(new Set(pages).size).toBe(1);
       expect(pages[0]).toContain('This approval link cannot be used');
       expect(await statusOf(filed)).toEqual(UNDECIDED);
@@ -424,18 +526,33 @@ describe(`${flowId}, on the real server`, () => {
         signedIn: string,
         run: () => Promise<LightMyRequestResponse>
       ) =>
-        answers({ ...ERROR_PAGE_NAMED, ...given }, ['START'], ends, async () => {
-          const response = await run();
-          browser.expectErrorPage(response, { code: 'approval_refused', signed_in: signedIn });
-          return response;
-        });
-      await browser.withErrorPage(operatorRealm.id, async () => {
-        await sent({ session: 'absent' }, 'approval_refused.no_session', 'false', () =>
-          browser.get(new CookieJar(), filed.path)
+        answers(
+          { ...ERROR_PAGE_NAMED, ...given },
+          ['START'],
+          ends,
+          async () => {
+            const response = await run();
+            browser.expectErrorPage(response, {
+              code: 'approval_refused',
+              signed_in: signedIn,
+            });
+            return response;
+          }
         );
-        const refused = (given: Given, run: () => Promise<LightMyRequestResponse>) =>
-          sent(given, 'approval_refused.at_start', 'true', run);
-        await refused({ factor: 'absent' }, () => withoutFactor(() => visit(filed)));
+      await browser.withErrorPage(operatorRealm.id, async () => {
+        await sent(
+          { session: 'absent' },
+          'approval_refused.no_session',
+          'false',
+          () => browser.get(new CookieJar(), filed.path)
+        );
+        const refused = (
+          given: Given,
+          run: () => Promise<LightMyRequestResponse>
+        ) => sent(given, 'approval_refused.at_start', 'true', run);
+        await refused({ factor: 'absent' }, () =>
+          withoutFactor(() => visit(filed))
+        );
         await refused({ ids: 'malformed' }, () =>
           visit({ ...filed, path: '/approvals/no-realm/no-approval' })
         );
@@ -447,48 +564,91 @@ describe(`${flowId}, on the real server`, () => {
 
     it('is answered an error while a store or the factor fails', async () => {
       const fails = (effect: string, ends: string, fault: Fault) =>
-        breaks({}, ['START', ...failsAt(STARTS, effect)], ends, fault, async (fail) => {
-          const filed = await file();
-          fail();
-          return visit(filed);
-        });
-      await fails('session', 'session_store', () => failOnce(app.sessionService, 'get'));
+        breaks(
+          {},
+          ['START', ...failsAt(STARTS, effect)],
+          ends,
+          fault,
+          async (fail) => {
+            const filed = await file();
+            fail();
+            return visit(filed);
+          }
+        );
+      await fails('session', 'session_store', () =>
+        failOnce(app.sessionService, 'get')
+      );
       await fails('approval', 'approval_store', () =>
         failOnce(app.repositories.adminApprovals, 'findForApprover')
       );
-      await fails('challenge', 'approval_factor', () => failOnce(factor, 'createChallenge'));
-      await fails('interaction', 'interaction_store', () => failTransactionOnce(app.redis));
+      await fails('challenge', 'approval_factor', () =>
+        failOnce(factor, 'createChallenge')
+      );
+      await fails('interaction', 'interaction_store', () =>
+        failTransactionOnce(app.redis)
+      );
     });
   });
 
   describe('the page reads the operation', () => {
-    const reads = (then: Given, ends: string, change: (filed: Filed, who: Admin) => unknown) =>
-      answers({}, [...AT_STEP, { event: 'READ_PERSONAL', then }], ends, async () => {
-        const who = await newAdmin();
-        const filed = await file({ by: who });
-        const at = await open(filed, who);
-        await change(filed, who);
-        return browser.personalOf(at);
-      });
+    const reads = (
+      then: Given,
+      ends: string,
+      change: (filed: Filed, who: Admin) => unknown
+    ) =>
+      answers(
+        {},
+        [...AT_STEP, { event: 'READ_PERSONAL', then }],
+        ends,
+        async () => {
+          const who = await newAdmin();
+          const filed = await file({ by: who });
+          const at = await open(filed, who);
+          await change(filed, who);
+          return browser.personalOf(at);
+        }
+      );
 
     it('is shown nothing once it may no longer read it', async () => {
-      await reads({ session: 'absent' }, 'interaction_expired.session_changed', (_, who) =>
-        signOut(who)
+      await reads(
+        { session: 'absent' },
+        'interaction_expired.session_changed',
+        (_, who) => signOut(who)
       );
-      await reads({ approver: 'stranger' }, 'interaction_expired.not_a_reader', (_, who) =>
-        dismiss(who)
+      await reads(
+        { approver: 'stranger' },
+        'interaction_expired.not_a_reader',
+        (_, who) => dismiss(who)
       );
-      await reads({ approval: 'decided' }, 'interaction_expired.approval_gone', expire);
-      await reads({ approval: 'unrenderable' }, 'server_error.display_at_personal', spoilDisplay);
+      await reads(
+        { approval: 'decided' },
+        'interaction_expired.approval_gone',
+        expire
+      );
+      await reads(
+        { approval: 'unrenderable' },
+        'server_error.display_at_personal',
+        spoilDisplay
+      );
     });
 
     it('is answered an error while a store fails', async () => {
-      const fails = (outcome: readonly WalkEvent[], ends: string, fault: Fault) =>
-        breaks({}, [...AT_STEP, 'READ_PERSONAL', ...outcome], ends, fault, async (fail) => {
-          const at = await open(await file());
-          fail();
-          return browser.personalOf(at);
-        });
+      const fails = (
+        outcome: readonly WalkEvent[],
+        ends: string,
+        fault: Fault
+      ) =>
+        breaks(
+          {},
+          [...AT_STEP, 'READ_PERSONAL', ...outcome],
+          ends,
+          fault,
+          async (fail) => {
+            const at = await open(await file());
+            fail();
+            return browser.personalOf(at);
+          }
+        );
       await fails(['FAIL.server'], 'session_store_at_personal', () =>
         failOnce(app.sessionService, 'get')
       );
@@ -505,7 +665,13 @@ describe(`${flowId}, on the real server`, () => {
       ends: string,
       run: () => Promise<LightMyRequestResponse>,
       outcome: readonly WalkEvent[] = []
-    ) => answers(given, [...AT_STEP, { event: 'ANSWER', then }, ...outcome], ends, run);
+    ) =>
+      answers(
+        given,
+        [...AT_STEP, { event: 'ANSWER', then }, ...outcome],
+        ends,
+        run
+      );
 
     it('approves', async () => {
       const approves = (events: readonly WalkEvent[], personal: boolean) =>
@@ -515,7 +681,10 @@ describe(`${flowId}, on the real server`, () => {
           if (personal) await browser.personalOf(at);
           const approved = await browser.answer(at, await approval(at));
           expectEnd(approved, 'approved');
-          expect(await statusOf(filed)).toEqual({ status: 'approved', given: 1 });
+          expect(await statusOf(filed)).toEqual({
+            status: 'approved',
+            given: 1,
+          });
           return approved;
         });
       await approves([...AT_STEP, 'ANSWER'], false);
@@ -571,15 +740,26 @@ describe(`${flowId}, on the real server`, () => {
           says: Readonly<Record<string, string>>,
           run: (at: AtPage, filed: Filed) => Promise<LightMyRequestResponse>
         ) =>
-          answers(ERROR_PAGE_NAMED, [...AT_STEP, ...events], state, async () => {
-            const filed = await file();
-            const response = await run(await open(filed), filed);
-            browser.expectErrorPage(response, says);
-            return response;
-          });
-        const finished = (result: string) => ({ code: 'approval_finished', result });
-        await ends(['ANSWER'], 'approval_finished.approved', finished('approved'), async (at) =>
-          browser.answer(at, await approval(at))
+          answers(
+            ERROR_PAGE_NAMED,
+            [...AT_STEP, ...events],
+            state,
+            async () => {
+              const filed = await file();
+              const response = await run(await open(filed), filed);
+              browser.expectErrorPage(response, says);
+              return response;
+            }
+          );
+        const finished = (result: string) => ({
+          code: 'approval_finished',
+          result,
+        });
+        await ends(
+          ['ANSWER'],
+          'approval_finished.approved',
+          finished('approved'),
+          async (at) => browser.answer(at, await approval(at))
         );
         await ends(
           [{ event: 'ANSWER', then: { answer: 'deny' } }],
@@ -592,22 +772,36 @@ describe(`${flowId}, on the real server`, () => {
           'approval_refused.at_answer',
           { code: 'approval_refused', signed_in: 'true' },
           async (at, filed) =>
-            browser.answer(at, await approval(at), { meanwhile: () => expire(filed) })
+            browser.answer(at, await approval(at), {
+              meanwhile: () => expire(filed),
+            })
         );
-        await ends(['CANCEL'], 'approval_finished.cancelled', finished('cancelled'), (at) =>
-          browser.cancel(at)
+        await ends(
+          ['CANCEL'],
+          'approval_finished.cancelled',
+          finished('cancelled'),
+          (at) => browser.cancel(at)
         );
       });
     });
 
     it('is refused an answer outside the grammar, and can answer again', async () => {
-      await answering({}, { answer: 'malformed' }, 'invalid_answer.grammar', async () => {
-        const at = await open(await file());
-        const { csrf } = await browser.stepOf(at);
-        const refused = await browser.answer(at, { decision: 'later' }, { json: true });
-        expect((await browser.stepOf(at)).csrf).toBe(csrf);
-        return refused;
-      });
+      await answering(
+        {},
+        { answer: 'malformed' },
+        'invalid_answer.grammar',
+        async () => {
+          const at = await open(await file());
+          const { csrf } = await browser.stepOf(at);
+          const refused = await browser.answer(
+            at,
+            { decision: 'later' },
+            { json: true }
+          );
+          expect((await browser.stepOf(at)).csrf).toBe(csrf);
+          return refused;
+        }
+      );
     });
 
     it('is refused what it may no longer decide', async () => {
@@ -618,7 +812,10 @@ describe(`${flowId}, on the real server`, () => {
       ) =>
         answering(given, then, 'refused.at_answer', async () => {
           const who = await newAdmin();
-          const filed = await file({ by: who, needs: given === TWO_NEEDED ? 2 : 1 });
+          const filed = await file({
+            by: who,
+            needs: given === TWO_NEEDED ? 2 : 1,
+          });
           const response = await run(filed, who);
           expectEnd(response, 'refused');
           return response;
@@ -650,44 +847,71 @@ describe(`${flowId}, on the real server`, () => {
       );
       await refused({}, { approval: 'decided' }, approvesAfter(expire));
       // The requester's own approval is in, from another tab.
-      await refused(TWO_NEEDED, { approver: 'requesterDone' }, async (filed, who) => {
-        const other = await open(filed, who);
-        const answer = await approval(other, who);
-        // A challenge is the approver's newest one, so the tab opened last approves.
-        const first = await open(filed, who);
-        expectEnd(await browser.answer(first, await approval(first, who)), 'approved');
-        return browser.answer(other, answer);
-      });
+      await refused(
+        TWO_NEEDED,
+        { approver: 'requesterDone' },
+        async (filed, who) => {
+          const other = await open(filed, who);
+          const answer = await approval(other, who);
+          // A challenge is the approver's newest one, so the tab opened last approves.
+          const first = await open(filed, who);
+          expectEnd(
+            await browser.answer(first, await approval(first, who)),
+            'approved'
+          );
+          return browser.answer(other, answer);
+        }
+      );
     });
 
     it('is refused a credential of the requester for the second approval', async () => {
-      await answering(SECOND, { giving: 'credentialRefused' }, 'refused.at_answer', async () => {
-        const filed = await file({ needs: 2 });
-        const own = await open(filed);
-        expectEnd(await browser.answer(own, await approval(own)), 'approved');
-        const shared = test.credentialOf(requester.approver);
-        test.register(second.approver, shared);
-        const at = await open(filed, second);
-        const refused = await browser.answer(at, await approval(at, second, shared));
-        expectEnd(refused, 'refused');
-        expect(await statusOf(filed)).toEqual({ status: 'pending', given: 1 });
-        return refused;
-      });
+      await answering(
+        SECOND,
+        { giving: 'credentialRefused' },
+        'refused.at_answer',
+        async () => {
+          const filed = await file({ needs: 2 });
+          const own = await open(filed);
+          expectEnd(await browser.answer(own, await approval(own)), 'approved');
+          const shared = test.credentialOf(requester.approver);
+          test.register(second.approver, shared);
+          const at = await open(filed, second);
+          const refused = await browser.answer(
+            at,
+            await approval(at, second, shared)
+          );
+          expectEnd(refused, 'refused');
+          expect(await statusOf(filed)).toEqual({
+            status: 'pending',
+            given: 1,
+          });
+          return refused;
+        }
+      );
     });
 
     it('comes after the approval changed under it', async () => {
       const { adminApprovals } = app.repositories;
-      const loses = (then: Given, method: 'addApprovalAsApprover' | 'denyAsApprover') =>
-        answering({}, { ...then, giving: 'lostRace' }, 'refused.at_answer', async () => {
-          const filed = await file();
-          const at = await open(filed);
-          const answer = then['answer'] === 'deny' ? DENY : await approval(at);
-          before(adminApprovals, method, () => expire(filed));
-          const refused = await browser.answer(at, answer);
-          expectEnd(refused, 'refused');
-          expect(await statusOf(filed)).toEqual(UNDECIDED);
-          return refused;
-        });
+      const loses = (
+        then: Given,
+        method: 'addApprovalAsApprover' | 'denyAsApprover'
+      ) =>
+        answering(
+          {},
+          { ...then, giving: 'lostRace' },
+          'refused.at_answer',
+          async () => {
+            const filed = await file();
+            const at = await open(filed);
+            const answer =
+              then['answer'] === 'deny' ? DENY : await approval(at);
+            before(adminApprovals, method, () => expire(filed));
+            const refused = await browser.answer(at, answer);
+            expectEnd(refused, 'refused');
+            expect(await statusOf(filed)).toEqual(UNDECIDED);
+            return refused;
+          }
+        );
       await loses({}, 'addApprovalAsApprover');
       await loses({ answer: 'deny' }, 'denyAsApprover');
     });
@@ -702,21 +926,35 @@ describe(`${flowId}, on the real server`, () => {
         return refused;
       });
       await walk(
-        { events: [...AT_STEP, { event: 'ANSWER', then: given }, 'READ'], ends: 'showingStep' },
+        {
+          events: [...AT_STEP, { event: 'ANSWER', then: given }, 'READ'],
+          ends: 'showingStep',
+        },
         async () => {
-          expect(await browser.stepOf(at)).toMatchObject({ error: 'invalid_credentials' });
+          expect(await browser.stepOf(at)).toMatchObject({
+            error: 'invalid_credentials',
+          });
           expect(await approval(at)).not.toEqual(asked);
           return browser.stepAnswer(at);
         }
       );
-      await answering({}, { ...given, approval: 'unrenderable' }, 'refused.at_answer', async () => {
-        const filed = await file();
-        const refused = await browser.answer(await open(filed), wrongAssertion(), {
-          meanwhile: () => spoilDisplay(filed),
-        });
-        expectEnd(refused, 'refused');
-        return refused;
-      });
+      await answering(
+        {},
+        { ...given, approval: 'unrenderable' },
+        'refused.at_answer',
+        async () => {
+          const filed = await file();
+          const refused = await browser.answer(
+            await open(filed),
+            wrongAssertion(),
+            {
+              meanwhile: () => spoilDisplay(filed),
+            }
+          );
+          expectEnd(refused, 'refused');
+          return refused;
+        }
+      );
     });
 
     it('comes too late', async () => {
@@ -724,7 +962,8 @@ describe(`${flowId}, on the real server`, () => {
         {},
         [...AT_STEP, 'ANSWER', 'FAIL.expired'],
         'interaction_expired.answered_late',
-        async () => browser.answer(await open(await file()), DENY, { meanwhile: later })
+        async () =>
+          browser.answer(await open(await file()), DENY, { meanwhile: later })
       );
       vi.useRealTimers();
       await answers(
@@ -775,35 +1014,52 @@ describe(`${flowId}, on the real server`, () => {
                 : then['giving'] === 'notVerified'
                   ? wrongAssertion()
                   : await approval(at);
-            const response = await browser.answer(at, fields, { meanwhile: fail });
-            if (effect !== 'end') expect(await statusOf(filed)).toEqual(UNDECIDED);
+            const response = await browser.answer(at, fields, {
+              meanwhile: fail,
+            });
+            if (effect !== 'end')
+              expect(await statusOf(filed)).toEqual(UNDECIDED);
             return response;
           }
         );
       const approving = (effect: string, ends: string, fault: Fault) =>
         fails({}, APPROVES, effect, ends, fault);
-      await approving('turn', 'interaction_store_at_answer', () => failOnce(app.redis, 'getdel'));
+      await approving('turn', 'interaction_store_at_answer', () =>
+        failOnce(app.redis, 'getdel')
+      );
       await approving('session', 'session_store_at_answer', () =>
         failOnce(app.sessionService, 'get')
       );
       await approving('approver', 'approval_store_at_answer', () =>
         failOnce(adminApprovals, 'findForApprover')
       );
-      await approving('assertion', 'approval_factor_at_answer', () => failOnce(factor, 'verify'));
+      await approving('assertion', 'approval_factor_at_answer', () =>
+        failOnce(factor, 'verify')
+      );
       await approving('write', 'approval_write', () =>
         failOnce(adminApprovals, 'addApprovalAsApprover')
       );
-      await approving('end', 'interaction_store_at_finish', () => failTransactionOnce(app.redis));
+      await approving('end', 'interaction_store_at_finish', () =>
+        failTransactionOnce(app.redis)
+      );
       await fails({ answer: 'deny' }, DENIES, 'write', 'approval_write', () =>
         failOnce(adminApprovals, 'denyAsApprover')
       );
 
       const refusedAssertion = { giving: 'notVerified' };
-      await fails(refusedAssertion, ASKS_AGAIN, 'reread', 'approval_store_at_retry', () =>
-        failOnce(adminApprovals, 'findForApprover', { after: 1 })
+      await fails(
+        refusedAssertion,
+        ASKS_AGAIN,
+        'reread',
+        'approval_store_at_retry',
+        () => failOnce(adminApprovals, 'findForApprover', { after: 1 })
       );
-      await fails(refusedAssertion, ASKS_AGAIN, 'challenge', 'approval_factor_at_retry', () =>
-        failOnce(factor, 'createChallenge')
+      await fails(
+        refusedAssertion,
+        ASKS_AGAIN,
+        'challenge',
+        'approval_factor_at_retry',
+        () => failOnce(factor, 'createChallenge')
       );
 
       // Only a second approval's credential is judged by the factor.
@@ -814,7 +1070,9 @@ describe(`${flowId}, on the real server`, () => {
         () => failOnce(factor, 'isRegisteredTo'),
         async (fail) => {
           const at = await open(await file({ needs: 2 }), second);
-          return browser.answer(at, await approval(at, second), { meanwhile: fail });
+          return browser.answer(at, await approval(at, second), {
+            meanwhile: fail,
+          });
         }
       );
       await breaks(
@@ -839,11 +1097,16 @@ describe(`${flowId}, on the real server`, () => {
         ['refused', 'refused', 'This approval link cannot be used'],
         ['other', 'not_a_result', 'This approval link cannot be used'],
       ] as const) {
-        await answers({ result: given }, ['STATUS'], `status.${ends}`, async () => {
-          const page = await status(given);
-          expect(page.body).toContain(`<h1>${says}</h1>`);
-          return page;
-        });
+        await answers(
+          { result: given },
+          ['STATUS'],
+          `status.${ends}`,
+          async () => {
+            const page = await status(given);
+            expect(page.body).toContain(`<h1>${says}</h1>`);
+            return page;
+          }
+        );
       }
     });
 
@@ -875,10 +1138,14 @@ describe(`${flowId}, on the real server`, () => {
           { ...refused, signed_in: 'true' },
           browser.copyOf(requester.jar)
         );
-        await sent({ result: 'refused', session: 'absent' }, 'refused_signed_out', {
-          ...refused,
-          signed_in: 'false',
-        });
+        await sent(
+          { result: 'refused', session: 'absent' },
+          'refused_signed_out',
+          {
+            ...refused,
+            signed_in: 'false',
+          }
+        );
         await breaks(
           { ...ERROR_PAGE_NAMED, result: 'refused' },
           ['STATUS', 'FAIL.server'],

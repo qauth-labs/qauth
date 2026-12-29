@@ -73,7 +73,9 @@ export function parseKeysCreateArguments(
       allowPositionals: false,
     }));
   } catch (error) {
-    throw new KeysCreateUsageError(error instanceof Error ? error.message : String(error));
+    throw new KeysCreateUsageError(
+      error instanceof Error ? error.message : String(error)
+    );
   }
 
   const { purpose, algorithm, realm, status, scope, companion } = values;
@@ -81,7 +83,9 @@ export function parseKeysCreateArguments(
     throw new KeysCreateUsageError('--purpose is required.');
   }
   if (status !== undefined && status !== 'active' && status !== 'next') {
-    throw new KeysCreateUsageError(`--status is active or next, not "${status}".`);
+    throw new KeysCreateUsageError(
+      `--status is active or next, not "${status}".`
+    );
   }
   return {
     realmName: realm ?? defaultRealm,

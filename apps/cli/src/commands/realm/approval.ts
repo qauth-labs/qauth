@@ -29,7 +29,13 @@ export const MAX_REASON_LENGTH = 500;
 /** An approval, as the admin API answers it. */
 export interface Approval {
   readonly id: string;
-  readonly status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+  readonly status:
+    | 'pending'
+    | 'approved'
+    | 'denied'
+    | 'cancelled'
+    | 'consumed'
+    | 'expired';
   readonly approvalUrl: string;
   readonly expiresAt: string;
   readonly approvalsRequired: number;
@@ -79,7 +85,9 @@ export function approvalOf(value: unknown, what: string): Approval {
 }
 
 /** File the approval of `context.body`, for the request the server refused. */
-export async function fileApproval(context: ApprovalContext): Promise<Approval> {
+export async function fileApproval(
+  context: ApprovalContext
+): Promise<Approval> {
   const filed = await context.client.json<unknown>(
     {
       method: 'POST',
@@ -101,14 +109,20 @@ export async function readApproval(
   approvalId: string
 ): Promise<Approval> {
   const read = await context.client.json<unknown>(
-    { method: 'GET', path: `${realmPath(context.realmId)}/approvals/${approvalId}` },
+    {
+      method: 'GET',
+      path: `${realmPath(context.realmId)}/approvals/${approvalId}`,
+    },
     `Reading the approval ${approvalId}`
   );
   return approvalOf(read, `Reading the approval ${approvalId}`);
 }
 
 /** Why an approval that is neither pending nor approved lets nothing apply. */
-export function closedApproval(approval: Approval, wording: ApprovalWording): CliError {
+export function closedApproval(
+  approval: Approval,
+  wording: ApprovalWording
+): CliError {
   const reasons: Record<string, string> = {
     denied: 'was declined',
     cancelled: 'was withdrawn',
@@ -123,7 +137,11 @@ export function closedApproval(approval: Approval, wording: ApprovalWording): Cl
 }
 
 /** Print where the approval waits to be given. */
-export function announce(runtime: Runtime, approval: Approval, wording: ApprovalWording): void {
+export function announce(
+  runtime: Runtime,
+  approval: Approval,
+  wording: ApprovalWording
+): void {
   const who =
     approval.approvalsRequired > 1
       ? `${approval.approvalsRequired} approvals, each by a different human admin`
@@ -184,7 +202,10 @@ export async function sendApproved(
   let carried = given;
   for (;;) {
     const response = await send(carried);
-    const problem = response.status === 403 ? problemOf(response.status, response.text) : undefined;
+    const problem =
+      response.status === 403
+        ? problemOf(response.status, response.text)
+        : undefined;
     if (problem?.code !== 'approval_required') return response;
 
     let approval: Approval;

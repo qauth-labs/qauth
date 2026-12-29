@@ -18,7 +18,9 @@ import { describe, expect, it } from 'vitest';
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
 
 /** The one file that may still name the table's write: its repository. */
-const ALLOWED = new Set(['libs/infra/db/src/lib/repositories/audit-logs.repository.ts']);
+const ALLOWED = new Set([
+  'libs/infra/db/src/lib/repositories/audit-logs.repository.ts',
+]);
 
 /** Spelled from parts, so this file does not match its own search. */
 const AUDIT = 'auditLogs';
@@ -29,7 +31,13 @@ const WRITES: readonly RegExp[] = [
   new RegExp(`\\binsert\\s+into\\s+"?${TABLE}"?`, 'i'),
 ];
 
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'coverage', '.nx', '.astro']);
+const SKIPPED_DIRS = new Set([
+  'node_modules',
+  'dist',
+  'coverage',
+  '.nx',
+  '.astro',
+]);
 
 /** Every JavaScript or TypeScript source file under `dir`, build output skipped. */
 function sourceFiles(dir: string): string[] {

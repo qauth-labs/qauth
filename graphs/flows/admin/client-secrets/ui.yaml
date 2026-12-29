@@ -59,7 +59,7 @@ nodes:
         noSecret,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:365
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:462
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -68,7 +68,7 @@ nodes:
     tone: success
     text: { oneOf: [ClientSecrets.doneAdded, ClientSecrets.doneRetired] }
     in: [secretAdded, secretRetired]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1043
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1232
   # The client changed since the page loaded: a change was refused (412).
   movedNotice:
     type: alert
@@ -77,7 +77,7 @@ nodes:
     tone: warning
     text: { key: ClientSecrets.moved }
     in: [secretsMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:276
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
     component: LinkButton
@@ -86,7 +86,7 @@ nodes:
     text: { key: ClientSecrets.reload }
     emits: RELOAD
     in: [secretsMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   secretsHeading:
     type: text
     component: Heading
@@ -106,13 +106,13 @@ nodes:
         addUnread,
         noSecret,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:516
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:623
   noSecretText:
     type: text
     component: Text
     text: { key: ClientSecrets.none }
     in: [noSecret]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:520
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:627
   intro:
     type: text
     component: Text
@@ -130,7 +130,7 @@ nodes:
         secretRetired,
         addUnread,
       ]
-    source: libs/ui/src/client-access/secrets-panel.tsx:129
+    source: libs/ui/src/client-access/secrets-panel.tsx:135
   secretList:
     type: list
     component: List
@@ -150,7 +150,7 @@ nodes:
         secretRetired,
         addUnread,
       ]
-    source: libs/ui/src/client-access/secrets-panel.tsx:149
+    source: libs/ui/src/client-access/secrets-panel.tsx:159
   secretLabel:
     type: text
     component: Text
@@ -170,11 +170,15 @@ nodes:
         secretRetired,
         addUnread,
       ]
-    source: libs/ui/src/client-access/secrets-panel.tsx:161
+    source: libs/ui/src/client-access/secrets-panel.tsx:171
   secretTimes:
     type: text
     component: Text
-    text: { key: ClientSecrets.times, params: { created: row.created, used: row.used } }
+    text:
+      {
+        key: ClientSecrets.times,
+        params: { created: row.created, used: row.used },
+      }
     repeat: secrets.rows
     when: "held != 'none'"
     in:
@@ -190,7 +194,7 @@ nodes:
         secretRetired,
         addUnread,
       ]
-    source: libs/ui/src/client-access/secrets-panel.tsx:163
+    source: libs/ui/src/client-access/secrets-panel.tsx:175
   # Beside each of two secrets, while the page may change the client.
   retireButton:
     type: action
@@ -203,14 +207,14 @@ nodes:
     repeat: secrets.rows
     when: canRetire
     in: [secretsShown, addRefused]
-    source: libs/ui/src/client-access/secrets-panel.tsx:172
+    source: libs/ui/src/client-access/secrets-panel.tsx:186
   onlyNote:
     type: text
     component: Text
     text: { key: ClientSecrets.only }
     when: "changeable and held == 'one'"
     in: [secretsShown, addRefused]
-    source: libs/ui/src/client-access/secrets-panel.tsx:170
+    source: libs/ui/src/client-access/secrets-panel.tsx:182
   # The add form, or while the client holds two, a note to retire one first.
   fullNote:
     type: text
@@ -219,7 +223,7 @@ nodes:
     text: { key: ClientSecrets.full }
     when: "changeable and held == 'two'"
     in: [secretsShown]
-    source: libs/ui/src/client-access/secrets-panel.tsx:201
+    source: libs/ui/src/client-access/secrets-panel.tsx:217
   addError:
     type: alert
     component: Alert
@@ -227,11 +231,16 @@ nodes:
     tone: danger
     text:
       {
-        oneOf: [ClientSecrets.labelTooLong, ClientSecrets.labelRefused, ClientSecrets.unread],
+        oneOf:
+          [
+            ClientSecrets.labelTooLong,
+            ClientSecrets.labelRefused,
+            ClientSecrets.unread,
+          ],
         params: { max: max },
       }
     in: [addRefused, addUnread]
-    source: libs/ui/src/client-access/secrets-panel.tsx:207
+    source: libs/ui/src/client-access/secrets-panel.tsx:227
   labelField:
     type: field
     component: TextField
@@ -240,14 +249,14 @@ nodes:
     value: { literal: '' }
     when: canAdd
     in: [secretsShown, addRefused, addUnread]
-    source: libs/ui/src/client-access/secrets-panel.tsx:219
+    source: libs/ui/src/client-access/secrets-panel.tsx:239
   labelHelp:
     type: text
     component: Text
     text: { key: ClientSecrets.labelHelp }
     when: canAdd
     in: [secretsShown, addRefused, addUnread]
-    source: libs/ui/src/client-access/secrets-panel.tsx:217
+    source: libs/ui/src/client-access/secrets-panel.tsx:237
   addButton:
     type: action
     component: Button
@@ -258,7 +267,7 @@ nodes:
     emits: ADD
     when: canAdd
     in: [secretsShown, addRefused, addUnread]
-    source: libs/ui/src/client-access/secrets-panel.tsx:230
+    source: libs/ui/src/client-access/secrets-panel.tsx:250
 
   # The review of a new secret or a retirement, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -267,20 +276,20 @@ nodes:
     role: heading
     text: { oneOf: [ClientSecrets.addReview, ClientSecrets.retireReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewNote:
     type: text
     component: Text
     text: { oneOf: [ClientSecrets.addEffect, ClientSecrets.retireEffect] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:77
+    source: apps/admin-console/src/components/client-review.tsx:83
   changesTable:
     type: list
     component: List
     role: table
     name: { key: ClientSecrets.changesCaption }
     in: [reviewing, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -291,7 +300,7 @@ nodes:
     emits: SAVE
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -302,7 +311,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, steppingUp, notMade]
     disabledIn: [steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   notMadeAlert:
     type: alert
     component: Alert
@@ -319,7 +328,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
   # The new secret, once.
   revealDialog:
@@ -328,14 +337,14 @@ nodes:
     role: alertdialog
     name: { labelledBy: revealTitle }
     in: [revealing]
-    source: libs/ui/src/client-access/secrets-panel.tsx:288
+    source: libs/ui/src/client-access/secrets-panel.tsx:310
   revealTitle:
     type: text
     component: Heading
     role: heading
     text: { key: ClientSecrets.revealTitle }
     in: [revealing]
-    source: libs/ui/src/client-access/secrets-panel.tsx:289
+    source: libs/ui/src/client-access/secrets-panel.tsx:311
 
 edges:
   - { labelledBy: [revealDialog, revealTitle] }

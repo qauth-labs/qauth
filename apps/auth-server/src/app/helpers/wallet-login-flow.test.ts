@@ -42,15 +42,24 @@ function makeFastify() {
     },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
-  return { fastify: fastify as unknown as FastifyInstance, store, raw: fastify };
+  return {
+    fastify: fastify as unknown as FastifyInstance,
+    store,
+    raw: fastify,
+  };
 }
 
 /** The signal alone, as the state machines read it: the record's `signal`, or null. */
 async function readSignal(fastify: FastifyInstance, stateHash: string) {
-  return (await readWalletPresentationSignalRecord(fastify, stateHash))?.signal ?? null;
+  return (
+    (await readWalletPresentationSignalRecord(fastify, stateHash))?.signal ??
+    null
+  );
 }
 
-function flowFixture(overrides: Partial<WalletLoginFlow> = {}): WalletLoginFlow {
+function flowFixture(
+  overrides: Partial<WalletLoginFlow> = {}
+): WalletLoginFlow {
   return {
     stateHash: 'a'.repeat(64),
     assertedIdentifier: 'user@example.com',
@@ -77,7 +86,9 @@ describe('wallet-login handles', () => {
   });
 
   it('never repeat', () => {
-    const handles = new Set(Array.from({ length: 200 }, () => generateWalletFlowSecret()));
+    const handles = new Set(
+      Array.from({ length: 200 }, () => generateWalletFlowSecret())
+    );
     expect(handles.size).toBe(200);
   });
 
@@ -118,13 +129,17 @@ describe('flow records', () => {
     const { fastify, raw } = makeFastify();
     raw.sessionUtils.getSession.mockRejectedValueOnce(new Error('redis down'));
 
-    await expect(readWalletLoginFlow(fastify, generateWalletFlowSecret())).resolves.toBeNull();
+    await expect(
+      readWalletLoginFlow(fastify, generateWalletFlowSecret())
+    ).resolves.toBeNull();
     expect(raw.log.warn).toHaveBeenCalled();
   });
 
   it('deletes without throwing when the store is unavailable', async () => {
     const { fastify, raw } = makeFastify();
-    raw.sessionUtils.deleteSession.mockRejectedValueOnce(new Error('redis down'));
+    raw.sessionUtils.deleteSession.mockRejectedValueOnce(
+      new Error('redis down')
+    );
     await expect(
       deleteWalletLoginFlow(fastify, generateWalletFlowSecret())
     ).resolves.toBeUndefined();
@@ -167,7 +182,9 @@ describe('the wallet presentation signal', () => {
     const { fastify, store } = makeFastify();
     store.set(`wallet-login-signal:${stateHash}`, { signal: 'authenticated' });
     expect(await readSignal(fastify, stateHash)).toBeNull();
-    expect(await readWalletPresentationSignalRecord(fastify, stateHash)).toBeNull();
+    expect(
+      await readWalletPresentationSignalRecord(fastify, stateHash)
+    ).toBeNull();
   });
 
   it('reads the whole record — which signal, and when — for the same-device deadline (#405)', async () => {
@@ -186,12 +203,19 @@ describe('the wallet presentation signal', () => {
     // must fail closed into that rejection rather than restart the clock.
     const { fastify, store } = makeFastify();
     store.set(`wallet-login-signal:${stateHash}`, { signal: 'received' });
-    expect(await readWalletPresentationSignalRecord(fastify, stateHash)).toEqual({
+    expect(
+      await readWalletPresentationSignalRecord(fastify, stateHash)
+    ).toEqual({
       signal: 'received',
       at: 0,
     });
-    store.set(`wallet-login-signal:${stateHash}`, { signal: 'received', at: 'soon' });
-    expect(await readWalletPresentationSignalRecord(fastify, stateHash)).toEqual({
+    store.set(`wallet-login-signal:${stateHash}`, {
+      signal: 'received',
+      at: 'soon',
+    });
+    expect(
+      await readWalletPresentationSignalRecord(fastify, stateHash)
+    ).toEqual({
       signal: 'received',
       at: 0,
     });
@@ -199,7 +223,11 @@ describe('the wallet presentation signal', () => {
 
   it('carries the return_rejected marker the return route publishes (HAIP 1.0 §5.1) (#405)', async () => {
     const { fastify, store } = makeFastify();
-    await publishWalletPresentationSignal(fastify, stateHash, 'return_rejected');
+    await publishWalletPresentationSignal(
+      fastify,
+      stateHash,
+      'return_rejected'
+    );
     expect(store.get(`wallet-login-signal:${stateHash}`)).toEqual({
       signal: 'return_rejected',
       at: expect.any(Number),
@@ -232,21 +260,32 @@ describe('the wallet presentation signal', () => {
  */
 describe('decideSignalGate — the same-device gate both state machines share (#405)', () => {
   const now = 1_700_000_000_000;
-  const received = (at: number): WalletPresentationSignalRecord => ({ signal: 'received', at });
+  const received = (at: number): WalletPresentationSignalRecord => ({
+    signal: 'received',
+    at,
+  });
   const sameDevice = { sameDevice: true } as const;
   const crossDevice = {} as const;
 
   it('rejects a wallet error on every flow, via either surface, with nothing to log', () => {
-    const record: WalletPresentationSignalRecord = { signal: 'wallet_error', at: now };
+    const record: WalletPresentationSignalRecord = {
+      signal: 'wallet_error',
+      at: now,
+    };
     for (const flow of [sameDevice, crossDevice]) {
       for (const via of ['poll', 'return'] as const) {
-        expect(decideSignalGate(record, flow, via, now)).toEqual({ verdict: 'rejected' });
+        expect(decideSignalGate(record, flow, via, now)).toEqual({
+          verdict: 'rejected',
+        });
       }
     }
   });
 
   it('(HAIP 1.0 §5.1) rejects a foreign landing on every flow, via either surface, and says so', () => {
-    const record: WalletPresentationSignalRecord = { signal: 'return_rejected', at: now };
+    const record: WalletPresentationSignalRecord = {
+      signal: 'return_rejected',
+      at: now,
+    };
     for (const flow of [sameDevice, crossDevice]) {
       for (const via of ['poll', 'return'] as const) {
         expect(decideSignalGate(record, flow, via, now)).toEqual({
@@ -264,13 +303,23 @@ describe('decideSignalGate — the same-device gate both state machines share (#
       verdict: 'pending',
     });
     expect(
-      decideSignalGate(received(now - WALLET_RETURN_CODE_TTL_MS), sameDevice, 'poll', now)
+      decideSignalGate(
+        received(now - WALLET_RETURN_CODE_TTL_MS),
+        sameDevice,
+        'poll',
+        now
+      )
     ).toEqual({ verdict: 'pending' });
   });
 
   it('(HAIP 1.0 §5.1) rejects a same-device presentation by poll once the deadline has passed, measured from the signal', () => {
     expect(
-      decideSignalGate(received(now - WALLET_RETURN_CODE_TTL_MS - 1), sameDevice, 'poll', now)
+      decideSignalGate(
+        received(now - WALLET_RETURN_CODE_TTL_MS - 1),
+        sameDevice,
+        'poll',
+        now
+      )
     ).toEqual({ verdict: 'rejected', warn: SAME_DEVICE_NOT_FOLLOWED_WARNING });
     // A record with no readable timestamp reads as arbitrarily old (see the
     // reader), which lands here: the deadline fails closed.
@@ -288,7 +337,12 @@ describe('decideSignalGate — the same-device gate both state machines share (#
       verdict: 'proceed',
     });
     expect(
-      decideSignalGate(received(now - WALLET_RETURN_CODE_TTL_MS - 1), sameDevice, 'return', now)
+      decideSignalGate(
+        received(now - WALLET_RETURN_CODE_TTL_MS - 1),
+        sameDevice,
+        'return',
+        now
+      )
     ).toEqual({ verdict: 'proceed' });
   });
 
@@ -297,10 +351,17 @@ describe('decideSignalGate — the same-device gate both state machines share (#
       verdict: 'proceed',
     });
     expect(
-      decideSignalGate(received(now - WALLET_RETURN_CODE_TTL_MS - 1), crossDevice, 'poll', now)
+      decideSignalGate(
+        received(now - WALLET_RETURN_CODE_TTL_MS - 1),
+        crossDevice,
+        'poll',
+        now
+      )
     ).toEqual({ verdict: 'proceed' });
     // A record written by the previous binary has no `sameDevice` at all.
-    expect(decideSignalGate(received(now), { sameDevice: undefined }, 'poll', now)).toEqual({
+    expect(
+      decideSignalGate(received(now), { sameDevice: undefined }, 'poll', now)
+    ).toEqual({
       verdict: 'proceed',
     });
   });
@@ -314,7 +375,9 @@ describe('decideSignalGate — the same-device gate both state machines share (#
     );
     expect(decision.verdict).toBe('rejected');
     // The default clock is `Date.now()`; a record from the future is pending.
-    expect(decideSignalGate(received(before + 60_000), sameDevice, 'poll').verdict).toBe('pending');
+    expect(
+      decideSignalGate(received(before + 60_000), sameDevice, 'poll').verdict
+    ).toBe('pending');
   });
 });
 
@@ -326,14 +389,19 @@ describe('the same-device flag on the flow record (#405)', () => {
   it('round-trips when set, and reads as absent for a record written without it', async () => {
     const { fastify } = makeFastify();
 
-    const same = await createWalletLoginFlow(fastify, flowFixture({ sameDevice: true }));
+    const same = await createWalletLoginFlow(
+      fastify,
+      flowFixture({ sameDevice: true })
+    );
     expect((await readWalletLoginFlow(fastify, same))?.sameDevice).toBe(true);
 
     // A record from the previous binary — or a cross-device start, which
     // writes nothing — is cross-device by absence, never by a stored `false`
     // the old binary would not have written either.
     const cross = await createWalletLoginFlow(fastify, flowFixture());
-    expect((await readWalletLoginFlow(fastify, cross))?.sameDevice).toBeUndefined();
+    expect(
+      (await readWalletLoginFlow(fastify, cross))?.sameDevice
+    ).toBeUndefined();
   });
 });
 
@@ -356,10 +424,14 @@ describe('discarding a presentation on a foreign landing (#405)', () => {
 
   it('never throws: a failed write costs only a slower refusal', async () => {
     const { fastify, raw } = makeFastify();
-    raw.sessionUtils.deleteSession.mockRejectedValueOnce(new Error('redis down'));
+    raw.sessionUtils.deleteSession.mockRejectedValueOnce(
+      new Error('redis down')
+    );
     raw.sessionUtils.setSession.mockRejectedValueOnce(new Error('redis down'));
 
-    await expect(discardWalletPresentation(fastify, stateHash)).resolves.toBeUndefined();
+    await expect(
+      discardWalletPresentation(fastify, stateHash)
+    ).resolves.toBeUndefined();
     expect(raw.log.warn).toHaveBeenCalledTimes(2);
   });
 });

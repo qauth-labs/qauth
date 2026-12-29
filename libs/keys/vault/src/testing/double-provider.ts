@@ -54,10 +54,17 @@ export interface DoubleProviderOptions {
 }
 
 /** The provider over `double`, created from settings as the entry point does. */
-export function doubleProvider(double: VaultDouble, options: DoubleProviderOptions): KekProvider {
+export function doubleProvider(
+  double: VaultDouble,
+  options: DoubleProviderOptions
+): KekProvider {
   return createKekProviderWith(
     {
-      env: { KEK_VAULT_ADDR: DOUBLE_ADDR, KEK_VAULT_TRANSIT_KEY: DOUBLE_KEY, ...options.env },
+      env: {
+        KEK_VAULT_ADDR: DOUBLE_ADDR,
+        KEK_VAULT_TRANSIT_KEY: DOUBLE_KEY,
+        ...options.env,
+      },
       warn: (warning) => options.warnings?.push(warning),
     },
     {
@@ -72,7 +79,11 @@ export function tokenFileEnv(
   double: VaultDouble,
   files: SecretFiles,
   options: { ttlMs?: number; maxTtlMs?: number } = {}
-): { readonly env: Record<string, string>; readonly token: string; readonly path: string } {
+): {
+  readonly env: Record<string, string>;
+  readonly token: string;
+  readonly path: string;
+} {
   const token = double.createToken({
     ttlMs: options.ttlMs ?? 3_600_000,
     maxTtlMs: options.maxTtlMs ?? 86_400_000,
@@ -87,14 +98,21 @@ export function appRoleEnv(
   double: VaultDouble,
   files: SecretFiles,
   options: { tokenTtlMs?: number; tokenMaxTtlMs?: number } = {}
-): { readonly env: Record<string, string>; readonly roleId: string; readonly secretId: string } {
+): {
+  readonly env: Record<string, string>;
+  readonly roleId: string;
+  readonly secretId: string;
+} {
   const { roleId, secretId } = double.createAppRole({
     tokenTtlMs: options.tokenTtlMs ?? 3_600_000,
     tokenMaxTtlMs: options.tokenMaxTtlMs ?? 86_400_000,
     policy: signerPolicy(DOUBLE_KEY),
   });
   return {
-    env: { KEK_VAULT_ROLE_ID: roleId, KEK_VAULT_SECRET_ID_FILE: files.write(secretId) },
+    env: {
+      KEK_VAULT_ROLE_ID: roleId,
+      KEK_VAULT_SECRET_ID_FILE: files.write(secretId),
+    },
     roleId,
     secretId,
   };

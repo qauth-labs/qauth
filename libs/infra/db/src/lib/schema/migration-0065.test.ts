@@ -44,9 +44,13 @@ describe('migration 0065 (token sign-in methods)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0064', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0064_user_recovery_codes');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0064_user_recovery_codes'
+    );
   });
 
   it('locks authorization_codes before refresh_tokens, as every writer of both does', () => {
@@ -65,6 +69,8 @@ describe('migration 0065 (token sign-in methods)', () => {
       'ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_auth_time_positive" CHECK ("refresh_tokens"."auth_time" IS NULL OR "refresh_tokens"."auth_time" > 0) NOT VALID;',
       `ALTER TABLE "refresh_tokens" ADD CONSTRAINT "refresh_tokens_amr_valid" CHECK ("refresh_tokens"."amr" IS NULL OR ("refresh_tokens"."auth_time" IS NOT NULL AND jsonb_typeof("refresh_tokens"."amr") = 'array' AND "refresh_tokens"."amr" <> '[]'::jsonb)) NOT VALID;`,
     ]);
-    expect(statements.join('\n')).not.toMatch(/\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/);
+    expect(statements.join('\n')).not.toMatch(
+      /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT)\b/
+    );
   });
 });

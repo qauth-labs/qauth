@@ -28,7 +28,9 @@ describe('PARTS', () => {
     );
     for (const shards of groups.values()) {
       const whole =
-        shards.length === 1 ? [undefined] : shards.map((_, k) => `${k + 1}/${shards.length}`);
+        shards.length === 1
+          ? [undefined]
+          : shards.map((_, k) => `${k + 1}/${shards.length}`);
       expect(shards).toEqual(whole);
     }
   });
@@ -36,7 +38,9 @@ describe('PARTS', () => {
 
 describe('ciParts', () => {
   it('gives a project with no parts one job, with no arguments', () => {
-    expect(ciParts(['ui'])).toEqual([{ id: 'ui', name: 'ui', project: 'ui', arguments: '' }]);
+    expect(ciParts(['ui'])).toEqual([
+      { id: 'ui', name: 'ui', project: 'ui', arguments: '' },
+    ]);
   });
 
   it('gives a split project one job per part', () => {
@@ -45,7 +49,8 @@ describe('ciParts', () => {
         id: 'admin-console-2',
         name: 'admin-console 2/3',
         project: 'admin-console',
-        arguments: '--project=a11y --project=keyboard --project=mirror --shard=2/2',
+        arguments:
+          '--project=a11y --project=keyboard --project=mirror --shard=2/2',
       },
       {
         id: 'admin-console-3',

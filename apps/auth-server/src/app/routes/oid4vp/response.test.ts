@@ -15,9 +15,20 @@ import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/
 import type { InvalidRequestError } from '@qauth-labs/shared-errors';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { CompactEncrypt, importJWK, type JWK } from 'jose';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { createMockVerifierPki } from '../../../testing/mock-verifier-pki';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
@@ -32,9 +43,12 @@ const { emitUserEventMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  emitUserEventMock.mockImplementation(checkedEmitUserEvent(actual.userEventFor));
+  emitUserEventMock.mockImplementation(
+    checkedEmitUserEvent(actual.userEventFor)
+  );
   return { ...actual, emitUserEvent: emitUserEventMock };
 });
 
@@ -43,7 +57,8 @@ beforeEach(() => {
 });
 
 /** The `wallet.presentation_received` event of an accepted submission. */
-const PRESENTATION_RECEIVED = 'urn:qauth:event:wallet.presentation_received:v1-rc.0';
+const PRESENTATION_RECEIVED =
+  'urn:qauth:event:wallet.presentation_received:v1-rc.0';
 
 /**
  * Route tests for the OID4VP `direct_post` response endpoint (#233).
@@ -83,7 +98,10 @@ const OTHER_REALM_ID = '01900000-0000-7000-8000-000000000002';
 
 beforeAll(async () => {
   await TEST_SIGNER.addRealm({ issuer: ISSUER, id: REALM.id });
-  await TEST_SIGNER.addRealm({ issuer: 'https://other.example.com', id: OTHER_REALM_ID });
+  await TEST_SIGNER.addRealm({
+    issuer: 'https://other.example.com',
+    id: OTHER_REALM_ID,
+  });
 });
 
 /**
@@ -140,7 +158,11 @@ function createFastifyStub() {
   const stub = {
     withTypeProvider: () => ({
       // What it gives back is typed `unknown`: the stub cannot name itself here.
-      post: (url: string, opts: RouteOptions, handler: TestContext['handler']): unknown => {
+      post: (
+        url: string,
+        opts: RouteOptions,
+        handler: TestContext['handler']
+      ): unknown => {
         ctx.routeUrl = url;
         ctx.routeOptions = opts;
         ctx.handler = handler;
@@ -202,7 +224,12 @@ function makeReply() {
  * realm whose host the `response_uri` named.
  */
 function makeRequest(body: Record<string, unknown>, realm = REALM) {
-  return { body, ip: '203.0.113.9', headers: { 'user-agent': 'test-wallet/1.0' }, realm };
+  return {
+    body,
+    ip: '203.0.113.9',
+    headers: { 'user-agent': 'test-wallet/1.0' },
+    realm,
+  };
 }
 
 function pendingState(overrides: Record<string, unknown> = {}) {
@@ -301,9 +328,11 @@ const ENABLED_ENV = {
 
 /** Split a concatenated PEM bundle the way the env schema does. */
 function pemBlocks(bundle: string): readonly string[] {
-  return (bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? []).map(
-    (pem) => pem.trim()
-  );
+  return (
+    bundle.match(
+      /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g
+    ) ?? []
+  ).map((pem) => pem.trim());
 }
 
 const VERIFIER_PKI = createMockVerifierPki();
@@ -317,7 +346,9 @@ const VERIFIER_PKI = createMockVerifierPki();
 const HAIP_ENV = {
   ...ENABLED_ENV,
   OID4VP_VERIFIER_PROFILE: 'haip-1.0',
-  OID4VP_VERIFIER_CERTIFICATE_CHAIN: pemBlocks(VERIFIER_PKI.certificateChainPem),
+  OID4VP_VERIFIER_CERTIFICATE_CHAIN: pemBlocks(
+    VERIFIER_PKI.certificateChainPem
+  ),
   OID4VP_VERIFIER_CERTIFICATE_CHAIN_PATH: [],
   OID4VP_VERIFIER_TRUST_ANCHORS: pemBlocks(VERIFIER_PKI.trustAnchorPem),
   OID4VP_VERIFIER_TRUST_ANCHORS_PATH: [],
@@ -372,7 +403,9 @@ describe('POST /oid4vp/response — registration gate', () => {
     expect(rateLimit?.max).toBe(30);
     // Configured in seconds, handed to @fastify/rate-limit in milliseconds.
     expect(rateLimit?.timeWindow).toBe(60 * 1000);
-    expect(rateLimit?.keyGenerator?.({ ip: '203.0.113.7' })).toBe('203.0.113.7');
+    expect(rateLimit?.keyGenerator?.({ ip: '203.0.113.7' })).toBe(
+      '203.0.113.7'
+    );
     expect(rateLimit?.keyGenerator?.({ ip: undefined })).toBe('unknown');
   });
 
@@ -397,7 +430,9 @@ describe('POST /oid4vp/response — accepted submission', () => {
     const registered = await register();
     fastify = registered.fastify;
     handler = registered.ctx.handler as NonNullable<TestContext['handler']>;
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(pendingState());
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      pendingState()
+    );
   });
 
   it('redeems by state HASH, never by the raw state', async () => {
@@ -405,15 +440,16 @@ describe('POST /oid4vp/response — accepted submission', () => {
 
     await handler(makeRequest({ vp_token: VP_TOKEN, state: STATE }), reply);
 
-    expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledWith(
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeem
+    ).toHaveBeenCalledWith(
       REALM.id,
       hashOid4vpState(STATE),
       RESPONSE_CODE_DIGEST
     );
-    expect(fastify.repositories.oid4vpRequestStates.redeem).not.toHaveBeenCalledWith(
-      STATE,
-      expect.anything()
-    );
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeem
+    ).not.toHaveBeenCalledWith(STATE, expect.anything());
   });
 
   it('(OID4VP 1.0 §8.2) answers 200 with a bare transport ack — the empty JSON object — for a cross-device request', async () => {
@@ -463,7 +499,9 @@ describe('POST /oid4vp/response — accepted submission', () => {
 
     await handler(makeRequest({ state: STATE, error: 'access_denied' }), reply);
 
-    expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeem
+    ).toHaveBeenCalledOnce();
     expect(reply.statusCode).toBe(200);
     expect(sent).toEqual([{}]);
     // An error response is not an accepted presentation, so it is not
@@ -474,7 +512,10 @@ describe('POST /oid4vp/response — accepted submission', () => {
   it('never echoes the wallet-supplied error text back to the wallet', async () => {
     const { reply, sent } = makeReply();
 
-    await handler(makeRequest({ state: STATE, error: '<script>alert(1)</script>' }), reply);
+    await handler(
+      makeRequest({ state: STATE, error: '<script>alert(1)</script>' }),
+      reply
+    );
 
     expect(JSON.stringify(sent[0])).not.toContain('script');
   });
@@ -551,7 +592,9 @@ describe('POST /oid4vp/response — the wallet-login transport signal (#239)', (
 
   it('publishes `received` for an accepted vp_token, keyed by the state HASH', async () => {
     const { fastify, ctx, store } = await register();
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(pendingState());
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      pendingState()
+    );
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
     const { reply } = makeReply();
 
@@ -562,7 +605,9 @@ describe('POST /oid4vp/response — the wallet-login transport signal (#239)', (
     // anything be written by an endpoint nobody authenticated beyond the two
     // digest-addressed records this exchange produces: the transport signal, and
     // the presented bytes parked for the waiting browser (#238).
-    expect([...store.keys()].sort()).toEqual([SIGNAL_KEY, PRESENTATION_KEY].sort());
+    expect([...store.keys()].sort()).toEqual(
+      [SIGNAL_KEY, PRESENTATION_KEY].sort()
+    );
     expect([...store.keys()].some((key) => key.includes(STATE))).toBe(false);
   });
 
@@ -572,7 +617,9 @@ describe('POST /oid4vp/response — the wallet-login transport signal (#239)', (
     // the client_id, the DCQL query — lives on the browser's flow record, which
     // a wallet cannot reach. See `helpers/wallet-login-flow.ts`.
     const { fastify, ctx, store } = await register();
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(pendingState());
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      pendingState()
+    );
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
     const { reply } = makeReply();
 
@@ -585,7 +632,9 @@ describe('POST /oid4vp/response — the wallet-login transport signal (#239)', (
 
   it('parks nothing for a wallet-reported error — there are no bytes to hold', async () => {
     const { fastify, ctx, store } = await register();
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(pendingState());
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      pendingState()
+    );
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
     const { reply } = makeReply();
 
@@ -596,14 +645,18 @@ describe('POST /oid4vp/response — the wallet-login transport signal (#239)', (
 
   it('publishes `wallet_error` for a wallet-reported error, carrying none of its text', async () => {
     const { fastify, ctx, store } = await register();
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(pendingState());
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      pendingState()
+    );
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
     const { reply } = makeReply();
 
     await handler(makeRequest({ state: STATE, error: 'access_denied' }), reply);
 
     expect(store.get(SIGNAL_KEY)).toMatchObject({ signal: 'wallet_error' });
-    expect(JSON.stringify(store.get(SIGNAL_KEY))).not.toContain('access_denied');
+    expect(JSON.stringify(store.get(SIGNAL_KEY))).not.toContain(
+      'access_denied'
+    );
   });
 
   it('writes NOTHING at all when the state does not redeem', async () => {
@@ -611,7 +664,9 @@ describe('POST /oid4vp/response — the wallet-login transport signal (#239)', (
     // It is reachable only AFTER redemption, which is what stops it being an
     // unbounded unauthenticated write primitive.
     const { fastify, ctx, store } = await register();
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(undefined);
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      undefined
+    );
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
     const { reply } = makeReply();
 
@@ -631,7 +686,9 @@ describe('POST /oid4vp/response — refusals are indistinguishable', () => {
     env: Record<string, unknown> = ENABLED_ENV
   ) {
     const { fastify, ctx } = await register(env);
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(redeemResult);
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      redeemResult
+    );
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
     const { reply } = makeReply();
 
@@ -687,7 +744,10 @@ describe('POST /oid4vp/response — refusals are indistinguishable', () => {
     // Uniform on the wire must not mean silent: a corrupt row is an operator
     // problem and has to be loud in the log, above the `warn` a routine refusal
     // gets.
-    const { fastify } = await refusalOf(good, pendingState({ dcqlQuery: { credentials: 42 } }));
+    const { fastify } = await refusalOf(
+      good,
+      pendingState({ dcqlQuery: { credentials: 42 } })
+    );
 
     expect(fastify.log.error).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -700,19 +760,28 @@ describe('POST /oid4vp/response — refusals are indistinguishable', () => {
   });
 
   it('records no event and authenticates nothing when the stored dcql_query is unusable', async () => {
-    await refusalOf(good, pendingState({ dcqlQuery: { credentials: [{ id: 'pid' }] } }));
+    await refusalOf(
+      good,
+      pendingState({ dcqlQuery: { credentials: [{ id: 'pid' }] } })
+    );
 
     expect(emitUserEventMock).not.toHaveBeenCalled();
   });
 
   it('refuses when the posture changed between request and response', async () => {
-    const { error } = await refusalOf(good, pendingState({ verifierProfile: 'haip-1.0' }));
+    const { error } = await refusalOf(
+      good,
+      pendingState({ verifierProfile: 'haip-1.0' })
+    );
 
     expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
   });
 
   it('refuses a malformed vp_token', async () => {
-    const { error } = await refusalOf({ vp_token: '{not json', state: STATE }, pendingState());
+    const { error } = await refusalOf(
+      { vp_token: '{not json', state: STATE },
+      pendingState()
+    );
 
     expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
   });
@@ -733,15 +802,25 @@ describe('POST /oid4vp/response — refusals are indistinguishable', () => {
   });
 
   it('renders every refusal identically on the wire', async () => {
-    const cases: Array<[Record<string, unknown>, unknown, Record<string, unknown>]> = [
+    const cases: Array<
+      [Record<string, unknown>, unknown, Record<string, unknown>]
+    > = [
       [good, undefined, ENABLED_ENV],
       [good, pendingState({ verifierProfile: 'haip-1.0' }), ENABLED_ENV],
       [{ vp_token: '{not json', state: STATE }, pendingState(), ENABLED_ENV],
       [{ state: STATE }, pendingState(), ENABLED_ENV],
       // Reached only after the state is redeemed — the case most likely to leak
       // a distinguishable shape, and the reason it is in this set.
-      [good, pendingState({ dcqlQuery: { credentials: 'not-an-array' } }), ENABLED_ENV],
-      [good, pendingState(), { ...ENABLED_ENV, OID4VP_VERIFIER_PROFILE: undefined }],
+      [
+        good,
+        pendingState({ dcqlQuery: { credentials: 'not-an-array' } }),
+        ENABLED_ENV,
+      ],
+      [
+        good,
+        pendingState(),
+        { ...ENABLED_ENV, OID4VP_VERIFIER_PROFILE: undefined },
+      ],
     ];
 
     const wire = new Set<string>();
@@ -765,7 +844,9 @@ describe('POST /oid4vp/response — refusals are indistinguishable', () => {
     const { error, fastify } = await refusalOf(good, undefined);
 
     expect(fastify.log.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ reason: expect.stringContaining('state did not redeem') }),
+      expect.objectContaining({
+        reason: expect.stringContaining('state did not redeem'),
+      }),
       expect.any(String)
     );
     expect(emitUserEventMock).not.toHaveBeenCalled();
@@ -775,7 +856,9 @@ describe('POST /oid4vp/response — refusals are indistinguishable', () => {
   it('attempts redemption exactly once per submission, even on refusal', async () => {
     const { fastify } = await refusalOf(good, undefined);
 
-    expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeem
+    ).toHaveBeenCalledOnce();
   });
 });
 
@@ -822,7 +905,10 @@ async function mintPair(): Promise<MintedPair> {
  * A `direct_post.jwt` row written before #546: the pair's private half in the
  * clear, under the `plain` marker. Such a row opens until it expires.
  */
-function encryptedState(pair: MintedPair, overrides: Record<string, unknown> = {}) {
+function encryptedState(
+  pair: MintedPair,
+  overrides: Record<string, unknown> = {}
+) {
   return pendingState({
     verifierProfile: 'haip-1.0',
     responseMode: 'direct_post.jwt',
@@ -852,11 +938,14 @@ async function sealedState(
   overrides: Record<string, unknown> = {},
   sealAs: SealAs = {}
 ) {
-  const ciphertext = await (sealAs.signer ?? TEST_SIGNER.signer).encrypt('web', {
-    realmId: sealAs.realmId ?? REALM.id,
-    plaintext: Buffer.from(pair.storedPrivateJwk, 'utf8'),
-    context: `${OID4VP_RESPONSE_KEY_CONTEXT_PREFIX}${sealAs.kid ?? pair.kid}`,
-  });
+  const ciphertext = await (sealAs.signer ?? TEST_SIGNER.signer).encrypt(
+    'web',
+    {
+      realmId: sealAs.realmId ?? REALM.id,
+      plaintext: Buffer.from(pair.storedPrivateJwk, 'utf8'),
+      context: `${OID4VP_RESPONSE_KEY_CONTEXT_PREFIX}${sealAs.kid ?? pair.kid}`,
+    }
+  );
   return encryptedState(pair, {
     responseEncryptionPrivateJwk: ciphertext,
     responseEncryptionKeyProtection: null,
@@ -876,7 +965,12 @@ async function encryptResponse(
   header: Record<string, unknown> = {}
 ): Promise<string> {
   return new CompactEncrypt(new TextEncoder().encode(JSON.stringify(payload)))
-    .setProtectedHeader({ alg: 'ECDH-ES', enc: 'A128GCM', kid: to.kid as string, ...header })
+    .setProtectedHeader({
+      alg: 'ECDH-ES',
+      enc: 'A128GCM',
+      kid: to.kid as string,
+      ...header,
+    })
     .encrypt(await importJWK(to, 'ECDH-ES'));
 }
 
@@ -901,16 +995,18 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
     const { reply, sent } = makeReply();
 
     await handler(
-      makeRequest({ response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD) }),
+      makeRequest({
+        response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD),
+      }),
       reply
     );
 
-    expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledWith(
-      REALM.id,
-      pair.kid,
-      RESPONSE_CODE_DIGEST
-    );
-    expect(fastify.repositories.oid4vpRequestStates.redeem).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+    ).toHaveBeenCalledWith(REALM.id, pair.kid, RESPONSE_CODE_DIGEST);
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeem
+    ).not.toHaveBeenCalled();
     expect(reply.statusCode).toBe(200);
     expect(sent).toEqual([{}]);
   });
@@ -924,13 +1020,17 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
     const { reply, sent } = makeReply();
 
     await handler(
-      makeRequest({ response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD) }),
+      makeRequest({
+        response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD),
+      }),
       reply
     );
 
     expect(reply.statusCode).toBe(200);
     expect(sent).toEqual([{}]);
-    expect(store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)).toMatchObject({
+    expect(
+      store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)
+    ).toMatchObject({
       presentations: [expect.objectContaining({ format: 'dc+sd-jwt' })],
     });
   });
@@ -948,14 +1048,20 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
     const { reply } = makeReply();
 
     await handler(
-      makeRequest({ response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD) }),
+      makeRequest({
+        response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD),
+      }),
       reply
     );
 
-    expect(store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)).toMatchObject({
+    expect(
+      store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)
+    ).toMatchObject({
       signal: 'received',
     });
-    expect(store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)).toMatchObject({
+    expect(
+      store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)
+    ).toMatchObject({
       presentations: [expect.objectContaining({ format: 'dc+sd-jwt' })],
     });
   });
@@ -969,7 +1075,9 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
     const { reply } = makeReply();
 
     await handler(
-      makeRequest({ response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD) }),
+      makeRequest({
+        response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD),
+      }),
       reply
     );
 
@@ -994,7 +1102,10 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
 
     await handler(
       makeRequest({
-        response: await encryptResponse(pair.publicJwk, { state: STATE, vp_token: VP_TOKEN }),
+        response: await encryptResponse(pair.publicJwk, {
+          state: STATE,
+          vp_token: VP_TOKEN,
+        }),
       }),
       reply
     );
@@ -1012,14 +1123,19 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
 
     await handler(
       makeRequest({
-        response: await encryptResponse(pair.publicJwk, { state: STATE, error: 'access_denied' }),
+        response: await encryptResponse(pair.publicJwk, {
+          state: STATE,
+          error: 'access_denied',
+        }),
       }),
       reply
     );
 
     expect(reply.statusCode).toBe(200);
     expect(sent).toEqual([{}]);
-    expect(store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)).toMatchObject({
+    expect(
+      store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)
+    ).toMatchObject({
       signal: 'wallet_error',
     });
     expect(JSON.stringify([...store.values()])).not.toContain('access_denied');
@@ -1036,7 +1152,9 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid.mockResolvedValue(
         redeemByKidResult
       );
-      fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(redeemResult);
+      fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+        redeemResult
+      );
       const { reply } = makeReply();
 
       try {
@@ -1058,7 +1176,9 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       expect(error.name).toBe('InvalidRequestError');
       expect(error.statusCode).toBe(400);
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).toHaveBeenCalledOnce();
     });
 
     it('refuses a JWE with no kid without touching the database at all', async () => {
@@ -1071,10 +1191,15 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
         .setProtectedHeader({ alg: 'ECDH-ES', enc: 'A128GCM' })
         .encrypt(await importJWK(pair.publicJwk, 'ECDH-ES'));
 
-      const { error, fastify } = await encryptedRefusalOf({ response: jwe }, encryptedState(pair));
+      const { error, fastify } = await encryptedRefusalOf(
+        { response: jwe },
+        encryptedState(pair)
+      );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).not.toHaveBeenCalled();
     });
 
     it('refuses a kid outside the base64url alphabet with the uniform 400, without touching the database', async () => {
@@ -1084,21 +1209,33 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       // review, F4). No published kid was ever outside base64url, so the value
       // is refused before any query.
       const pair = await mintPair();
-      const jwe = await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD, { kid: '\u0000' });
+      const jwe = await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD, {
+        kid: '\u0000',
+      });
 
-      const { error, fastify } = await encryptedRefusalOf({ response: jwe }, encryptedState(pair));
+      const { error, fastify } = await encryptedRefusalOf(
+        { response: jwe },
+        encryptedState(pair)
+      );
 
       expect(error.name).toBe('InvalidRequestError');
       expect(error.statusCode).toBe(400);
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).not.toHaveBeenCalled();
     });
 
     it('refuses garbage that is not a JOSE object, without touching the database', async () => {
-      const { error, fastify } = await encryptedRefusalOf({ response: 'not.a.jwe' }, undefined);
+      const { error, fastify } = await encryptedRefusalOf(
+        { response: 'not.a.jwe' },
+        undefined
+      );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).not.toHaveBeenCalled();
     });
 
     it('CONSUMES the row before a failed decrypt — a wrong key is not a retry', async () => {
@@ -1108,7 +1245,10 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       // client_metadata keep posting until something decrypted.
       const pair = await mintPair();
       const other = await mintPair();
-      const jwe = await encryptResponse({ ...other.publicJwk, kid: pair.kid }, SUCCESS_PAYLOAD);
+      const jwe = await encryptResponse(
+        { ...other.publicJwk, kid: pair.kid },
+        SUCCESS_PAYLOAD
+      );
 
       const { error, fastify, store } = await encryptedRefusalOf(
         { response: jwe },
@@ -1116,15 +1256,17 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledWith(
-        REALM.id,
-        pair.kid,
-        RESPONSE_CODE_DIGEST
-      );
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).toHaveBeenCalledWith(REALM.id, pair.kid, RESPONSE_CODE_DIGEST);
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).toHaveBeenCalledOnce();
       expect(store.size).toBe(0);
       expect(fastify.log.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: expect.stringContaining('did not decrypt') }),
+        expect.objectContaining({
+          reason: expect.stringContaining('did not decrypt'),
+        }),
         expect.any(String)
       );
     });
@@ -1143,7 +1285,9 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).toHaveBeenCalledOnce();
     });
 
     it('refuses a decrypted state that is not the one the row was issued with (§5.3)', async () => {
@@ -1171,18 +1315,28 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
 
     it('refuses a decrypted response carrying no state at all', async () => {
       const pair = await mintPair();
-      const jwe = await encryptResponse(pair.publicJwk, { vp_token: { pid: [PRESENTATION] } });
+      const jwe = await encryptResponse(pair.publicJwk, {
+        vp_token: { pid: [PRESENTATION] },
+      });
 
-      const { error } = await encryptedRefusalOf({ response: jwe }, encryptedState(pair));
+      const { error } = await encryptedRefusalOf(
+        { response: jwe },
+        encryptedState(pair)
+      );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
     });
 
     it('refuses a compressed JWE (zip), the CRIME/BREACH shape RFC 8725 §3.5 forbids', async () => {
       const pair = await mintPair();
-      const jwe = await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD, { zip: 'DEF' });
+      const jwe = await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD, {
+        zip: 'DEF',
+      });
 
-      const { error } = await encryptedRefusalOf({ response: jwe }, encryptedState(pair));
+      const { error } = await encryptedRefusalOf(
+        { response: jwe },
+        encryptedState(pair)
+      );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
     });
@@ -1216,11 +1370,17 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledOnce();
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).not.toHaveBeenCalled();
       expect(fastify.log.warn).toHaveBeenCalledWith(
         expect.objectContaining({
-          reason: expect.stringContaining("asked for response_mode 'direct_post.jwt'"),
+          reason: expect.stringContaining(
+            "asked for response_mode 'direct_post.jwt'"
+          ),
         }),
         expect.any(String)
       );
@@ -1237,26 +1397,41 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
     it('accepts a CLEARTEXT error against a direct_post.jwt row (§8.3.1), consuming it and signalling wallet_error', async () => {
       const pair = await mintPair();
       const { fastify, store, handler } = await registerHaip();
-      fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(encryptedState(pair));
+      fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+        encryptedState(pair)
+      );
       const { reply, sent } = makeReply();
 
-      await handler(makeRequest({ error: 'access_denied', state: STATE }), reply);
+      await handler(
+        makeRequest({ error: 'access_denied', state: STATE }),
+        reply
+      );
 
       expect(reply.statusCode).toBe(200);
       expect(sent).toEqual([{}]);
-      expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledWith(
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).toHaveBeenCalledWith(
         REALM.id,
         hashOid4vpState(STATE),
         RESPONSE_CODE_DIGEST
       );
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).not.toHaveBeenCalled();
       // The browser learns the wallet said no — and nothing else: no bytes are
       // parked, the wallet's own text is not carried, no event is recorded.
-      expect(store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)).toMatchObject({
+      expect(
+        store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)
+      ).toMatchObject({
         signal: 'wallet_error',
       });
-      expect(store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)).toBeUndefined();
-      expect(JSON.stringify([...store.values()])).not.toContain('access_denied');
+      expect(
+        store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)
+      ).toBeUndefined();
+      expect(JSON.stringify([...store.values()])).not.toContain(
+        'access_denied'
+      );
       expect(emitUserEventMock).not.toHaveBeenCalled();
       expect(fastify.log.info).toHaveBeenCalledWith(
         expect.objectContaining({ requestStateId: 'req-state-1' }),
@@ -1277,11 +1452,15 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       );
 
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
-      expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).toHaveBeenCalledOnce();
       expect(store.size).toBe(0);
       expect(fastify.log.warn).toHaveBeenCalledWith(
         expect.objectContaining({
-          reason: expect.stringContaining("asked for response_mode 'direct_post.jwt'"),
+          reason: expect.stringContaining(
+            "asked for response_mode 'direct_post.jwt'"
+          ),
         }),
         expect.any(String)
       );
@@ -1296,13 +1475,18 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
 
       const { error, fastify } = await encryptedRefusalOf(
         { response: jwe },
-        encryptedState(pair, { responseEncryptionPrivateJwk: 'not json at all' })
+        encryptedState(pair, {
+          responseEncryptionPrivateJwk: 'not json at all',
+        })
       );
 
       expect(error.name).toBe('InvalidRequestError');
       expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
       expect(fastify.log.error).toHaveBeenCalledWith(
-        expect.objectContaining({ err: expect.any(Error), requestStateId: 'req-state-1' }),
+        expect.objectContaining({
+          err: expect.any(Error),
+          requestStateId: 'req-state-1',
+        }),
         expect.stringContaining('ephemeral encryption key')
       );
     });
@@ -1333,7 +1517,10 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
         await sealedState(pair, {}, { realmId: OTHER_REALM_ID }),
         await sealedState(pair, {}, { signer: elsewhere.signer }),
       ]) {
-        const { error, fastify } = await encryptedRefusalOf({ response: jwe }, row);
+        const { error, fastify } = await encryptedRefusalOf(
+          { response: jwe },
+          row
+        );
 
         expect(error.errorDescription).toBe(OID4VP_REJECTION_DESCRIPTION);
         expect(fastify.log.error).toHaveBeenCalledWith(
@@ -1377,17 +1564,29 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
         [{ response: 'not.a.jwe' }, undefined, undefined],
         [
           {
-            response: await encryptResponse({ ...other.publicJwk, kid: pair.kid }, SUCCESS_PAYLOAD),
+            response: await encryptResponse(
+              { ...other.publicJwk, kid: pair.kid },
+              SUCCESS_PAYLOAD
+            ),
           },
           encryptedState(pair),
           undefined,
         ],
         [
-          { response: await encryptResponse(pair.publicJwk, { ...SUCCESS_PAYLOAD, state: 'x' }) },
+          {
+            response: await encryptResponse(pair.publicJwk, {
+              ...SUCCESS_PAYLOAD,
+              state: 'x',
+            }),
+          },
           encryptedState(pair),
           undefined,
         ],
-        [{ response: good }, encryptedState(pair, { responseMode: 'direct_post' }), undefined],
+        [
+          { response: good },
+          encryptedState(pair, { responseMode: 'direct_post' }),
+          undefined,
+        ],
         [
           { response: good },
           encryptedState(pair, { responseEncryptionPrivateJwk: '{' }),
@@ -1427,7 +1626,8 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
    */
   describe('a stray cleartext state beside the JWE', () => {
     it('parses a body carrying response AND state as the ENCRYPTED member, state stripped', async () => {
-      const { oid4vpDirectPostRequestSchema } = await import('../../schemas/oid4vp');
+      const { oid4vpDirectPostRequestSchema } =
+        await import('../../schemas/oid4vp');
 
       const parsed = oid4vpDirectPostRequestSchema.parse({
         response: 'eyJ.something',
@@ -1443,15 +1643,24 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       // The base profile's wire contract, bit for bit: a `direct_post` wallet
       // never sends `response`, so nothing it posts reaches the encrypted
       // member and the cleartext member sees what it always saw.
-      const { oid4vpDirectPostRequestSchema } = await import('../../schemas/oid4vp');
+      const { oid4vpDirectPostRequestSchema } =
+        await import('../../schemas/oid4vp');
 
-      expect(oid4vpDirectPostRequestSchema.parse({ state: STATE, vp_token: VP_TOKEN })).toEqual({
+      expect(
+        oid4vpDirectPostRequestSchema.parse({
+          state: STATE,
+          vp_token: VP_TOKEN,
+        })
+      ).toEqual({
         state: STATE,
         vp_token: VP_TOKEN,
       });
-      expect(oid4vpDirectPostRequestSchema.parse({ state: STATE, error: 'access_denied' })).toEqual(
-        { state: STATE, error: 'access_denied' }
-      );
+      expect(
+        oid4vpDirectPostRequestSchema.parse({
+          state: STATE,
+          error: 'access_denied',
+        })
+      ).toEqual({ state: STATE, error: 'access_denied' });
     });
 
     it('completes a haip-1.0 login from a JWE posted with a stray cleartext state', async () => {
@@ -1462,7 +1671,8 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
       fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid.mockResolvedValue(
         encryptedState(pair)
       );
-      const { oid4vpDirectPostRequestSchema } = await import('../../schemas/oid4vp');
+      const { oid4vpDirectPostRequestSchema } =
+        await import('../../schemas/oid4vp');
       const body = oid4vpDirectPostRequestSchema.parse({
         response: await encryptResponse(pair.publicJwk, SUCCESS_PAYLOAD),
         state: STATE,
@@ -1473,14 +1683,16 @@ describe('POST /oid4vp/response — the encrypted direct_post.jwt intake (#377 P
 
       expect(reply.statusCode).toBe(200);
       expect(sent).toEqual([{}]);
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledWith(
-        REALM.id,
-        pair.kid,
-        RESPONSE_CODE_DIGEST
-      );
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).toHaveBeenCalledWith(REALM.id, pair.kid, RESPONSE_CODE_DIGEST);
       // The stray state found nothing: the cleartext correlator was never used.
-      expect(fastify.repositories.oid4vpRequestStates.redeem).not.toHaveBeenCalled();
-      expect(store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)).toMatchObject({
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).not.toHaveBeenCalled();
+      expect(
+        store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)
+      ).toMatchObject({
         signal: 'received',
       });
     });
@@ -1518,18 +1730,39 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
 
     await handler(makeRequest(body, realm), reply);
 
-    return { fastify, store, reply, sent, body: sent[0] as Record<string, unknown> };
+    return {
+      fastify,
+      store,
+      reply,
+      sent,
+      body: sent[0] as Record<string, unknown>,
+    };
   }
 
   /** Drive one encrypted submission against a given `direct_post.jwt` row. */
-  async function submitEncrypted(pair: MintedPair, payload: Record<string, unknown>, row: unknown) {
+  async function submitEncrypted(
+    pair: MintedPair,
+    payload: Record<string, unknown>,
+    row: unknown
+  ) {
     const { fastify, store, handler } = await registerHaip();
-    fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid.mockResolvedValue(row);
+    fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid.mockResolvedValue(
+      row
+    );
     const { reply, sent } = makeReply();
 
-    await handler(makeRequest({ response: await encryptResponse(pair.publicJwk, payload) }), reply);
+    await handler(
+      makeRequest({ response: await encryptResponse(pair.publicJwk, payload) }),
+      reply
+    );
 
-    return { fastify, store, reply, sent, body: sent[0] as Record<string, unknown> };
+    return {
+      fastify,
+      store,
+      reply,
+      sent,
+      body: sent[0] as Record<string, unknown>,
+    };
   }
 
   const accepted = { vp_token: VP_TOKEN, state: STATE };
@@ -1546,7 +1779,10 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       [
         ENABLED_ENV,
         sameDeviceState(),
-        { payload: `vp_token=${encodeURIComponent(VP_TOKEN)}&state=${STATE}`, byKid: false },
+        {
+          payload: `vp_token=${encodeURIComponent(VP_TOKEN)}&state=${STATE}`,
+          byKid: false,
+        },
       ],
       [
         HAIP_ENV,
@@ -1572,7 +1808,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       app.decorate('repositories', {
         oid4vpRequestStates: {
           redeem: vi.fn().mockResolvedValue(post.byKid ? undefined : row),
-          redeemByEncryptionKid: vi.fn().mockResolvedValue(post.byKid ? row : undefined),
+          redeemByEncryptionKid: vi
+            .fn()
+            .mockResolvedValue(post.byKid ? row : undefined),
         },
       } as never);
       app.decorate('sessionUtils', {
@@ -1596,7 +1834,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
         });
 
         expect(response.statusCode).toBe(200);
-        expect(response.headers['content-type']).toMatch(/^application\/json\b/);
+        expect(response.headers['content-type']).toMatch(
+          /^application\/json\b/
+        );
         expect(response.headers['cache-control']).toBe('no-store');
         const parsed: unknown = JSON.parse(response.body);
         expect(typeof parsed).toBe('object');
@@ -1645,16 +1885,19 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     // The digest the kid-keyed redemption persisted IS the digest of the code
     // the wallet was handed — the same join the cleartext path pins — so a
     // HAIP return leg can redeem what this response emitted.
-    expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledWith(
-      REALM.id,
-      pair.kid,
-      { codeHash: sha256Hex(responseCodeOf(body)), codeExpiresAt: expect.any(Number) }
-    );
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+    ).toHaveBeenCalledWith(REALM.id, pair.kid, {
+      codeHash: sha256Hex(responseCodeOf(body)),
+      codeExpiresAt: expect.any(Number),
+    });
   });
 
   it('(OID4VP 1.0 §8.2) mints a fresh, cryptographically random Response Code per response — 43 base64url chars, never repeated across responses', async () => {
     const { fastify, ctx } = await register();
-    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(sameDeviceState());
+    fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+      sameDeviceState()
+    );
     const handler = ctx.handler as NonNullable<TestContext['handler']>;
     const codes = new Set<string>();
 
@@ -1666,7 +1909,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       expect(code).toMatch(RESPONSE_CODE_SHAPE);
       // The digest the row was consumed WITH is the digest of the code the
       // wallet was handed — the two halves of the return leg meet on it.
-      const [, , written] = defined(fastify.repositories.oid4vpRequestStates.redeem.mock.calls[i]);
+      const [, , written] = defined(
+        fastify.repositories.oid4vpRequestStates.redeem.mock.calls[i]
+      );
       expect(written.codeHash).toBe(sha256Hex(code));
       codes.add(code);
     }
@@ -1695,7 +1940,10 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     );
     expect(realmId).toBe(REALM.id);
     expect(stateHash).toBe(hashOid4vpState(STATE));
-    expect(written).toEqual({ codeHash: sha256Hex(code), codeExpiresAt: expect.any(Number) });
+    expect(written).toEqual({
+      codeHash: sha256Hex(code),
+      codeExpiresAt: expect.any(Number),
+    });
     expect(written.codeHash).not.toBe(code);
     // Nowhere in anything the handler handed to a repository, the event
     // store or the store does the plaintext appear — only the wallet sees it.
@@ -1710,12 +1958,21 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
 
   it('gives the code its own deadline, WALLET_RETURN_CODE_TTL_MS from now — not the request expiry', async () => {
     const before = Date.now();
-    const { fastify } = await submit(accepted, sameDeviceState({ expiresAt: before + 999_999 }));
+    const { fastify } = await submit(
+      accepted,
+      sameDeviceState({ expiresAt: before + 999_999 })
+    );
     const after = Date.now();
 
-    const [, , written] = defined(fastify.repositories.oid4vpRequestStates.redeem.mock.calls[0]);
-    expect(written.codeExpiresAt).toBeGreaterThanOrEqual(before + WALLET_RETURN_CODE_TTL_MS);
-    expect(written.codeExpiresAt).toBeLessThanOrEqual(after + WALLET_RETURN_CODE_TTL_MS);
+    const [, , written] = defined(
+      fastify.repositories.oid4vpRequestStates.redeem.mock.calls[0]
+    );
+    expect(written.codeExpiresAt).toBeGreaterThanOrEqual(
+      before + WALLET_RETURN_CODE_TTL_MS
+    );
+    expect(written.codeExpiresAt).toBeLessThanOrEqual(
+      after + WALLET_RETURN_CODE_TTL_MS
+    );
   });
 
   it('(OID4VP 1.0 §14.2, §13.3) answers {} with no redirect_uri for a cross-device request', async () => {
@@ -1723,12 +1980,17 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     // §13.3 step 6: without a redirect_uri "processing at the Wallet stops".
     // The digest is still written — the repository has one shape — but the
     // code never leaves the server.
-    const { fastify, reply, sent } = await submit(accepted, pendingState({ sameDevice: false }));
+    const { fastify, reply, sent } = await submit(
+      accepted,
+      pendingState({ sameDevice: false })
+    );
 
     expect(reply.statusCode).toBe(200);
     expect(sent).toEqual([{}]);
     expect(JSON.stringify(sent[0])).toBe('{}');
-    expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledWith(
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeem
+    ).toHaveBeenCalledWith(
       REALM.id,
       hashOid4vpState(STATE),
       RESPONSE_CODE_DIGEST
@@ -1737,7 +1999,11 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
 
   it('(OID4VP 1.0 §14.2, §13.3) answers {} for a cross-device request on the encrypted path and on a wallet-reported error', async () => {
     const pair = await mintPair();
-    const encrypted = await submitEncrypted(pair, SUCCESS_PAYLOAD, encryptedState(pair));
+    const encrypted = await submitEncrypted(
+      pair,
+      SUCCESS_PAYLOAD,
+      encryptedState(pair)
+    );
     expect(encrypted.sent).toEqual([{}]);
 
     const errored = await submit(declined, pendingState());
@@ -1757,10 +2023,14 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     expect(responseCodeOf(body)).toMatch(RESPONSE_CODE_SHAPE);
     // Still an error: signalled as one, nothing parked, no event, the
     // wallet's text nowhere.
-    expect(store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)).toMatchObject({
+    expect(
+      store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)
+    ).toMatchObject({
       signal: 'wallet_error',
     });
-    expect(store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)).toBeUndefined();
+    expect(
+      store.get(`wallet-presentation:${hashOid4vpState(STATE)}`)
+    ).toBeUndefined();
     expect(emitUserEventMock).not.toHaveBeenCalled();
     expect(JSON.stringify(body)).not.toContain('access_denied');
   });
@@ -1775,7 +2045,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
 
     expect(Object.keys(body)).toEqual(['redirect_uri']);
     expect(responseCodeOf(body)).toMatch(RESPONSE_CODE_SHAPE);
-    expect(store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)).toMatchObject({
+    expect(
+      store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)
+    ).toMatchObject({
       signal: 'wallet_error',
     });
   });
@@ -1797,13 +2069,19 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     expect(reply.statusCode).toBe(200);
     expect(Object.keys(sent[0] as object)).toEqual(['redirect_uri']);
     expect(responseCodeOf(sent[0])).toMatch(RESPONSE_CODE_SHAPE);
-    expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledWith(
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeem
+    ).toHaveBeenCalledWith(
       REALM.id,
       hashOid4vpState(STATE),
       RESPONSE_CODE_DIGEST
     );
-    expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).not.toHaveBeenCalled();
-    expect(store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)).toMatchObject({
+    expect(
+      fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+    ).not.toHaveBeenCalled();
+    expect(
+      store.get(`wallet-login-signal:${hashOid4vpState(STATE)}`)
+    ).toMatchObject({
       signal: 'wallet_error',
     });
   });
@@ -1850,7 +2128,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       testRealm({ id: 'realm-b', issuer: 'https://id.other.example' })
     );
 
-    expect(new URL(body['redirect_uri'] as string).origin).toBe('https://id.other.example');
+    expect(new URL(body['redirect_uri'] as string).origin).toBe(
+      'https://id.other.example'
+    );
     expect(new URL(body['redirect_uri'] as string).pathname).toBe(
       '/interaction/v1-rc.0/wallet/return'
     );
@@ -1866,14 +2146,24 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     const pair = await mintPair();
     const other = await mintPair();
 
-    const afterRedemption: Array<[Record<string, unknown>, unknown, Record<string, unknown>]> = [
+    const afterRedemption: Array<
+      [Record<string, unknown>, unknown, Record<string, unknown>]
+    > = [
       // Same-device rows throughout: the case where a code WOULD have been
       // emitted had the exchange been accepted.
       [{ vp_token: '{not json', state: STATE }, sameDeviceState(), ENABLED_ENV],
       [{ state: STATE }, sameDeviceState(), ENABLED_ENV],
       [accepted, sameDeviceState({ verifierProfile: 'haip-1.0' }), ENABLED_ENV],
-      [accepted, sameDeviceState({ dcqlQuery: { credentials: 'not-an-array' } }), ENABLED_ENV],
-      [accepted, sameDeviceState(), { ...ENABLED_ENV, OID4VP_VERIFIER_PROFILE: undefined }],
+      [
+        accepted,
+        sameDeviceState({ dcqlQuery: { credentials: 'not-an-array' } }),
+        ENABLED_ENV,
+      ],
+      [
+        accepted,
+        sameDeviceState(),
+        { ...ENABLED_ENV, OID4VP_VERIFIER_PROFILE: undefined },
+      ],
       // The downgrade: a cleartext presentation against an encrypted row.
       [accepted, encryptedState(pair, { sameDevice: true }), HAIP_ENV],
     ];
@@ -1891,8 +2181,12 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
 
       expect(sent).toEqual([]);
       expect(reply.header).not.toHaveBeenCalled();
-      expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledOnce();
-      expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledWith(
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).toHaveBeenCalledWith(
         REALM.id,
         hashOid4vpState(STATE),
         RESPONSE_CODE_DIGEST
@@ -1904,17 +2198,23 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
     // before the lookup, one shape) and found nothing.
     {
       const { fastify, ctx } = await register();
-      fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(undefined);
+      fastify.repositories.oid4vpRequestStates.redeem.mockResolvedValue(
+        undefined
+      );
       const handler = ctx.handler as NonNullable<TestContext['handler']>;
       const { reply, sent } = makeReply();
 
-      await expect(handler(makeRequest(accepted), reply)).rejects.toMatchObject({
-        statusCode: 400,
-        message: 'invalid_request',
-      });
+      await expect(handler(makeRequest(accepted), reply)).rejects.toMatchObject(
+        {
+          statusCode: 400,
+          message: 'invalid_request',
+        }
+      );
 
       expect(sent).toEqual([]);
-      expect(fastify.repositories.oid4vpRequestStates.redeem).toHaveBeenCalledWith(
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).toHaveBeenCalledWith(
         REALM.id,
         hashOid4vpState(STATE),
         RESPONSE_CODE_DIGEST
@@ -1933,7 +2233,10 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       await expect(
         handler(
           makeRequest({
-            response: await encryptResponse({ ...other.publicJwk, kid: pair.kid }, SUCCESS_PAYLOAD),
+            response: await encryptResponse(
+              { ...other.publicJwk, kid: pair.kid },
+              SUCCESS_PAYLOAD
+            ),
           }),
           reply
         )
@@ -1941,11 +2244,9 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
 
       expect(sent).toEqual([]);
       expect(reply.header).not.toHaveBeenCalled();
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).toHaveBeenCalledWith(
-        REALM.id,
-        pair.kid,
-        RESPONSE_CODE_DIGEST
-      );
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).toHaveBeenCalledWith(REALM.id, pair.kid, RESPONSE_CODE_DIGEST);
     }
 
     // Not a JOSE object: refused before any lookup — no redemption, no digest,
@@ -1954,14 +2255,20 @@ describe('POST /oid4vp/response — the same-device return leg (#405)', () => {
       const { fastify, handler } = await registerHaip();
       const { reply, sent } = makeReply();
 
-      await expect(handler(makeRequest({ response: 'not.a.jwe' }), reply)).rejects.toMatchObject({
+      await expect(
+        handler(makeRequest({ response: 'not.a.jwe' }), reply)
+      ).rejects.toMatchObject({
         statusCode: 400,
         message: 'invalid_request',
       });
 
       expect(sent).toEqual([]);
-      expect(fastify.repositories.oid4vpRequestStates.redeem).not.toHaveBeenCalled();
-      expect(fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeem
+      ).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oid4vpRequestStates.redeemByEncryptionKid
+      ).not.toHaveBeenCalled();
     }
   });
 

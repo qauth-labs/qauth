@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -43,7 +49,10 @@ describe('the committed vector files', () => {
    */
   it('are each loaded by at least one test or claimed by an SDK', () => {
     const loaded = new Set<string>();
-    for (const file of [...testFiles(join(root, 'apps')), ...testFiles(join(root, 'libs'))]) {
+    for (const file of [
+      ...testFiles(join(root, 'apps')),
+      ...testFiles(join(root, 'libs')),
+    ]) {
       for (const match of readFileSync(file, 'utf8').matchAll(
         /\bloadVectors\b[^(]*\(\s*['"]([^'"]+)['"]/g
       )) {
@@ -51,7 +60,8 @@ describe('the committed vector files', () => {
       }
     }
     for (const { claimsPath } of findSdkProjects(root)) {
-      for (const family of readSdkClaims(claimsPath).families) loaded.add(family);
+      for (const family of readSdkClaims(claimsPath).families)
+        loaded.add(family);
     }
     const ids = listVectorFiles(root).map(vectorIdForPath);
     expect(ids.filter((id) => !loaded.has(id))).toEqual([]);
@@ -78,9 +88,13 @@ describe('the plain Node example', () => {
 
   it('is under 50 lines and imports only Node built-ins', () => {
     expect(source.trimEnd().split('\n').length).toBeLessThan(50);
-    const imports = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1] ?? '');
+    const imports = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map(
+      (m) => m[1] ?? ''
+    );
     expect(imports.length).toBeGreaterThan(0);
-    expect(imports.filter((specifier) => !specifier.startsWith('node:'))).toEqual([]);
+    expect(
+      imports.filter((specifier) => !specifier.startsWith('node:'))
+    ).toEqual([]);
   });
 
   it('passes every case of pkce/s256', () => {
@@ -88,26 +102,37 @@ describe('the plain Node example', () => {
     const result = run();
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain(`${cases.length}/${cases.length} cases passed`);
+    expect(result.stdout).toContain(
+      `${cases.length}/${cases.length} cases passed`
+    );
     for (const { id } of cases) expect(result.stdout).toContain(`pass ${id}\n`);
   });
 
   it('fails a case whose expected value is flipped', () => {
-    const file = JSON.parse(readFileSync(join(root, 'test-vectors', 'pkce', 's256.json'), 'utf8'));
+    const file = JSON.parse(
+      readFileSync(join(root, 'test-vectors', 'pkce', 's256.json'), 'utf8')
+    );
     file.cases[0].expected.accepted = !file.cases[0].expected.accepted;
     const flipped = join(scratch, 's256.json');
     writeFileSync(flipped, JSON.stringify(file));
     const result = run(flipped);
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(`FAIL ${file.cases[0].id}: got `);
-    expect(result.stdout).toContain(`${file.cases.length - 1}/${file.cases.length} cases passed`);
+    expect(result.stdout).toContain(
+      `${file.cases.length - 1}/${file.cases.length} cases passed`
+    );
   });
 
   it('refuses a file in another format version', () => {
     const other = join(scratch, 'other.json');
-    writeFileSync(other, JSON.stringify({ schema: 'qauth-vectors/2', cases: [] }));
+    writeFileSync(
+      other,
+      JSON.stringify({ schema: 'qauth-vectors/2', cases: [] })
+    );
     const result = run(other);
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain('unsupported vector format "qauth-vectors/2"');
+    expect(result.stderr).toContain(
+      'unsupported vector format "qauth-vectors/2"'
+    );
   });
 });

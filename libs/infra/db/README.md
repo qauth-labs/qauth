@@ -130,8 +130,14 @@ import {
   createUserCredentialsRepository,
   createUserAttributesRepository,
 } from '@qauth-labs/infra-db';
-import { buildPasswordCredentialData, selectTrustedAttribute } from '@qauth-labs/server-federation';
-import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  buildPasswordCredentialData,
+  selectTrustedAttribute,
+} from '@qauth-labs/server-federation';
+import {
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 
 const { db } = createDatabase({ connectionString: 'postgresql://…' });
 const usersRepo = createUsersRepository(db);
@@ -182,7 +188,10 @@ const credential = await credentialsRepo.findByRealmProviderSub(
 
 // Fetch every VERIFIED row for a claim. This returns an ARRAY and applies no
 // ordering — the ADR-002 trust order lives in application code, not in SQL.
-const rows = await attributesRepo.findVerifiedByUserIdAndKey('user-123', 'email');
+const rows = await attributesRepo.findVerifiedByUserIdAndKey(
+  'user-123',
+  'email'
+);
 
 // Rank them with @qauth-labs/server-federation (wallet > oidc_* > self_reported)
 const email = selectTrustedAttribute(rows);
@@ -198,7 +207,10 @@ Each repository is a factory taking a default database client (required):
 
 ```typescript
 import { createDatabase } from '@qauth-labs/infra-db';
-import { createUsersRepository, createRealmsRepository } from '@qauth-labs/infra-db';
+import {
+  createUsersRepository,
+  createRealmsRepository,
+} from '@qauth-labs/infra-db';
 
 const { db } = createDatabase({ connectionString: 'postgresql://…' });
 
@@ -357,7 +369,10 @@ Repositories use error classes from `@qauth-labs/shared-errors` with HTTP status
 ```typescript
 import { createDatabase } from '@qauth-labs/infra-db';
 import { createUsersRepository } from '@qauth-labs/infra-db';
-import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 
 const { db } = createDatabase({ connectionString: 'postgresql://…' });
 const usersRepo = createUsersRepository(db);
@@ -413,10 +428,14 @@ const realmLogs = await auditLogsRepo.findByRealmId('realm-123', {
 });
 
 // Get audit logs for a specific user within a realm
-const userLogs = await auditLogsRepo.findByRealmAndUserId('realm-123', 'user-456', {
-  limit: 20,
-  descending: true,
-});
+const userLogs = await auditLogsRepo.findByRealmAndUserId(
+  'realm-123',
+  'user-456',
+  {
+    limit: 20,
+    descending: true,
+  }
+);
 ```
 
 **Security Note**: Realm filtering ensures that users can only access audit logs from their own realm, preventing cross-realm data leakage.

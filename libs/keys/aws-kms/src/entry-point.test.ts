@@ -11,11 +11,14 @@ import { describe, expect, it } from 'vitest';
 
 import * as adapter from './index';
 
-const packageJson = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8')) as {
+const packageJson = JSON.parse(
+  readFileSync(join(__dirname, '../package.json'), 'utf8')
+) as {
   name: string;
 };
 
-const ARN = 'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
+const ARN =
+  'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab';
 
 /**
  * The boot path: the signer's wiring calls the key library's `loadKekProvider`,
@@ -25,7 +28,10 @@ const ARN = 'arn:aws:kms:eu-central-1:111122223333:key/1234abcd-12ab-34cd-56ef-1
  */
 function boot(env: Record<string, string>, warnings: KekWarning[] = []) {
   return loadKekProvider(
-    { env: { NODE_ENV: 'production', ...env }, warn: (warning) => warnings.push(warning) },
+    {
+      env: { NODE_ENV: 'production', ...env },
+      warn: (warning) => warnings.push(warning),
+    },
     async (specifier) => {
       expect(specifier).toBe(packageJson.name);
       return adapter;
@@ -35,12 +41,17 @@ function boot(env: Record<string, string>, warnings: KekWarning[] = []) {
 
 describe('the package as KEK_PROVIDER=aws-kms loads it', () => {
   it('is the package the key library imports for aws-kms', () => {
-    expect(kekProviderPackage(adapter.AWS_KMS_KEK_PROVIDER)).toBe(packageJson.name);
+    expect(kekProviderPackage(adapter.AWS_KMS_KEK_PROVIDER)).toBe(
+      packageJson.name
+    );
     expect(packageJson.name).toBe('@qauth-labs/keys-aws-kms');
   });
 
   it('gives the loader a provider under its own name, without calling KMS', async () => {
-    const provider = await boot({ KEK_PROVIDER: 'aws-kms', KEK_AWS_KMS_KEY_ID: ARN });
+    const provider = await boot({
+      KEK_PROVIDER: 'aws-kms',
+      KEK_AWS_KMS_KEY_ID: ARN,
+    });
 
     expect(provider.name).toBe('aws-kms');
   });
@@ -52,13 +63,18 @@ describe('the package as KEK_PROVIDER=aws-kms loads it', () => {
     );
 
     expect(error).toBeInstanceOf(InvalidConfigurationError);
-    expect((error as Error).message).toMatch(/^KEK_PROVIDER=aws-kms needs KEK_AWS_KMS_KEY_ID: /);
+    expect((error as Error).message).toMatch(
+      /^KEK_PROVIDER=aws-kms needs KEK_AWS_KMS_KEY_ID: /
+    );
   });
 
   it('passes the warnings on to the boot log', async () => {
     const warnings: KekWarning[] = [];
 
-    await boot({ KEK_PROVIDER: 'aws-kms', KEK_AWS_KMS_KEY_ID: ARN, KEK_PATH: '/k' }, warnings);
+    await boot(
+      { KEK_PROVIDER: 'aws-kms', KEK_AWS_KMS_KEY_ID: ARN, KEK_PATH: '/k' },
+      warnings
+    );
 
     expect(warnings.map((warning) => warning.variable)).toEqual(['KEK_PATH']);
   });

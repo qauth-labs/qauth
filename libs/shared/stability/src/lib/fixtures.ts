@@ -7,7 +7,9 @@ import type { ConditionEvidence, ExperimentalItem } from './item';
 export const none: ConditionEvidence = { evidence: [] };
 
 /** A built server item with nothing proven, valid as it stands. */
-export const sampleItem = (overrides: Partial<ExperimentalItem> = {}): ExperimentalItem => ({
+export const sampleItem = (
+  overrides: Partial<ExperimentalItem> = {}
+): ExperimentalItem => ({
   id: 'sample-feature',
   title: 'A sample feature',
   description: 'A feature for this test.',
@@ -18,7 +20,11 @@ export const sampleItem = (overrides: Partial<ExperimentalItem> = {}): Experimen
   requires: [],
   discoveryMembers: [],
   docsPage: '/integrate/sample-feature/',
-  spec: { name: 'A sample draft', url: 'https://example.com/sample', status: 'draft' },
+  spec: {
+    name: 'A sample draft',
+    url: 'https://example.com/sample',
+    status: 'draft',
+  },
   built: true,
   stable: false,
   conditions: {
@@ -32,12 +38,18 @@ export const sampleItem = (overrides: Partial<ExperimentalItem> = {}): Experimen
 
 /** Evidence for all four conditions, on a Final spec. */
 export const PROVEN: Pick<ExperimentalItem, 'spec' | 'conditions'> = {
-  spec: { name: 'A sample final', url: 'https://example.com/final', status: 'final' },
+  spec: {
+    name: 'A sample final',
+    url: 'https://example.com/final',
+    status: 'final',
+  },
   conditions: {
     'spec-final': { evidence: ['https://example.com/final'] },
     'external-beta': { evidence: ['#900'] },
     'external-audit': {
-      evidence: ['docs/adr/018-1-0-scope-and-stability.md#8-assurance-before-10'],
+      evidence: [
+        'docs/adr/018-1-0-scope-and-stability.md#8-assurance-before-10',
+      ],
     },
     'conformance-tests': { evidence: ['RFC 9449'] },
   },

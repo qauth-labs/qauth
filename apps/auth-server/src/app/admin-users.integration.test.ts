@@ -2,7 +2,10 @@ import { createHash, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -107,7 +110,12 @@ describe('the admin API account operations (#1322, real containers)', () => {
     // The admin listener holds the same mail sender as the app.
     const { emailService } = booted.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realmId, to, mail: EngineMail, context) => {
+    emailService.sendEngineMail = async (
+      realmId,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
       sent.push({ realmId, to, mail });
       return original(realmId, to, mail, context);
     };
@@ -126,7 +134,8 @@ describe('the admin API account operations (#1322, real containers)', () => {
     sent.length = 0;
     logLines.length = 0;
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -150,7 +159,11 @@ describe('the admin API account operations (#1322, real containers)', () => {
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
     const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
+      {
+        name: `other-${randomUUID()}`,
+        issuer: `https://${host}`,
+        enabled: true,
+      },
       host
     );
     return realm.id;
@@ -159,10 +172,16 @@ describe('the admin API account operations (#1322, real containers)', () => {
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope: string) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope: string
+  ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -176,11 +195,17 @@ describe('the admin API account operations (#1322, real containers)', () => {
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
-  const usersPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/users`;
-  const accountPath = (realmId: string, userId: string) => `${usersPath(realmId)}/${userId}`;
+  const usersPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/users`;
+  const accountPath = (realmId: string, userId: string) =>
+    `${usersPath(realmId)}/${userId}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -194,7 +219,10 @@ describe('the admin API account operations (#1322, real containers)', () => {
     return admin().inject({
       method,
       url,
-      headers: { ...(await adminCallHeaders(token, method, proofUrl)), ...headers },
+      headers: {
+        ...(await adminCallHeaders(token, method, proofUrl)),
+        ...headers,
+      },
       ...(payload === undefined
         ? {}
         : typeof payload === 'string'
@@ -204,7 +232,11 @@ describe('the admin API account operations (#1322, real containers)', () => {
   }
 
   /** The account's `ETag`, read with `users.get`. */
-  async function etagOf(realmId: string, userId: string, by: Admin): Promise<string> {
+  async function etagOf(
+    realmId: string,
+    userId: string,
+    by: Admin
+  ): Promise<string> {
     const read = await send('GET', accountPath(realmId, userId), by.token);
     expect(read.statusCode, read.body).toBe(200);
     return String(read.headers['etag']);
@@ -212,13 +244,23 @@ describe('the admin API account operations (#1322, real containers)', () => {
 
   /** Disable `userId` as `by`, naming its current version. */
   async function disable(realmId: string, userId: string, by: Admin) {
-    return send('POST', `${accountPath(realmId, userId)}/disable`, by.token, undefined, {
-      'if-match': await etagOf(realmId, userId, by),
-    });
+    return send(
+      'POST',
+      `${accountPath(realmId, userId)}/disable`,
+      by.token,
+      undefined,
+      {
+        'if-match': await etagOf(realmId, userId, by),
+      }
+    );
   }
 
   /** File an approval for the enable of `userId` and approve it with the test factor. */
-  async function fileAndApprove(realmId: string, userId: string, requester: Admin) {
+  async function fileAndApprove(
+    realmId: string,
+    userId: string,
+    requester: Admin
+  ) {
     const filed = await send(
       'POST',
       `/admin/v1-rc.0/realms/${realmId}/approvals`,
@@ -226,7 +268,8 @@ describe('the admin API account operations (#1322, real containers)', () => {
       {
         operation: 'users.enable',
         params: { userId },
-        reason: 'The person confirmed in ticket OPS-1322 that the account is theirs again.',
+        reason:
+          'The person confirmed in ticket OPS-1322 that the account is theirs again.',
       }
     );
     expect(filed.statusCode, filed.body).toBe(201);
@@ -238,7 +281,11 @@ describe('the admin API account operations (#1322, real containers)', () => {
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -269,7 +316,12 @@ describe('the admin API account operations (#1322, real containers)', () => {
       enabled: true,
       requirePkce: true,
     });
-    await app().repositories.oauthConsents.upsertGrant(realmId, userId, client.id, SCOPES);
+    await app().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      client.id,
+      SCOPES
+    );
   }
 
   /** `GET /oauth/authorize` for a fresh PKCE pair, with `cookie`. */
@@ -291,7 +343,9 @@ describe('the admin API account operations (#1322, real containers)', () => {
     return { response, verifier: pkce.verifier };
   }
 
-  function tokenRequest(form: Record<string, string>): Promise<LightMyRequestResponse> {
+  function tokenRequest(
+    form: Record<string, string>
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -306,8 +360,11 @@ describe('the admin API account operations (#1322, real containers)', () => {
     const cookie = jar.header() as string;
     const { response, verifier } = await authorize(cookie);
     expect(response.statusCode).toBe(302);
-    const code = new URL(response.headers['location'] as string).searchParams.get('code');
-    if (code === null) throw new Error(`no code in ${response.headers['location']}`);
+    const code = new URL(
+      response.headers['location'] as string
+    ).searchParams.get('code');
+    if (code === null)
+      throw new Error(`no code in ${response.headers['location']}`);
     const tokens = await tokenRequest({
       grant_type: 'authorization_code',
       code,
@@ -316,16 +373,19 @@ describe('the admin API account operations (#1322, real containers)', () => {
       redirect_uri: REDIRECT_URI,
     });
     expect(tokens.statusCode, tokens.body).toBe(200);
-    return { cookie, refreshToken: tokens.json<{ refresh_token: string }>().refresh_token };
+    return {
+      cookie,
+      refreshToken: tokens.json<{ refresh_token: string }>().refresh_token,
+    };
   }
 
   async function notValidBefore(userId: string): Promise<number> {
-    const { rows } = await app().dbPool.query<{ not_valid_before: string | null }>(
-      'SELECT not_valid_before FROM users WHERE id = $1',
-      [userId]
-    );
+    const { rows } = await app().dbPool.query<{
+      not_valid_before: string | null;
+    }>('SELECT not_valid_before FROM users WHERE id = $1', [userId]);
     const value = rows[0]?.not_valid_before;
-    if (value === null || value === undefined) throw new Error('the account was never disabled');
+    if (value === null || value === undefined)
+      throw new Error('the account was never disabled');
     return Number(value);
   }
 
@@ -348,10 +408,17 @@ describe('the admin API account operations (#1322, real containers)', () => {
       testPrimaryCredential()
     );
 
-    const first = await send('GET', `${usersPath(realm.id)}?q=${tag}&limit=2`, editor.token);
+    const first = await send(
+      'GET',
+      `${usersPath(realm.id)}?q=${tag}&limit=2`,
+      editor.token
+    );
     expect(first.statusCode, first.body).toBe(200);
     expect(first.headers['cache-control']).toBe('no-store');
-    const page1 = first.json<{ items: ListedUser[]; nextCursor: string | null }>();
+    const page1 = first.json<{
+      items: ListedUser[];
+      nextCursor: string | null;
+    }>();
     expect(page1.items).toHaveLength(2);
     expect(page1.nextCursor).toEqual(expect.any(String));
     const second = await send(
@@ -360,17 +427,28 @@ describe('the admin API account operations (#1322, real containers)', () => {
       editor.token
     );
     expect(second.statusCode, second.body).toBe(200);
-    const page2 = second.json<{ items: ListedUser[]; nextCursor: string | null }>();
+    const page2 = second.json<{
+      items: ListedUser[];
+      nextCursor: string | null;
+    }>();
     expect(page2.nextCursor).toBeNull();
     // Newest first, every account once, none of another realm.
-    expect([...page1.items, ...page2.items].map((user) => user.id)).toEqual([...created].reverse());
+    expect([...page1.items, ...page2.items].map((user) => user.id)).toEqual(
+      [...created].reverse()
+    );
     expect(JSON.stringify([page1, page2])).not.toContain(stranger.id);
 
     // A filter narrows the list: one disabled account.
     const disabled = await disable(realm.id, created[0] as string, editor);
     expect(disabled.statusCode, disabled.body).toBe(200);
-    const off = await send('GET', `${usersPath(realm.id)}?q=${tag}&enabled=false`, editor.token);
-    expect(off.json<{ items: ListedUser[] }>().items.map((user) => user.id)).toEqual([created[0]]);
+    const off = await send(
+      'GET',
+      `${usersPath(realm.id)}?q=${tag}&enabled=false`,
+      editor.token
+    );
+    expect(
+      off.json<{ items: ListedUser[] }>().items.map((user) => user.id)
+    ).toEqual([created[0]]);
     const passwords = await send(
       'GET',
       `${usersPath(realm.id)}?q=${tag}&credentialType=password`,
@@ -380,8 +458,12 @@ describe('the admin API account operations (#1322, real containers)', () => {
 
     // A viewer reads; it does not write.
     const viewer = await adminWith('viewer', 'qauth:admin:read');
-    expect((await send('GET', usersPath(realm.id), viewer.token)).statusCode).toBe(200);
-    const refused = await send('POST', usersPath(realm.id), viewer.token, { firstName: 'No' });
+    expect(
+      (await send('GET', usersPath(realm.id), viewer.token)).statusCode
+    ).toBe(200);
+    const refused = await send('POST', usersPath(realm.id), viewer.token, {
+      firstName: 'No',
+    });
     expect(refused.statusCode).toBe(403);
   });
 
@@ -391,7 +473,8 @@ describe('the admin API account operations (#1322, real containers)', () => {
     const password = 'Old-Password-Of-Ada-42!';
     const email = `imported-${randomUUID().slice(0, 8)}@example.com`;
     const userId = await registerPasswordAccount(app(), email);
-    const unpadded = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+    const unpadded = (bytes: Buffer) =>
+      bytes.toString('base64').replace(/=+$/, '');
     const salt = randomBytes(16);
     const derived = pbkdf2Sync(password, salt, 10_000, 64, 'sha512');
     await app().dbPool.query(
@@ -402,8 +485,16 @@ describe('the admin API account operations (#1322, real containers)', () => {
     );
     /** The format the list and the read say, which must agree, and the account's version. */
     const readFormat = async () => {
-      const list = await send('GET', `${usersPath(realm.id)}?q=${email}`, viewer.token);
-      const read = await send('GET', accountPath(realm.id, userId), viewer.token);
+      const list = await send(
+        'GET',
+        `${usersPath(realm.id)}?q=${email}`,
+        viewer.token
+      );
+      const read = await send(
+        'GET',
+        accountPath(realm.id, userId),
+        viewer.token
+      );
       expect(list.statusCode, list.body).toBe(200);
       expect(read.statusCode, read.body).toBe(200);
       expect(list.body + read.body).not.toContain('$pbkdf2');
@@ -451,7 +542,10 @@ describe('the admin API account operations (#1322, real containers)', () => {
     const mails = await mailsSent(1);
     expect(mails).toHaveLength(1);
     expect(mails[0]).toMatchObject({ realmId: realm.id, to: address });
-    const mail = mails[0]?.mail as Extract<EngineMail, { template: 'invitation' }>;
+    const mail = mails[0]?.mail as Extract<
+      EngineMail,
+      { template: 'invitation' }
+    >;
     expect(mail.template).toBe('invitation');
     const token = mail.setupToken;
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -465,7 +559,11 @@ describe('the admin API account operations (#1322, real containers)', () => {
       [user.id]
     );
     expect(stored).toEqual([
-      { hash: createHash('sha256').update(Buffer.from(token, 'base64url')).digest('hex') },
+      {
+        hash: createHash('sha256')
+          .update(Buffer.from(token, 'base64url'))
+          .digest('hex'),
+      },
     ]);
     const { rows: anywhere } = await app().dbPool.query<{ row: string }>(
       'SELECT row_to_json(i)::text AS row FROM user_invitations i WHERE user_id = $1',
@@ -474,8 +572,16 @@ describe('the admin API account operations (#1322, real containers)', () => {
     expect(anywhere[0]?.row).not.toContain(token);
 
     // No answer, event, audit row or log line carries the link.
-    const read = await send('GET', accountPath(realm.id, user.id), editor.token);
-    const listed = await send('GET', `${usersPath(realm.id)}?q=Grace`, editor.token);
+    const read = await send(
+      'GET',
+      accountPath(realm.id, user.id),
+      editor.token
+    );
+    const listed = await send(
+      'GET',
+      `${usersPath(realm.id)}?q=Grace`,
+      editor.token
+    );
     for (const response of [created, read, listed]) {
       expect(response.body).not.toContain(token);
       expect(JSON.stringify(response.headers)).not.toContain(token);
@@ -520,21 +626,34 @@ describe('the admin API account operations (#1322, real containers)', () => {
     );
     const path = accountPath(realm.id, stranger.id);
     expect((await send('GET', path, editor.token)).statusCode).toBe(404);
-    const patched = await send('PATCH', path, editor.token, JSON.stringify({ firstName: 'X' }), {
-      'content-type': MERGE_PATCH,
-      'if-match': '*',
-    });
+    const patched = await send(
+      'PATCH',
+      path,
+      editor.token,
+      JSON.stringify({ firstName: 'X' }),
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': '*',
+      }
+    );
     expect(patched.statusCode).toBe(404);
-    const disabled = await send('POST', `${path}/disable`, editor.token, undefined, {
-      'if-match': '*',
-    });
+    const disabled = await send(
+      'POST',
+      `${path}/disable`,
+      editor.token,
+      undefined,
+      {
+        'if-match': '*',
+      }
+    );
     expect(disabled.statusCode).toBe(404);
     // Nothing changed.
     const row = await app().repositories.users.findById(other, stranger.id);
     expect(row).toMatchObject({ enabled: true, firstName: 'Stranger' });
     // And a realm the admin holds nothing on is not its to read.
     expect([403, 404]).toContain(
-      (await send('GET', accountPath(other, stranger.id), editor.token)).statusCode
+      (await send('GET', accountPath(other, stranger.id), editor.token))
+        .statusCode
     );
   });
 
@@ -548,21 +667,42 @@ describe('the admin API account operations (#1322, real containers)', () => {
     const { id } = created.json<{ id: string }>();
     const etag = String(created.headers['etag']);
     const path = accountPath(realm.id, id);
-    const unconditional = await send('PATCH', path, editor.token, '{"lastName":"Lovelace"}', {
-      'content-type': MERGE_PATCH,
-    });
+    const unconditional = await send(
+      'PATCH',
+      path,
+      editor.token,
+      '{"lastName":"Lovelace"}',
+      {
+        'content-type': MERGE_PATCH,
+      }
+    );
     expect(unconditional.statusCode).toBe(428);
-    const edited = await send('PATCH', path, editor.token, '{"lastName":"Lovelace"}', {
-      'content-type': MERGE_PATCH,
-      'if-match': etag,
-    });
+    const edited = await send(
+      'PATCH',
+      path,
+      editor.token,
+      '{"lastName":"Lovelace"}',
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': etag,
+      }
+    );
     expect(edited.statusCode, edited.body).toBe(200);
-    expect(edited.json()).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace' });
-    expect(edited.headers['etag']).not.toBe(etag);
-    const stale = await send('PATCH', path, editor.token, '{"firstName":null}', {
-      'content-type': MERGE_PATCH,
-      'if-match': etag,
+    expect(edited.json()).toMatchObject({
+      firstName: 'Ada',
+      lastName: 'Lovelace',
     });
+    expect(edited.headers['etag']).not.toBe(etag);
+    const stale = await send(
+      'PATCH',
+      path,
+      editor.token,
+      '{"firstName":null}',
+      {
+        'content-type': MERGE_PATCH,
+        'if-match': etag,
+      }
+    );
     expect(stale.statusCode).toBe(412);
   });
 
@@ -573,7 +713,9 @@ describe('the admin API account operations (#1322, real containers)', () => {
     await seedClient(realm.id, userId);
     const held = await signInAndObtainTokens(email);
     // Past the margin the disablement check allows for the clocks.
-    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
+    await new Promise((resolve) =>
+      setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100)
+    );
 
     const editor = await adminWith('editor', WRITE_SCOPES);
     const disabled = await disable(realm.id, userId, editor);
@@ -584,12 +726,15 @@ describe('the admin API account operations (#1322, real containers)', () => {
     expect(disabled.headers['etag']).toBeUndefined();
 
     // What it held ended in the same transaction.
-    const { rows: sessions } = await app().dbPool.query<{ revoked_reason: string | null }>(
+    const { rows: sessions } = await app().dbPool.query<{
+      revoked_reason: string | null;
+    }>(
       "SELECT revoked_reason FROM sessions WHERE user_id = $1 AND kind = 'browser'",
       [userId]
     );
     expect(sessions.length).toBeGreaterThan(0);
-    for (const session of sessions) expect(session.revoked_reason).toBe('account_disabled');
+    for (const session of sessions)
+      expect(session.revoked_reason).toBe('account_disabled');
     const { rows: tokens } = await app().dbPool.query<{ revoked: boolean }>(
       'SELECT revoked FROM refresh_tokens WHERE user_id = $1',
       [userId]
@@ -623,7 +768,12 @@ describe('the admin API account operations (#1322, real containers)', () => {
     const { response: bounced } = await authorize(held.cookie);
     expect(bounced.statusCode).toBe(302);
     expect(
-      (await readInteractionStep(app(), interactionIdOf(bounced, 'the authorize request'))).step
+      (
+        await readInteractionStep(
+          app(),
+          interactionIdOf(bounced, 'the authorize request')
+        )
+      ).step
     ).toBe(stepUrn('identifier'));
     await expect(signInWithPassword(app(), email)).rejects.toThrow();
 
@@ -677,7 +827,11 @@ describe('the admin API account operations (#1322, real containers)', () => {
     expect(enabled.json()).toMatchObject({ id: userId, enabled: true });
 
     // It signs in again; what it held before stays refused.
-    const wait = (await notValidBefore(userId)) + NOT_VALID_BEFORE_MARGIN_MS + 1050 - Date.now();
+    const wait =
+      (await notValidBefore(userId)) +
+      NOT_VALID_BEFORE_MARGIN_MS +
+      1050 -
+      Date.now();
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     const again = await signInAndObtainTokens(email);
     const renewed = await tokenRequest({
@@ -700,7 +854,9 @@ describe('the admin API account operations (#1322, real containers)', () => {
     const otherAdmin = await adminWith('viewer', 'qauth:admin:read');
     const refused = await disable(realm.id, otherAdmin.userId, editor);
     expect(refused.statusCode).toBe(409);
-    expect(await app().repositories.users.findById(realm.id, otherAdmin.userId)).toMatchObject({
+    expect(
+      await app().repositories.users.findById(realm.id, otherAdmin.userId)
+    ).toMatchObject({
       enabled: true,
     });
   });

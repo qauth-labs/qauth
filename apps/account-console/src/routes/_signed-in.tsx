@@ -1,4 +1,9 @@
-import { createFileRoute, getRouteApi, Outlet, useRouterState } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  getRouteApi,
+  Outlet,
+  useRouterState,
+} from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { ResumedAction } from '../components/account-action';
@@ -37,7 +42,9 @@ export function useConsoleView(): ConsoleView {
 
 function SignedInLayout() {
   const view = useConsoleView();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
   return (
     <ConsoleShell view={view} current={sectionOf(pathname)}>
       <div className="flex flex-col gap-6">

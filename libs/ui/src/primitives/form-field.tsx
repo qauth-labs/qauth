@@ -10,7 +10,13 @@ export interface FormFieldProps {
   children: ReactNode;
 }
 
-export const FormField = ({ label, htmlFor, error, helperText, children }: FormFieldProps) => {
+export const FormField = ({
+  label,
+  htmlFor,
+  error,
+  helperText,
+  children,
+}: FormFieldProps) => {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={htmlFor}>{label}</Label>

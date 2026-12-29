@@ -46,10 +46,14 @@ async function openDialog(props: Parameters<typeof Page>[0] = {}) {
 describe('ConfirmDialog', () => {
   it('is an alert dialog with a label, described by its body, the field focused', async () => {
     await openDialog();
-    const named = page.getByRole('alertdialog', { name: 'Delete the realm example?' });
+    const named = page.getByRole('alertdialog', {
+      name: 'Delete the realm example?',
+    });
     await expect.element(named).toBeVisible();
     const describedBy = named.element().getAttribute('aria-describedby') ?? '';
-    expect(document.getElementById(describedBy)?.textContent).toContain('cannot be undone');
+    expect(document.getElementById(describedBy)?.textContent).toContain(
+      'cannot be undone'
+    );
     await expect.element(field).toHaveFocus();
   });
 
@@ -100,7 +104,9 @@ describe('ConfirmDialog', () => {
     await expect.element(page.getByRole('textbox')).toHaveAttribute('readonly');
     const alert = page.getByRole('alert');
     await expect.element(alert).toMatchTextContent('It was not done.');
-    await expect.element(alert).toMatchTextContent('The realm has live sessions.');
+    await expect
+      .element(alert)
+      .toMatchTextContent('The realm has live sessions.');
     await expect.element(alert).toMatchTextContent('Trace ID: tr-2');
   });
 });
@@ -113,18 +119,35 @@ describe('Tabs', () => {
         label="Client"
         onChange={onChange}
         tabs={[
-          { id: 'settings', label: 'Settings', content: <p>The settings panel</p> },
-          { id: 'secrets', label: 'Secrets', content: <p>The secrets panel</p> },
-          { id: 'sessions', label: 'Sessions', content: <p>The sessions panel</p>, disabled: true },
+          {
+            id: 'settings',
+            label: 'Settings',
+            content: <p>The settings panel</p>,
+          },
+          {
+            id: 'secrets',
+            label: 'Secrets',
+            content: <p>The secrets panel</p>,
+          },
+          {
+            id: 'sessions',
+            label: 'Sessions',
+            content: <p>The sessions panel</p>,
+            disabled: true,
+          },
         ]}
       />
     );
-    await expect.element(page.getByRole('tablist', { name: 'Client' })).toBeVisible();
+    await expect
+      .element(page.getByRole('tablist', { name: 'Client' }))
+      .toBeVisible();
     await expect
       .element(page.getByRole('tabpanel', { name: 'Settings' }))
       .toHaveTextContent('The settings panel');
     await userEvent.tab();
-    await expect.element(page.getByRole('tab', { name: 'Settings' })).toHaveFocus();
+    await expect
+      .element(page.getByRole('tab', { name: 'Settings' }))
+      .toHaveFocus();
     await userEvent.keyboard('{ArrowRight}');
     await expect
       .element(page.getByRole('tab', { name: 'Secrets' }))

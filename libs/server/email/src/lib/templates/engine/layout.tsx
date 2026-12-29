@@ -2,7 +2,16 @@ import * as React from 'react';
 
 import { isAttachedLogo, type MailBrand } from '../../engine-mail/brand';
 import { mailLink } from '../../engine-mail/links';
-import { Body, Button, Container, Head, Html, Preview, Section, Text } from '../components';
+import {
+  Body,
+  Button,
+  Container,
+  Head,
+  Html,
+  Preview,
+  Section,
+  Text,
+} from '../components';
 import { MAIL_COLORS, MAIL_FONTS } from '../theme';
 
 /**
@@ -29,7 +38,13 @@ export interface MailFrameProps {
   readonly children: React.ReactNode;
 }
 
-export function MailFrame({ brand, baseUrl, preview, title, children }: MailFrameProps) {
+export function MailFrame({
+  brand,
+  baseUrl,
+  preview,
+  title,
+  children,
+}: MailFrameProps) {
   const styles = stylesOf(brand);
   const logoSrc = logoSrcOf(brand, baseUrl);
   return (
@@ -43,7 +58,12 @@ export function MailFrame({ brand, baseUrl, preview, title, children }: MailFram
               <Text style={styles.name}>{brand.name}</Text>
             ) : isAttachedLogo(brand.logo) && brand.logo.besideName ? (
               <Section style={styles.header}>
-                <table role="presentation" cellPadding={0} cellSpacing={0} border={0}>
+                <table
+                  role="presentation"
+                  cellPadding={0}
+                  cellSpacing={0}
+                  border={0}
+                >
                   <tbody>
                     <tr>
                       {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a cell with the decorative logo, not a control */}
@@ -75,8 +95,8 @@ export function MailFrame({ brand, baseUrl, preview, title, children }: MailFram
             <Text style={styles.title}>{title}</Text>
             {children}
             <Text style={styles.footer}>
-              This email was sent by {brand.name} to this address. Nobody from {brand.name} will ask
-              you for a code or a link it carries.
+              This email was sent by {brand.name} to this address. Nobody from{' '}
+              {brand.name} will ask you for a code or a link it carries.
               {brand.footer === undefined ? null : (
                 <>
                   <br />
@@ -92,7 +112,10 @@ export function MailFrame({ brand, baseUrl, preview, title, children }: MailFram
 }
 
 /** Where the frame's logo comes from, or `undefined` when the name stands in. */
-function logoSrcOf(brand: MailBrand, baseUrl: string | undefined): string | undefined {
+function logoSrcOf(
+  brand: MailBrand,
+  baseUrl: string | undefined
+): string | undefined {
   if (brand.logo === undefined) return undefined;
   if (isAttachedLogo(brand.logo)) return `cid:${brand.logo.image.contentId}`;
   return baseUrl === undefined ? undefined : mailLink(baseUrl, brand.logo.path);
@@ -104,7 +127,9 @@ function logoSrcOf(brand: MailBrand, baseUrl: string | undefined): string | unde
  * carry one (#693). The frame reads it here, so that every notice says the
  * same line in the same place and no template takes a link of its own.
  */
-export const SecurityLogUrl = React.createContext<string | undefined>(undefined);
+export const SecurityLogUrl = React.createContext<string | undefined>(
+  undefined
+);
 
 /** The line every such notice ends with. */
 function SecurityLogLine({ brand }: { readonly brand: MailBrand }) {
@@ -150,7 +175,13 @@ export function EngineMailLayout({
 }
 
 /** A paragraph of a mail. */
-export function Paragraph({ brand, children }: { brand: MailBrand; children: React.ReactNode }) {
+export function Paragraph({
+  brand,
+  children,
+}: {
+  brand: MailBrand;
+  children: React.ReactNode;
+}) {
   return <Text style={stylesOf(brand).text}>{children}</Text>;
 }
 
@@ -216,7 +247,11 @@ function stylesOf(brand: MailBrand) {
       paddingBottom: '20px',
       borderBottom: HAIRLINE,
     },
-    header: { margin: '0 0 32px', paddingBottom: '20px', borderBottom: HAIRLINE },
+    header: {
+      margin: '0 0 32px',
+      paddingBottom: '20px',
+      borderBottom: HAIRLINE,
+    },
     logo: { display: 'block', maxWidth: '100%', height: 'auto', border: '0' },
     markCell: { verticalAlign: 'middle', paddingRight: '10px' },
     markName: {
@@ -236,8 +271,18 @@ function stylesOf(brand: MailBrand) {
       color: MAIL_COLORS.foreground,
       margin: '0 0 20px',
     },
-    text: { fontSize: '16px', lineHeight: '1.65', color: MAIL_COLORS.body, margin: '0 0 16px' },
-    small: { fontSize: '14px', lineHeight: '1.6', color: MAIL_COLORS.body, margin: '0 0 16px' },
+    text: {
+      fontSize: '16px',
+      lineHeight: '1.65',
+      color: MAIL_COLORS.body,
+      margin: '0 0 16px',
+    },
+    small: {
+      fontSize: '14px',
+      lineHeight: '1.6',
+      color: MAIL_COLORS.body,
+      margin: '0 0 16px',
+    },
     code: {
       display: 'inline-block',
       fontFamily: MAIL_FONTS.mono,
@@ -266,7 +311,11 @@ function stylesOf(brand: MailBrand) {
       display: 'inline-block',
       padding: '12px 20px',
     },
-    link: { color: primary, textDecoration: 'underline', wordBreak: 'break-all' as const },
+    link: {
+      color: primary,
+      textDecoration: 'underline',
+      wordBreak: 'break-all' as const,
+    },
     footer: {
       fontSize: '13px',
       lineHeight: '1.6',

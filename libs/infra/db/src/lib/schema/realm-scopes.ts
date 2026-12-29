@@ -61,13 +61,20 @@ export const realmScopes = pgTable(
     /** Whether every client of the realm may get the scope. */
     anyClient: boolean('any_client').notNull().default(true),
     /** The `client_id`s that may, when {@link anyClient} is false. */
-    clientIds: jsonb('client_ids').$type<string[]>().notNull().default(JSONB_EMPTY_ARRAY),
+    clientIds: jsonb('client_ids')
+      .$type<string[]>()
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY),
     /** Whether it is one of QAuth's own scopes, which keep their meaning. */
     system: boolean('system').notNull().default(false),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // Also the index of a realm's list: `realm_id` leads it.
@@ -76,14 +83,20 @@ export const realmScopes = pgTable(
     // the scope in its realm (#703).
     unique('realm_scopes_id_realm_id_unique').on(t.id, t.realmId),
     check('realm_scopes_scope_not_empty', sql`${t.scope} <> ''`),
-    check('realm_scopes_scope_not_qauth', sql`${t.scope} !~ '^[qQ][aA][uU][tT][hH]:'`),
+    check(
+      'realm_scopes_scope_not_qauth',
+      sql`${t.scope} !~ '^[qQ][aA][uU][tT][hH]:'`
+    ),
     // `->` gives NULL for a text without `en`, and a CHECK passes on NULL:
     // COALESCE makes that a refusal.
     check(
       'realm_scopes_text_english',
       sql`jsonb_typeof(${t.text}) = 'object' AND COALESCE(jsonb_typeof(${t.text} -> 'en') = 'string', false)`
     ),
-    check('realm_scopes_client_ids_array', sql`jsonb_typeof(${t.clientIds}) = 'array'`),
+    check(
+      'realm_scopes_client_ids_array',
+      sql`jsonb_typeof(${t.clientIds}) = 'array'`
+    ),
     // Open to every client, or to the listed ones: never both.
     check(
       'realm_scopes_any_client_lists_none',

@@ -26,7 +26,10 @@ async function expectUnauthorized(response: Response): Promise<void> {
   expect(response.headers.get('www-authenticate') ?? '').toMatch(/^Bearer\b/);
   expect(response.headers.get('www-authenticate') ?? '').not.toMatch(/error=/);
   expect(response.headers.get('cache-control')).toBe('no-store');
-  const problem = await expectProblem(response, { status: 401, code: 'unauthorized' });
+  const problem = await expectProblem(response, {
+    status: 401,
+    code: 'unauthorized',
+  });
   for (const field of ['items', 'nextCursor', 'kind']) {
     expect(problem).not.toHaveProperty(field);
   }
@@ -34,15 +37,22 @@ async function expectUnauthorized(response: Response): Promise<void> {
 
 describe('[GET /account/v1-rc.1/security-log] the security log', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge, filtered or not', async () => {
-    await expectUnauthorized(await request('GET', '/account/v1-rc.1/security-log'));
-    await expectUnauthorized(await request('GET', '/account/v1-rc.1/security-log?kind=signed_in'));
+    await expectUnauthorized(
+      await request('GET', '/account/v1-rc.1/security-log')
+    );
+    await expectUnauthorized(
+      await request('GET', '/account/v1-rc.1/security-log?kind=signed_in')
+    );
   });
 });
 
 describe('[POST /account/v1-rc.1/security-log/{entryId}/report] "this wasn\'t me"', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
     await expectUnauthorized(
-      await request('POST', `/account/v1-rc.1/security-log/${randomUUID()}/report`)
+      await request(
+        'POST',
+        `/account/v1-rc.1/security-log/${randomUUID()}/report`
+      )
     );
   });
 });

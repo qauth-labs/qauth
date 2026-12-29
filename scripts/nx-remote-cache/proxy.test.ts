@@ -23,7 +23,11 @@ import {
   summary,
 } from '../../.github/actions/nx-remote-cache/proxy.mjs';
 
-type Behaviour = (req: http.IncomingMessage, res: http.ServerResponse, body: Buffer) => void;
+type Behaviour = (
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  body: Buffer
+) => void;
 
 interface Seen {
   method?: string;
@@ -49,7 +53,11 @@ let behave: Behaviour;
 const seen: Seen[] = [];
 
 /** Answer every request with `status` and an optional body. */
-function answer(status: number, body = '', headers: http.OutgoingHttpHeaders = {}): Behaviour {
+function answer(
+  status: number,
+  body = '',
+  headers: http.OutgoingHttpHeaders = {}
+): Behaviour {
   return (_req, res) => {
     res.writeHead(status, headers);
     res.end(body);
@@ -77,7 +85,9 @@ beforeAll(async () => {
       behave(req, res, Buffer.concat(chunks));
     });
   });
-  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) =>
+    upstream.listen(0, '127.0.0.1', resolve)
+  );
   upstreamUrl = `http://127.0.0.1:${port(upstream)}`;
 });
 
@@ -92,7 +102,11 @@ beforeEach(() => {
 });
 
 async function withProxy(
-  fn: (run: { base: string; stats: Stats; warnings: string[] }) => Promise<void>,
+  fn: (run: {
+    base: string;
+    stats: Stats;
+    warnings: string[];
+  }) => Promise<void>,
   upstreamOverride?: string,
   onStats?: (stats: Stats) => void
 ) {
@@ -128,12 +142,17 @@ async function put(base: string, hash = '123', body = Buffer.from('tarball')) {
 
 describe('reads', () => {
   it('relays a 200 with the whole body, adding the token', async () => {
-    behave = answer(200, 'cached bytes', { 'Content-Type': 'application/octet-stream' });
+    behave = answer(200, 'cached bytes', {
+      'Content-Type': 'application/octet-stream',
+    });
     await withProxy(async ({ base, stats }) => {
       const r = await get(base);
       expect(r.status).toBe(200);
       expect(r.body.toString()).toBe('cached bytes');
-      expect(seen[0]).toMatchObject({ auth: `Bearer ${TOKEN}`, url: '/v1/cache/123' });
+      expect(seen[0]).toMatchObject({
+        auth: `Bearer ${TOKEN}`,
+        url: '/v1/cache/123',
+      });
       expect(stats.hits).toBe(1);
     });
   });
@@ -228,7 +247,8 @@ describe('giving up', () => {
   it('stops calling a failing server after three failures in a row', async () => {
     behave = answer(503);
     await withProxy(async ({ base, stats, warnings }) => {
-      for (const hash of ['1', '2', '3']) expect((await get(base, hash)).status).toBe(404);
+      for (const hash of ['1', '2', '3'])
+        expect((await get(base, hash)).status).toBe(404);
       expect(stats.gaveUp).toBe(true);
       expect(warnings).toHaveLength(1);
       const calls = seen.length;
@@ -241,7 +261,8 @@ describe('giving up', () => {
   it('counts a throttled server (429) toward giving up', async () => {
     behave = answer(429);
     await withProxy(async ({ base, stats }) => {
-      for (const hash of ['1', '2', '3']) expect((await get(base, hash)).status).toBe(404);
+      for (const hash of ['1', '2', '3'])
+        expect((await get(base, hash)).status).toBe(404);
       expect(stats.gaveUp).toBe(true);
     });
   });
@@ -285,8 +306,14 @@ describe('giving up', () => {
 
 describe('probe', () => {
   it('reads the namespace and access of the token', async () => {
-    behave = answer(200, JSON.stringify({ namespace: 'qauth', access: 'read', entries: 3 }));
-    expect(await probe(upstreamUrl, TOKEN)).toEqual({ namespace: 'qauth', access: 'read' });
+    behave = answer(
+      200,
+      JSON.stringify({ namespace: 'qauth', access: 'read', entries: 3 })
+    );
+    expect(await probe(upstreamUrl, TOKEN)).toEqual({
+      namespace: 'qauth',
+      access: 'read',
+    });
     expect(seen[0].url).toBe('/v1/stats');
   });
 
@@ -308,17 +335,21 @@ describe('probe', () => {
   });
 
   it('says why when the server cannot be reached', async () => {
-    expect((await probe('http://127.0.0.1:1', TOKEN)).error).toMatch(/cannot reach/);
+    expect((await probe('http://127.0.0.1:1', TOKEN)).error).toMatch(
+      /cannot reach/
+    );
   });
 
   it('never sends the token over plain http to another host', async () => {
     expect(safeUpstream('http://cache.example.com')).toBe(false);
     expect(safeUpstream('https://cache.example.com')).toBe(true);
     expect(safeUpstream('http://127.0.0.1:8050')).toBe(true);
-    expect((await probe('http://cache.example.com', TOKEN)).error).toMatch(/https/);
-    expect(() => createProxy({ upstream: 'http://cache.example.com', token: TOKEN })).toThrow(
+    expect((await probe('http://cache.example.com', TOKEN)).error).toMatch(
       /https/
     );
+    expect(() =>
+      createProxy({ upstream: 'http://cache.example.com', token: TOKEN })
+    ).toThrow(/https/);
   });
 });
 

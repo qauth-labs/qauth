@@ -11,7 +11,9 @@ import { stepNamed } from './steps';
 
 /** The download of a new recovery-code set (#650). */
 describe('the recovery codes file (#650)', () => {
-  const codes = (stepNamed('recovery_codes').example.personal as { codes: string[] }).codes;
+  const codes = (
+    stepNamed('recovery_codes').example.personal as { codes: string[] }
+  ).codes;
 
   it('is the ten codes, one per line, and nothing else', () => {
     const file = recoveryCodesFile(codes);
@@ -34,7 +36,9 @@ describe('the recovery codes file (#650)', () => {
   });
 
   it('is saved as an attachment, at the path of the interaction', () => {
-    expect(RECOVERY_CODES_CONTENT_DISPOSITION).toBe('attachment; filename="recovery-codes.txt"');
+    expect(RECOVERY_CODES_CONTENT_DISPOSITION).toBe(
+      'attachment; filename="recovery-codes.txt"'
+    );
     expect(recoveryCodesPath('a'.repeat(43))).toBe(
       `/interaction/v1-rc.0/${'a'.repeat(43)}/recovery-codes`
     );

@@ -71,7 +71,8 @@ import {
  */
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** What the plan shows for an icon an admin uploaded, which no file holds. */
 export const UPLOADED_ICON = 'uploaded';
@@ -142,7 +143,8 @@ export const IDENTITY_PROVIDER_CHANGE_MEMBERS = Object.freeze([
   'fetch_userinfo',
 ] as const);
 
-export type IdentityProviderChangeMember = (typeof IDENTITY_PROVIDER_CHANGE_MEMBERS)[number];
+export type IdentityProviderChangeMember =
+  (typeof IDENTITY_PROVIDER_CHANGE_MEMBERS)[number];
 
 /** The members the stored settings hold; the others are columns of the provider. */
 export const IDENTITY_PROVIDER_SETTINGS: ReadonlySet<string> = new Set([
@@ -158,7 +160,11 @@ export const IDENTITY_PROVIDER_SETTINGS: ReadonlySet<string> = new Set([
 ]);
 
 /** The members that describe the environment the provider was set up in. */
-const ENVIRONMENT_MEMBERS: ReadonlySet<string> = new Set(['issuer', 'client_id', 'endpoints']);
+const ENVIRONMENT_MEMBERS: ReadonlySet<string> = new Set([
+  'issuer',
+  'client_id',
+  'endpoints',
+]);
 
 /** The members that decide where the client secret goes, or whether one does. */
 const SECRET_MEMBERS: ReadonlySet<string> = new Set([
@@ -248,7 +254,9 @@ export function settingsMembers(settings: UpstreamOidcSettings) {
             iss_parameter_supported: view.endpoints.issParameterSupported,
           },
     response_mode: view.responseMode,
-    id_token_signing_algorithms: [...view.idTokenSigningAlgorithms].sort(byCodeUnit),
+    id_token_signing_algorithms: [...view.idTokenSigningAlgorithms].sort(
+      byCodeUnit
+    ),
     fetch_userinfo: view.fetchUserinfo,
   };
 }
@@ -289,7 +297,12 @@ export function storedIdentityProviderOf(
 export function realmFileIdentityProviderOf(
   stored: StoredIdentityProvider
 ): RealmFileIdentityProvider {
-  const { icon, token_endpoint_auth_signing_alg: signingAlg, endpoints, ...rest } = stored;
+  const {
+    icon,
+    token_endpoint_auth_signing_alg: signingAlg,
+    endpoints,
+    ...rest
+  } = stored;
   return {
     ...rest,
     scopes: [...stored.scopes],
@@ -297,7 +310,9 @@ export function realmFileIdentityProviderOf(
     ...(icon === null || icon === UPLOADED_ICON
       ? {}
       : { icon: icon as RealmFileIdentityProvider['icon'] }),
-    ...(signingAlg === null ? {} : { token_endpoint_auth_signing_alg: signingAlg }),
+    ...(signingAlg === null
+      ? {}
+      : { token_endpoint_auth_signing_alg: signingAlg }),
     ...(endpoints === null
       ? {}
       : {
@@ -305,7 +320,9 @@ export function realmFileIdentityProviderOf(
             authorization: endpoints.authorization,
             token: endpoints.token,
             jwks: endpoints.jwks,
-            ...(endpoints.userinfo === null ? {} : { userinfo: endpoints.userinfo }),
+            ...(endpoints.userinfo === null
+              ? {}
+              : { userinfo: endpoints.userinfo }),
             iss_parameter_supported: endpoints.iss_parameter_supported,
           },
         }),
@@ -317,7 +334,9 @@ export function realmFileIdentityProviderOf(
  * it as it is when the language refuses it: a row an earlier release wrote may
  * fail today's check, and then compares unequal to any file's.
  */
-export function canonicalProviderMapper(mapper: StoredProviderMapper): StoredProviderMapper {
+export function canonicalProviderMapper(
+  mapper: StoredProviderMapper
+): StoredProviderMapper {
   const check = checkUpstreamClaimMapper(mapper.definition);
   return {
     name: mapper.name,
@@ -386,8 +405,13 @@ function directionOf(
 
 /** A security change of a provider, as the provider operations declare it. */
 const securityChange = (
-  draft: Pick<ImportChangeDraft, 'key' | 'path' | 'op' | 'before' | 'after' | 'direction'>,
-  flags: Partial<Pick<ImportChangeDraft, 'environmentBound' | 'needsSecret'>> = {}
+  draft: Pick<
+    ImportChangeDraft,
+    'key' | 'path' | 'op' | 'before' | 'after' | 'direction'
+  >,
+  flags: Partial<
+    Pick<ImportChangeDraft, 'environmentBound' | 'needsSecret'>
+  > = {}
 ): ImportChangeDraft => ({
   ...draft,
   class: 'security',
@@ -467,7 +491,8 @@ export function providerMapperDrafts(
       .map((mapper) => mapperChange(alias, mapper, null)),
     ...after.flatMap((mapper) => {
       const was = kept.get(mapper.name);
-      return was === undefined || isDeepStrictEqual(was.definition, mapper.definition)
+      return was === undefined ||
+        isDeepStrictEqual(was.definition, mapper.definition)
         ? []
         : [mapperChange(alias, was, mapper)];
     }),
@@ -478,9 +503,14 @@ export function providerMapperDrafts(
 }
 
 /** The names of the realm's profile fields once the file's policies are applied. */
-function profileFieldsAfter(state: ImportState, file: RealmFile): ReadonlySet<string> {
+function profileFieldsAfter(
+  state: ImportState,
+  file: RealmFile
+): ReadonlySet<string> {
   const policies = (file.policies ?? state.policies) as {
-    readonly userProfile?: { readonly fields?: readonly { readonly name: string }[] };
+    readonly userProfile?: {
+      readonly fields?: readonly { readonly name: string }[];
+    };
   };
   return new Set((policies.userProfile?.fields ?? []).map(({ name }) => name));
 }
@@ -529,9 +559,14 @@ function attributeIssues(
     const { name, definition } = after as StoredProviderMapper;
     const check = checkUpstreamClaimMapper(definition, { profileFields });
     if (check.ok) return [];
-    const index = (entry.mappers ?? []).findIndex((mapper) => mapper.name === name);
+    const index = (entry.mappers ?? []).findIndex(
+      (mapper) => mapper.name === name
+    );
     return check.problems.map((problem) => ({
-      pointer: [`${at}/mappers/${index}/definition`, ...problem.path.map(String)].join('/'),
+      pointer: [
+        `${at}/mappers/${index}/definition`,
+        ...problem.path.map(String),
+      ].join('/'),
       message:
         problem.code === 'unknown_attribute'
           ? "names no field of the realm's user profile schema once the import is applied: add it to policies.userProfile.fields, or name another"
@@ -540,7 +575,9 @@ function attributeIssues(
   });
 }
 
-function diffIdentityProviders(context: ImportSectionContext): ImportSectionDiff {
+function diffIdentityProviders(
+  context: ImportSectionContext
+): ImportSectionDiff {
   const { state, file, prune } = context;
   if (file.identityProviders === undefined) return { changes: [] };
   const issues: ImportPlanIssue[] = [];
@@ -552,9 +589,15 @@ function diffIdentityProviders(context: ImportSectionContext): ImportSectionDiff
   });
   if (issues.length > 0) throw new ImportPlanError(issues);
 
-  const current = new Map(state.identityProviders.map((held) => [held.entry.alias, held] as const));
-  const wanted = new Map(file.identityProviders.map((entry) => [entry.alias, entry] as const));
-  const total = prune ? wanted.size : new Set([...current.keys(), ...wanted.keys()]).size;
+  const current = new Map(
+    state.identityProviders.map((held) => [held.entry.alias, held] as const)
+  );
+  const wanted = new Map(
+    file.identityProviders.map((entry) => [entry.alias, entry] as const)
+  );
+  const total = prune
+    ? wanted.size
+    : new Set([...current.keys(), ...wanted.keys()]).size;
   const unmanaged = state.unmanagedIdentityProviders.size;
   if (total + unmanaged > MAX_GENERIC_PROVIDERS) {
     throw new ImportPlanError([
@@ -569,17 +612,28 @@ function diffIdentityProviders(context: ImportSectionContext): ImportSectionDiff
   const changes: ImportChangeDraft[] = [];
   const secretsToSet: string[] = [];
   const warnings: string[] = [];
-  const keys = [...new Set([...wanted.keys(), ...(prune ? current.keys() : [])])].sort(byCodeUnit);
+  const keys = [
+    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+  ].sort(byCodeUnit);
   for (const alias of keys) {
     const held = current.get(alias);
     const entry = wanted.get(alias);
     const before =
-      held === undefined ? undefined : storedIdentityProviderOf(held.entry, held.uploadedIcon);
+      held === undefined
+        ? undefined
+        : storedIdentityProviderOf(held.entry, held.uploadedIcon);
     if (entry === undefined) {
       if (held === undefined || before === undefined) continue;
       changes.push(
         securityChange(
-          { key: alias, path: '', op: 'delete', before, after: null, direction: 'tightening' },
+          {
+            key: alias,
+            path: '',
+            op: 'delete',
+            before,
+            after: null,
+            direction: 'tightening',
+          },
           { environmentBound: true }
         )
       );
@@ -597,14 +651,22 @@ function diffIdentityProviders(context: ImportSectionContext): ImportSectionDiff
     if (before === undefined) {
       changes.push(
         securityChange(
-          { key: alias, path: '', op: 'create', before: null, after, direction: 'loosening' },
+          {
+            key: alias,
+            path: '',
+            op: 'create',
+            before: null,
+            after,
+            direction: 'loosening',
+          },
           { environmentBound: true, needsSecret }
         )
       );
     } else {
       if (trustChanges(before, after) && (held?.linkedCredentials ?? 0) > 0) {
         issues.push({
-          pointer: before.issuer === after.issuer ? `${at}/endpoints` : `${at}/issuer`,
+          pointer:
+            before.issuer === after.issuer ? `${at}/endpoints` : `${at}/issuer`,
           message: `the provider has linked accounts (${held?.linkedCredentials}), and an import unlinks none: change its issuer, its key set or token endpoint, or how its endpoints are set with upstreamProviders.update and unlinkCredentials, or keep them as they are`,
         });
       }
@@ -634,7 +696,9 @@ function environmentReason(change: ImportChangeDraft): string {
 }
 
 /** Each provider created or deleted whole, and each issuer, client id and endpoints that differ. */
-function environmentBoundProviders(context: ImportSectionContext): EnvironmentBoundPath[] {
+function environmentBoundProviders(
+  context: ImportSectionContext
+): EnvironmentBoundPath[] {
   // What a promotion may withhold is asked of the sandbox's whole file,
   // before anything of it is withheld: a trust that linked accounts keep the
   // import from changing is offered like any other, and refused only when it
@@ -671,13 +735,22 @@ function withheldProviders(
   withheld: ReadonlySet<string>
 ): RealmFileIdentityProvider[] | undefined {
   if (file.identityProviders === undefined) return undefined;
-  const held = new Map(state.identityProviders.map(({ entry }) => [entry.alias, entry] as const));
+  const held = new Map(
+    state.identityProviders.map(({ entry }) => [entry.alias, entry] as const)
+  );
   const entries = new Map(
-    file.identityProviders.map((entry) => [entry.alias, structuredClone(entry)] as const)
+    file.identityProviders.map(
+      (entry) => [entry.alias, structuredClone(entry)] as const
+    )
   );
   for (const path of withheld) {
     const [section, alias, member, ...rest] = promotionPathSegments(path) ?? [];
-    if (section !== 'identityProviders' || alias === undefined || rest.length > 0) continue;
+    if (
+      section !== 'identityProviders' ||
+      alias === undefined ||
+      rest.length > 0
+    )
+      continue;
     const realm = held.get(alias);
     if (member === undefined) {
       if (realm === undefined) entries.delete(alias);
@@ -685,7 +758,12 @@ function withheldProviders(
       continue;
     }
     const entry = entries.get(alias);
-    if (entry === undefined || realm === undefined || !ENVIRONMENT_MEMBERS.has(member)) continue;
+    if (
+      entry === undefined ||
+      realm === undefined ||
+      !ENVIRONMENT_MEMBERS.has(member)
+    )
+      continue;
     const next: Record<string, unknown> = { ...entry };
     const value = realm[member as 'issuer' | 'client_id' | 'endpoints'];
     if (value === undefined) delete next[member];

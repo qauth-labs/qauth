@@ -37,13 +37,19 @@ export interface ParsedKekRef {
 }
 
 /** The path of the Transit key `name` on `mount`, under `namespace` when there is one. */
-export function transitKeyPath(namespace: string | undefined, mount: string, name: string): string {
+export function transitKeyPath(
+  namespace: string | undefined,
+  mount: string,
+  name: string
+): string {
   return `${namespace === undefined ? '' : `${namespace}/`}${mount}/keys/${name}`;
 }
 
 /** Whether `version` is a key version a `kekRef` can hold. */
 export function isKeyVersion(version: number): boolean {
-  return Number.isSafeInteger(version) && version >= 1 && version <= MAX_VERSION;
+  return (
+    Number.isSafeInteger(version) && version >= 1 && version <= MAX_VERSION
+  );
 }
 
 /**
@@ -53,7 +59,8 @@ export function isKeyVersion(version: number): boolean {
  * @throws RangeError when the version is not a positive integer
  */
 export function formatKekRef(keyPath: string, version: number): string {
-  if (!isKeyVersion(version)) throw new RangeError('A Transit key version is a positive integer');
+  if (!isKeyVersion(version))
+    throw new RangeError('A Transit key version is a positive integer');
   return `${PREFIX}${keyPath}${SEPARATOR}${version}`;
 }
 

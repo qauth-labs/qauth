@@ -32,11 +32,16 @@ const { envMock } = vi.hoisted(() => ({
     OID4VP_REQUESTED_VCT: ['urn:example:pid'] as readonly string[] | undefined,
     OID4VP_WALLET_INVOCATION_ENDPOINT: 'openid4vp://',
     OID4VP_SUBJECT_RESOLUTION: undefined as string | undefined,
-    OID4VP_SUBJECT_BINDING_CLAIMS: ['given_name'] as readonly string[] | undefined,
+    OID4VP_SUBJECT_BINDING_CLAIMS: ['given_name'] as
+      | readonly string[]
+      | undefined,
     OID4VP_SUBJECT_CLAIM: undefined as string | undefined,
     OID4VP_SUBJECT_CLAIM_ISSUERS: undefined as readonly string[] | undefined,
     OID4VP_TRUSTED_ISSUERS: {} as Record<string, readonly string[]>,
-    OID4VP_ISSUER_JWKS: {} as Record<string, readonly Record<string, unknown>[]>,
+    OID4VP_ISSUER_JWKS: {} as Record<
+      string,
+      readonly Record<string, unknown>[]
+    >,
     // Credential revocation (#297/#378). Empty on both halves is the shipped
     // default: no checker is built, nothing is fetched, and
     // `assurance.statusChecked` reports `'not-required'`. Under
@@ -56,7 +61,9 @@ import {
   resolveWalletVerificationSetup,
 } from './wallet-verification';
 
-function makeFastify(realm?: { id: string; name: string } | null): FastifyInstance {
+function makeFastify(
+  realm?: { id: string; name: string } | null
+): FastifyInstance {
   return {
     repositories: {
       realms: { findById: vi.fn().mockResolvedValue(realm ?? undefined) },
@@ -90,9 +97,9 @@ describe('resolveWalletVerificationSetup — two distinguishable refusals (#238)
   it('inherits asserted-lookup from the VerifierProfile when no strategy is named', () => {
     // ADR-009 §1's default, arriving through the profile rather than a literal.
     envMock.OID4VP_SUBJECT_RESOLUTION = undefined;
-    expect(resolveWalletVerificationSetup(makeFastify())?.subjectResolution.strategy).toBe(
-      'asserted-lookup'
-    );
+    expect(
+      resolveWalletVerificationSetup(makeFastify())?.subjectResolution.strategy
+    ).toBe('asserted-lookup');
   });
 
   it.each<[string, () => void]>([
@@ -150,28 +157,41 @@ describe('resolveRealmTrustRegistry — never permissive (#236)', () => {
     const fastify = makeFastify({ id: 'realm-1', name: 'master' });
     const registry = await resolveRealmTrustRegistry(fastify, 'realm-1');
 
-    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith('realm-1');
-    expect(registry.isTrusted({ identifier: 'https://issuer.example' } as never)).toBe(false);
+    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith(
+      'realm-1'
+    );
+    expect(
+      registry.isTrusted({ identifier: 'https://issuer.example' } as never)
+    ).toBe(false);
   });
 
   it('trusts nobody for a realm that cannot be read', async () => {
     envMock.OID4VP_TRUSTED_ISSUERS = { master: ['https://issuer.example'] };
-    const registry = await resolveRealmTrustRegistry(makeFastify(null), 'realm-1');
+    const registry = await resolveRealmTrustRegistry(
+      makeFastify(null),
+      'realm-1'
+    );
 
-    expect(registry.isTrusted({ identifier: 'https://issuer.example' } as never)).toBe(false);
+    expect(
+      registry.isTrusted({ identifier: 'https://issuer.example' } as never)
+    ).toBe(false);
   });
 
   it('contains a repository failure and still returns a deny-all registry', async () => {
     // An unreadable realm must land on deny-all, not on a 500 an attacker can
     // tell apart from a refusal.
     const fastify = {
-      repositories: { realms: { findById: vi.fn().mockRejectedValue(new Error('db down')) } },
+      repositories: {
+        realms: { findById: vi.fn().mockRejectedValue(new Error('db down')) },
+      },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     } as unknown as FastifyInstance;
 
     const registry = await resolveRealmTrustRegistry(fastify, 'realm-1');
 
-    expect(registry.isTrusted({ identifier: 'https://issuer.example' } as never)).toBe(false);
+    expect(
+      registry.isTrusted({ identifier: 'https://issuer.example' } as never)
+    ).toBe(false);
     expect(fastify.log.error).toHaveBeenCalled();
   });
 
@@ -182,19 +202,28 @@ describe('resolveRealmTrustRegistry — never permissive (#236)', () => {
       'realm-1'
     );
 
-    expect(registry.isTrusted({ identifier: 'https://issuer.example' } as never)).toBe(false);
+    expect(
+      registry.isTrusted({ identifier: 'https://issuer.example' } as never)
+    ).toBe(false);
   });
 });
 
 describe('isWalletAttributeIssuerStillTrusted — no wallet claim outlives its issuer (ANT-2026-ULJIA4P4)', () => {
-  const PROVENANCE = { issuer: 'https://issuer.example', issuer_key_resolution: 'issuer-metadata' };
+  const PROVENANCE = {
+    issuer: 'https://issuer.example',
+    issuer_key_resolution: 'issuer-metadata',
+  };
   /** The account, as the caller read it in the request's realm (#489). */
   const ACCOUNT = { id: 'user-1', realmId: 'realm-1' };
 
   function fastifyFor(realmName = 'master'): FastifyInstance {
     return {
       repositories: {
-        realms: { findById: vi.fn().mockResolvedValue({ id: 'realm-1', name: realmName }) },
+        realms: {
+          findById: vi
+            .fn()
+            .mockResolvedValue({ id: 'realm-1', name: realmName }),
+        },
       },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     } as unknown as FastifyInstance;
@@ -204,15 +233,19 @@ describe('isWalletAttributeIssuerStillTrusted — no wallet claim outlives its i
     envMock.OID4VP_TRUSTED_ISSUERS = { master: ['https://issuer.example'] };
     const fastify = fastifyFor();
 
-    await expect(isWalletAttributeIssuerStillTrusted(fastify, ACCOUNT, PROVENANCE)).resolves.toBe(
-      true
-    );
+    await expect(
+      isWalletAttributeIssuerStillTrusted(fastify, ACCOUNT, PROVENANCE)
+    ).resolves.toBe(true);
     // The account's realm, as the caller read it: no second lookup by user id.
-    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith('realm-1');
+    expect(fastify.repositories.realms.findById).toHaveBeenCalledWith(
+      'realm-1'
+    );
   });
 
   it('is false once the operator removes the issuer from OID4VP_TRUSTED_ISSUERS', async () => {
-    envMock.OID4VP_TRUSTED_ISSUERS = { master: ['https://another-issuer.example'] };
+    envMock.OID4VP_TRUSTED_ISSUERS = {
+      master: ['https://another-issuer.example'],
+    };
 
     await expect(
       isWalletAttributeIssuerStillTrusted(fastifyFor(), ACCOUNT, PROVENANCE)
@@ -232,19 +265,21 @@ describe('isWalletAttributeIssuerStillTrusted — no wallet claim outlives its i
     envMock.OID4VP_TRUSTED_ISSUERS = { master: ['https://issuer.example'] };
     const fastify = fastifyFor();
 
-    await expect(isWalletAttributeIssuerStillTrusted(fastify, ACCOUNT, null)).resolves.toBe(false);
+    await expect(
+      isWalletAttributeIssuerStillTrusted(fastify, ACCOUNT, null)
+    ).resolves.toBe(false);
     expect(fastify.repositories.realms.findById).not.toHaveBeenCalled();
   });
 
   it("is false when the account's realm cannot be read", async () => {
     envMock.OID4VP_TRUSTED_ISSUERS = { master: ['https://issuer.example'] };
     const fastify = fastifyFor();
-    (fastify.repositories.realms.findById as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('db down')
-    );
+    (
+      fastify.repositories.realms.findById as ReturnType<typeof vi.fn>
+    ).mockRejectedValue(new Error('db down'));
 
-    await expect(isWalletAttributeIssuerStillTrusted(fastify, ACCOUNT, PROVENANCE)).resolves.toBe(
-      false
-    );
+    await expect(
+      isWalletAttributeIssuerStillTrusted(fastify, ACCOUNT, PROVENANCE)
+    ).resolves.toBe(false);
   });
 });

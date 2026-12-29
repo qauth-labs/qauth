@@ -20,21 +20,24 @@ interface Config {
 
 const SWITCHES: ExperimentalSwitches<Config> = {
   'fipa-challenge-endpoint': (config) => config.firstParty === true,
-  'oid4vp-1.0-base': (config) => config.wallet === true && config.profile === 'oid4vp-1.0-base',
+  'oid4vp-1.0-base': (config) =>
+    config.wallet === true && config.profile === 'oid4vp-1.0-base',
   'plugin-api': (config) => config.plugins === true,
 };
 
-const ids = (config: Config) => enabledExperimentalItems(config, SWITCHES).map((item) => item.id);
+const ids = (config: Config) =>
+  enabledExperimentalItems(config, SWITCHES).map((item) => item.id);
 
 describe('enabledExperimentalItems', () => {
   it('lists an item whose switch is on', () => {
-    expect(ids({ wallet: true, profile: 'oid4vp-1.0-base' })).toEqual(['oid4vp-1.0-base']);
+    expect(ids({ wallet: true, profile: 'oid4vp-1.0-base' })).toEqual([
+      'oid4vp-1.0-base',
+    ]);
     expect(ids({ plugins: true })).toEqual(['plugin-api']);
     expect(ids({ firstParty: true })).toEqual(['fipa-challenge-endpoint']);
-    expect(ids({ wallet: true, profile: 'oid4vp-1.0-base', plugins: true })).toEqual([
-      'oid4vp-1.0-base',
-      'plugin-api',
-    ]);
+    expect(
+      ids({ wallet: true, profile: 'oid4vp-1.0-base', plugins: true })
+    ).toEqual(['oid4vp-1.0-base', 'plugin-api']);
   });
 
   it.each([
@@ -74,10 +77,9 @@ describe('enabledExperimentalItems', () => {
       'a-item': () => true,
       'b-item': () => true,
     };
-    expect(enabledExperimentalItems({}, switches, items).map((item) => item.id)).toEqual([
-      'b-item',
-      'a-item',
-    ]);
+    expect(
+      enabledExperimentalItems({}, switches, items).map((item) => item.id)
+    ).toEqual(['b-item', 'a-item']);
   });
 });
 
@@ -85,7 +87,9 @@ describe('experimentalBootWarning', () => {
   // The task list of #476: one warn line per enabled item, with the item id,
   // "may change in a minor release", and a docs link.
   it('names the item, says it may change in a minor release, and links its docs section', () => {
-    const pilot = EXPERIMENTAL_ITEMS.find((item) => item.id === 'oid4vp-1.0-base');
+    const pilot = EXPERIMENTAL_ITEMS.find(
+      (item) => item.id === 'oid4vp-1.0-base'
+    );
     if (pilot === undefined) throw new Error('the pilot is not registered');
 
     expect(experimentalBootWarning(pilot)).toEqual({
@@ -103,12 +107,15 @@ describe('the docs link', () => {
   it.each([
     ['oid4vp-1.0-base', 'oid4vp-10-base'],
     ['plugin-api', 'plugin-api'],
-  ])('of %s ends in the anchor Starlight gives its heading, #%s', (id, anchor) => {
-    expect(headingAnchor(id)).toBe(anchor);
-    expect(experimentalDocsUrl({ id })).toBe(
-      `https://docs.qauth.dev/reference/experimental-features/#${anchor}`
-    );
-  });
+  ])(
+    'of %s ends in the anchor Starlight gives its heading, #%s',
+    (id, anchor) => {
+      expect(headingAnchor(id)).toBe(anchor);
+      expect(experimentalDocsUrl({ id })).toBe(
+        `https://docs.qauth.dev/reference/experimental-features/#${anchor}`
+      );
+    }
+  );
 });
 
 describe('switchesExperimentalFeature', () => {
@@ -120,7 +127,9 @@ describe('switchesExperimentalFeature', () => {
 
   it("matches a built item's switch key and value", () => {
     expect(switchesExperimentalFeature(profile('oid4vp-1.0-base'))).toBe(true);
-    expect(switchesExperimentalFeature(profile(' oid4vp-1.0-base '))).toBe(true);
+    expect(switchesExperimentalFeature(profile(' oid4vp-1.0-base '))).toBe(
+      true
+    );
   });
 
   // The authorization challenge endpoint is built (#646): its switch is the
@@ -138,7 +147,9 @@ describe('switchesExperimentalFeature', () => {
   // A second experimental value of the same key is not the item's switch, so
   // it keeps its own warning.
   it('does not match another value of the same key', () => {
-    expect(switchesExperimentalFeature(profile('oid4vp-1.1-draft'))).toBe(false);
+    expect(switchesExperimentalFeature(profile('oid4vp-1.1-draft'))).toBe(
+      false
+    );
     expect(switchesExperimentalFeature(profile(undefined))).toBe(false);
   });
 
@@ -171,7 +182,11 @@ describe('switchesExperimentalFeature', () => {
     });
     expect(
       switchesExperimentalFeature(
-        { key: '@qauth-labs/node/sample', value: undefined, experimentalKey: true },
+        {
+          key: '@qauth-labs/node/sample',
+          value: undefined,
+          experimentalKey: true,
+        },
         [sdk]
       )
     ).toBe(false);

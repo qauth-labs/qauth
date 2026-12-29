@@ -59,7 +59,13 @@ import {
  * before 0.2.11, which is read as another mode and warns (#1195).
  */
 const MODE = { SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-87' };
-const ENABLED = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384'] as const;
+const ENABLED = [
+  'EdDSA',
+  'ML-DSA-65',
+  'ML-DSA-87',
+  'ML-DSA-44',
+  'ES384',
+] as const;
 const ISSUER = 'https://auth.example.com';
 const REDIRECT_URI = 'https://rp.example.com/callback';
 const SCOPES = ['openid', 'email'];
@@ -171,7 +177,10 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
   }
 
   async function jwks(): Promise<JSONWebKeySet> {
-    const response = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const response = await app().inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(response.statusCode, response.body).toBe(200);
     return response.json<JSONWebKeySet>();
   }
@@ -228,7 +237,12 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
       provisionedByOperator: true,
       ...columns,
     });
-    await app().repositories.oauthConsents.upsertGrant(realmId, userId, client.id, SCOPES);
+    await app().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
+      client.id,
+      SCOPES
+    );
     return { clientId, clientSecret };
   }
 
@@ -251,12 +265,14 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
         state: 'pq-state',
         nonce: 'pq-nonce',
       }).toString()}`,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     expect(authorized.statusCode, authorized.body).toBe(302);
     const location = new URL(String(authorized.headers['location']));
     const code = location.searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location.href}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location.href}`);
     const exchanged = await app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -279,14 +295,17 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
       method: 'GET',
       url: '/.well-known/openid-configuration',
     });
-    const supported = response.json<{ id_token_signing_alg_values_supported: string[] }>()
-      .id_token_signing_alg_values_supported;
+    const supported = response.json<{
+      id_token_signing_alg_values_supported: string[];
+    }>().id_token_signing_alg_values_supported;
     const expected = [
       ...(await activeAlgorithms('token_signing')),
       ...(await activeAlgorithms('ml_dsa_token_signing')),
     ];
     expect([...supported].sort()).toEqual([...expected].sort());
-    expect(supported).toEqual(expect.arrayContaining(['ML-DSA-65', 'ML-DSA-87']));
+    expect(supported).toEqual(
+      expect.arrayContaining(['ML-DSA-65', 'ML-DSA-87'])
+    );
     expect(supported).not.toContain('ML-DSA-44');
   });
 
@@ -295,12 +314,16 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
     async (alg) => {
       const refused = await register({ id_token_signed_response_alg: alg });
       expect(refused.statusCode, refused.body).toBe(400);
-      expect(refused.json<{ error: string }>().error).toBe('invalid_client_metadata');
+      expect(refused.json<{ error: string }>().error).toBe(
+        'invalid_client_metadata'
+      );
     }
   );
 
   it('gives a client registered with ML-DSA-65 an ML-DSA-65 ID token that OpenSSL verifies against the realm JWKS', async () => {
-    const registered = await register({ id_token_signed_response_alg: 'ML-DSA-65' });
+    const registered = await register({
+      id_token_signed_response_alg: 'ML-DSA-65',
+    });
     expect(registered.statusCode, registered.body).toBe(201);
     const body = registered.json<{
       client_id: string;
@@ -308,22 +331,38 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
       id_token_signed_response_alg?: string;
     }>();
     expect(body.id_token_signed_response_alg).toBe('ML-DSA-65');
-    const row = await app().repositories.oauthClients.findByClientId(realmId, body.client_id);
+    const row = await app().repositories.oauthClients.findByClientId(
+      realmId,
+      body.client_id
+    );
     if (!row) throw new Error('the registered client is not stored');
     expect(row.idTokenSignedResponseAlg).toBe('ML-DSA-65');
     // Past the newly-registered window, with the user's stored consent: no screen.
-    await app().dbPool.query('UPDATE oauth_clients SET dynamic_registered_at = $2 WHERE id = $1', [
+    await app().dbPool.query(
+      'UPDATE oauth_clients SET dynamic_registered_at = $2 WHERE id = $1',
+      [row.id, Date.now() - LONG_AGO_MS]
+    );
+    await app().repositories.oauthConsents.upsertGrant(
+      realmId,
+      userId,
       row.id,
-      Date.now() - LONG_AGO_MS,
-    ]);
-    await app().repositories.oauthConsents.upsertGrant(realmId, userId, row.id, SCOPES);
+      SCOPES
+    );
 
-    const tokens = await codeFlow({ clientId: body.client_id, clientSecret: body.client_secret });
+    const tokens = await codeFlow({
+      clientId: body.client_id,
+      clientSecret: body.client_secret,
+    });
     const idToken = tokens.id_token;
-    if (idToken === undefined) throw new Error('the exchange issued no ID token');
+    if (idToken === undefined)
+      throw new Error('the exchange issued no ID token');
     const key = await publishedKey('ML-DSA-65');
     expect(key.kty).toBe('AKP');
-    expect(decodeProtectedHeader(idToken)).toEqual({ alg: 'ML-DSA-65', kid: key.kid, typ: 'JWT' });
+    expect(decodeProtectedHeader(idToken)).toEqual({
+      alg: 'ML-DSA-65',
+      kid: key.kid,
+      typ: 'JWT',
+    });
     expect(decodeJwtClaims(idToken)).toMatchObject({
       iss: ISSUER,
       aud: body.client_id,
@@ -332,8 +371,15 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
     });
 
     // An independent implementation: OpenSSL through node:crypto, the AKP key as published.
-    const [header, payload, signature] = idToken.split('.') as [string, string, string];
-    const publicKey = createPublicKey({ key: key as webcrypto.JsonWebKey, format: 'jwk' });
+    const [header, payload, signature] = idToken.split('.') as [
+      string,
+      string,
+      string,
+    ];
+    const publicKey = createPublicKey({
+      key: key as webcrypto.JsonWebKey,
+      format: 'jwk',
+    });
     expect(
       nodeVerify(
         null,
@@ -351,7 +397,8 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
     const client = await operatorClient('classic-relying-party');
     const tokens = await codeFlow(client);
     const idToken = tokens.id_token;
-    if (idToken === undefined) throw new Error('the exchange issued no ID token');
+    if (idToken === undefined)
+      throw new Error('the exchange issued no ID token');
     // The realm imported JWT_PRIVATE_KEY and holds no RS256 or P-384 key: EdDSA.
     expect(await activeAlgorithms('token_signing')).toEqual(['EdDSA']);
     expect(decodeProtectedHeader(idToken)).toEqual({
@@ -372,7 +419,13 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
     beforeAll(async () => {
       if (!dockerUp) return;
       await app().repositories.protectedResources.create(realmId, RESOURCE, {
-        scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+        scopes: [
+          {
+            scope: 'notes:read',
+            text: { en: 'Read your notes' },
+            sensitive: false,
+          },
+        ],
         anyClient: false,
         clientIds: [MACHINE_ID],
         accessTokenSigningAlg: 'ML-DSA-87',
@@ -416,10 +469,15 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
     /** The guard's `fetch`: the issuer's JWKS and introspection, answered through `inject`. */
     async function fetchThrough(
       input: string | URL,
-      init?: { method?: string; headers?: Record<string, string>; body?: string }
+      init?: {
+        method?: string;
+        headers?: Record<string, string>;
+        body?: string;
+      }
     ) {
       const url = new URL(String(input));
-      if (url.origin !== ISSUER) throw new Error(`the guard fetched ${url.href}`);
+      if (url.origin !== ISSUER)
+        throw new Error(`the guard fetched ${url.href}`);
       const response = await app().inject({
         method: init?.method === 'POST' ? 'POST' : 'GET',
         url: `${url.pathname}${url.search}`,
@@ -441,7 +499,10 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
         kid: (await publishedKey('ML-DSA-87')).kid,
         typ: 'at+jwt',
       });
-      expect(decodeJwtClaims(token)).toMatchObject({ iss: ISSUER, aud: RESOURCE });
+      expect(decodeJwtClaims(token)).toMatchObject({
+        iss: ISSUER,
+        aud: RESOURCE,
+      });
     });
 
     it.each(['jwt', 'introspection'] as const)(
@@ -456,10 +517,14 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
           logger: { warn: () => undefined, error: () => undefined },
           fetch: fetchThrough,
         });
-        const validated = await guard.authenticate(`Bearer ${await resourceToken()}`, [
-          'notes:read',
-        ]);
-        expect(validated).toMatchObject({ clientId: MACHINE_ID, pqcVerified: true });
+        const validated = await guard.authenticate(
+          `Bearer ${await resourceToken()}`,
+          ['notes:read']
+        );
+        expect(validated).toMatchObject({
+          clientId: MACHINE_ID,
+          pqcVerified: true,
+        });
       }
     );
 
@@ -475,7 +540,10 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
         payload: new URLSearchParams({ token }).toString(),
       });
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toMatchObject({ active: true, scope: 'notes:read' });
+      expect(response.json()).toMatchObject({
+        active: true,
+        scope: 'notes:read',
+      });
       // No detached signature applies to a plain ML-DSA token.
       expect(response.json()).not.toHaveProperty('pqc_signature');
     });
@@ -490,18 +558,27 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
       // realm to ES384 until the planned switch (#1195).
       const pair = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
       jwt = {
-        privateKey: pair.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
-        publicKey: pair.publicKey.export({ format: 'pem', type: 'spki' }).toString(),
+        privateKey: pair.privateKey
+          .export({ format: 'pem', type: 'pkcs8' })
+          .toString(),
+        publicKey: pair.publicKey
+          .export({ format: 'pem', type: 'spki' })
+          .toString(),
       };
       await reboot();
     }, 120_000);
 
     it('gives a client registered with ES384 an ES384 ID token that a stock JOSE library verifies', async () => {
       expect(await activeAlgorithms('token_signing')).toEqual(['ES384']);
-      const registered = await register({ id_token_signed_response_alg: 'ES384' });
+      const registered = await register({
+        id_token_signed_response_alg: 'ES384',
+      });
       expect(registered.statusCode, registered.body).toBe(201);
       const body = registered.json<{ client_id: string }>();
-      const row = await app().repositories.oauthClients.findByClientId(realmId, body.client_id);
+      const row = await app().repositories.oauthClients.findByClientId(
+        realmId,
+        body.client_id
+      );
       expect(row?.idTokenSignedResponseAlg).toBe('ES384');
 
       const client = await operatorClient('p384-relying-party', {
@@ -509,17 +586,22 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
       });
       const tokens = await codeFlow(client);
       const idToken = tokens.id_token;
-      if (idToken === undefined) throw new Error('the exchange issued no ID token');
+      if (idToken === undefined)
+        throw new Error('the exchange issued no ID token');
       expect(decodeProtectedHeader(idToken)).toEqual({
         alg: 'ES384',
         kid: (await publishedKey('ES384')).kid,
         typ: 'JWT',
       });
-      const { payload } = await jwtVerify(idToken, createLocalJWKSet(await jwks()), {
-        issuer: ISSUER,
-        audience: client.clientId,
-        algorithms: ['ES384'],
-      });
+      const { payload } = await jwtVerify(
+        idToken,
+        createLocalJWKSet(await jwks()),
+        {
+          issuer: ISSUER,
+          audience: client.clientId,
+          algorithms: ['ES384'],
+        }
+      );
       expect(payload.sub).toBe(userId);
     });
   });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { componentValidator, strictValidator } from '../testing/schema-validator';
+import {
+  componentValidator,
+  strictValidator,
+} from '../testing/schema-validator';
 import { ACCOUNT_API_PREFIX } from './identifiers';
 import { ACCOUNT_OPENAPI, buildAccountOpenApi } from './openapi';
 import { ACCOUNT_OPERATIONS } from './operations';
@@ -15,8 +18,14 @@ import { ACCOUNT_OPERATIONS } from './operations';
  */
 
 const document = ACCOUNT_OPENAPI as Record<string, unknown>;
-const components = document['components'] as Record<string, Record<string, unknown>>;
-const paths = document['paths'] as Record<string, Record<string, Record<string, unknown>>>;
+const components = document['components'] as Record<
+  string,
+  Record<string, unknown>
+>;
+const paths = document['paths'] as Record<
+  string,
+  Record<string, Record<string, unknown>>
+>;
 
 /** Every `$ref` value anywhere in `value`. */
 function refsOf(value: unknown, out: string[] = []): string[] {
@@ -52,7 +61,9 @@ describe('the account API OpenAPI document', () => {
   });
 
   it('is deterministic', () => {
-    expect(JSON.stringify(buildAccountOpenApi())).toBe(JSON.stringify(ACCOUNT_OPENAPI));
+    expect(JSON.stringify(buildAccountOpenApi())).toBe(
+      JSON.stringify(ACCOUNT_OPENAPI)
+    );
   });
 
   it('resolves every reference inside itself', () => {
@@ -72,9 +83,10 @@ describe('the account API OpenAPI document', () => {
     );
     for (const section of ['schemas', 'headers', 'examples']) {
       for (const name of Object.keys(components[section] ?? {})) {
-        expect(used.has(`#/components/${section}/${name}`), `${section}/${name} is used`).toBe(
-          true
-        );
+        expect(
+          used.has(`#/components/${section}/${name}`),
+          `${section}/${name} is used`
+        ).toBe(true);
       }
     }
   });
@@ -88,9 +100,9 @@ describe('the account API OpenAPI document', () => {
   });
 
   it('is refused by strict mode when a schema has a misspelt keyword', () => {
-    expect(() => strictValidator().compile({ type: 'string', maxLenght: 3 })).toThrow(
-      /unknown keyword/
-    );
+    expect(() =>
+      strictValidator().compile({ type: 'string', maxLenght: 3 })
+    ).toThrow(/unknown keyword/);
   });
 
   it('holds exactly the operations of the table, under the prefix', () => {
@@ -103,18 +115,23 @@ describe('the account API OpenAPI document', () => {
     }
     expect(found.sort()).toEqual(
       ACCOUNT_OPERATIONS.map(
-        (operation) => `${operation.method} ${ACCOUNT_API_PREFIX}${operation.path} ${operation.id}`
+        (operation) =>
+          `${operation.method} ${ACCOUNT_API_PREFIX}${operation.path} ${operation.id}`
       ).sort()
     );
   });
 
   it('gives every operation a unique account operationId, a summary, a description and one tag', () => {
-    const tags = (document['tags'] as Array<{ name: string }>).map((tag) => tag.name);
+    const tags = (document['tags'] as Array<{ name: string }>).map(
+      (tag) => tag.name
+    );
     const ids: string[] = [];
     for (const [path, item] of Object.entries(paths)) {
       for (const [method, operation] of Object.entries(item)) {
         const at = `${method.toUpperCase()} ${path}`;
-        expect(operation['operationId'], at).toMatch(/^account(?:\.[a-z][a-zA-Z]*)+$/);
+        expect(operation['operationId'], at).toMatch(
+          /^account(?:\.[a-z][a-zA-Z]*)+$/
+        );
         expect(operation['summary'], at).toEqual(expect.any(String));
         expect(operation['description'], at).toEqual(expect.any(String));
         expect(operation['tags'], at).toHaveLength(1);
@@ -127,9 +144,13 @@ describe('the account API OpenAPI document', () => {
 
   it('declares every path parameter its path names', () => {
     for (const [path, item] of Object.entries(paths)) {
-      const names = [...path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]).sort();
+      const names = [...path.matchAll(/\{([^}]+)\}/g)]
+        .map((match) => match[1])
+        .sort();
       for (const operation of Object.values(item)) {
-        const declared = ((operation['parameters'] ?? []) as Array<{ in: string; name: string }>)
+        const declared = (
+          (operation['parameters'] ?? []) as Array<{ in: string; name: string }>
+        )
           .filter((parameter) => parameter.in === 'path')
           .map((parameter) => parameter.name)
           .sort();

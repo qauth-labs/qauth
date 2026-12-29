@@ -34,9 +34,21 @@ const { privateKey, publicKey } = await crypto.subtle.generateKey(
   ['sign', 'verify']
 );
 const kid = crypto.randomUUID();
-const jwk = { ...(await crypto.subtle.exportKey('jwk', privateKey)), kid, alg: 'ES256' };
-const pub = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid, alg: 'ES256', use: 'sig' };
-await writeFile('svc-drift-check.jwk', JSON.stringify(jwk), { mode: 0o600, flag: 'wx' });
+const jwk = {
+  ...(await crypto.subtle.exportKey('jwk', privateKey)),
+  kid,
+  alg: 'ES256',
+};
+const pub = {
+  ...(await crypto.subtle.exportKey('jwk', publicKey)),
+  kid,
+  alg: 'ES256',
+  use: 'sig',
+};
+await writeFile('svc-drift-check.jwk', JSON.stringify(jwk), {
+  mode: 0o600,
+  flag: 'wx',
+});
 await writeFile('svc-drift-check.jwks.json', JSON.stringify({ keys: [pub] }));
 ```
 
@@ -77,7 +89,10 @@ const admin = createAdminClient({
   },
 });
 
-const { data } = await admin.clients.list({ path: { realmId }, query: { limit: 50 } });
+const { data } = await admin.clients.list({
+  path: { realmId },
+  query: { limit: 50 },
+});
 for (const client of data.items) console.log(client.client_id, client.name);
 ```
 
@@ -98,7 +113,8 @@ const { data: plan } = await admin.realms.imports.plan({
   body: { mode: 'dry-run', file, prune: true },
 });
 if (plan.changes.length > 0) {
-  for (const change of plan.changes) console.error(change.op, change.section, change.key);
+  for (const change of plan.changes)
+    console.error(change.op, change.section, change.key);
   process.exit(1); // the realm drifted from the committed file
 }
 ```
@@ -131,7 +147,10 @@ const outcome = await admin.clients.create(
 );
 if (outcome.kind === 'pendingApproval') {
   console.log(`Approve it at ${outcome.approval.approvalUrl}`);
-  await admin.waitForApproval(outcome.approval.id, { realmId, timeoutMs: 5 * 60_000 });
+  await admin.waitForApproval(outcome.approval.id, {
+    realmId,
+    timeoutMs: 5 * 60_000,
+  });
   const done = await outcome.retry(); // the same request, once, with the approval
 }
 ```

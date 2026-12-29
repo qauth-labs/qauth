@@ -48,7 +48,10 @@ async function notFoundAnswer(method: string, path: string): Promise<unknown> {
       ? {}
       : { headers: { 'content-type': 'application/json' }, body: '{}' }),
   });
-  const problem = await expectProblem(response, { status: 404, code: 'not_found' });
+  const problem = await expectProblem(response, {
+    status: 404,
+    code: 'not_found',
+  });
   const body: Record<string, unknown> = { ...problem };
   delete body['trace_id'];
   return JSON.parse(JSON.stringify(body).replaceAll(path, '<path>'));
@@ -70,17 +73,23 @@ describe('experimental items on a default deployment', () => {
     async (method, template) => {
       const path = concretePath(template);
       const answer = await notFoundAnswer(method, path);
-      const unknownRoute = await notFoundAnswer(method, `${path}/no-such-route/${randomUUID()}`);
+      const unknownRoute = await notFoundAnswer(
+        method,
+        `${path}/no-such-route/${randomUUID()}`
+      );
 
       expect(answer).toEqual(unknownRoute);
     }
   );
 
-  it.each(DISCOVERY_DOCUMENTS)('lists no member of an experimental item at %s', async (path) => {
-    const { body } = await getJsonObject(serverPath(baseUrl, path));
+  it.each(DISCOVERY_DOCUMENTS)(
+    'lists no member of an experimental item at %s',
+    async (path) => {
+      const { body } = await getJsonObject(serverPath(baseUrl, path));
 
-    for (const member of EXPERIMENTAL_DISCOVERY_MEMBERS) {
-      expect(Object.keys(body), member).not.toContain(member);
+      for (const member of EXPERIMENTAL_DISCOVERY_MEMBERS) {
+        expect(Object.keys(body), member).not.toContain(member);
+      }
     }
-  });
+  );
 });

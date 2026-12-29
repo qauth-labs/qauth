@@ -44,12 +44,19 @@ function exportedDeclarations(source: string): { name: string; doc: string }[] {
 describe('the AuthMethod contract is marked experimental', () => {
   const files = MODULE_DIRECTORIES.flatMap((directory) =>
     readdirSync(directory)
-      .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && file !== 'index.ts')
+      .filter(
+        (file) =>
+          file.endsWith('.ts') &&
+          !file.endsWith('.test.ts') &&
+          file !== 'index.ts'
+      )
       .map((file) => join(directory, file))
   );
 
   it('finds the modules it is asserting about', () => {
-    expect(files.map((file) => file.slice(file.lastIndexOf('src'))).sort()).toEqual([
+    expect(
+      files.map((file) => file.slice(file.lastIndexOf('src'))).sort()
+    ).toEqual([
       'src/lib/auth-method.ts',
       'src/lib/config-json-schema.ts',
       'src/lib/context.ts',
@@ -72,7 +79,9 @@ describe('the AuthMethod contract is marked experimental', () => {
     const unmarked: string[] = [];
     let declarations = 0;
     for (const file of files) {
-      for (const { name, doc } of exportedDeclarations(readFileSync(file, 'utf8'))) {
+      for (const { name, doc } of exportedDeclarations(
+        readFileSync(file, 'utf8')
+      )) {
         declarations += 1;
         if (!/@experimental\b/.test(doc)) unmarked.push(`${file}: ${name}`);
       }
@@ -83,6 +92,8 @@ describe('the AuthMethod contract is marked experimental', () => {
 
   it('in its version: a release candidate until QAuth 1.0.0', () => {
     expect(AUTH_METHOD_CONTRACT_VERSION).toMatch(/^1-rc\.\d+$/);
-    expect(AUTH_METHOD_CONTRACT).toBe(`qauth-auth-method/${AUTH_METHOD_CONTRACT_VERSION}`);
+    expect(AUTH_METHOD_CONTRACT).toBe(
+      `qauth-auth-method/${AUTH_METHOD_CONTRACT_VERSION}`
+    );
   });
 });

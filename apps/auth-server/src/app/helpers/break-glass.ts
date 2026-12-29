@@ -5,7 +5,10 @@ import { isKid } from '@qauth-labs/fastify-plugin-signer';
 import type { BREAK_GLASS_COMMAND_NAMES } from '@qauth-labs/shared-events';
 import type { FastifyInstance } from 'fastify';
 
-import { createAdminAccount, MAX_ADMIN_ENROLMENT_MINUTES } from './admin-administration';
+import {
+  createAdminAccount,
+  MAX_ADMIN_ENROLMENT_MINUTES,
+} from './admin-administration';
 import { BUILT_IN_ROLE_NAMES, type BuiltInRoleName } from './admin-roles';
 import { KEY_RETIRE_EFFECTS } from './key-retirement';
 import {
@@ -131,7 +134,8 @@ export const BREAK_GLASS_COMMANDS = Object.freeze({
       kid: Object.freeze({
         type: 'string',
         required: true,
-        description: 'The kid of the key to retire, as the realm’s JWKS lists it.',
+        description:
+          'The kid of the key to retire, as the realm’s JWKS lists it.',
       }),
       confirm: Object.freeze({
         type: 'boolean',
@@ -153,14 +157,16 @@ export const BREAK_GLASS_OPERATIONS = Object.freeze({
 } satisfies Record<BreakGlassCommandName, string>);
 
 /** The effects a run's audit row carries (ADR-019 Decision 7), by command. */
-const BREAK_GLASS_EFFECTS: Readonly<Record<BreakGlassCommandName, readonly string[]>> =
-  Object.freeze({
-    'enrol-admin': Object.freeze(['administration']),
-    'retire-key': KEY_RETIRE_EFFECTS,
-  });
+const BREAK_GLASS_EFFECTS: Readonly<
+  Record<BreakGlassCommandName, readonly string[]>
+> = Object.freeze({
+  'enrol-admin': Object.freeze(['administration']),
+  'retire-key': KEY_RETIRE_EFFECTS,
+});
 
 /** The event type that announces a run. */
-export const BREAK_GLASS_USED_EVENT = 'urn:qauth:event:admin.break_glass_used:v1-rc.0' as const;
+export const BREAK_GLASS_USED_EVENT =
+  'urn:qauth:event:admin.break_glass_used:v1-rc.0' as const;
 
 /** Exit codes. */
 export const BREAK_GLASS_EXIT = Object.freeze({
@@ -266,7 +272,8 @@ export function recordedArguments(
     const value = values[option];
     if (value === undefined) continue;
     recorded[option] = value;
-    if (definition.secret === true) annotations[`arguments.${option}`] = 'secret';
+    if (definition.secret === true)
+      annotations[`arguments.${option}`] = 'secret';
   }
   return Object.freeze({
     values: Object.freeze(recorded),
@@ -285,13 +292,20 @@ function isCommandName(name: string): name is BreakGlassCommandName {
  * one of the command's options is never taken as a value: a missing value
  * stays a usage error.
  */
-function joinedOptionValues(args: readonly string[], spec: BreakGlassCommandSpec): string[] {
+function joinedOptionValues(
+  args: readonly string[],
+  spec: BreakGlassCommandSpec
+): string[] {
   const options = Object.entries(spec.options);
   const takesValue = new Set(
-    options.filter(([, { type }]) => type === 'string').map(([option]) => `--${option}`)
+    options
+      .filter(([, { type }]) => type === 'string')
+      .map(([option]) => `--${option}`)
   );
   const namesOption = (arg: string) =>
-    options.some(([option]) => arg === `--${option}` || arg.startsWith(`--${option}=`));
+    options.some(
+      ([option]) => arg === `--${option}` || arg.startsWith(`--${option}=`)
+    );
   const joined: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -313,9 +327,17 @@ function joinedOptionValues(args: readonly string[], spec: BreakGlassCommandSpec
  * @throws BreakGlassUsageError for an unknown command or option, a
  *   positional argument, a missing or malformed option
  */
-export function parseBreakGlassArguments(argv: readonly string[]): BreakGlassCommand | 'help' {
+export function parseBreakGlassArguments(
+  argv: readonly string[]
+): BreakGlassCommand | 'help' {
   const [name, ...rest] = argv;
-  if (name === undefined || name === 'help' || name === '--help' || name === '-h') return 'help';
+  if (
+    name === undefined ||
+    name === 'help' ||
+    name === '--help' ||
+    name === '-h'
+  )
+    return 'help';
   if (!isCommandName(name)) {
     throw new BreakGlassUsageError(
       `'${name}' is not a break-glass command: the commands are ${Object.keys(BREAK_GLASS_COMMANDS).join(' and ')}.`
@@ -327,27 +349,40 @@ export function parseBreakGlassArguments(argv: readonly string[]): BreakGlassCom
     values = parseArgs({
       args: joinedOptionValues(rest, spec),
       options: Object.fromEntries(
-        Object.entries(spec.options).map(([option, { type }]) => [option, { type }])
+        Object.entries(spec.options).map(([option, { type }]) => [
+          option,
+          { type },
+        ])
       ),
       strict: true,
       allowPositionals: false,
     }).values as Record<string, string | boolean | undefined>;
   } catch (error) {
-    throw new BreakGlassUsageError(error instanceof Error ? error.message : String(error));
+    throw new BreakGlassUsageError(
+      error instanceof Error ? error.message : String(error)
+    );
   }
   for (const [option, definition] of Object.entries(spec.options)) {
     if (definition.required && values[option] === undefined) {
-      throw new BreakGlassUsageError(`--${option} is required: ${definition.description}`);
+      throw new BreakGlassUsageError(
+        `--${option} is required: ${definition.description}`
+      );
     }
   }
   const realmName = values['realm'];
-  if (typeof realmName !== 'string' || realmName.length === 0 || realmName.length > 255) {
+  if (
+    typeof realmName !== 'string' ||
+    realmName.length === 0 ||
+    realmName.length > 255
+  ) {
     throw new BreakGlassUsageError('--realm is a realm name.');
   }
   const recorded = recordedArguments(spec, values);
 
   if (name === 'enrol-admin') {
-    const role = BUILT_IN_ROLE_NAMES.find((builtIn) => builtIn === values['role']);
+    const role = BUILT_IN_ROLE_NAMES.find(
+      (builtIn) => builtIn === values['role']
+    );
     if (role === undefined) {
       throw new BreakGlassUsageError(
         `--role is a built-in admin role: ${BUILT_IN_ROLE_NAMES.join(', ')}.`
@@ -356,7 +391,9 @@ export function parseBreakGlassArguments(argv: readonly string[]): BreakGlassCom
     const expiresIn = values['expires-in'];
     let minutes = DEFAULT_ENROLMENT_MINUTES;
     if (expiresIn !== undefined) {
-      minutes = /^[1-9][0-9]{0,3}$/.test(String(expiresIn)) ? Number(expiresIn) : Number.NaN;
+      minutes = /^[1-9][0-9]{0,3}$/.test(String(expiresIn))
+        ? Number(expiresIn)
+        : Number.NaN;
       if (!(minutes >= 1 && minutes <= MAX_ENROLMENT_MINUTES)) {
         throw new BreakGlassUsageError(
           `--expires-in is a whole number of minutes, 1 to ${MAX_ENROLMENT_MINUTES}.`
@@ -375,7 +412,9 @@ export function parseBreakGlassArguments(argv: readonly string[]): BreakGlassCom
 
   const kid = values['kid'];
   if (typeof kid !== 'string' || !isKid(kid)) {
-    throw new BreakGlassUsageError('--kid is the kid of the key, as the JWKS lists it.');
+    throw new BreakGlassUsageError(
+      '--kid is the kid of the key, as the JWKS lists it.'
+    );
   }
   if (values['confirm'] !== true) {
     throw new BreakGlassUsageError(
@@ -421,7 +460,9 @@ type AdminAuditEntry = Parameters<
 >[1];
 
 /** A JSON object, as a diff holds it. */
-type JsonObject = NonNullable<NonNullable<AdminAuditEntry['diff']>['change']['after']>;
+type JsonObject = NonNullable<
+  NonNullable<AdminAuditEntry['diff']>['change']['after']
+>;
 
 /**
  * The admin audit row of a run, written before the change: who ran which
@@ -464,7 +505,10 @@ export function breakGlassAuditEntry(
         },
       },
       annotations: Object.fromEntries(
-        Object.entries(command.arguments.annotations).map(([path, mark]) => [`run.${path}`, mark])
+        Object.entries(command.arguments.annotations).map(([path, mark]) => [
+          `run.${path}`,
+          mark,
+        ])
       ),
     },
     approvals: [],
@@ -514,13 +558,21 @@ export async function recordBreakGlassRun(
 
 /** What `enrol-admin` reads and writes. */
 export interface EnrolAdminDependencies extends BreakGlassRecordDependencies {
-  readonly transaction: <T>(work: (tx: AuditTransaction) => Promise<T>) => Promise<T>;
-  readonly realms: Pick<FastifyInstance['repositories']['realms'], 'findByName'>;
+  readonly transaction: <T>(
+    work: (tx: AuditTransaction) => Promise<T>
+  ) => Promise<T>;
+  readonly realms: Pick<
+    FastifyInstance['repositories']['realms'],
+    'findByName'
+  >;
   readonly adminEnrolments: Pick<
     FastifyInstance['repositories']['adminEnrolments'],
     'newAccountId' | 'issue'
   >;
-  readonly adminGrants: Pick<FastifyInstance['repositories']['adminGrants'], 'create'>;
+  readonly adminGrants: Pick<
+    FastifyInstance['repositories']['adminGrants'],
+    'create'
+  >;
   /** The clock, in epoch ms. */
   readonly now: () => number;
 }
@@ -562,12 +614,16 @@ export class EnrolAdminRefusedError extends Error {
  */
 export async function enrolAdmin(
   deps: EnrolAdminDependencies,
-  run: BreakGlassRun & { readonly command: Extract<BreakGlassCommand, { name: 'enrol-admin' }> }
+  run: BreakGlassRun & {
+    readonly command: Extract<BreakGlassCommand, { name: 'enrol-admin' }>;
+  }
 ): Promise<EnrolledAdmin> {
   const { command } = run;
   const realm = await deps.realms.findByName(command.realmName);
   if (realm === undefined) {
-    throw new EnrolAdminRefusedError(`no realm is named '${command.realmName}'`);
+    throw new EnrolAdminRefusedError(
+      `no realm is named '${command.realmName}'`
+    );
   }
   if (!realm.enabled) {
     throw new EnrolAdminRefusedError(`the realm '${realm.name}' is disabled`);
@@ -692,7 +748,12 @@ export async function runBreakGlass(
             tx,
             run,
             use.realmId,
-            { retirement: { kid: use.kid, operationDigest: use.operationDigest.toString('hex') } },
+            {
+              retirement: {
+                kid: use.kid,
+                operationDigest: use.operationDigest.toString('hex'),
+              },
+            },
             use.operationDigest
           ),
       }
@@ -704,7 +765,9 @@ export async function runBreakGlass(
     enrolled = await enrolAdmin(deps.enrolment(), { ...run, command });
   } catch (error) {
     const reason =
-      error instanceof EnrolAdminRefusedError ? error.message : describeKeysRetireError(error);
+      error instanceof EnrolAdminRefusedError
+        ? error.message
+        : describeKeysRetireError(error);
     deps.err(`break-glass enrol-admin: ${reason}. Nothing was changed.`);
     return BREAK_GLASS_EXIT.failed;
   }

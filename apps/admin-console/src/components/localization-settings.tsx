@@ -119,9 +119,15 @@ export function overrideProblem(
   key: string,
   value: unknown
 ): string | undefined {
-  if (!OVERRIDABLE.has(key)) return t('admin.localization.unknown-key', { key });
-  if (typeof value !== 'string' || value.trim() === '') return t('admin.localization.empty');
-  if (value.length > OVERRIDE_TEXT_MAX || value !== value.trim() || FORBIDDEN_TEXT.test(value)) {
+  if (!OVERRIDABLE.has(key))
+    return t('admin.localization.unknown-key', { key });
+  if (typeof value !== 'string' || value.trim() === '')
+    return t('admin.localization.empty');
+  if (
+    value.length > OVERRIDE_TEXT_MAX ||
+    value !== value.trim() ||
+    FORBIDDEN_TEXT.test(value)
+  ) {
     return t('admin.localization.line', { max: OVERRIDE_TEXT_MAX });
   }
   const message = SOURCE_CATALOG[key as keyof typeof SOURCE_CATALOG].message;
@@ -131,14 +137,20 @@ export function overrideProblem(
   const own = messageArguments(value);
   const missing = [
     ...[...catalog].filter((name) => !own.has(name)).map((name) => `{${name}}`),
-    ...[...tags].filter((name) => !ownTags.has(name)).map((name) => `<${name}>`),
+    ...[...tags]
+      .filter((name) => !ownTags.has(name))
+      .map((name) => `<${name}>`),
   ];
   if (missing.length > 0) {
-    return t('admin.localization.missing', { placeholders: missing.join(', ') });
+    return t('admin.localization.missing', {
+      placeholders: missing.join(', '),
+    });
   }
   const extra = [
     ...[...own].filter((name) => !catalog.has(name)).map((name) => `{${name}}`),
-    ...[...ownTags].filter((name) => !tags.has(name)).map((name) => `<${name}>`),
+    ...[...ownTags]
+      .filter((name) => !tags.has(name))
+      .map((name) => `<${name}>`),
   ];
   if (extra.length > 0) {
     return t('admin.localization.extra', { placeholders: extra.join(', ') });
@@ -163,7 +175,8 @@ function overridesCheck(t: Translator['t']): PolicyCheck {
         return t('admin.localization.too-many', { max: OVERRIDE_MAX_MESSAGES });
       }
       for (const [key, text] of Object.entries(messages)) {
-        if (overrideProblem(t, key, text) !== undefined) return t('admin.localization.invalid');
+        if (overrideProblem(t, key, text) !== undefined)
+          return t('admin.localization.invalid');
       }
     }
     return undefined;
@@ -173,7 +186,9 @@ function overridesCheck(t: Translator['t']): PolicyCheck {
 /** The localization screen. */
 export function LocalizationScreen({ data, view }: PolicyScreenProps) {
   const { t } = useTranslator();
-  const labels = { 'localization.overrides': t('admin.localization.overrides') };
+  const labels = {
+    'localization.overrides': t('admin.localization.overrides'),
+  };
   const editor = usePolicyEditor({
     csrf: view.csrf,
     realmId: data.realm.id,
@@ -252,12 +267,17 @@ function OverridesControl({
       return;
     }
     if (Object.keys(messages).length >= OVERRIDE_MAX_MESSAGES) {
-      setAddError(t('admin.localization.too-many', { max: OVERRIDE_MAX_MESSAGES }));
+      setAddError(
+        t('admin.localization.too-many', { max: OVERRIDE_MAX_MESSAGES })
+      );
       return;
     }
     setAddError(undefined);
     setAdding('');
-    write({ ...messages, [key]: SOURCE_CATALOG[key as keyof typeof SOURCE_CATALOG].message });
+    write({
+      ...messages,
+      [key]: SOURCE_CATALOG[key as keyof typeof SOURCE_CATALOG].message,
+    });
   };
 
   return (
@@ -275,7 +295,9 @@ function OverridesControl({
         nameOf={languageName}
       />
       {Object.keys(messages).length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t('admin.localization.none')}</p>
+        <p className="text-muted-foreground text-sm">
+          {t('admin.localization.none')}
+        </p>
       ) : (
         <ul className="flex flex-col gap-4">
           {Object.entries(messages).map(([key, text]) => {
@@ -289,11 +311,17 @@ function OverridesControl({
                 data-override={key}
                 className="border-border flex flex-col gap-1.5 border-s-2 ps-3"
               >
-                <label htmlFor={`${id}-${key}`} className="text-foreground text-sm font-medium">
+                <label
+                  htmlFor={`${id}-${key}`}
+                  className="text-foreground text-sm font-medium"
+                >
                   <code className="font-mono wrap-anywhere">{key}</code>
                 </label>
                 {catalog === null ? null : (
-                  <p id={`${id}-${key}-catalog`} className="text-muted-foreground text-sm">
+                  <p
+                    id={`${id}-${key}-catalog`}
+                    className="text-muted-foreground text-sm"
+                  >
                     {t('admin.localization.catalog', { original: catalog })}
                   </p>
                 )}
@@ -310,11 +338,16 @@ function OverridesControl({
                   ]
                     .filter(Boolean)
                     .join(' ')}
-                  onChange={(event) => write({ ...messages, [key]: event.target.value })}
+                  onChange={(event) =>
+                    write({ ...messages, [key]: event.target.value })
+                  }
                   className={FIELD_CLASS}
                 />
                 {problem === undefined ? null : (
-                  <p id={`${id}-${key}-problem`} className="text-destructive text-sm">
+                  <p
+                    id={`${id}-${key}-problem`}
+                    className="text-destructive text-sm"
+                  >
                     {problem}
                   </p>
                 )}
@@ -339,7 +372,10 @@ function OverridesControl({
         </ul>
       )}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-add`} className="text-foreground text-sm font-medium">
+        <label
+          htmlFor={`${id}-add`}
+          className="text-foreground text-sm font-medium"
+        >
           {t('admin.localization.add-label')}
         </label>
         <div className="flex flex-wrap items-center gap-2">
@@ -351,7 +387,9 @@ function OverridesControl({
             spellCheck={false}
             value={adding}
             aria-invalid={addError === undefined ? undefined : true}
-            aria-describedby={addError === undefined ? undefined : `${id}-add-error`}
+            aria-describedby={
+              addError === undefined ? undefined : `${id}-add-error`
+            }
             onChange={(event) => {
               setAdding(event.target.value);
               setAddError(undefined);
@@ -359,11 +397,18 @@ function OverridesControl({
             className={FIELD_CLASS}
           />
           <datalist id={`${id}-keys`}>
-            {OVERRIDE_KEYS.filter((key) => !Object.hasOwn(messages, key)).map((key) => (
-              <option key={key} value={key} />
-            ))}
+            {OVERRIDE_KEYS.filter((key) => !Object.hasOwn(messages, key)).map(
+              (key) => (
+                <option key={key} value={key} />
+              )
+            )}
           </datalist>
-          <Button type="button" variant="outline" disabled={adding.trim() === ''} onClick={add}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={adding.trim() === ''}
+            onClick={add}
+          >
             {t('admin.localization.add')}
           </Button>
         </div>

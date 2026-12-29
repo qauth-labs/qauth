@@ -102,5 +102,7 @@ export async function importRs256PublicKey(pem: string): Promise<KeyLike> {
  * @returns SPKI PEM of the corresponding public key.
  */
 export function derivePublicKeyPemFromPrivate(privatePem: string): string {
-  return createPublicKey(privatePem).export({ type: 'spki', format: 'pem' }).toString();
+  return createPublicKey(privatePem)
+    .export({ type: 'spki', format: 'pem' })
+    .toString();
 }

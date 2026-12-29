@@ -533,7 +533,10 @@ export {
 // files are served only while the RP ID is the realm host; and the enrolment
 // helper writes a verified registration under the provider's type. All of it
 // lives in `apps/auth-server`, which reaches the rules only through here.
-export type { ResolvedRelyingPartyId, WebAuthnEnrolment } from '@qauth-labs/server-federation';
+export type {
+  ResolvedRelyingPartyId,
+  WebAuthnEnrolment,
+} from '@qauth-labs/server-federation';
 export {
   assertRelyingPartyIdUnlockedOrSame,
   RelyingPartyIdError,

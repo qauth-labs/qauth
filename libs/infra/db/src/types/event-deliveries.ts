@@ -27,7 +27,10 @@ export interface EventDeliveryDestination {
    * `subject.id`). Absent: any subject, or none. An empty list matches none,
    * and an event without a subject never matches a list.
    */
-  readonly subjects?: ReadonlyArray<{ readonly type: string; readonly id: string }>;
+  readonly subjects?: ReadonlyArray<{
+    readonly type: string;
+    readonly id: string;
+  }>;
   /**
    * How the filters read single event types, by type, where they do not read
    * them as above (the SSF route, #540).
@@ -216,7 +219,10 @@ export interface EventDeliveryAttemptDetails {
  * delivery history (#538).
  */
 export type EventDeliveryAttemptRecord =
-  | ({ readonly result: 'delivered'; readonly statusCode?: number } & EventDeliveryAttemptDetails)
+  | ({
+      readonly result: 'delivered';
+      readonly statusCode?: number;
+    } & EventDeliveryAttemptDetails)
   | ({
       readonly result: 'retry';
       /** When the next attempt is due, in epoch milliseconds. */
@@ -265,7 +271,10 @@ export interface EventDeliveriesRepository {
   fanOut(request: EventFanOutRequest): Promise<EventFanOutResult>;
 
   /** The destinations of these kinds with at least one delivery due at `now`. */
-  dueDestinations(kinds: readonly string[], now: number): Promise<DueEventDestination[]>;
+  dueDestinations(
+    kinds: readonly string[],
+    now: number
+  ): Promise<DueEventDestination[]>;
 
   /**
    * Claim due rows, earliest due first within each destination, skipping the
@@ -296,7 +305,10 @@ export interface EventDeliveriesRepository {
    *
    * @returns how many rows were given back
    */
-  release(claims: readonly EventDeliveryClaimRef[], now: number): Promise<number>;
+  release(
+    claims: readonly EventDeliveryClaimRef[],
+    now: number
+  ): Promise<number>;
 
   /**
    * The lowest position of a realm's stream that every destination has

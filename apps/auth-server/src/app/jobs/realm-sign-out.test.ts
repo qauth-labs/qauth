@@ -7,7 +7,10 @@ vi.mock('../helpers/realm-sign-out', async (importOriginal) => ({
   runRealmSignOut,
 }));
 
-import { REALM_SIGN_OUT_IDLE_MS, type RealmSignOutServer } from '../helpers/realm-sign-out';
+import {
+  REALM_SIGN_OUT_IDLE_MS,
+  type RealmSignOutServer,
+} from '../helpers/realm-sign-out';
 import {
   createRealmSignOutJob,
   REALM_SIGN_OUT_INTERVAL_MS,
@@ -19,11 +22,18 @@ const REALM = '0190f0a0-0000-7000-8000-0000000000aa';
 
 function context(signal = new AbortController().signal) {
   const log = { info: vi.fn(), error: vi.fn() };
-  return { signal, now: () => 0, log: log as unknown as FastifyBaseLogger, error: log.error };
+  return {
+    signal,
+    now: () => 0,
+    log: log as unknown as FastifyBaseLogger,
+    error: log.error,
+  };
 }
 
 function job(...idle: string[]) {
-  const takeOverIdle = vi.fn(async () => idle.map((id) => ({ realmId: REALM, id })));
+  const takeOverIdle = vi.fn(async () =>
+    idle.map((id) => ({ realmId: REALM, id }))
+  );
   const server = {
     repositories: { realmSessionRevocations: { takeOverIdle } },
   } as unknown as RealmSignOutServer;
@@ -58,7 +68,9 @@ describe('realm-sign-out (#1510)', () => {
       REALM_SIGN_OUT_IDLE_MS,
       REALM_SIGN_OUT_TAKE_OVER
     );
-    expect(runRealmSignOut.mock.calls.map(([server, target]) => [server, target])).toEqual([
+    expect(
+      runRealmSignOut.mock.calls.map(([server, target]) => [server, target])
+    ).toEqual([
       [world.server, { realmId: REALM, id: 'one' }],
       [world.server, { realmId: REALM, id: 'two' }],
     ]);
@@ -69,7 +81,9 @@ describe('realm-sign-out (#1510)', () => {
     runRealmSignOut.mockRejectedValueOnce(new Error('no connection'));
     const ctx = context();
 
-    await expect(world.job.run(ctx)).rejects.toThrow('1 realm-wide sign-out(s) failed');
+    await expect(world.job.run(ctx)).rejects.toThrow(
+      '1 realm-wide sign-out(s) failed'
+    );
 
     expect(runRealmSignOut).toHaveBeenCalledTimes(2);
     expect(ctx.error).toHaveBeenCalledOnce();
@@ -78,14 +92,18 @@ describe('realm-sign-out (#1510)', () => {
   it('stops at its signal, between two sign-outs and between two batches', async () => {
     const world = job('one', 'two');
     const controller = new AbortController();
-    runRealmSignOut.mockImplementationOnce(async (_server, _target, options) => {
-      expect(options.stopping()).toBe(false);
-      controller.abort(new Error('shutdown'));
-      expect(options.stopping()).toBe(true);
-      return false;
-    });
+    runRealmSignOut.mockImplementationOnce(
+      async (_server, _target, options) => {
+        expect(options.stopping()).toBe(false);
+        controller.abort(new Error('shutdown'));
+        expect(options.stopping()).toBe(true);
+        return false;
+      }
+    );
 
-    await expect(world.job.run(context(controller.signal))).rejects.toThrow('shutdown');
+    await expect(world.job.run(context(controller.signal))).rejects.toThrow(
+      'shutdown'
+    );
 
     expect(runRealmSignOut).toHaveBeenCalledOnce();
   });

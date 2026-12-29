@@ -34,7 +34,9 @@ describe('Attack Potential Resistance (OID4VCI Appendix D §D.2, #308)', () => {
     // makes the omission loud: a new strongest grade with no edit here leaves
     // every `requiresKeyStorage: 'hardware'` entry reading against the old one.
     expect(HIGHEST_ATTACK_POTENTIAL_RESISTANCE).toBe(
-      ATTACK_POTENTIAL_RESISTANCE_ORDER[ATTACK_POTENTIAL_RESISTANCE_ORDER.length - 1]
+      ATTACK_POTENTIAL_RESISTANCE_ORDER[
+        ATTACK_POTENTIAL_RESISTANCE_ORDER.length - 1
+      ]
     );
   });
 
@@ -43,10 +45,14 @@ describe('Attack Potential Resistance (OID4VCI Appendix D §D.2, #308)', () => {
       expect(rankAttackPotentialResistance('iso_18045_high')).toBeGreaterThan(
         rankAttackPotentialResistance('iso_18045_moderate') as number
       );
-      expect(rankAttackPotentialResistance('iso_18045_moderate')).toBeGreaterThan(
+      expect(
+        rankAttackPotentialResistance('iso_18045_moderate')
+      ).toBeGreaterThan(
         rankAttackPotentialResistance('iso_18045_enhanced-basic') as number
       );
-      expect(rankAttackPotentialResistance('iso_18045_enhanced-basic')).toBeGreaterThan(
+      expect(
+        rankAttackPotentialResistance('iso_18045_enhanced-basic')
+      ).toBeGreaterThan(
         rankAttackPotentialResistance('iso_18045_basic') as number
       );
     });
@@ -70,13 +76,21 @@ describe('Attack Potential Resistance (OID4VCI Appendix D §D.2, #308)', () => {
 
   describe('meetsAttackPotential — fail-closed on every uncertainty', () => {
     it('accepts an equal level and a stronger one', () => {
-      expect(meetsAttackPotential('iso_18045_high', 'iso_18045_high')).toBe(true);
-      expect(meetsAttackPotential('iso_18045_high', 'iso_18045_moderate')).toBe(true);
+      expect(meetsAttackPotential('iso_18045_high', 'iso_18045_high')).toBe(
+        true
+      );
+      expect(meetsAttackPotential('iso_18045_high', 'iso_18045_moderate')).toBe(
+        true
+      );
     });
 
     it('refuses a weaker level', () => {
-      expect(meetsAttackPotential('iso_18045_moderate', 'iso_18045_high')).toBe(false);
-      expect(meetsAttackPotential('iso_18045_basic', 'iso_18045_enhanced-basic')).toBe(false);
+      expect(meetsAttackPotential('iso_18045_moderate', 'iso_18045_high')).toBe(
+        false
+      );
+      expect(
+        meetsAttackPotential('iso_18045_basic', 'iso_18045_enhanced-basic')
+      ).toBe(false);
     });
 
     it('refuses an absent level', () => {
@@ -84,7 +98,9 @@ describe('Attack Potential Resistance (OID4VCI Appendix D §D.2, #308)', () => {
     });
 
     it('refuses an unrecognised level rather than treating it as the weakest known', () => {
-      expect(meetsAttackPotential('iso_18045_ultra', 'iso_18045_basic')).toBe(false);
+      expect(meetsAttackPotential('iso_18045_ultra', 'iso_18045_basic')).toBe(
+        false
+      );
     });
 
     it('refuses EVERYTHING when the floor itself is unrecognised', () => {
@@ -92,32 +108,38 @@ describe('Attack Potential Resistance (OID4VCI Appendix D §D.2, #308)', () => {
       // an unreadable floor and this returned `true`, the typo would silently
       // DISABLE the check it was added to impose — the failure mode a
       // fail-closed comparison exists to prevent.
-      expect(meetsAttackPotential('iso_18045_high', 'iso_18045_hihg')).toBe(false);
+      expect(meetsAttackPotential('iso_18045_high', 'iso_18045_hihg')).toBe(
+        false
+      );
       expect(meetsAttackPotential('iso_18045_high', undefined)).toBe(false);
     });
   });
 
   describe('reduceAttackPotentialClaim — a list resists its WEAKEST member', () => {
     it('reads a single-level claim', () => {
-      expect(reduceAttackPotentialClaim(['iso_18045_high'])).toBe('iso_18045_high');
+      expect(reduceAttackPotentialClaim(['iso_18045_high'])).toBe(
+        'iso_18045_high'
+      );
     });
 
     it('takes the weakest of several, never the strongest', () => {
       // Taking the maximum would let any wallet clear any floor by appending
       // `iso_18045_high` to a list that also describes a basic-resistance path.
-      expect(reduceAttackPotentialClaim(['iso_18045_high', 'iso_18045_basic'])).toBe(
-        'iso_18045_basic'
-      );
-      expect(reduceAttackPotentialClaim(['iso_18045_basic', 'iso_18045_high'])).toBe(
-        'iso_18045_basic'
-      );
+      expect(
+        reduceAttackPotentialClaim(['iso_18045_high', 'iso_18045_basic'])
+      ).toBe('iso_18045_basic');
+      expect(
+        reduceAttackPotentialClaim(['iso_18045_basic', 'iso_18045_high'])
+      ).toBe('iso_18045_basic');
     });
 
     it('is poisoned by a single unrecognised entry', () => {
       // The unknown entry may describe a weaker path, and this verifier cannot
       // tell. Reading past it would mean reporting a level the claim does not
       // support.
-      expect(reduceAttackPotentialClaim(['iso_18045_high', 'iso_18045_ultra'])).toBeUndefined();
+      expect(
+        reduceAttackPotentialClaim(['iso_18045_high', 'iso_18045_ultra'])
+      ).toBeUndefined();
     });
 
     it.each([

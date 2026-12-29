@@ -48,9 +48,13 @@ describe('migration 0086 (protected_resources.access_token_signing_alg)', () => 
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0085', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0085_oauth_clients_not_valid_before');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0085_oauth_clients_not_valid_before'
+    );
   });
 
   it('adds one nullable column with no default and its CHECK, and writes no row', () => {

@@ -34,10 +34,15 @@ import { currentRequest } from './request-context';
  */
 
 /** The operations of the scope catalog screens: whether each is a security operation is the admin API document's word. */
-export const SCOPES_OPERATIONS = ['scopes.create', 'scopes.update', 'scopes.delete'] as const;
+export const SCOPES_OPERATIONS = [
+  'scopes.create',
+  'scopes.update',
+  'scopes.delete',
+] as const;
 
 /** A UUID, as the admin API names a scope. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The most pages of clients the client picker reads: 1,000 clients. */
 const CLIENT_PAGES = 5;
@@ -45,7 +50,11 @@ const CLIENT_PAGES = 5;
 /** What a change on the scope catalog screens did, as a page loaded after it says (`?done=`). */
 export type ScopesDone = 'created' | 'updated' | 'deleted';
 
-const SCOPES_DONE: ReadonlySet<string> = new Set<ScopesDone>(['created', 'updated', 'deleted']);
+const SCOPES_DONE: ReadonlySet<string> = new Set<ScopesDone>([
+  'created',
+  'updated',
+  'deleted',
+]);
 
 /** The tabs of a scope's page, in their order. */
 export const SCOPE_TABS = ['settings', 'mappers'] as const;
@@ -55,7 +64,9 @@ export type ScopeTab = (typeof SCOPE_TABS)[number];
 /** The tab `?tab=` names, Settings by default. */
 export function scopeTabOf(url: URL | undefined): ScopeTab {
   const tab = url?.searchParams.get('tab');
-  return tab !== null && tab !== undefined && (SCOPE_TABS as readonly string[]).includes(tab)
+  return tab !== null &&
+    tab !== undefined &&
+    (SCOPE_TABS as readonly string[]).includes(tab)
     ? (tab as ScopeTab)
     : 'settings';
 }
@@ -64,13 +75,21 @@ export function scopeTabOf(url: URL | undefined): ScopeTab {
  * Who registered a client, and so who chose its name: an operator, a developer, the client itself
  * (RFC 7591), its Client ID Metadata Document, or nobody on record.
  */
-export type ClientOrigin = 'operator' | 'developer' | 'self' | 'document' | 'none';
+export type ClientOrigin =
+  | 'operator'
+  | 'developer'
+  | 'self'
+  | 'document'
+  | 'none';
 
 /** Who registered `client`, as its own page says it. */
 export function clientOriginOf(
   client: Pick<
     AdminSchemas.AdminClient,
-    'developerId' | 'metadataDocument' | 'dynamicallyRegistered' | 'provisionedByOperator'
+    | 'developerId'
+    | 'metadataDocument'
+    | 'dynamicallyRegistered'
+    | 'provisionedByOperator'
   >
 ): ClientOrigin {
   if (client.developerId !== null) return 'developer';
@@ -138,7 +157,9 @@ export type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
 
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(value: string | null | undefined): string | undefined {
-  return value !== null && value !== undefined && /^[\x21-\x7e]{1,512}$/.test(value)
+  return value !== null &&
+    value !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(value)
     ? value
     : undefined;
 }
@@ -146,13 +167,18 @@ function cursorOf(value: string | null | undefined): string | undefined {
 /** What `?done=` says, or `null`. */
 function doneOf(url: URL | undefined): ScopesDone | null {
   const done = url?.searchParams.get('done');
-  return done !== null && done !== undefined && SCOPES_DONE.has(done) ? (done as ScopesDone) : null;
+  return done !== null && done !== undefined && SCOPES_DONE.has(done)
+    ? (done as ScopesDone)
+    : null;
 }
 
 /** The clients an operator registered before the rest, each part in the order it came. */
 function operatorsFirst(clients: readonly ClientChoice[]): ClientChoice[] {
   const byOperator = (client: ClientChoice) => client.origin === 'operator';
-  return [...clients.filter(byOperator), ...clients.filter((client) => !byOperator(client))];
+  return [
+    ...clients.filter(byOperator),
+    ...clients.filter((client) => !byOperator(client)),
+  ];
 }
 
 /**
@@ -160,14 +186,20 @@ function operatorsFirst(clients: readonly ClientChoice[]): ClientChoice[] {
  * client picker; `null` when the admin API refuses them or fails: the picker then takes a typed
  * client_id alone.
  */
-export async function clientChoices(admin: Admin, realmId: string): Promise<ClientChoices | null> {
+export async function clientChoices(
+  admin: Admin,
+  realmId: string
+): Promise<ClientChoices | null> {
   try {
     const clients: ClientChoice[] = [];
     let cursor: string | undefined;
     for (let read = 0; read < CLIENT_PAGES; read += 1) {
       const page = await admin.clients.list({
         path: { realmId },
-        query: { limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
+        query: {
+          limit: LIST_LIMIT,
+          ...(cursor === undefined ? {} : { cursor }),
+        },
       });
       clients.push(
         ...page.data.items.map((client) => ({
@@ -176,13 +208,15 @@ export async function clientChoices(admin: Admin, realmId: string): Promise<Clie
           origin: clientOriginOf(client),
         }))
       );
-      if (page.data.nextCursor === null) return { clients: operatorsFirst(clients), more: false };
+      if (page.data.nextCursor === null)
+        return { clients: operatorsFirst(clients), more: false };
       cursor = page.data.nextCursor;
     }
     return { clients: operatorsFirst(clients), more: true };
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
-    if (!isRealmRefused(error)) logged(error, 'the console could not read the clients');
+    if (!isRealmRefused(error))
+      logged(error, 'the console could not read the clients');
     return null;
   }
 }
@@ -198,7 +232,10 @@ export async function loadScopes(): Promise<ScopesView> {
     const [page, clients] = await Promise.all([
       admin.scopes.list({
         path: { realmId },
-        query: { limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
+        query: {
+          limit: LIST_LIMIT,
+          ...(cursor === undefined ? {} : { cursor }),
+        },
       }),
       clientChoices(admin, realmId),
     ]);
@@ -229,14 +266,23 @@ export async function loadScope(scopeId: string): Promise<ScopeView> {
   const { url } = currentRequest();
   const realmId = view.selected.id;
   try {
-    const answer = await admin.scopes.get({ path: { realmId, scopeId: scopeId.toLowerCase() } });
+    const answer = await admin.scopes.get({
+      path: { realmId, scopeId: scopeId.toLowerCase() },
+    });
     const tab = scopeTabOf(url);
     // A system scope stays open to any client: its page offers no client picker.
     const clients =
-      tab !== 'settings' || answer.data.system ? null : await clientChoices(admin, realmId);
+      tab !== 'settings' || answer.data.system
+        ? null
+        : await clientChoices(admin, realmId);
     const mappers =
       tab === 'mappers'
-        ? await loadMappersPanel(admin, realmId, { scope: answer.data.scope }, url)
+        ? await loadMappersPanel(
+            admin,
+            realmId,
+            { scope: answer.data.scope },
+            url
+          )
         : null;
     const done = doneOf(url);
     return {
@@ -252,7 +298,8 @@ export async function loadScope(scopeId: string): Promise<ScopeView> {
     };
   } catch (error) {
     // The realm selector offers only realms the admin reaches: a 404 here is the scope's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the scope');
   }
 }

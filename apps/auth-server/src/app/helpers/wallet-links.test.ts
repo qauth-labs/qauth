@@ -1,7 +1,9 @@
 import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { removeAccountCredential } = vi.hoisted(() => ({ removeAccountCredential: vi.fn() }));
+const { removeAccountCredential } = vi.hoisted(() => ({
+  removeAccountCredential: vi.fn(),
+}));
 vi.mock('./credential-removal', () => ({
   ownerCredentialStore: () => 'store',
   removeAccountCredential,
@@ -9,7 +11,11 @@ vi.mock('./credential-removal', () => ({
 
 import { testRealm } from '../../testing/request-realm';
 import type { EngineMailer } from './engine-mail';
-import { linkedWalletOf, pageLinkedWallets, unlinkWallet } from './wallet-links';
+import {
+  linkedWalletOf,
+  pageLinkedWallets,
+  unlinkWallet,
+} from './wallet-links';
 
 /** The account's wallets (#1507): what the list says of one, its order and its removal. */
 
@@ -27,7 +33,11 @@ const data = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-const row = (id: string, createdAt: number, extra: Record<string, unknown> = {}) => ({
+const row = (
+  id: string,
+  createdAt: number,
+  extra: Record<string, unknown> = {}
+) => ({
   id,
   userId: USER,
   realmId: REALM,
@@ -41,7 +51,9 @@ const row = (id: string, createdAt: number, extra: Record<string, unknown> = {})
 describe('linkedWalletOf', () => {
   it('says the type, the issuer and when it was linked, and nothing it is recognised by', () => {
     const shown = linkedWalletOf(
-      row('wallet-1', 5, { credentialData: data({ wallet_binding: 'a-digest' }) })
+      row('wallet-1', 5, {
+        credentialData: data({ wallet_binding: 'a-digest' }),
+      })
     );
     expect(shown).toEqual({
       id: 'wallet-1',
@@ -62,7 +74,9 @@ describe('linkedWalletOf', () => {
         })
       )
     ).toEqual({ id: 'wallet-1', linkedAt: 1_800_000_000_000 });
-    expect(linkedWalletOf(row('wallet-2', 5, { credentialData: { unknown: true } }))).toEqual({
+    expect(
+      linkedWalletOf(row('wallet-2', 5, { credentialData: { unknown: true } }))
+    ).toEqual({
       id: 'wallet-2',
       linkedAt: 5,
     });
@@ -73,7 +87,9 @@ describe('pageLinkedWallets', () => {
   const page = async (rows: unknown[], limit: number, cursor?: string) =>
     pageLinkedWallets(
       {
-        repositories: { userCredentials: { findAllByUserId: vi.fn(async () => rows) } },
+        repositories: {
+          userCredentials: { findAllByUserId: vi.fn(async () => rows) },
+        },
       } as never,
       REALM,
       USER,
@@ -112,12 +128,19 @@ describe('unlinkWallet', () => {
         return outcome;
       },
     },
-    redis: { time: async () => ['1798000000', '0'], set: async () => void ended.push('cutoff') },
+    redis: {
+      time: async () => ['1798000000', '0'],
+      set: async () => void ended.push('cutoff'),
+    },
     sessionService: { revokeAllForUser },
     repositories: {
       users: { ownContactAddress: async () => 'ada@example.com' },
-      authorizationCodes: { invalidateForUser: async () => void ended.push('codes') },
-      refreshTokens: { revokeAllForUser: async () => void ended.push('families') },
+      authorizationCodes: {
+        invalidateForUser: async () => void ended.push('codes'),
+      },
+      refreshTokens: {
+        revokeAllForUser: async () => void ended.push('families'),
+      },
     },
   } as never;
   const request = {} as FastifyRequest;
@@ -139,7 +162,9 @@ describe('unlinkWallet', () => {
 
   it('removes the wallet by id as its owner, never the last way in, in one transaction', async () => {
     removeAccountCredential.mockResolvedValue({ kind: 'removed' });
-    expect(await unlinkWallet(fastify, request, input)).toEqual({ kind: 'unlinked' });
+    expect(await unlinkWallet(fastify, request, input)).toEqual({
+      kind: 'unlinked',
+    });
     expect(removeAccountCredential).toHaveBeenCalledWith(
       fastify,
       request,
@@ -149,9 +174,13 @@ describe('unlinkWallet', () => {
       { type: 'wallet', id: 'wallet-1' },
       { lastWayIn: true, secondFactorRequired: false, event: { actor: 'user' } }
     );
-    expect(sendUncounted).toHaveBeenCalledExactlyOnceWith(realm, 'ada@example.com', {
-      template: 'wallet_unlinked',
-    });
+    expect(sendUncounted).toHaveBeenCalledExactlyOnceWith(
+      realm,
+      'ada@example.com',
+      {
+        template: 'wallet_unlinked',
+      }
+    );
     expect(ended).toEqual([
       'codes',
       'families',
@@ -163,7 +192,11 @@ describe('unlinkWallet', () => {
       'families',
     ]);
     expect(revokeAllForUser).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ userId: USER, reason: 'reset', exceptSid: 'the-callers-session' })
+      expect.objectContaining({
+        userId: USER,
+        reason: 'reset',
+        exceptSid: 'the-callers-session',
+      })
     );
   });
 

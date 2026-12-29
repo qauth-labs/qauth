@@ -2,7 +2,10 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { z } from 'zod';
 
-import { configWithSchemaDefaults, resolveRef } from '../lib/config-json-schema.js';
+import {
+  configWithSchemaDefaults,
+  resolveRef,
+} from '../lib/config-json-schema.js';
 import { AUTH_METHOD_TYPE_PATTERN } from '../lib/contract.js';
 import { AuthMethodContractError } from '../lib/errors.js';
 import {
@@ -137,13 +140,16 @@ export function checkUpstreamOidcPreset(
 ): UpstreamOidcPresetKitReport {
   const subject = describeSubject(preset);
   const staticProblems = upstreamOidcPresetProblems(preset);
-  if (staticProblems.length > 0) throw new AuthMethodContractError(subject, staticProblems);
+  if (staticProblems.length > 0)
+    throw new AuthMethodContractError(subject, staticProblems);
   const checked = preset as UpstreamOidcPreset;
   const checks = ['static'];
   const problems: string[] = [];
 
   if (!Array.isArray(scenario.configs) || scenario.configs.length === 0) {
-    throw new AuthMethodContractError(subject, ['the scenario must give at least one config']);
+    throw new AuthMethodContractError(subject, [
+      'the scenario must give at least one config',
+    ]);
   }
   const parsed: unknown[] = [];
   scenario.configs.forEach((config, index) => {
@@ -159,10 +165,13 @@ export function checkUpstreamOidcPreset(
     );
   });
   const firstSecrets = configWriteOnlyValues(checked.configSchema, parsed[0]);
-  if (firstSecrets === undefined) problems.push('configSchema does not render as JSON Schema');
+  if (firstSecrets === undefined)
+    problems.push('configSchema does not render as JSON Schema');
   if (problems.length > 0) throw new AuthMethodContractError(subject, problems);
   checks.push('config-schema');
-  problems.push(...manifestProblems({ upstreamOidcPreset: checked }, scenario.configs));
+  problems.push(
+    ...manifestProblems({ upstreamOidcPreset: checked }, scenario.configs)
+  );
   if (problems.length > 0) throw new AuthMethodContractError(subject, problems);
   checks.push('manifest');
 
@@ -176,9 +185,9 @@ export function checkUpstreamOidcPreset(
       problems.push(`upstreamConfig throws for ${at}`);
       return;
     }
-    const secrets = (configWriteOnlyValues(checked.configSchema, config) ?? []).filter(
-      (value) => value.length > 0
-    );
+    const secrets = (
+      configWriteOnlyValues(checked.configSchema, config) ?? []
+    ).filter((value) => value.length > 0);
     const found = [
       ...providerConfigProblems(provider, origins),
       ...secretProblems(provider, secrets),
@@ -191,11 +200,20 @@ export function checkUpstreamOidcPreset(
     }
     problems.push(...found.map((problem) => `${at}: ${problem}`));
   });
-  checks.push('upstream-config', 'secret', 'client-assertions', 'secret-destination');
+  checks.push(
+    'upstream-config',
+    'secret',
+    'client-assertions',
+    'secret-destination'
+  );
 
   const response: Record<string, string> = {};
   for (const [name, map] of Object.entries(checked.responseMembers ?? {})) {
-    if (scenario.response === undefined || !Object.hasOwn(scenario.response, name)) continue;
+    if (
+      scenario.response === undefined ||
+      !Object.hasOwn(scenario.response, name)
+    )
+      continue;
     const member = scenario.response[name];
     if (member === undefined) continue;
     let value: string | undefined;
@@ -243,7 +261,9 @@ export function checkUpstreamOidcPreset(
         return;
       }
       if (typeof made !== 'object' || made === null || Array.isArray(made)) {
-        problems.push(`identityClaims must return an object of claims for configs[${index}]`);
+        problems.push(
+          `identityClaims must return an object of claims for configs[${index}]`
+        );
         return;
       }
       for (const [name, value] of Object.entries(made)) {
@@ -262,7 +282,10 @@ export function checkUpstreamOidcPreset(
 }
 
 /** The problems of a provider config's URLs and client authentication. */
-function providerConfigProblems(provider: unknown, origins: ReadonlySet<string>): string[] {
+function providerConfigProblems(
+  provider: unknown,
+  origins: ReadonlySet<string>
+): string[] {
   if (typeof provider !== 'object' || provider === null) {
     return ['upstreamConfig must return a provider config object'];
   }
@@ -271,10 +294,14 @@ function providerConfigProblems(provider: unknown, origins: ReadonlySet<string>)
   const onOrigins = (name: string, value: unknown) => {
     const origin = httpsOrigin(value);
     if (origin === undefined) problems.push(`${name} must be an https URL`);
-    else if (!origins.has(origin)) problems.push(`${name} is off the preset's origins`);
+    else if (!origins.has(origin))
+      problems.push(`${name} is off the preset's origins`);
   };
   onOrigins('issuer', config['issuer']);
-  if (typeof config['clientId'] !== 'string' || config['clientId'].length === 0) {
+  if (
+    typeof config['clientId'] !== 'string' ||
+    config['clientId'].length === 0
+  ) {
     problems.push('clientId must be a string');
   }
   const authentication = config['clientAuthentication'];
@@ -282,7 +309,11 @@ function providerConfigProblems(provider: unknown, origins: ReadonlySet<string>)
     typeof authentication === 'object' && authentication !== null
       ? (authentication as Record<string, unknown>)['method']
       : undefined;
-  if (!(UPSTREAM_PRESET_CLIENT_AUTHENTICATION_METHODS as readonly unknown[]).includes(method)) {
+  if (
+    !(
+      UPSTREAM_PRESET_CLIENT_AUTHENTICATION_METHODS as readonly unknown[]
+    ).includes(method)
+  ) {
     problems.push(
       `clientAuthentication.method must be one of ${UPSTREAM_PRESET_CLIENT_AUTHENTICATION_METHODS.join(', ')}`
     );
@@ -314,7 +345,8 @@ function providerConfigProblems(provider: unknown, origins: ReadonlySet<string>)
       problems.push('endpoints must be an object');
     } else {
       for (const [name, value] of Object.entries(endpoints)) {
-        if (name !== 'issParameterSupported') onOrigins(`endpoints.${name}`, value);
+        if (name !== 'issParameterSupported')
+          onOrigins(`endpoints.${name}`, value);
       }
     }
   }
@@ -324,14 +356,24 @@ function providerConfigProblems(provider: unknown, origins: ReadonlySet<string>)
       typeof tenantIssuer === 'object' && tenantIssuer !== null
         ? (tenantIssuer as Record<string, unknown>)['template']
         : undefined;
-    if (typeof template !== 'string' || template.split(UPSTREAM_TENANT_PLACEHOLDER).length !== 2) {
-      problems.push(`tenantIssuer.template must hold ${UPSTREAM_TENANT_PLACEHOLDER} once`);
+    if (
+      typeof template !== 'string' ||
+      template.split(UPSTREAM_TENANT_PLACEHOLDER).length !== 2
+    ) {
+      problems.push(
+        `tenantIssuer.template must hold ${UPSTREAM_TENANT_PLACEHOLDER} once`
+      );
     } else {
       const sample = template.replace(UPSTREAM_TENANT_PLACEHOLDER, 'tenant');
       const origin = httpsOrigin(sample);
       onOrigins('tenantIssuer.template', sample);
-      if (origin !== undefined && template.indexOf(UPSTREAM_TENANT_PLACEHOLDER) <= origin.length) {
-        problems.push('tenantIssuer.template holds the tenant id outside its path');
+      if (
+        origin !== undefined &&
+        template.indexOf(UPSTREAM_TENANT_PLACEHOLDER) <= origin.length
+      ) {
+        problems.push(
+          'tenantIssuer.template holds the tenant id outside its path'
+        );
       }
     }
   }
@@ -342,7 +384,10 @@ function providerConfigProblems(provider: unknown, origins: ReadonlySet<string>)
  * The problems of the provider config's secret: a client secret that is not
  * a `writeOnly` member's value, or a `writeOnly` value anywhere else.
  */
-function secretProblems(provider: unknown, secrets: readonly string[]): string[] {
+function secretProblems(
+  provider: unknown,
+  secrets: readonly string[]
+): string[] {
   if (typeof provider !== 'object' || provider === null) return [];
   const config = provider as Record<string, unknown>;
   const authentication = config['clientAuthentication'];
@@ -368,7 +413,9 @@ function secretProblems(provider: unknown, secrets: readonly string[]): string[]
 }
 
 /** The JSON Schema of the preset's config, as its manifest holds it. */
-function configJsonSchema(preset: UpstreamOidcPreset): Readonly<Record<string, unknown>> {
+function configJsonSchema(
+  preset: UpstreamOidcPreset
+): Readonly<Record<string, unknown>> {
   return z.toJSONSchema(preset.configSchema as z.ZodType, { io: 'input' });
 }
 
@@ -391,22 +438,30 @@ function clientAssertionDrift(
   provider: unknown
 ): string[] {
   if (typeof provider !== 'object' || provider === null) return [];
-  const { clientId, clientAuthentication } = provider as Record<string, unknown>;
-  const { method, signingAlgorithm, assertionIssuer } = (clientAuthentication ?? {}) as Record<
+  const { clientId, clientAuthentication } = provider as Record<
     string,
     unknown
   >;
+  const { method, signingAlgorithm, assertionIssuer } = (clientAuthentication ??
+    {}) as Record<string, unknown>;
   const made =
-    typeof method === 'string' && Object.hasOwn(DEFAULT_ASSERTION_ALGORITHMS, method)
+    typeof method === 'string' &&
+    Object.hasOwn(DEFAULT_ASSERTION_ALGORITHMS, method)
       ? {
           clientId,
           ...(assertionIssuer === undefined ? {} : { assertionIssuer }),
           algorithm: signingAlgorithm ?? DEFAULT_ASSERTION_ALGORITHMS[method],
         }
       : undefined;
-  const configs = [configWithSchemaDefaults(configJsonSchema(preset), sent), parsed];
+  const configs = [
+    configWithSchemaDefaults(configJsonSchema(preset), sent),
+    parsed,
+  ];
   return configs.every((config) =>
-    isDeepStrictEqual(upstreamClientAssertionOf(preset.clientAssertions ?? [], config), made)
+    isDeepStrictEqual(
+      upstreamClientAssertionOf(preset.clientAssertions ?? [], config),
+      made
+    )
   )
     ? []
     : [
@@ -418,7 +473,10 @@ function clientAssertionDrift(
 
 /** The parts of a provider config that say where its client secret goes. */
 function secretDestinationOf(provider: unknown): readonly unknown[] {
-  return [configMemberAt(provider, 'issuer'), configMemberAt(provider, 'endpoints.token')];
+  return [
+    configMemberAt(provider, 'issuer'),
+    configMemberAt(provider, 'endpoints.token'),
+  ];
 }
 
 /**
@@ -429,9 +487,14 @@ function secretDestinationOf(provider: unknown): readonly unknown[] {
  * a member no value of it fits is not reported. A preset without the list
  * needs none: every member counts then.
  */
-function destinationProblems(preset: UpstreamOidcPreset, sent: unknown, made: unknown): string[] {
+function destinationProblems(
+  preset: UpstreamOidcPreset,
+  sent: unknown,
+  made: unknown
+): string[] {
   const declared = preset.secretDestinationMembers;
-  if (declared === undefined || typeof sent !== 'object' || sent === null) return [];
+  if (declared === undefined || typeof sent !== 'object' || sent === null)
+    return [];
   const sample = sent as Readonly<Record<string, unknown>>;
   const schema = configJsonSchema(preset);
   const { members, secretMembers } = configSchemaMembers(schema);
@@ -449,13 +512,25 @@ function destinationProblems(preset: UpstreamOidcPreset, sent: unknown, made: un
   };
   return members
     .filter((path) => !secretMembers.includes(path))
-    .filter((path) => !declared.some((other) => path === other || path.startsWith(`${other}.`)))
+    .filter(
+      (path) =>
+        !declared.some(
+          (other) => path === other || path.startsWith(`${other}.`)
+        )
+    )
     .filter((path) => {
-      const values = otherValues(schema, path, configMemberAt(sample, path), preset.origins);
+      const values = otherValues(
+        schema,
+        path,
+        configMemberAt(sample, path),
+        preset.origins
+      );
       return [
         withoutConfigMembers(sample, [path]),
         // The values are of any type, and the copy holds each as it is.
-        ...values.map((value) => withConfigMembers(sample, new Map([[path, value as string]]))),
+        ...values.map((value) =>
+          withConfigMembers(sample, new Map([[path, value as string]]))
+        ),
       ].some(moves);
     })
     .map(
@@ -489,7 +564,9 @@ function otherValues(
       ? [
           `${value}x`,
           `x${value}`,
-          ...['0', '1', 'a', 'b', 'A', 'B'].map((last) => `${value.slice(0, -1)}${last}`),
+          ...['0', '1', 'a', 'b', 'A', 'B'].map(
+            (last) => `${value.slice(0, -1)}${last}`
+          ),
         ]
       : ['kit', ...origins.map((origin) => `${origin}/kit`)];
   return [
@@ -513,7 +590,9 @@ function schemaPartsAt(
       part,
       ...[
         ...('$ref' in part ? [resolveRef(schema, part['$ref'])] : []),
-        ...['anyOf', 'oneOf', 'allOf'].flatMap((keyword) => (part[keyword] ?? []) as unknown[]),
+        ...['anyOf', 'oneOf', 'allOf'].flatMap(
+          (keyword) => (part[keyword] ?? []) as unknown[]
+        ),
       ].flatMap((inner) => partsOf(inner, depth + 1)),
     ];
   };
@@ -521,16 +600,23 @@ function schemaPartsAt(
     .split('.')
     .reduce<Part[]>(
       (parts, segment) =>
-        parts.flatMap((part) => partsOf(configMemberAt(part['properties'], segment), 0)),
+        parts.flatMap((part) =>
+          partsOf(configMemberAt(part['properties'], segment), 0)
+        ),
       partsOf(schema, 0)
     );
 }
 
 /** Every string of `value`, with its path. */
-function stringsOf(value: unknown, path: readonly string[]): [path: string, value: string][] {
+function stringsOf(
+  value: unknown,
+  path: readonly string[]
+): [path: string, value: string][] {
   if (typeof value === 'string') return [[path.join('.'), value]];
   if (typeof value !== 'object' || value === null || path.length > 8) return [];
-  return Object.entries(value).flatMap(([key, member]) => stringsOf(member, [...path, key]));
+  return Object.entries(value).flatMap(([key, member]) =>
+    stringsOf(member, [...path, key])
+  );
 }
 
 /** The origin of an `https` URL, or `undefined`. */

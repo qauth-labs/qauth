@@ -75,7 +75,15 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [SignIn.identifier.heading, SignIn.again.heading, SignIn.register.heading] }
+    text:
+      {
+        oneOf:
+          [
+            SignIn.identifier.heading,
+            SignIn.again.heading,
+            SignIn.register.heading,
+          ],
+      }
     in: [offeringIdentifier]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
   identifierField:

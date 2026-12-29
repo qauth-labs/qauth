@@ -20,12 +20,20 @@ import {
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { compactVerify, decodeProtectedHeader, importJWK, type JWK } from 'jose';
+import {
+  compactVerify,
+  decodeProtectedHeader,
+  importJWK,
+  type JWK,
+} from 'jose';
 import { Pool, type PoolClient } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { KEK_A, KEK_B, localProvider, testKek } from '../testing/keks';
-import { createPgKekRewrapStore, createPgKeyStore } from '../testing/pg-key-store';
+import {
+  createPgKekRewrapStore,
+  createPgKeyStore,
+} from '../testing/pg-key-store';
 import { createPgSignerStore } from '../testing/pg-signer-store';
 import {
   type ApprovedOperation,
@@ -37,14 +45,21 @@ import { openKeyMaterial } from './envelope';
 import { UnknownKekRefError } from './errors';
 import { createInProcessSigner } from './in-process-signer';
 import type { KekProvider } from './kek-provider';
-import { createKekRewrap, type KekRewrapStore, type KekRotationRecord } from './kek-rewrap';
+import {
+  createKekRewrap,
+  type KekRewrapStore,
+  type KekRotationRecord,
+} from './kek-rewrap';
 import { computeKekRef } from './kek-sources';
 import { createKeyFactory } from './key-factory';
 import type { Signer } from './signer';
 
 const ISSUER_DOMAIN = 'kek-rotation.example.test';
 const ED25519_ONLY: readonly SignatureAlgorithm[] = ['EdDSA'];
-const OPERATOR = { kind: 'break_glass', operatingSystemUser: 'qauth-ops' } as const;
+const OPERATOR = {
+  kind: 'break_glass',
+  operatingSystemUser: 'qauth-ops',
+} as const;
 const KEK_C = testKek(0xc3);
 const REF_A = computeKekRef(Buffer.from(KEK_A, 'base64'));
 const REF_B = computeKekRef(Buffer.from(KEK_B, 'base64'));
@@ -53,7 +68,8 @@ const REF_C = computeKekRef(Buffer.from(KEK_C, 'base64'));
 /** A node before the change of KEK. */
 const oldNode = (): KekProvider => localProvider({ KEK: KEK_A });
 /** A node during it: the new KEK, and the old one as `KEK_PREVIOUS`. */
-const rotatingNode = (): KekProvider => localProvider({ KEK: KEK_B, KEK_PREVIOUS: KEK_A });
+const rotatingNode = (): KekProvider =>
+  localProvider({ KEK: KEK_B, KEK_PREVIOUS: KEK_A });
 /** A node after it: the new KEK alone. */
 const newNode = (): KekProvider => localProvider({ KEK: KEK_B });
 
@@ -69,7 +85,10 @@ function hostApproval(): ApprovedOperation<KekRotateOperation, PoolClient> {
 }
 
 /** The audit hook: the operator command prints the record; the tests need nothing of it. */
-const noAudit: (entry: KekRotationRecord, tx: PoolClient) => Promise<void> = async () => undefined;
+const noAudit: (
+  entry: KekRotationRecord,
+  tx: PoolClient
+) => Promise<void> = async () => undefined;
 
 describe('KEK rotation (real Postgres)', () => {
   let container: StartedPostgres | undefined;
@@ -102,7 +121,10 @@ describe('KEK rotation (real Postgres)', () => {
   }
 
   /** `count` realms, each with its standard keys sealed under `provider`'s KEK. */
-  async function seedRealms(count: number, provider: KekProvider = oldNode()): Promise<string[]> {
+  async function seedRealms(
+    count: number,
+    provider: KekProvider = oldNode()
+  ): Promise<string[]> {
     const factory = createKeyFactory({
       store: createPgKeyStore(db()),
       kekProvider: provider,
@@ -128,7 +150,9 @@ describe('KEK rotation (real Postgres)', () => {
     const { rows } = await db().query<{ kek_ref: string; rows: string }>(
       'SELECT kek_ref, count(*) AS rows FROM realm_keys GROUP BY kek_ref'
     );
-    return Object.fromEntries(rows.map((row) => [row.kek_ref, Number(row.rows)]));
+    return Object.fromEntries(
+      rows.map((row) => [row.kek_ref, Number(row.rows)])
+    );
   }
 
   /** Every stored key's sealed columns, by realm and `kid`. */
@@ -140,7 +164,9 @@ describe('KEK rotation (real Postgres)', () => {
       iv: Buffer;
       aad_version: number;
       kek_ref: string;
-    }>('SELECT realm_id, kid, ciphertext, iv, aad_version, kek_ref FROM realm_keys ORDER BY id');
+    }>(
+      'SELECT realm_id, kid, ciphertext, iv, aad_version, kek_ref FROM realm_keys ORDER BY id'
+    );
     return rows;
   }
 
@@ -181,9 +207,17 @@ describe('KEK rotation (real Postgres)', () => {
   }
 
   /** Whether `token` verifies against the realm's published keys, as a fresh node reads them. */
-  async function verifies(by: Signer, realmId: string, token: string): Promise<boolean> {
+  async function verifies(
+    by: Signer,
+    realmId: string,
+    token: string
+  ): Promise<boolean> {
     const { kid, alg } = decodeProtectedHeader(token);
-    const keys = await by.getVerificationKeys('local', realmId, 'token_signing');
+    const keys = await by.getVerificationKeys(
+      'local',
+      realmId,
+      'token_signing'
+    );
     const found = keys.find((key) => key.kid === kid);
     if (found === undefined) return false;
     await compactVerify(token, await importJWK(found.publicJwk as JWK, alg));
@@ -199,7 +233,12 @@ describe('KEK rotation (real Postgres)', () => {
     const report = await createKekRewrap({
       store: createPgKekRewrapStore(db()),
       kekProvider: rotatingNode(),
-    }).rewrapAll({ from: REF_A, to: REF_B, approval: hostApproval(), onAudit: noAudit });
+    }).rewrapAll({
+      from: REF_A,
+      to: REF_B,
+      approval: hostApproval(),
+      onAudit: noAudit,
+    });
 
     expect(report).toMatchObject({
       rows: before.length,
@@ -216,23 +255,34 @@ describe('KEK rotation (real Postgres)', () => {
     // The material was not touched: same ciphertext, IV and associated-data format.
     const after = await sealedRows();
     const material = (rows: typeof before) =>
-      rows.map((row) => [row.realm_id, row.kid, row.ciphertext, row.iv, row.aad_version]);
+      rows.map((row) => [
+        row.realm_id,
+        row.kid,
+        row.ciphertext,
+        row.iv,
+        row.aad_version,
+      ]);
     expect(material(after)).toEqual(material(before));
 
     // Every key opens with the new KEK alone, and none with the old KEK alone.
     expect(await keysThatDoNotOpen(newNode())).toEqual([]);
     expect(await keysThatDoNotOpen(oldNode())).toHaveLength(before.length);
     const store = createPgKekRewrapStore(db());
-    const first = await store.getWrappedKey(defined(after[0]).realm_id, defined(after[0]).kid);
-    if (first === undefined) throw new Error('the first key vanished');
-    await expect(openKeyMaterial(oldNode(), first, first)).rejects.toBeInstanceOf(
-      UnknownKekRefError
+    const first = await store.getWrappedKey(
+      defined(after[0]).realm_id,
+      defined(after[0]).kid
     );
+    if (first === undefined) throw new Error('the first key vanished');
+    await expect(
+      openKeyMaterial(oldNode(), first, first)
+    ).rejects.toBeInstanceOf(UnknownKekRefError);
 
     // A node with the new KEK alone signs, and its tokens verify.
     const node = signer(newNode());
     for (const realmId of realmIds.slice(0, 3)) {
-      expect(await verifies(node, realmId, await sign(node, realmId))).toBe(true);
+      expect(await verifies(node, realmId, await sign(node, realmId))).toBe(
+        true
+      );
     }
   });
 
@@ -246,18 +296,23 @@ describe('KEK rotation (real Postgres)', () => {
       ...base,
       replaceWrappedDek: async (realmId, kid, change) => {
         writes += 1;
-        if (writes === 15) throw new Error('terminating connection due to administrator command');
+        if (writes === 15)
+          throw new Error(
+            'terminating connection due to administrator command'
+          );
         return base.replaceWrappedDek(realmId, kid, change);
       },
     };
 
     await expect(
-      createKekRewrap({ store: killed, kekProvider: rotatingNode() }).rewrapAll({
-        from: REF_A,
-        to: REF_B,
-        approval: hostApproval(),
-        onAudit: noAudit,
-      })
+      createKekRewrap({ store: killed, kekProvider: rotatingNode() }).rewrapAll(
+        {
+          from: REF_A,
+          to: REF_B,
+          approval: hostApproval(),
+          onAudit: noAudit,
+        }
+      )
     ).rejects.toThrow('terminating connection');
 
     // One key per transaction: 14 moved, the rest are as they were, none is half-written.
@@ -268,7 +323,12 @@ describe('KEK rotation (real Postgres)', () => {
     const resumed = await createKekRewrap({
       store: createPgKekRewrapStore(db()),
       kekProvider: rotatingNode(),
-    }).rewrapAll({ from: REF_A, to: REF_B, approval: hostApproval(), onAudit: noAudit });
+    }).rewrapAll({
+      from: REF_A,
+      to: REF_B,
+      approval: hostApproval(),
+      onAudit: noAudit,
+    });
 
     expect(resumed).toMatchObject({
       rows: total - 14,
@@ -287,7 +347,12 @@ describe('KEK rotation (real Postgres)', () => {
       createKekRewrap({
         store: createPgKekRewrapStore(db()),
         kekProvider: rotatingNode(),
-      }).rewrapAll({ from: REF_A, to: REF_B, approval: hostApproval(), onAudit: noAudit });
+      }).rewrapAll({
+        from: REF_A,
+        to: REF_B,
+        approval: hostApproval(),
+        onAudit: noAudit,
+      });
 
     const [one, two] = await Promise.all([host(), host()]);
 
@@ -303,7 +368,9 @@ describe('KEK rotation (real Postgres)', () => {
     const realmIds = await seedRealms(3);
     // A node that has run since before the job, with both KEKs, and its token.
     const running = signer(rotatingNode());
-    const earlier = await Promise.all(realmIds.map((realmId) => sign(running, realmId)));
+    const earlier = await Promise.all(
+      realmIds.map((realmId) => sign(running, realmId))
+    );
     const signedDuring: { realmId: string; token: string }[] = [];
     let checks = 0;
 
@@ -322,7 +389,9 @@ describe('KEK rotation (real Postgres)', () => {
           const fresh = signer(rotatingNode());
           const token = await sign(fresh, realmId);
           expect(await verifies(fresh, realmId, token)).toBe(true);
-          expect(await verifies(running, realmId, await sign(running, realmId))).toBe(true);
+          expect(
+            await verifies(running, realmId, await sign(running, realmId))
+          ).toBe(true);
           signedDuring.push({ realmId, token });
           checks += 1;
         }
@@ -336,8 +405,12 @@ describe('KEK rotation (real Postgres)', () => {
     // signed before and during the job.
     const after = signer(newNode());
     for (const [index, realmId] of realmIds.entries()) {
-      expect(await verifies(after, realmId, await sign(after, realmId))).toBe(true);
-      expect(await verifies(after, realmId, defined(earlier[index]))).toBe(true);
+      expect(await verifies(after, realmId, await sign(after, realmId))).toBe(
+        true
+      );
+      expect(await verifies(after, realmId, defined(earlier[index]))).toBe(
+        true
+      );
     }
     for (const { realmId, token } of signedDuring) {
       expect(await verifies(after, realmId, token)).toBe(true);
@@ -377,11 +450,17 @@ describe('KEK rotation (real Postgres)', () => {
       opens: true,
     });
     // The unknown KEK's keys are left as they were.
-    expect(await rowsPerKekRef()).toEqual({ [REF_B]: counts[REF_A], [REF_C]: counts[REF_C] });
+    expect(await rowsPerKekRef()).toEqual({
+      [REF_B]: counts[REF_A],
+      [REF_C]: counts[REF_C],
+    });
 
     // Counting alone says the same, and changes nothing.
     const census = await rewrap.census();
     expect(census).toEqual(report.kekRefs);
-    expect(await rowsPerKekRef()).toEqual({ [REF_B]: counts[REF_A], [REF_C]: counts[REF_C] });
+    expect(await rowsPerKekRef()).toEqual({
+      [REF_B]: counts[REF_A],
+      [REF_C]: counts[REF_C],
+    });
   });
 });

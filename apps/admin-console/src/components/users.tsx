@@ -27,7 +27,8 @@ export function accountIdentifier(
   user: Pick<AdminSchemas.AdminUser, 'credentials' | 'invitation'>
 ): string | null {
   return (
-    user.credentials.find((credential) => credential.type === 'password')?.identifier ??
+    user.credentials.find((credential) => credential.type === 'password')
+      ?.identifier ??
     user.invitation?.address ??
     null
   );
@@ -39,7 +40,10 @@ export function accountIdentifier(
  * page and in a typed confirmation; nothing looks an account up by it.
  */
 export function accountLabel(
-  user: Pick<AdminSchemas.AdminUser, 'id' | 'firstName' | 'lastName' | 'credentials' | 'invitation'>
+  user: Pick<
+    AdminSchemas.AdminUser,
+    'id' | 'firstName' | 'lastName' | 'credentials' | 'invitation'
+  >
 ): string {
   return accountName(user) ?? accountIdentifier(user) ?? user.id;
 }
@@ -73,7 +77,12 @@ const ENTERPRISE_SUBJECT_TYPE = /^oidc_(https?:\/\/.+)$/;
  * operator linked (`oidc_` and the issuer's URL, #432); or any other type, an upstream or wallet
  * account the person linked by signing in.
  */
-export type CredentialKind = 'password' | 'passkey' | 'totp' | 'enterprise-subject' | 'linked';
+export type CredentialKind =
+  | 'password'
+  | 'passkey'
+  | 'totp'
+  | 'enterprise-subject'
+  | 'linked';
 
 /** The kind of a credential of type `type`, as the admin API tells them apart. */
 export function credentialKind(type: string): CredentialKind {
@@ -85,7 +94,9 @@ export function credentialKind(type: string): CredentialKind {
     case 'totp':
       return 'totp';
     default:
-      return ENTERPRISE_SUBJECT_TYPE.test(type) ? 'enterprise-subject' : 'linked';
+      return ENTERPRISE_SUBJECT_TYPE.test(type)
+        ? 'enterprise-subject'
+        : 'linked';
   }
 }
 
@@ -102,7 +113,9 @@ export function enterpriseIssuer(type: string): string | null {
 export function contactAddress(
   user: Pick<AdminSchemas.AdminUser, 'credentials' | 'invitation'>
 ): string | null {
-  const password = user.credentials.find((credential) => credential.type === 'password');
+  const password = user.credentials.find(
+    (credential) => credential.type === 'password'
+  );
   if (password !== undefined) return password.identifier;
   return user.invitation?.address ?? null;
 }
@@ -116,12 +129,18 @@ export function useInvitationText(): (
   return (invitation) => {
     if (invitation === null) return null;
     if (invitation.usedAt !== null) {
-      return t('admin.users.invitation.used', { time: time(invitation.usedAt) });
+      return t('admin.users.invitation.used', {
+        time: time(invitation.usedAt),
+      });
     }
     if (Date.parse(invitation.expiresAt) <= Date.now()) {
-      return t('admin.users.invitation.expired', { time: time(invitation.expiresAt) });
+      return t('admin.users.invitation.expired', {
+        time: time(invitation.expiresAt),
+      });
     }
-    return t('admin.users.invitation.pending', { time: time(invitation.expiresAt) });
+    return t('admin.users.invitation.pending', {
+      time: time(invitation.expiresAt),
+    });
   };
 }
 
@@ -142,4 +161,5 @@ export function usersHref(
 }
 
 /** The page of one account. */
-export const userPath = (userId: string) => `/users/${encodeURIComponent(userId)}`;
+export const userPath = (userId: string) =>
+  `/users/${encodeURIComponent(userId)}`;

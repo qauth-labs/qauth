@@ -14,7 +14,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
  * deprecated (#524): `/api/clients` is the one still served.
  * The conventions page's Deprecations table lists them.
  */
-export const LEGACY_ACCOUNT_DEVELOPER_PATHS_DEPRECATED_AT = '2026-10-31T00:00:00Z';
+export const LEGACY_ACCOUNT_DEVELOPER_PATHS_DEPRECATED_AT =
+  '2026-10-31T00:00:00Z';
 
 /** Where a deprecated operation's replacement is named. */
 export const DEPRECATIONS_PAGE_URL =
@@ -61,7 +62,11 @@ export const DEVELOPER_REGENERATE_SECRET_DEPRECATED_AT = '2026-12-14T00:00:00Z';
 export function deprecationOnSend(deprecatedAt: string) {
   const deprecation = deprecationFieldValue(deprecatedAt);
   const link = `<${DEPRECATIONS_PAGE_URL}>; rel="deprecation"; type="text/html"`;
-  return async (_request: FastifyRequest, reply: FastifyReply, payload: unknown) => {
+  return async (
+    _request: FastifyRequest,
+    reply: FastifyReply,
+    payload: unknown
+  ) => {
     reply.header('deprecation', deprecation);
     reply.header('link', link);
     return payload;

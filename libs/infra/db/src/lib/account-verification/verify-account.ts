@@ -100,7 +100,10 @@ export async function verifyAccount(
   args: AccountVerificationArgs,
   operator: string | null
 ): Promise<AccountVerificationResult> {
-  const verifiedBy = operatorVerifiedBy({ method: 'operator_cli', osUser: operator });
+  const verifiedBy = operatorVerifiedBy({
+    method: 'operator_cli',
+    osUser: operator,
+  });
   return db.transaction(async (tx) => {
     const [realm] = await tx
       .select({ id: realms.id })
@@ -134,9 +137,22 @@ export async function verifyAccount(
     const now = Date.now();
     const [updated] = await tx
       .update(users)
-      .set({ operatorVerifiedAt: now, operatorVerifiedBy: verifiedBy, updatedAt: now })
-      .where(and(eq(users.id, user.id), eq(users.enabled, true), isNull(users.operatorVerifiedAt)))
-      .returning({ id: users.id, operatorVerifiedAt: users.operatorVerifiedAt });
+      .set({
+        operatorVerifiedAt: now,
+        operatorVerifiedBy: verifiedBy,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(users.id, user.id),
+          eq(users.enabled, true),
+          isNull(users.operatorVerifiedAt)
+        )
+      )
+      .returning({
+        id: users.id,
+        operatorVerifiedAt: users.operatorVerifiedAt,
+      });
     // The row is locked: what was read is what the update met.
     if (!updated || updated.operatorVerifiedAt === null) {
       throw new Error('The account changed under its lock');
@@ -145,13 +161,19 @@ export async function verifyAccount(
     // The event commits with the verification. The tool's database handle
     // has a schema generic of its own; at run time it is the same
     // node-postgres database and transaction the repository takes.
-    await createEventsRepository(db as unknown as Database).emit(tx as unknown as DbTransaction, {
-      type: 'urn:qauth:event:user.verified:v1-rc.0',
-      realm: realm.id,
-      actor: { type: 'operator_cli', ...(operator === null ? {} : { id: operator }) },
-      subject: { type: 'user', id: user.id },
-      data: { method: 'operator_cli' },
-    });
+    await createEventsRepository(db as unknown as Database).emit(
+      tx as unknown as DbTransaction,
+      {
+        type: 'urn:qauth:event:user.verified:v1-rc.0',
+        realm: realm.id,
+        actor: {
+          type: 'operator_cli',
+          ...(operator === null ? {} : { id: operator }),
+        },
+        subject: { type: 'user', id: user.id },
+        data: { method: 'operator_cli' },
+      }
+    );
 
     return {
       status: 'verified' as const,

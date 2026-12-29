@@ -29,12 +29,13 @@ export const BREACH_RANGE_PREFIX_LENGTH = 5;
  *   this leaves room for a mirror's larger ranges and stops a host that
  *   answers without end.
  */
-export const BREACH_RANGE_LIMITS: Readonly<Partial<EgressLimits>> = Object.freeze({
-  maxRedirects: 0,
-  connectTimeoutMs: 2_000,
-  totalTimeoutMs: 3_000,
-  maxResponseBytes: 256 * 1024,
-});
+export const BREACH_RANGE_LIMITS: Readonly<Partial<EgressLimits>> =
+  Object.freeze({
+    maxRedirects: 0,
+    connectTimeoutMs: 2_000,
+    totalTimeoutMs: 3_000,
+    maxResponseBytes: 256 * 1024,
+  });
 
 /** One line of a range answer: the 35 remaining hex characters, a colon, a decimal count. */
 const RANGE_LINE = /^([0-9A-Fa-f]{35}):([0-9]+)$/;
@@ -67,7 +68,10 @@ export interface BreachRangeLookup {
    * @throws BreachLookupError when the lookup could not answer
    * @throws TypeError when `sha1Hex` is not a SHA-1 digest
    */
-  lookup(sha1Hex: string, options?: { readonly realm?: string }): Promise<'listed' | 'not_listed'>;
+  lookup(
+    sha1Hex: string,
+    options?: { readonly realm?: string }
+  ): Promise<'listed' | 'not_listed'>;
 }
 
 /**
@@ -84,7 +88,10 @@ export function rangeLists(body: Buffer, suffix: string): boolean {
   if (lines.at(-1) === '') lines.pop();
   if (lines.length === 0) {
     // Every range of a real corpus holds entries, and a padded one more.
-    throw new BreachLookupError('bad_response', 'the breach range lookup answered an empty range');
+    throw new BreachLookupError(
+      'bad_response',
+      'the breach range lookup answered an empty range'
+    );
   }
   let listed = false;
   for (const raw of lines) {
@@ -97,7 +104,11 @@ export function rangeLists(body: Buffer, suffix: string): boolean {
       );
     }
     // Every line is checked, so a malformed answer is refused whatever it holds.
-    if (!listed && match[1]?.toUpperCase() === suffix && !ZERO_COUNT.test(match[2] ?? '0')) {
+    if (
+      !listed &&
+      match[1]?.toUpperCase() === suffix &&
+      !ZERO_COUNT.test(match[2] ?? '0')
+    ) {
       listed = true;
     }
   }
@@ -119,9 +130,13 @@ export function rangeLists(body: Buffer, suffix: string): boolean {
  *   name, password, query or fragment whose path ends with `/`, so a bad
  *   value fails the boot
  */
-export function createBreachRangeLookup(options: BreachRangeLookupOptions): BreachRangeLookup {
+export function createBreachRangeLookup(
+  options: BreachRangeLookupOptions
+): BreachRangeLookup {
   const problem =
-    typeof options.url === 'string' ? breachRangeUrlProblem(options.url) : 'is not a string';
+    typeof options.url === 'string'
+      ? breachRangeUrlProblem(options.url)
+      : 'is not a string';
   if (problem !== undefined) {
     throw new TypeError(`the breach range lookup URL ${problem}`);
   }
@@ -145,7 +160,9 @@ export function createBreachRangeLookup(options: BreachRangeLookupOptions): Brea
           headers: { 'add-padding': 'true' },
           purpose: BREACH_RANGE_PURPOSE,
           source: 'operator',
-          ...(lookupOptions.realm === undefined ? {} : { realm: lookupOptions.realm }),
+          ...(lookupOptions.realm === undefined
+            ? {}
+            : { realm: lookupOptions.realm }),
           limits: BREACH_RANGE_LIMITS,
         });
       } catch (error) {
@@ -157,9 +174,13 @@ export function createBreachRangeLookup(options: BreachRangeLookupOptions): Brea
             { cause: error }
           );
         }
-        throw new BreachLookupError('lookup_failed', 'the breach range lookup could not be sent', {
-          cause: error,
-        });
+        throw new BreachLookupError(
+          'lookup_failed',
+          'the breach range lookup could not be sent',
+          {
+            cause: error,
+          }
+        );
       }
       if (response.status !== 200) {
         throw new BreachLookupError(

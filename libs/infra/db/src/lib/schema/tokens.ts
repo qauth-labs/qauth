@@ -13,7 +13,11 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { oauthClients, users } from './core';
-import { authorizationCodeIssuedViaEnum, codeChallengeMethodEnum, consentBasisEnum } from './enums';
+import {
+  authorizationCodeIssuedViaEnum,
+  codeChallengeMethodEnum,
+  consentBasisEnum,
+} from './enums';
 import { userCredentials } from './identity';
 import { sessions } from './sessions';
 import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY } from './sql-helpers';
@@ -40,7 +44,9 @@ export const emailVerificationTokens = pgTable(
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     used: boolean('used').notNull().default(false),
     usedAt: bigint('used_at', { mode: 'number' }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     index('idx_email_verification_tokens_credential_id').on(t.credentialId),
@@ -75,7 +81,9 @@ export const authorizationCodes = pgTable(
      * a release before it writes, since that release names no such column:
      * each of those came through a browser.
      */
-    issuedVia: authorizationCodeIssuedViaEnum('issued_via').notNull().default('authorize'),
+    issuedVia: authorizationCodeIssuedViaEnum('issued_via')
+      .notNull()
+      .default('authorize'),
     /**
      * The redirect URI the authorization request named, which the token
      * request must name again, exactly (RFC 6749 §4.1.3). NULL exactly for a
@@ -107,7 +115,9 @@ export const authorizationCodes = pgTable(
      * without PKCE names no method. The default serves a writer that names
      * no method beside its challenge, as releases before #664 may.
      */
-    codeChallengeMethod: codeChallengeMethodEnum('code_challenge_method').default('S256'),
+    codeChallengeMethod: codeChallengeMethodEnum(
+      'code_challenge_method'
+    ).default('S256'),
     /**
      * OIDC Core §3.1.2.1 `nonce` — opaque, client-owned, and replayed verbatim
      * into the ID token. `text` rather than a bounded varchar because neither
@@ -215,8 +225,13 @@ export const authorizationCodes = pgTable(
      * Not to be confused with the Authority Tree's `tree_id` (ADR-014): `sid`
      * names the browser session and nothing else.
      */
-    sessionId: uuid('session_id').references(() => sessions.id, { onDelete: 'set null' }),
-    scopes: jsonb('scopes').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    sessionId: uuid('session_id').references(() => sessions.id, {
+      onDelete: 'set null',
+    }),
+    scopes: jsonb('scopes')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     /**
      * RFC 8707 `resource` parameter(s) from /oauth/authorize. Absolute URIs
      * identifying the protected resource(s) the issued access token is
@@ -224,7 +239,10 @@ export const authorizationCodes = pgTable(
      * Empty array means "no resource indicated; fall back to
      * client.audience / light-mode default" (backward-compatible path).
      */
-    resource: jsonb('resource').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    resource: jsonb('resource')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     /**
      * RFC 6749 §4.1.1 `state` — opaque, client-owned, and round-tripped to the
      * client verbatim on the authorization response. `text` for the same reason
@@ -296,7 +314,9 @@ export const authorizationCodes = pgTable(
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     used: boolean('used').notNull().default(false),
     usedAt: bigint('used_at', { mode: 'number' }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     index('idx_authorization_codes_active')
@@ -430,7 +450,9 @@ export const refreshTokens = pgTable(
      * type requires the key, so a rotation cannot forget to copy it; the 0038
      * trigger copies it for the previous release during a rolling upgrade.
      */
-    familySessionExpiresAt: bigint('family_session_expires_at', { mode: 'number' }),
+    familySessionExpiresAt: bigint('family_session_expires_at', {
+      mode: 'number',
+    }),
     /**
      * What authorized the family (issue #958, ADR-017 Decision 9): the
      * `consent_basis` of the code whose exchange started it, `user` for a
@@ -492,14 +514,20 @@ export const refreshTokens = pgTable(
      * a token the previous release rotated, which does not copy it.
      */
     silentSignIn: boolean('silent_sign_in'),
-    scopes: jsonb('scopes').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    scopes: jsonb('scopes')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     /**
      * RFC 8707 resource indicator(s) carried from the originating
      * authorization code. All access tokens minted from this refresh
      * token MUST have `aud` equal to (or a subset of) this list. Empty
      * array means "no resource bound; use light-mode default".
      */
-    resource: jsonb('resource').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
+    resource: jsonb('resource')
+      .notNull()
+      .default(JSONB_EMPTY_ARRAY)
+      .$type<string[]>(),
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     revoked: boolean('revoked').notNull().default(false),
     revokedAt: bigint('revoked_at', { mode: 'number' }),
@@ -528,10 +556,15 @@ export const refreshTokens = pgTable(
      * and once the code row is purged (`ON DELETE SET NULL`): a code that is
      * gone can no longer be replayed, since the token endpoint finds no row.
      */
-    authorizationCodeId: uuid('authorization_code_id').references(() => authorizationCodes.id, {
-      onDelete: 'set null',
-    }),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    authorizationCodeId: uuid('authorization_code_id').references(
+      () => authorizationCodes.id,
+      {
+        onDelete: 'set null',
+      }
+    ),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     lastUsedAt: bigint('last_used_at', { mode: 'number' }),
   },
   (t) => [
@@ -555,7 +588,10 @@ export const refreshTokens = pgTable(
       'refresh_tokens_cnf_jkt_format',
       sql`${t.cnfJkt} IS NULL OR ${t.cnfJkt} ~ '^[A-Za-z0-9_-]{43}$'`
     ),
-    check('refresh_tokens_auth_time_positive', sql`${t.authTime} IS NULL OR ${t.authTime} > 0`),
+    check(
+      'refresh_tokens_auth_time_positive',
+      sql`${t.authTime} IS NULL OR ${t.authTime} > 0`
+    ),
     /** As `authorization_codes_amr_valid`: NULL or a non-empty list, only beside an `auth_time`. */
     check(
       'refresh_tokens_amr_valid',
@@ -569,21 +605,33 @@ export const refreshTokens = pgTable(
   ]
 );
 
-export const emailVerificationTokensRelations = relations(emailVerificationTokens, ({ one }) => ({
-  credential: one(userCredentials, {
-    fields: [emailVerificationTokens.credentialId],
-    references: [userCredentials.id],
-  }),
-}));
+export const emailVerificationTokensRelations = relations(
+  emailVerificationTokens,
+  ({ one }) => ({
+    credential: one(userCredentials, {
+      fields: [emailVerificationTokens.credentialId],
+      references: [userCredentials.id],
+    }),
+  })
+);
 
-export const authorizationCodesRelations = relations(authorizationCodes, ({ one }) => ({
-  user: one(users, { fields: [authorizationCodes.userId], references: [users.id] }),
-  oauthClient: one(oauthClients, {
-    fields: [authorizationCodes.oauthClientId],
-    references: [oauthClients.id],
-  }),
-  session: one(sessions, { fields: [authorizationCodes.sessionId], references: [sessions.id] }),
-}));
+export const authorizationCodesRelations = relations(
+  authorizationCodes,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [authorizationCodes.userId],
+      references: [users.id],
+    }),
+    oauthClient: one(oauthClients, {
+      fields: [authorizationCodes.oauthClientId],
+      references: [oauthClients.id],
+    }),
+    session: one(sessions, {
+      fields: [authorizationCodes.sessionId],
+      references: [sessions.id],
+    }),
+  })
+);
 
 export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
   user: one(users, { fields: [refreshTokens.userId], references: [users.id] }),

@@ -1,13 +1,20 @@
-import { createHmacDpopNonceSource, type DpopNonceSource } from '@qauth-labs/fastify-plugin-dpop';
+import {
+  createHmacDpopNonceSource,
+  type DpopNonceSource,
+} from '@qauth-labs/fastify-plugin-dpop';
 
-import { type CookieDerivedKeyHolder, cookieDerivedKeyRing } from './cookie-derived-keys';
+import {
+  type CookieDerivedKeyHolder,
+  cookieDerivedKeyRing,
+} from './cookie-derived-keys';
 
 /**
  * What a realm's DPoP nonce key is derived for (#716): one of the labels the
  * signer derives a key from the realm's cookie secret for
  * (`COOKIE_DERIVED_KEY_LABELS`).
  */
-export const DPOP_NONCE_HMAC_LABEL = 'urn:qauth:key-use:dpop-nonce-hmac:v1-rc.0';
+export const DPOP_NONCE_HMAC_LABEL =
+  'urn:qauth:key-use:dpop-nonce-hmac:v1-rc.0';
 
 /**
  * The DPoP nonces of one realm (RFC 9449 §8; ADR-017 phase F3, issue #716).
@@ -25,9 +32,15 @@ export const DPOP_NONCE_HMAC_LABEL = 'urn:qauth:key-use:dpop-nonce-hmac:v1-rc.0'
  *
  * A signer that cannot answer throws: no nonce is accepted unchecked.
  */
-export function realmDpopNonces(fastify: CookieDerivedKeyHolder, realmId: string): DpopNonceSource {
+export function realmDpopNonces(
+  fastify: CookieDerivedKeyHolder,
+  realmId: string
+): DpopNonceSource {
   const source = async () => {
-    const secret = await cookieDerivedKeyRing(fastify).derivedKey(realmId, DPOP_NONCE_HMAC_LABEL);
+    const secret = await cookieDerivedKeyRing(fastify).derivedKey(
+      realmId,
+      DPOP_NONCE_HMAC_LABEL
+    );
     try {
       // The source keeps a copy of the key for this one call.
       return createHmacDpopNonceSource({ secret });

@@ -42,7 +42,10 @@ export class BoundedCache<K, V> {
     this.#entries.delete(key);
     this.#entries.set(key, value);
     while (this.#entries.size > this.#limit) {
-      const [oldestKey, oldest] = this.#entries.entries().next().value as [K, V];
+      const [oldestKey, oldest] = this.#entries.entries().next().value as [
+        K,
+        V,
+      ];
       this.#entries.delete(oldestKey);
       this.#onEvict?.(oldest);
     }

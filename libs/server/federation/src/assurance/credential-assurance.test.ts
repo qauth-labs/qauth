@@ -27,7 +27,10 @@ function credential(
     queryId: 'pid',
     format: 'dc+sd-jwt',
     credentialType,
-    issuer: ValidatedIssuer.fromValidatedPresentation({ identifier, keyResolution }),
+    issuer: ValidatedIssuer.fromValidatedPresentation({
+      identifier,
+      keyResolution,
+    }),
     claims: Object.freeze({}),
     validity: {},
     assurance: {
@@ -63,9 +66,11 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
   });
 
   it('assures nothing when the policy is empty — fail-closed, never assure-all', () => {
-    expect(createIssuerAssurancePolicy([]).levelFor(credential('https://issuer.example'))).toBe(
-      'low'
-    );
+    expect(
+      createIssuerAssurancePolicy([]).levelFor(
+        credential('https://issuer.example')
+      )
+    ).toBe('low');
   });
 
   it('matches through canonicalization on BOTH sides', () => {
@@ -73,7 +78,9 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
       { issuer: 'https://Issuer.EXAMPLE:443/', assuranceLevel: 'substantial' },
     ]);
 
-    expect(policy.levelFor(credential('https://issuer.example'))).toBe('substantial');
+    expect(policy.levelFor(credential('https://issuer.example'))).toBe(
+      'substantial'
+    );
   });
 
   it('does not treat a sub-path or a look-alike host as the assured issuer', () => {
@@ -81,8 +88,12 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
       { issuer: 'https://issuer.example', assuranceLevel: 'high' },
     ]);
 
-    expect(policy.levelFor(credential('https://issuer.example/evil'))).toBe('low');
-    expect(policy.levelFor(credential('https://issuer.example.evil.test'))).toBe('low');
+    expect(policy.levelFor(credential('https://issuer.example/evil'))).toBe(
+      'low'
+    );
+    expect(
+      policy.levelFor(credential('https://issuer.example.evil.test'))
+    ).toBe('low');
   });
 
   it('refuses an issuer identity that was never validated, however it was cast', () => {
@@ -112,10 +123,15 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
       },
     ]);
 
-    expect(policy.levelFor(credential('https://issuer.example', TEST_VCT))).toBe('high');
+    expect(
+      policy.levelFor(credential('https://issuer.example', TEST_VCT))
+    ).toBe('high');
     expect(
       policy.levelFor(
-        credential('https://issuer.example', 'https://credentials.example.com/loyalty')
+        credential(
+          'https://issuer.example',
+          'https://credentials.example.com/loyalty'
+        )
       )
     ).toBe('low');
   });
@@ -125,18 +141,38 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
     // operator needs when one issuer runs two identity-proofing processes.
     const policy = createIssuerAssurancePolicy([
       { issuer: 'https://issuer.example', assuranceLevel: 'substantial' },
-      { issuer: 'https://issuer.example', assuranceLevel: 'high', credentialTypes: [TEST_VCT] },
+      {
+        issuer: 'https://issuer.example',
+        assuranceLevel: 'high',
+        credentialTypes: [TEST_VCT],
+      },
     ]);
 
-    expect(policy.levelFor(credential('https://issuer.example', TEST_VCT))).toBe('high');
-    expect(policy.levelFor(credential('https://issuer.example', 'urn:other'))).toBe('substantial');
+    expect(
+      policy.levelFor(credential('https://issuer.example', TEST_VCT))
+    ).toBe('high');
+    expect(
+      policy.levelFor(credential('https://issuer.example', 'urn:other'))
+    ).toBe('substantial');
   });
 
   it.each([
-    ['a malformed issuer identifier', { issuer: 'not-a-url', assuranceLevel: 'high' }],
-    ['an http issuer identifier', { issuer: 'http://issuer.example', assuranceLevel: 'high' }],
-    ['a level of low', { issuer: 'https://issuer.example', assuranceLevel: 'low' }],
-    ['an unknown level', { issuer: 'https://issuer.example', assuranceLevel: 'HIGH' }],
+    [
+      'a malformed issuer identifier',
+      { issuer: 'not-a-url', assuranceLevel: 'high' },
+    ],
+    [
+      'an http issuer identifier',
+      { issuer: 'http://issuer.example', assuranceLevel: 'high' },
+    ],
+    [
+      'a level of low',
+      { issuer: 'https://issuer.example', assuranceLevel: 'low' },
+    ],
+    [
+      'an unknown level',
+      { issuer: 'https://issuer.example', assuranceLevel: 'HIGH' },
+    ],
     ['a null entry', null],
   ] as const)('drops %s rather than granting anything', (_label, entry) => {
     const policy = createIssuerAssurancePolicy([
@@ -162,9 +198,13 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
       ]);
 
       expect(policy.levelFor(credential('https://issuer.example'))).toBe('low');
-      expect(policy.levelFor(credential('https://issuer.example'), {})).toBe('low');
+      expect(policy.levelFor(credential('https://issuer.example'), {})).toBe(
+        'low'
+      );
       expect(
-        policy.levelFor(credential('https://issuer.example'), { keyStorage: 'software' })
+        policy.levelFor(credential('https://issuer.example'), {
+          keyStorage: 'software',
+        })
       ).toBe('low');
     });
 
@@ -178,7 +218,9 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
       ]);
 
       expect(
-        policy.levelFor(credential('https://issuer.example'), { keyStorage: 'hardware' })
+        policy.levelFor(credential('https://issuer.example'), {
+          keyStorage: 'hardware',
+        })
       ).toBe('high');
     });
 
@@ -188,7 +230,9 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
       ]);
 
       expect(
-        policy.levelFor(credential('https://issuer.example'), { keyStorage: 'software' })
+        policy.levelFor(credential('https://issuer.example'), {
+          keyStorage: 'software',
+        })
       ).toBe('substantial');
     });
 
@@ -225,40 +269,54 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
         ['a number', 1],
         ['null, which JSON round-trips produce', null],
         ['an object', {}],
-      ])('grants nothing for %s, whatever the evidence', (_label, requirement) => {
-        const policy = policyRequiring(requirement);
+      ])(
+        'grants nothing for %s, whatever the evidence',
+        (_label, requirement) => {
+          const policy = policyRequiring(requirement);
 
-        for (const evidence of [
-          undefined,
-          {},
-          { keyStorage: 'software' as const },
-          { keyStorage: 'hardware' as const },
-        ]) {
-          expect(policy.levelFor(credential('https://issuer.example'), evidence)).toBe('low');
+          for (const evidence of [
+            undefined,
+            {},
+            { keyStorage: 'software' as const },
+            { keyStorage: 'hardware' as const },
+          ]) {
+            expect(
+              policy.levelFor(credential('https://issuer.example'), evidence)
+            ).toBe('low');
+          }
         }
-      });
+      );
 
       it('specifically does not read a mistyped hardware as software', () => {
         // The regression this closes, stated on its own: `'HARDWARE'` accepting
         // a software key is strictly worse than `'HARDWARE'` accepting nothing.
         expect(
-          policyRequiring('HARDWARE').levelFor(credential('https://issuer.example'), {
-            keyStorage: 'software',
-          })
+          policyRequiring('HARDWARE').levelFor(
+            credential('https://issuer.example'),
+            {
+              keyStorage: 'software',
+            }
+          )
         ).toBe('low');
       });
 
       it('still grants for the two requirements that ARE in the union', () => {
         // The allowlist must not have narrowed the legitimate cases away.
         expect(
-          policyRequiring('software').levelFor(credential('https://issuer.example'), {
-            keyStorage: 'software',
-          })
+          policyRequiring('software').levelFor(
+            credential('https://issuer.example'),
+            {
+              keyStorage: 'software',
+            }
+          )
         ).toBe('high');
         expect(
-          policyRequiring('hardware').levelFor(credential('https://issuer.example'), {
-            keyStorage: 'hardware',
-          })
+          policyRequiring('hardware').levelFor(
+            credential('https://issuer.example'),
+            {
+              keyStorage: 'hardware',
+            }
+          )
         ).toBe('high');
       });
     });
@@ -267,14 +325,23 @@ describe('createIssuerAssurancePolicy (ADR-004 — assurance is a property of th
 
 describe('LOW_ONLY_ASSURANCE_POLICY (#237)', () => {
   it('assures nothing, for any credential', () => {
-    expect(LOW_ONLY_ASSURANCE_POLICY.levelFor(credential('https://issuer.example'))).toBe('low');
+    expect(
+      LOW_ONLY_ASSURANCE_POLICY.levelFor(credential('https://issuer.example'))
+    ).toBe('low');
   });
 });
 
 describe('resolveCredentialAssurance (#237)', () => {
   it('assures nothing when no policy could be resolved', () => {
-    expect(resolveCredentialAssurance(null, credential('https://issuer.example'))).toBe('low');
-    expect(resolveCredentialAssurance(undefined, credential('https://issuer.example'))).toBe('low');
+    expect(
+      resolveCredentialAssurance(null, credential('https://issuer.example'))
+    ).toBe('low');
+    expect(
+      resolveCredentialAssurance(
+        undefined,
+        credential('https://issuer.example')
+      )
+    ).toBe('low');
   });
 
   it('returns the level the policy established', () => {
@@ -282,9 +349,9 @@ describe('resolveCredentialAssurance (#237)', () => {
       { issuer: 'https://issuer.example', assuranceLevel: 'substantial' },
     ]);
 
-    expect(resolveCredentialAssurance(policy, credential('https://issuer.example'))).toBe(
-      'substantial'
-    );
+    expect(
+      resolveCredentialAssurance(policy, credential('https://issuer.example'))
+    ).toBe('substantial');
   });
 
   it('contains a policy that throws, reports it, and degrades to low', () => {
@@ -299,9 +366,14 @@ describe('resolveCredentialAssurance (#237)', () => {
     };
 
     expect(
-      resolveCredentialAssurance(broken, credential('https://issuer.example'), undefined, {
-        onPolicyError,
-      })
+      resolveCredentialAssurance(
+        broken,
+        credential('https://issuer.example'),
+        undefined,
+        {
+          onPolicyError,
+        }
+      )
     ).toBe('low');
     expect(onPolicyError).toHaveBeenCalledTimes(1);
   });
@@ -314,11 +386,16 @@ describe('resolveCredentialAssurance (#237)', () => {
     };
 
     expect(
-      resolveCredentialAssurance(broken, credential('https://issuer.example'), undefined, {
-        onPolicyError: () => {
-          throw new Error('logger exploded too');
-        },
-      })
+      resolveCredentialAssurance(
+        broken,
+        credential('https://issuer.example'),
+        undefined,
+        {
+          onPolicyError: () => {
+            throw new Error('logger exploded too');
+          },
+        }
+      )
     ).toBe('low');
   });
 
@@ -332,7 +409,9 @@ describe('resolveCredentialAssurance (#237)', () => {
     (_label, value) => {
       const rogue = { levelFor: () => value } as unknown as AssurancePolicy;
 
-      expect(resolveCredentialAssurance(rogue, credential('https://issuer.example'))).toBe('low');
+      expect(
+        resolveCredentialAssurance(rogue, credential('https://issuer.example'))
+      ).toBe('low');
     }
   );
 

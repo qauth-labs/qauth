@@ -9,8 +9,16 @@ const file: VectorFile = {
   description: 'expected.sum is input.a + input.b; expected.parts lists them.',
   source: 'this test',
   cases: [
-    { id: 'one-and-two', input: { a: 1, b: 2 }, expected: { sum: 3, parts: [1, 2] } },
-    { id: 'two-and-two', input: { a: 2, b: 2 }, expected: { sum: 4, parts: [2, 2] } },
+    {
+      id: 'one-and-two',
+      input: { a: 1, b: 2 },
+      expected: { sum: 3, parts: [1, 2] },
+    },
+    {
+      id: 'two-and-two',
+      input: { a: 2, b: 2 },
+      expected: { sum: 4, parts: [2, 2] },
+    },
   ],
 };
 
@@ -22,9 +30,12 @@ const correct = (input: Record<string, unknown>) => {
 
 describe('jsonDifferences', () => {
   it('finds none between equal values, whatever the member order', () => {
-    expect(jsonDifferences({ a: 1, b: [1, { c: null }] }, { b: [1, { c: null }], a: 1 })).toEqual(
-      []
-    );
+    expect(
+      jsonDifferences(
+        { a: 1, b: [1, { c: null }] },
+        { b: [1, { c: null }], a: 1 }
+      )
+    ).toEqual([]);
   });
 
   it('names each differing member by its path', () => {
@@ -85,17 +96,26 @@ describe('runVectorFile', () => {
     };
     const report = await runVectorFile(file, offByOne);
 
-    expect(report.cases[0]).toEqual({ id: 'one-and-two', passed: true, differences: [] });
+    expect(report.cases[0]).toEqual({
+      id: 'one-and-two',
+      passed: true,
+      differences: [],
+    });
     expect(report.cases[1]).toEqual({
       id: 'two-and-two',
       passed: false,
       differences: [{ path: 'sum', expected: 4, actual: 5 }],
     });
-    expect(describeFailures(report)).toEqual(['demo/sum two-and-two: sum: expected 4, got 5']);
+    expect(describeFailures(report)).toEqual([
+      'demo/sum two-and-two: sum: expected 4, got 5',
+    ]);
   });
 
   it('reports a member the adapter left out, and one it added', async () => {
-    const report = await runVectorFile(file, (input) => ({ sum: correct(input).sum, extra: true }));
+    const report = await runVectorFile(file, (input) => ({
+      sum: correct(input).sum,
+      extra: true,
+    }));
     expect(describeFailures(report)).toContain(
       'demo/sum one-and-two: parts: expected [1,2], got (no member)'
     );
@@ -109,13 +129,21 @@ describe('runVectorFile', () => {
       if (input['a'] === 1) throw new Error('no key for kid');
       return correct(input);
     });
-    expect(report.cases[0]).toMatchObject({ passed: false, error: 'no key for kid' });
+    expect(report.cases[0]).toMatchObject({
+      passed: false,
+      error: 'no key for kid',
+    });
     expect(report.cases[1]).toMatchObject({ passed: true });
-    expect(describeFailures(report)).toEqual(['demo/sum one-and-two: no key for kid']);
+    expect(describeFailures(report)).toEqual([
+      'demo/sum one-and-two: no key for kid',
+    ]);
   });
 
   it('fails a case whose adapter returns something that is not a JSON object', async () => {
-    const report = await runVectorFile(file, () => [3] as unknown as Record<string, unknown>);
+    const report = await runVectorFile(
+      file,
+      () => [3] as unknown as Record<string, unknown>
+    );
     expect(report.cases[0]).toMatchObject({
       passed: false,
       error: 'the adapter returned an array, not a JSON object',
@@ -123,7 +151,10 @@ describe('runVectorFile', () => {
   });
 
   it('reads a member set to undefined as no member', async () => {
-    const report = await runVectorFile(file, (input) => ({ ...correct(input), reason: undefined }));
+    const report = await runVectorFile(file, (input) => ({
+      ...correct(input),
+      reason: undefined,
+    }));
     expect(describeFailures(report)).toEqual([]);
   });
 

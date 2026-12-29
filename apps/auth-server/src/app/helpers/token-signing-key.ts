@@ -1,5 +1,8 @@
 import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
-import type { AccessTokenSigningAlgorithm, IdTokenAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
+import type {
+  AccessTokenSigningAlgorithm,
+  IdTokenAlgorithm,
+} from '@qauth-labs/fastify-plugin-jwt';
 import type { FastifyInstance } from 'fastify';
 
 /**
@@ -34,11 +37,18 @@ export async function realmHoldsActiveTokenKey(
   algorithm: AccessTokenSigningAlgorithm | IdTokenAlgorithm
 ): Promise<boolean> {
   if (isMlDsaAlgorithm(algorithm)) {
-    const signable: readonly string[] = await fastify.jwtUtils.getIdTokenSigningAlgorithms({
-      id: realmId,
-    });
+    const signable: readonly string[] =
+      await fastify.jwtUtils.getIdTokenSigningAlgorithms({
+        id: realmId,
+      });
     return signable.includes(algorithm);
   }
-  const keys = await fastify.signer.getVerificationKeys(SIGNER_CALLER, realmId, 'token_signing');
-  return keys.some((key) => key.status === 'active' && key.algorithm === algorithm);
+  const keys = await fastify.signer.getVerificationKeys(
+    SIGNER_CALLER,
+    realmId,
+    'token_signing'
+  );
+  return keys.some(
+    (key) => key.status === 'active' && key.algorithm === algorithm
+  );
 }

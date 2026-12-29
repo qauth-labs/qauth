@@ -1,5 +1,8 @@
 import type { DeliveryRoute } from '@qauth-labs/fastify-plugin-event-delivery';
-import { DAY_MS, type EventRetentionPolicy } from '@qauth-labs/shared-validation';
+import {
+  DAY_MS,
+  type EventRetentionPolicy,
+} from '@qauth-labs/shared-validation';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
 import { defineJob, type JobDefinition } from './job-runner';
@@ -26,7 +29,9 @@ export type EventRetentionStore = Pick<
 >;
 
 /** The destinations the job knows to be enabled: what `offeredThrough` takes. */
-type OfferedDestinations = NonNullable<Parameters<EventRetentionStore['offeredThrough']>[1]>;
+type OfferedDestinations = NonNullable<
+  Parameters<EventRetentionStore['offeredThrough']>[1]
+>;
 
 /** The part of a delivery route the job reads: its kind and its enabled destinations. */
 export type RetentionRoute = Pick<DeliveryRoute, 'kind' | 'destinations'>;
@@ -87,7 +92,9 @@ async function listServed(
 ): Promise<OfferedDestinations> {
   // A kind no node serves is listed with no destination, so nothing of it
   // holds events back.
-  const kinds = unservedKinds.filter((kind) => !routes.some((route) => route.kind === kind));
+  const kinds = unservedKinds.filter(
+    (kind) => !routes.some((route) => route.kind === kind)
+  );
   const destinations: Array<OfferedDestinations['destinations'][number]> = [];
   for (const route of routes) {
     let listed: readonly unknown[];
@@ -143,7 +150,9 @@ async function listServed(
  * disabled destination does not hold events back, and they serve no
  * inbound request.
  */
-export function createEventRetentionJob(options: EventRetentionJobOptions): JobDefinition {
+export function createEventRetentionJob(
+  options: EventRetentionJobOptions
+): JobDefinition {
   const batchSize = options.batchSize ?? EVENT_RETENTION_BATCH_SIZE;
 
   return defineJob({
@@ -151,14 +160,21 @@ export function createEventRetentionJob(options: EventRetentionJobOptions): JobD
     role: EVENT_RETENTION_ROLE,
     intervalMs: EVENT_RETENTION_INTERVAL_MS,
     async run({ signal, now, log }) {
-      const served = await listServed(options.routes, options.unservedKinds ?? [], log);
+      const served = await listServed(
+        options.routes,
+        options.unservedKinds ?? [],
+        log
+      );
       const realms = await options.retention.realms(options.fallback);
       const deleted = { user: 0, admin: 0 };
       let busyRealms = 0;
 
       for (const realm of realms) {
         signal.throwIfAborted();
-        const through = await options.retention.offeredThrough(realm.realmId, served);
+        const through = await options.retention.offeredThrough(
+          realm.realmId,
+          served
+        );
         realmLoop: for (const [category, days] of [
           ['user', realm.userEventRetentionDays],
           ['admin', realm.adminEventRetentionDays],
@@ -182,7 +198,8 @@ export function createEventRetentionJob(options: EventRetentionJobOptions): JobD
               break realmLoop;
             }
             deleted[category] += batch.deleted;
-            if (batch.deleted > 0) options.deleted?.inc({ category }, batch.deleted);
+            if (batch.deleted > 0)
+              options.deleted?.inc({ category }, batch.deleted);
             if (batch.chainBreak) {
               log.error(
                 {
@@ -198,7 +215,10 @@ export function createEventRetentionJob(options: EventRetentionJobOptions): JobD
           }
         }
       }
-      log.info({ deleted, realms: realms.length, busyRealms }, 'event retention ran');
+      log.info(
+        { deleted, realms: realms.length, busyRealms },
+        'event retention ran'
+      );
     },
   });
 }

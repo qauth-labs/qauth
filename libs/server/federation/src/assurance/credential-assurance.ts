@@ -1,7 +1,10 @@
 import type { AttackPotentialResistance } from '../attestation/attack-potential';
 import type { ValidatedCredential } from '../oid4vp/validated-credential';
 import type { AssuranceLevel } from '../providers/credential-provider.interface';
-import { canonicalizeIssuerIdentifier, ValidatedIssuer } from '../trust/issuer-identity';
+import {
+  canonicalizeIssuerIdentifier,
+  ValidatedIssuer,
+} from '../trust/issuer-identity';
 import type { AcrBearingAssuranceLevel } from './acr-value';
 import { keyStorageAtFloor } from './key-storage-evidence';
 
@@ -224,7 +227,10 @@ export interface AssurancePolicy {
    * @param evidence - facts established outside the credential (#308).
    * @returns the level established, or `'low'` when none was.
    */
-  levelFor(credential: ValidatedCredential, evidence?: AssuranceEvidence): AssuranceLevel;
+  levelFor(
+    credential: ValidatedCredential,
+    evidence?: AssuranceEvidence
+  ): AssuranceLevel;
 }
 
 /**
@@ -267,7 +273,8 @@ function keyStorageSatisfied(
   // never satisfies anything — which is what a caller that established nothing,
   // or that never wired the #308 gate at all, passes.
   if (required === 'hardware') return proven === 'hardware';
-  if (required === 'software') return proven === 'software' || proven === 'hardware';
+  if (required === 'software')
+    return proven === 'software' || proven === 'hardware';
 
   // An ALLOWLIST, for the same reason `resolveCredentialAssurance` uses one on
   // the way out: `IssuerAssuranceEntry` is a nominal promise, not an
@@ -327,7 +334,11 @@ export function createIssuerAssurancePolicy(
       if (entry === null || typeof entry !== 'object') continue;
       const issuer = canonicalizeIssuerIdentifier(entry.issuer);
       if (issuer === undefined) continue;
-      if (entry.assuranceLevel !== 'substantial' && entry.assuranceLevel !== 'high') continue;
+      if (
+        entry.assuranceLevel !== 'substantial' &&
+        entry.assuranceLevel !== 'high'
+      )
+        continue;
 
       const types = entry.credentialTypes;
       if (types === undefined || types === null) {
@@ -336,14 +347,18 @@ export function createIssuerAssurancePolicy(
       }
       if (!Array.isArray(types)) continue;
       for (const credentialType of types) {
-        if (typeof credentialType !== 'string' || credentialType.length === 0) continue;
+        if (typeof credentialType !== 'string' || credentialType.length === 0)
+          continue;
         typeScoped.set(`${issuer} ${credentialType}`, entry);
       }
     }
   }
 
   return Object.freeze({
-    levelFor(credential: ValidatedCredential, evidence?: AssuranceEvidence): AssuranceLevel {
+    levelFor(
+      credential: ValidatedCredential,
+      evidence?: AssuranceEvidence
+    ): AssuranceLevel {
       // Re-checked here, not only in `resolveCredentialAssurance`: a policy is a
       // trust boundary and must not inherit the caller's assumptions. An issuer
       // identity that never went through key resolution is worth nothing, no
@@ -407,7 +422,10 @@ export function resolveCredentialAssurance(
   try {
     level = policy.levelFor(credential, evidence);
   } catch (error) {
-    reportPolicyError(error, options?.onPolicyError ?? DEFAULT_POLICY_ERROR_REPORTER);
+    reportPolicyError(
+      error,
+      options?.onPolicyError ?? DEFAULT_POLICY_ERROR_REPORTER
+    );
     return 'low';
   }
 
@@ -438,11 +456,17 @@ export interface ResolveAssuranceOptions {
  * is invisible on the wire be invisible server-side too.
  */
 const DEFAULT_POLICY_ERROR_REPORTER = (error: unknown): void => {
-  console.error('[assurance] AssurancePolicy threw; treating the login as low assurance', error);
+  console.error(
+    '[assurance] AssurancePolicy threw; treating the login as low assurance',
+    error
+  );
 };
 
 /** Report a policy failure without ever letting the reporter become the fault. */
-function reportPolicyError(error: unknown, report: (error: unknown) => void): void {
+function reportPolicyError(
+  error: unknown,
+  report: (error: unknown) => void
+): void {
   try {
     report(error);
   } catch {

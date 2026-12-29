@@ -51,28 +51,51 @@ describe('the sign-in of two copies of one build', () => {
   it.each([
     ['a page', { status: 200, location: null, body: '' }],
     ['a failure', { status: 503, location: null, body: '' }],
-    ['a redirect to a path of its own', { status: 303, location: '/signed-out', body: '' }],
+    [
+      'a redirect to a path of its own',
+      { status: 303, location: '/signed-out', body: '' },
+    ],
   ])('fails %s in place of the redirect', (_, answer) => {
-    expect(signInProblems(CLIENTS, [login(CLIENTS[0]), answer])).toHaveLength(1);
+    expect(signInProblems(CLIENTS, [login(CLIENTS[0]), answer])).toHaveLength(
+      1
+    );
   });
 });
 
 describe('the sign-in page of two copies of one build', () => {
   const COPIES = [
-    { origin: 'http://localhost:1', name: 'Realm one', url: 'http://localhost:2' },
-    { origin: 'http://127.0.0.1:3', name: 'Realm two', url: 'http://127.0.0.1:4' },
+    {
+      origin: 'http://localhost:1',
+      name: 'Realm one',
+      url: 'http://localhost:2',
+    },
+    {
+      origin: 'http://127.0.0.1:3',
+      name: 'Realm two',
+      url: 'http://127.0.0.1:4',
+    },
   ] as const;
-  const page = (body: string, status = 200) => ({ status, location: null, body });
+  const page = (body: string, status = 200) => ({
+    status,
+    location: null,
+    body,
+  });
 
   it('passes when each shows its own realm', () => {
     expect(
-      ceremonyProblems(COPIES, [page('<h1>Realm one</h1>'), page('<h1>Realm two</h1>')])
+      ceremonyProblems(COPIES, [
+        page('<h1>Realm one</h1>'),
+        page('<h1>Realm two</h1>'),
+      ])
     ).toEqual([]);
   });
 
   it('fails the copy that shows the other’s realm', () => {
     expect(
-      ceremonyProblems(COPIES, [page('<h1>Realm one</h1>'), page('<h1>Realm one</h1>')])
+      ceremonyProblems(COPIES, [
+        page('<h1>Realm one</h1>'),
+        page('<h1>Realm one</h1>'),
+      ])
     ).toEqual([
       'http://127.0.0.1:4: the sign-in page does not show its realm, Realm two',
       'http://127.0.0.1:4: the sign-in page names the other realm (Realm one)',
@@ -85,13 +108,15 @@ describe('the sign-in page of two copies of one build', () => {
         page('Realm one <link href="http://127.0.0.1:3/a.css">'),
         page('Realm two'),
       ])
-    ).toEqual(['http://localhost:2: the sign-in page names the other realm (http://127.0.0.1:3)']);
+    ).toEqual([
+      'http://localhost:2: the sign-in page names the other realm (http://127.0.0.1:3)',
+    ]);
   });
 
   it('fails an answer that is not the page', () => {
-    expect(ceremonyProblems(COPIES, [page('Realm one'), page('', 503)])).toEqual([
-      'http://127.0.0.1:4: the sign-in page answered 503',
-    ]);
+    expect(
+      ceremonyProblems(COPIES, [page('Realm one'), page('', 503)])
+    ).toEqual(['http://127.0.0.1:4: the sign-in page answered 503']);
   });
 });
 
@@ -124,6 +149,7 @@ describe('the settings each app is started with', () => {
       realmId: 'r',
       interactionApi: 'a',
     });
-    for (const name of Object.keys(environment ?? {})) expect(source).toContain(`'${name}'`);
+    for (const name of Object.keys(environment ?? {}))
+      expect(source).toContain(`'${name}'`);
   });
 });

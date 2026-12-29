@@ -1,4 +1,8 @@
-import { RESTART_NOTICES, stepByUrn, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  RESTART_NOTICES,
+  stepByUrn,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,7 +13,10 @@ import {
   type TransactionEndCause,
   upstreamRefusalCodeOf,
 } from './interaction-outcomes';
-import { type InteractionStep, interactionStepSchema } from './interaction-record';
+import {
+  type InteractionStep,
+  interactionStepSchema,
+} from './interaction-record';
 
 /**
  * THE OUTCOMES THE CEREMONY PAGE DRAWS (#1081): the notice of a restarted
@@ -43,7 +50,11 @@ describe('restartNoticeOf (#1081)', () => {
   });
 
   it('answers only notices of the contract', () => {
-    for (const cause of ['code_burned', 'subject_mismatch', 'account_disabled'] as const) {
+    for (const cause of [
+      'code_burned',
+      'subject_mismatch',
+      'account_disabled',
+    ] as const) {
       expect(RESTART_NOTICES).toContain(restartNoticeOf(cause));
     }
   });
@@ -78,7 +89,11 @@ describe('refusedUpstreamStep (#1081)', () => {
 
   it('replaces an earlier refusal of a current upstream step', () => {
     const first = refusedUpstreamStep(FIRST_STEP, CORP, 'provider_declined');
-    const second = refusedUpstreamStep(first as InteractionStep, PARTNER, 'provider_error');
+    const second = refusedUpstreamStep(
+      first as InteractionStep,
+      PARTNER,
+      'provider_error'
+    );
     expect(second).toMatchObject({
       name: UPSTREAM,
       params: { providers: [CORP, PARTNER], error_provider: PARTNER },
@@ -137,14 +152,21 @@ describe('listedUpstreamProvider (#1081)', () => {
     };
     expect(listedUpstreamProvider(current, 'oidc_other')).toBeUndefined();
     expect(
-      listedUpstreamProvider({ name: IDENTIFIER, params: {}, alternatives: [] }, CORP.provider)
+      listedUpstreamProvider(
+        { name: IDENTIFIER, params: {}, alternatives: [] },
+        CORP.provider
+      )
     ).toBeUndefined();
   });
 });
 
 describe('refusedLinkStep (#1081)', () => {
   it('names the provider and the reason, offers no new account, and nothing of the identity', () => {
-    for (const reason of ['already_linked', 'provider_linked', 'account_unavailable'] as const) {
+    for (const reason of [
+      'already_linked',
+      'provider_linked',
+      'account_unavailable',
+    ] as const) {
       const step = refusedLinkStep(CORP, reason);
       expect(step).toEqual({
         name: stepUrn('upstream_link'),
@@ -175,7 +197,9 @@ describe('upstreamRefusalCodeOf (#1106)', () => {
     ]) {
       expect(upstreamRefusalCodeOf(reason), reason).toBe('provider_error');
     }
-    expect(upstreamRefusalCodeOf('upstream_unavailable')).toBe('provider_unavailable');
+    expect(upstreamRefusalCodeOf('upstream_unavailable')).toBe(
+      'provider_unavailable'
+    );
     expect(upstreamRefusalCodeOf('throttled')).toBe('too_many_requests');
     expect(upstreamRefusalCodeOf('unavailable')).toBe('service_unavailable');
   });
@@ -214,8 +238,14 @@ describe('upstreamRefusalCodeOf (#1106)', () => {
       const code = upstreamRefusalCodeOf(reason);
       expect(code).not.toBeNull();
       expect(errors).toContain(code);
-      const refused = refusedUpstreamStep(STEP, CORP, code as NonNullable<typeof code>);
-      expect(interactionStepSchema.safeParse(refused).success, reason).toBe(true);
+      const refused = refusedUpstreamStep(
+        STEP,
+        CORP,
+        code as NonNullable<typeof code>
+      );
+      expect(interactionStepSchema.safeParse(refused).success, reason).toBe(
+        true
+      );
     }
   });
 });

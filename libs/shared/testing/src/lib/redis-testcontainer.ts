@@ -1,5 +1,9 @@
 import type { Redis } from 'ioredis';
-import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
+import {
+  GenericContainer,
+  type StartedTestContainer,
+  Wait,
+} from 'testcontainers';
 
 import { composeImage } from './compose-image';
 
@@ -68,7 +72,10 @@ export async function startSharedRedis(): Promise<{
   env: Record<string, string>;
   stop(): Promise<void>;
 }> {
-  const container = await startServer(['--databases', String(SHARED_REDIS_DATABASES)]);
+  const container = await startServer([
+    '--databases',
+    String(SHARED_REDIS_DATABASES),
+  ]);
   return {
     env: {
       [SHARED_REDIS_URL_ENV]: `redis://${container.getHost()}:${container.getMappedPort(6379)}`,
@@ -79,7 +86,9 @@ export async function startSharedRedis(): Promise<{
   };
 }
 
-async function startServer(args: readonly string[] = []): Promise<StartedTestContainer> {
+async function startServer(
+  args: readonly string[] = []
+): Promise<StartedTestContainer> {
   let builder = new GenericContainer(composeImage('redis'))
     .withExposedPorts(6379)
     .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
@@ -89,7 +98,10 @@ async function startServer(args: readonly string[] = []): Promise<StartedTestCon
 }
 
 /** Run `work` on a short-lived client of database 0 of the server at `serverUrl`. */
-async function withClient<T>(serverUrl: string, work: (client: Redis) => Promise<T>): Promise<T> {
+async function withClient<T>(
+  serverUrl: string,
+  work: (client: Redis) => Promise<T>
+): Promise<T> {
   // Loaded here, not at module load: most importers of this library never
   // reach Redis.
   const { default: RedisClient } = await import('ioredis');
@@ -103,7 +115,9 @@ async function withClient<T>(serverUrl: string, work: (client: Redis) => Promise
 }
 
 async function sharedDatabases(serverUrl: string): Promise<StartedRedis> {
-  const pair = await withClient(serverUrl, (client) => client.incr(PAIR_COUNTER_KEY));
+  const pair = await withClient(serverUrl, (client) =>
+    client.incr(PAIR_COUNTER_KEY)
+  );
   const first = 2 * pair;
   const spare = first + 1;
   if (spare >= SHARED_REDIS_DATABASES) {
@@ -166,7 +180,9 @@ async function startPrivateRedis(): Promise<StartedRedis> {
  * await redis.stop();
  * ```
  */
-export async function startRedisContainer(options: StartRedisOptions = {}): Promise<StartedRedis> {
+export async function startRedisContainer(
+  options: StartRedisOptions = {}
+): Promise<StartedRedis> {
   const shared = process.env[SHARED_REDIS_URL_ENV];
   if (options.privateContainer === true || !shared) return startPrivateRedis();
   return sharedDatabases(shared);

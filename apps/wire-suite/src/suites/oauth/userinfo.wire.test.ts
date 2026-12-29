@@ -22,9 +22,13 @@ import { call } from '../../helpers/operations';
 async function claimsOf(response: Response): Promise<Record<string, unknown>> {
   const text = await response.text();
   expect(response.status, text).toBe(200);
-  expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
+  expect(response.headers.get('content-type') ?? '').toMatch(
+    /^application\/json\b/i
+  );
   const body: unknown = JSON.parse(text);
-  expect(body !== null && typeof body === 'object' && !Array.isArray(body)).toBe(true);
+  expect(
+    body !== null && typeof body === 'object' && !Array.isArray(body)
+  ).toBe(true);
   return body as Record<string, unknown>;
 }
 
@@ -41,7 +45,9 @@ describe('OIDC Core 1.0 §5.3 — the UserInfo endpoint', () => {
 
   beforeAll(async () => {
     session = await consentedBrowser();
-    tokens = await readTokenResponse(await exchangeCode(await issueCode(session)));
+    tokens = await readTokenResponse(
+      await exchangeCode(await issueCode(session))
+    );
     subject = decodeJwt(tokens.id_token as string).sub as string;
   });
 
@@ -72,7 +78,9 @@ describe('OIDC Core 1.0 §5.3 — the UserInfo endpoint', () => {
 
   it('[POST /oauth/userinfo] answers POST with the token as a form-encoded access_token parameter (§5.3.1; RFC 6750 §2.2)', async () => {
     const claims = await claimsOf(
-      await call('POST /oauth/userinfo', { form: { access_token: tokens.access_token } })
+      await call('POST /oauth/userinfo', {
+        form: { access_token: tokens.access_token },
+      })
     );
 
     expect(claims['sub']).toBe(subject);
@@ -96,7 +104,10 @@ describe('OIDC Core 1.0 §5.3 — the UserInfo endpoint', () => {
 
   it('[GET /oauth/userinfo] refuses a client_credentials token, whose subject is no user, with 401 invalid_token (§5.3.3; RFC 6750 §3.1)', async () => {
     const machine = await readTokenResponse(
-      await tokenRequest({ grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE })
+      await tokenRequest({
+        grant_type: 'client_credentials',
+        scope: SEEDED_CLIENT_SCOPE,
+      })
     );
 
     await expectInvalidToken(
@@ -107,7 +118,9 @@ describe('OIDC Core 1.0 §5.3 — the UserInfo endpoint', () => {
   });
 
   it('[GET /oauth/userinfo] [POST /oauth/userinfo] refuses an access token once it is revoked, on GET and on POST (§5.3.3; RFC 7009 §2.1)', async () => {
-    const own = await readTokenResponse(await exchangeCode(await issueCode(session)));
+    const own = await readTokenResponse(
+      await exchangeCode(await issueCode(session))
+    );
     const revoked = await call('POST /oauth/revoke', {
       headers: { authorization: basicAuthorization(confidentialClient()) },
       form: { token: own.access_token, token_type_hint: 'access_token' },
@@ -121,7 +134,9 @@ describe('OIDC Core 1.0 §5.3 — the UserInfo endpoint', () => {
       })
     );
     await expectInvalidToken(
-      await call('POST /oauth/userinfo', { form: { access_token: own.access_token } })
+      await call('POST /oauth/userinfo', {
+        form: { access_token: own.access_token },
+      })
     );
   });
 });

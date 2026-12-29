@@ -23,13 +23,14 @@ export const CIMD_OPERATION_IDS = Object.freeze({
 } as const);
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const CIMD_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: CIMD_OPERATION_IDS.validate,
-    class: 'read',
-    effects: [],
-    permissions: ['clients.read'],
-    description:
-      'Validate the Client ID Metadata Document at a URL against the realm: fetch it as authorization does, and answer every finding with its fix, never the document.',
-  },
-]);
+export const CIMD_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: CIMD_OPERATION_IDS.validate,
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read'],
+      description:
+        'Validate the Client ID Metadata Document at a URL against the realm: fetch it as authorization does, and answer every finding with its fix, never the document.',
+    },
+  ]);

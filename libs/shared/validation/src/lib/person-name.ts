@@ -10,4 +10,6 @@ export const personNameSchema = z
   .string()
   .min(1)
   .max(255)
-  .refine((value) => !/\p{C}/u.test(value), { message: 'A name is one line of plain text' });
+  .refine((value) => !/\p{C}/u.test(value), {
+    message: 'A name is one line of plain text',
+  });

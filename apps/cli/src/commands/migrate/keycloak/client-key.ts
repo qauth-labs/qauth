@@ -1,4 +1,9 @@
-import { createHash, createPublicKey, type KeyObject, X509Certificate } from 'node:crypto';
+import {
+  createHash,
+  createPublicKey,
+  type KeyObject,
+  X509Certificate,
+} from 'node:crypto';
 
 import {
   backchannelLogoutUriProblem,
@@ -30,7 +35,11 @@ const KEY_TYPES: ReadonlySet<string> = new Set(['rsa', 'ec', 'ed25519']);
 const MIN_RSA_BITS = 2048;
 
 /** `set` as the key of a client, unless a text in it, such as a key's id, holds one of `secrets`. */
-const keysOf = (attribute: string, set: ClientJwkSet, secrets: readonly string[]): ClientKey =>
+const keysOf = (
+  attribute: string,
+  set: ClientJwkSet,
+  secrets: readonly string[]
+): ClientKey =>
   textsOf(set).some((text) => holdsSecret(text, secrets))
     ? {
         attribute,
@@ -48,9 +57,15 @@ function jwkOf(
 ): ClientKey {
   const type = key.asymmetricKeyType ?? '';
   if (!KEY_TYPES.has(type)) {
-    return { attribute, problem: 'QAuth takes no key of this type. The app needs a new key.' };
+    return {
+      attribute,
+      problem: 'QAuth takes no key of this type. The app needs a new key.',
+    };
   }
-  if (type === 'rsa' && (key.asymmetricKeyDetails?.modulusLength ?? 0) < MIN_RSA_BITS) {
+  if (
+    type === 'rsa' &&
+    (key.asymmetricKeyDetails?.modulusLength ?? 0) < MIN_RSA_BITS
+  ) {
     return {
       attribute,
       problem: `QAuth takes no RSA key shorter than ${MIN_RSA_BITS} bits. The app needs a new key.`,
@@ -68,12 +83,18 @@ function jwkOf(
   });
   return set.success
     ? keysOf(attribute, set.data, secrets)
-    : { attribute, problem: 'QAuth cannot use this key. The app needs a new key.' };
+    : {
+        attribute,
+        problem: 'QAuth cannot use this key. The app needs a new key.',
+      };
 }
 
 /** What a PEM file wraps in its header and footer: Keycloak keeps it without them. */
 const derOf = (value: string): Buffer =>
-  Buffer.from(value.replace(/-----[A-Z ]+-----/g, '').replace(/\s/g, ''), 'base64');
+  Buffer.from(
+    value.replace(/-----[A-Z ]+-----/g, '').replace(/\s/g, ''),
+    'base64'
+  );
 
 function fromCertificate(
   value: string,
@@ -82,7 +103,12 @@ function fromCertificate(
 ): ClientKey {
   const attribute = 'jwt.credential.certificate';
   try {
-    return jwkOf(attribute, new X509Certificate(derOf(value)).publicKey, kid, secrets);
+    return jwkOf(
+      attribute,
+      new X509Certificate(derOf(value)).publicKey,
+      kid,
+      secrets
+    );
   } catch {
     return { attribute, problem: 'This is no certificate that can be read.' };
   }
@@ -95,14 +121,22 @@ function fromPublicKey(
 ): ClientKey {
   const attribute = 'jwt.credential.public.key';
   try {
-    const key = createPublicKey({ key: derOf(value), format: 'der', type: 'spki' });
+    const key = createPublicKey({
+      key: derOf(value),
+      format: 'der',
+      type: 'spki',
+    });
     return jwkOf(attribute, key, kid, secrets);
   } catch {
     return { attribute, problem: 'This is no public key that can be read.' };
   }
 }
 
-function fromUrl(value: string, client: KeycloakClient, secrets: readonly string[]): ClientKey {
+function fromUrl(
+  value: string,
+  client: KeycloakClient,
+  secrets: readonly string[]
+): ClientKey {
   const attribute = 'jwks.url';
   const resolved = resolvedUri(value, client.rootUrl, secrets);
   if ('problem' in resolved) return { attribute, problem: resolved.problem };
@@ -122,7 +156,9 @@ function fromString(value: string, secrets: readonly string[]): ClientKey {
     return { attribute, problem: 'This is no key set that can be read.' };
   }
   const parsed = clientJwkSetSchema.safeParse(set);
-  const keys = parsed.success ? parsed.data.keys.filter((key) => key.use !== 'enc') : [];
+  const keys = parsed.success
+    ? parsed.data.keys.filter((key) => key.use !== 'enc')
+    : [];
   if (keys.length === 0) {
     return {
       attribute,
@@ -156,12 +192,21 @@ export function clientKeyOf(
   ] as const) {
     if (read(`use.${attribute}`)?.toLowerCase() !== 'true') continue;
     return value === undefined
-      ? { attribute, problem: 'Keycloak reads the app’s keys from here, and it is empty.' }
+      ? {
+          attribute,
+          problem: 'Keycloak reads the app’s keys from here, and it is empty.',
+        }
       : from(value);
   }
-  if (certificate !== undefined) return fromCertificate(certificate, kid, secrets);
+  if (certificate !== undefined)
+    return fromCertificate(certificate, kid, secrets);
   if (publicKey !== undefined) return fromPublicKey(publicKey, kid, secrets);
-  const unused = url !== undefined ? 'jwks.url' : set !== undefined ? 'jwks.string' : undefined;
+  const unused =
+    url !== undefined
+      ? 'jwks.url'
+      : set !== undefined
+        ? 'jwks.string'
+        : undefined;
   return unused === undefined
     ? undefined
     : {

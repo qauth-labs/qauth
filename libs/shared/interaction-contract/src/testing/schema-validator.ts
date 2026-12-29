@@ -36,7 +36,11 @@ const ANNOTATIONS = [
  * declare when the contract is built.
  */
 export function strictValidator(): Ajv2020 {
-  const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: true });
+  const ajv = new Ajv2020({
+    strict: true,
+    strictRequired: false,
+    allErrors: true,
+  });
   addFormats(ajv);
   for (const keyword of ANNOTATIONS) ajv.addKeyword(keyword);
   return ajv;
@@ -52,18 +56,26 @@ const OAS_DIALECT_ID = 'https://spec.openapis.org/oas/3.1/dialect/2024-11-10';
 
 /** Replace every `{ "$dynamicRef": "#meta" }` with a static reference to `target`. */
 function pinDynamicRefs(value: unknown, target: string): unknown {
-  if (Array.isArray(value)) return value.map((item) => pinDynamicRefs(item, target));
+  if (Array.isArray(value))
+    return value.map((item) => pinDynamicRefs(item, target));
   if (typeof value !== 'object' || value === null) return value;
   const entries = Object.entries(value);
   const [only] = entries;
-  if (entries.length === 1 && only?.[0] === '$dynamicRef' && only[1] === '#meta') {
+  if (
+    entries.length === 1 &&
+    only?.[0] === '$dynamicRef' &&
+    only[1] === '#meta'
+  ) {
     return { $ref: target };
   }
-  return Object.fromEntries(entries.map(([key, inner]) => [key, pinDynamicRefs(inner, target)]));
+  return Object.fromEntries(
+    entries.map(([key, inner]) => [key, pinDynamicRefs(inner, target)])
+  );
 }
 
 /** RFC 9110 §12.5.1 `media-range`, the format the OpenAPI schema gives a media type key. */
-const MEDIA_RANGE = /^(?:\*\/\*|[\w!#$%&'*+.^`|~-]+\/(?:\*|[\w!#$%&'*+.^`|~-]+))(?:\s*;.*)?$/;
+const MEDIA_RANGE =
+  /^(?:\*\/\*|[\w!#$%&'*+.^`|~-]+\/(?:\*|[\w!#$%&'*+.^`|~-]+))(?:\s*;.*)?$/;
 
 /**
  * The official OpenAPI 3.1 schema, the iteration of 2026-08-03, validating
@@ -80,16 +92,24 @@ const MEDIA_RANGE = /^(?:\*\/\*|[\w!#$%&'*+.^`|~-]+\/(?:\*|[\w!#$%&'*+.^`|~-]+))
  * does not apply: the document declares none.
  */
 export function openApiDocumentValidator(): ValidateFunction {
-  const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: true });
+  const ajv = new Ajv2020({
+    strict: false,
+    allErrors: true,
+    validateFormats: true,
+  });
   addFormats(ajv);
   ajv.addFormat('media-range', MEDIA_RANGE);
   ajv.addSchema(readJson('meta-2024-11-10.json'));
   ajv.addSchema(readJson('dialect-2024-11-10.json'));
   const official = readJson('schema-2026-08-03.json');
   // What schema-base's own `meta` anchor resolves to: keep the substitution honest.
-  const base = readJson('schema-base-2026-08-03.json') as { $defs?: { schema?: JsonSchema } };
+  const base = readJson('schema-base-2026-08-03.json') as {
+    $defs?: { schema?: JsonSchema };
+  };
   if (base.$defs?.schema?.['$ref'] !== OAS_DIALECT_ID) {
-    throw new Error(`schema-base no longer anchors Schema Objects to ${OAS_DIALECT_ID}`);
+    throw new Error(
+      `schema-base no longer anchors Schema Objects to ${OAS_DIALECT_ID}`
+    );
   }
   return ajv.compile(pinDynamicRefs(official, OAS_DIALECT_ID) as JsonSchema);
 }
@@ -117,7 +137,9 @@ function rewriteRefs(value: unknown): unknown {
  */
 export function componentValidator(document: OpenApiDocument) {
   const ajv = strictValidator();
-  const components = (document['components'] as { schemas: Record<string, JsonSchema> }).schemas;
+  const components = (
+    document['components'] as { schemas: Record<string, JsonSchema> }
+  ).schemas;
   ajv.addSchema({ $id: COMPONENTS_ID, $defs: rewriteRefs(components) });
   return {
     names: Object.keys(components),

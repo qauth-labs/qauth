@@ -32,9 +32,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { clientSecretsStub } from '../../../testing/client-secrets';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 vi.mock('../../helpers/timing', () => ({
@@ -51,7 +55,12 @@ vi.mock('../../../config/env', () => ({
     REGISTER_CLIENT_RATE_WINDOW: 60,
     TOKEN_RATE_LIMIT: 60,
     TOKEN_RATE_WINDOW: 60,
-    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: ['openid', 'profile', 'email', 'offline_access'],
+    DEFAULT_DYNAMIC_REGISTRATION_SCOPES: [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+    ],
     REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
     // No signing keys here on purpose: `token.ts` reads none at module scope,
     // and the ADR-011 ID-JAG mint/consume paths — the only ones that would need
@@ -84,11 +93,18 @@ const ISSUER = 'https://auth.example.com';
  */
 const REALM = testRealm({
   id: 'realm-1',
-  dynamicRegistrationAllowedScopes: ['openid', 'profile', 'email', 'offline_access'],
+  dynamicRegistrationAllowedScopes: [
+    'openid',
+    'profile',
+    'email',
+    'offline_access',
+  ],
 });
 
 /** What a test hands the captured handler: only the realm is read by the stub itself. */
-type StubRequest = Record<string, unknown> & { realm?: ReturnType<typeof testRealm> };
+type StubRequest = Record<string, unknown> & {
+  realm?: ReturnType<typeof testRealm>;
+};
 type StubHandler = (request: StubRequest, reply: unknown) => Promise<unknown>;
 
 interface TestContext {
@@ -101,11 +117,12 @@ interface TestContext {
   opts?: {
     schema?: {
       body?: {
-        safeParse: (
-          v: unknown
-        ) =>
+        safeParse: (v: unknown) =>
           | { success: true; data: unknown }
-          | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+          | {
+              success: false;
+              error: { issues: { path: PropertyKey[]; message: string }[] };
+            };
       };
     };
     /** The route's own `schemaErrorFormatter`: the error a body its schema refuses raises. */
@@ -142,7 +159,11 @@ function createRegisterStub() {
 
   const fastify: Record<string, unknown> = {
     withTypeProvider: () => ({
-      post: (_url: string, opts: TestContext['opts'], handler: TestContext['handler']) => {
+      post: (
+        _url: string,
+        opts: TestContext['opts'],
+        handler: TestContext['handler']
+      ) => {
         ctx.opts = opts;
         ctx.handler = handler;
         return fastify;
@@ -157,19 +178,28 @@ function createRegisterStub() {
       oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         create: vi.fn(async (row: PersistedClient) => {
-          const persisted = { ...row, id: `client-row-${createdClients.length + 1}` };
+          const persisted = {
+            ...row,
+            id: `client-row-${createdClients.length + 1}`,
+          };
           createdClients.push(persisted);
           return persisted;
         }),
       },
     },
-    passwordHasher: { hashPassword: vi.fn(async (v: string) => `argon2id$${v.slice(0, 8)}`) },
+    passwordHasher: {
+      hashPassword: vi.fn(async (v: string) => `argon2id$${v.slice(0, 8)}`),
+    },
     // The realm's policies: it takes dynamic registrations (#696).
     policyStore: testPolicyStore(),
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
 
-  return { fastify: fastify as unknown as FastifyInstance, ctx, createdClients };
+  return {
+    fastify: fastify as unknown as FastifyInstance,
+    ctx,
+    createdClients,
+  };
 }
 
 /**
@@ -192,12 +222,15 @@ async function registerAgentThroughDcr(body: Record<string, unknown>) {
   const bodySchema = ctx.opts?.schema?.body;
   if (!bodySchema) throw new Error('register route declared no body schema');
   const formatSchemaError = ctx.opts?.schemaErrorFormatter;
-  if (!formatSchemaError) throw new Error('register route declared no schemaErrorFormatter');
+  if (!formatSchemaError)
+    throw new Error('register route declared no schemaErrorFormatter');
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
     throw formatSchemaError(
       parsed.error.issues.map((issue) => ({
-        instancePath: issue.path.map((segment) => `/${String(segment)}`).join(''),
+        instancePath: issue.path
+          .map((segment) => `/${String(segment)}`)
+          .join(''),
         message: issue.message,
       })),
       'body'
@@ -265,12 +298,17 @@ function createTokenStub(persistedClient: PersistedClient) {
     repositories: {
       oauthClientSecrets: clientSecretsStub(),
       oauthClients: { findByClientId: vi.fn().mockResolvedValue(client) },
-      authorizationCodes: { findByCodeIncludingUsed: vi.fn(), markUsed: vi.fn() },
+      authorizationCodes: {
+        findByCodeIncludingUsed: vi.fn(),
+        markUsed: vi.fn(),
+      },
       users: { findById: vi.fn().mockResolvedValue(user) },
       userCredentials: {
         findByRealmProviderSub: vi.fn().mockResolvedValue(undefined),
       },
-      userAttributes: { findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue([]) },
+      userAttributes: {
+        findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue([]),
+      },
       // No registered resource: every token takes the realm's own algorithm (#1177).
       protectedResources: { listForRequest: vi.fn().mockResolvedValue([]) },
       realmScopes: { listByRealm: async () => [] },
@@ -303,7 +341,11 @@ function createTokenStub(persistedClient: PersistedClient) {
       set: vi.fn().mockResolvedValue('OK'),
       exists: vi.fn().mockResolvedValue(0),
     },
-    db: { transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb({})) },
+    db: {
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({})
+      ),
+    },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     metrics: { tokensIssued: { inc: vi.fn() } },
   };
@@ -346,7 +388,8 @@ describe('the token-exchange grant is reachable through a shipped provisioning p
   };
 
   it('HEADLINE: a client registered through POST /oauth/register completes an exchange', async () => {
-    const { response, persisted } = await registerAgentThroughDcr(AGENT_REGISTRATION);
+    const { response, persisted } =
+      await registerAgentThroughDcr(AGENT_REGISTRATION);
 
     // The grant survived validation, normalization and persistence...
     expect(persisted.grantTypes).toContain(TOKEN_EXCHANGE_GRANT_TYPE);
@@ -391,7 +434,9 @@ describe('the token-exchange grant is reachable through a shipped provisioning p
     expect(persisted.grantTypes).not.toContain(TOKEN_EXCHANGE_GRANT_TYPE);
 
     const { fastify, ctx } = createTokenStub(persisted);
-    await expect(exchange(fastify, ctx)).rejects.toThrow(UnauthorizedClientError);
+    await expect(exchange(fastify, ctx)).rejects.toThrow(
+      UnauthorizedClientError
+    );
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
@@ -435,7 +480,9 @@ describe('every provisioning path admits the token-exchange grant (#381)', () =>
       token_endpoint_auth_method: 'client_secret_basic',
     });
     expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.grant_types).toContain(TOKEN_EXCHANGE_GRANT_TYPE);
+    expect(parsed.success && parsed.data.grant_types).toContain(
+      TOKEN_EXCHANGE_GRANT_TYPE
+    );
   });
 
   // The seed-manifest path is asserted from the other side of the Nx boundary,
@@ -447,7 +494,9 @@ describe('every provisioning path admits the token-exchange grant (#381)', () =>
   it('developer API: POST /api/clients accepts the URN', () => {
     // This path is strictly more trusted than DCR (it requires an authenticated
     // developer), so refusing here while accepting on DCR would be incoherent.
-    expect(grantTypeSchema.safeParse(TOKEN_EXCHANGE_GRANT_TYPE).success).toBe(true);
+    expect(grantTypeSchema.safeParse(TOKEN_EXCHANGE_GRANT_TYPE).success).toBe(
+      true
+    );
   });
 
   it('CIMD: a confidential (private_key_jwt) document keeps the grant', () => {
@@ -461,7 +510,12 @@ describe('every provisioning path admits the token-exchange grant (#381)', () =>
       jwks: { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'abc', kid: 'k1' }] },
       is_agent: true,
     });
-    const insert = toCimdClientInsert('realm-1', CIMD_CLIENT_ID, doc, SENTINEL_HASH);
+    const insert = toCimdClientInsert(
+      'realm-1',
+      CIMD_CLIENT_ID,
+      doc,
+      SENTINEL_HASH
+    );
     expect(insert.tokenEndpointAuthMethod).toBe('private_key_jwt');
     expect(insert.grantTypes).toContain(TOKEN_EXCHANGE_GRANT_TYPE);
   });
@@ -478,7 +532,12 @@ describe('every provisioning path admits the token-exchange grant (#381)', () =>
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
     });
-    const insert = toCimdClientInsert('realm-1', CIMD_CLIENT_ID, doc, SENTINEL_HASH);
+    const insert = toCimdClientInsert(
+      'realm-1',
+      CIMD_CLIENT_ID,
+      doc,
+      SENTINEL_HASH
+    );
     expect(insert.tokenEndpointAuthMethod).toBe('none');
     expect(insert.grantTypes).toEqual(['authorization_code']);
   });
@@ -492,9 +551,9 @@ describe('every provisioning path admits the token-exchange grant (#381)', () =>
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
     });
-    expect(() => toCimdClientInsert('realm-1', CIMD_CLIENT_ID, doc, SENTINEL_HASH)).toThrow(
-      InvalidClientError
-    );
+    expect(() =>
+      toCimdClientInsert('realm-1', CIMD_CLIENT_ID, doc, SENTINEL_HASH)
+    ).toThrow(InvalidClientError);
   });
 
   it('ID-JAG stays operator-only on the self-service paths', () => {
@@ -532,8 +591,9 @@ describe('every provisioning path admits the token-exchange grant (#381)', () =>
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
     });
-    expect(toCimdClientInsert('realm-1', CIMD_CLIENT_ID, doc, SENTINEL_HASH).grantTypes).toEqual([
-      'authorization_code',
-    ]);
+    expect(
+      toCimdClientInsert('realm-1', CIMD_CLIENT_ID, doc, SENTINEL_HASH)
+        .grantTypes
+    ).toEqual(['authorization_code']);
   });
 });

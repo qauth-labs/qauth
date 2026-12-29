@@ -73,7 +73,9 @@ export function parseInteractionApiUrl(raw: string | undefined): string {
     throw new Error('INTERACTION_API_URL must be an http or https URL.');
   }
   if (url.username !== '' || url.password !== '') {
-    throw new Error('INTERACTION_API_URL must not carry a user name or password.');
+    throw new Error(
+      'INTERACTION_API_URL must not carry a user name or password.'
+    );
   }
   if (url.pathname !== '/' || url.search !== '' || url.hash !== '') {
     throw new Error(
@@ -115,12 +117,16 @@ export function createStepReader(
       );
     } catch (error) {
       if (error instanceof UnexpectedStatusError) {
-        return { kind: 'unreachable', reason: `undeclared status ${error.status}` };
+        return {
+          kind: 'unreachable',
+          reason: `undeclared status ${error.status}`,
+        };
       }
       const name = error instanceof Error ? error.name : 'Error';
       return {
         kind: 'unreachable',
-        reason: name === 'TimeoutError' ? 'timed out' : `request failed (${name})`,
+        reason:
+          name === 'TimeoutError' ? 'timed out' : `request failed (${name})`,
       };
     }
     if (result.status === 200) {
@@ -132,11 +138,19 @@ export function createStepReader(
       return { kind: 'step', interaction: result.data };
     }
     const problem: unknown = result.data;
-    const code = isObject(problem) && typeof problem['code'] === 'string' ? problem['code'] : '';
+    const code =
+      isObject(problem) && typeof problem['code'] === 'string'
+        ? problem['code']
+        : '';
     const traceId =
-      isObject(problem) && typeof problem['trace_id'] === 'string' ? problem['trace_id'] : '';
+      isObject(problem) && typeof problem['trace_id'] === 'string'
+        ? problem['trace_id']
+        : '';
     if (result.status === 410) {
-      return { kind: 'ended', ...(traceId === '' ? {} : { apiTraceId: traceId }) };
+      return {
+        kind: 'ended',
+        ...(traceId === '' ? {} : { apiTraceId: traceId }),
+      };
     }
     return {
       kind: 'refused',

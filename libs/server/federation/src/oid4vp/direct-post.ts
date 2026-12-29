@@ -39,7 +39,10 @@
 import { InvalidRequestError } from '@qauth-labs/shared-errors';
 
 import type { CredentialFormat } from '../profiles/verifier-profile.types';
-import type { CredentialFormatAdapterRegistry, PresentedCredential } from './credential-format';
+import type {
+  CredentialFormatAdapterRegistry,
+  PresentedCredential,
+} from './credential-format';
 import { resolveCredentialFormatAdapter } from './credential-format';
 import type { DcqlQuery } from './dcql';
 
@@ -191,7 +194,9 @@ export function parseVpToken(
     );
   }
 
-  const requestedIds = new Set(query.credentials.map((credential) => credential.id));
+  const requestedIds = new Set(
+    query.credentials.map((credential) => credential.id)
+  );
 
   for (const key of Object.keys(decoded)) {
     if (!requestedIds.has(key)) {
@@ -219,7 +224,9 @@ export function parseVpToken(
     }
 
     if (entry.length === 0) {
-      throw new Oid4vpTransportRejection(`vp_token entry for '${credential.id}' is an empty array`);
+      throw new Oid4vpTransportRejection(
+        `vp_token entry for '${credential.id}' is an empty array`
+      );
     }
 
     if (entry.length > 1 && credential.multiple !== true) {
@@ -237,7 +244,11 @@ export function parseVpToken(
     let adapter;
 
     try {
-      adapter = resolveCredentialFormatAdapter(credential.format, permittedFormats, adapters);
+      adapter = resolveCredentialFormatAdapter(
+        credential.format,
+        permittedFormats,
+        adapters
+      );
     } catch (error) {
       // A format the profile no longer permits, or one QAuth cannot read. Either
       // way the response is unusable and the reason stays server-side.
@@ -250,7 +261,9 @@ export function parseVpToken(
       try {
         presentations.push(adapter.parsePresentation(credential.id, value));
       } catch (error) {
-        throw new Oid4vpTransportRejection(error instanceof Error ? error.message : String(error));
+        throw new Oid4vpTransportRejection(
+          error instanceof Error ? error.message : String(error)
+        );
       }
     }
   }
@@ -285,7 +298,10 @@ export interface Oid4vpDirectPostOutcome {
  *
  * @throws Oid4vpTransportRejection when the postures differ.
  */
-export function assertProfileUnchanged(requestProfileId: string, activeProfileId: string): void {
+export function assertProfileUnchanged(
+  requestProfileId: string,
+  activeProfileId: string
+): void {
   if (requestProfileId !== activeProfileId) {
     throw new Oid4vpTransportRejection(
       `request was built under verifier profile '${requestProfileId}' but '${activeProfileId}' is now in force`
@@ -316,7 +332,10 @@ export function assertProfileUnchanged(requestProfileId: string, activeProfileId
  * @param arrivedMode - the mode the submission's shape implies.
  * @throws Oid4vpTransportRejection when they differ.
  */
-export function assertResponseModeUnchanged(requestMode: string, arrivedMode: string): void {
+export function assertResponseModeUnchanged(
+  requestMode: string,
+  arrivedMode: string
+): void {
   if (requestMode !== arrivedMode) {
     throw new Oid4vpTransportRejection(
       `request asked for response_mode '${requestMode}' but the submission arrived as '${arrivedMode}'`

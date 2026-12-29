@@ -1,4 +1,7 @@
-import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
@@ -24,14 +27,29 @@ interface CapturedQuery {
 function createRecordingDb(): { db: DbClient; queries: CapturedQuery[] } {
   const queries: CapturedQuery[] = [];
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       queries.push({ text, values: params });
-      return Promise.resolve({ rows: [], rowCount: 0, fields: [], command: '', oid: 0 });
+      return Promise.resolve({
+        rows: [],
+        rowCount: 0,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as DbClient,
+    queries,
+  };
 }
 
 const REALM_ID = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f9a8b';
@@ -45,22 +63,27 @@ const MALFORMED_IDS = [
 ];
 
 describe('createUsersRepository — malformed ids', () => {
-  it.each(MALFORMED_IDS)('findById(%j) answers undefined without querying', async (id) => {
-    const { db, queries } = createRecordingDb();
+  it.each(MALFORMED_IDS)(
+    'findById(%j) answers undefined without querying',
+    async (id) => {
+      const { db, queries } = createRecordingDb();
 
-    await expect(createUsersRepository(db).findById(REALM_ID, id)).resolves.toBeUndefined();
+      await expect(
+        createUsersRepository(db).findById(REALM_ID, id)
+      ).resolves.toBeUndefined();
 
-    expect(queries).toEqual([]);
-  });
+      expect(queries).toEqual([]);
+    }
+  );
 
   it.each(MALFORMED_IDS)(
     'findByIdOrThrow(%j) throws NotFoundError without querying',
     async (id) => {
       const { db, queries } = createRecordingDb();
 
-      await expect(createUsersRepository(db).findByIdOrThrow(REALM_ID, id)).rejects.toBeInstanceOf(
-        NotFoundError
-      );
+      await expect(
+        createUsersRepository(db).findByIdOrThrow(REALM_ID, id)
+      ).rejects.toBeInstanceOf(NotFoundError);
 
       expect(queries).toEqual([]);
     }
@@ -73,10 +96,12 @@ describe('createUsersRepository — malformed ids', () => {
     await expect(
       users.update(REALM_ID, 'reporting-service', { firstName: 'x' })
     ).rejects.toBeInstanceOf(NotFoundError);
-    await expect(users.updateLastLogin(REALM_ID, 'reporting-service')).rejects.toBeInstanceOf(
-      NotFoundError
+    await expect(
+      users.updateLastLogin(REALM_ID, 'reporting-service')
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(users.delete(REALM_ID, 'reporting-service')).resolves.toBe(
+      false
     );
-    await expect(users.delete(REALM_ID, 'reporting-service')).resolves.toBe(false);
 
     expect(queries).toEqual([]);
   });
@@ -87,7 +112,9 @@ describe('createUsersRepository — malformed ids', () => {
       const { db, queries } = createRecordingDb();
       const users = createUsersRepository(db);
 
-      await expect(users.lockForDeletion(REALM_ID, id, db)).resolves.toBe(false);
+      await expect(users.lockForDeletion(REALM_ID, id, db)).resolves.toBe(
+        false
+      );
       await expect(users.deleteAccount(REALM_ID, id, db)).resolves.toBe(false);
 
       expect(queries).toEqual([]);
@@ -119,8 +146,12 @@ describe('createUsersRepository — malformed ids', () => {
     await expect(users.selfDeletionAllowed(REALM_ID, id)).resolves.toBe(false);
     await expect(users.deleteOwnAccount(REALM_ID, id, db)).resolves.toBe(false);
     // A malformed id reaches no function.
-    await expect(users.selfDeletionAllowed(REALM_ID, 'not-an-id')).resolves.toBe(false);
-    await expect(users.deleteOwnAccount(REALM_ID, 'not-an-id', db)).resolves.toBe(false);
+    await expect(
+      users.selfDeletionAllowed(REALM_ID, 'not-an-id')
+    ).resolves.toBe(false);
+    await expect(
+      users.deleteOwnAccount(REALM_ID, 'not-an-id', db)
+    ).resolves.toBe(false);
 
     expect(queries.map((query) => query.text)).toEqual([
       'select "users_self_deletion_allowed"($1::uuid, $2::uuid) as "allowed"',
@@ -135,12 +166,16 @@ describe('createUsersRepository — malformed ids', () => {
     const id = '019a0b9e-4c2f-7d31-9f6e-2b8c4d5e6f70';
 
     // The recording database returns no row: the account is not unclaimed.
-    await expect(users.lockUnclaimed(REALM_ID, id, 'ada@example.com', db)).resolves.toBe(false);
-    await expect(users.endUnclaimed(REALM_ID, id, 'ada@example.com', db)).resolves.toBeNull();
+    await expect(
+      users.lockUnclaimed(REALM_ID, id, 'ada@example.com', db)
+    ).resolves.toBe(false);
+    await expect(
+      users.endUnclaimed(REALM_ID, id, 'ada@example.com', db)
+    ).resolves.toBeNull();
     // A malformed id reaches no function.
-    await expect(users.lockUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)).resolves.toBe(
-      false
-    );
+    await expect(
+      users.lockUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)
+    ).resolves.toBe(false);
     await expect(
       users.endUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)
     ).resolves.toBeNull();
@@ -149,7 +184,8 @@ describe('createUsersRepository — malformed ids', () => {
       'select "id" from "users_lock_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
       'select "id", "successor" from "users_end_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
     ]);
-    for (const query of queries) expect(query.values).toEqual([REALM_ID, id, 'ada@example.com']);
+    for (const query of queries)
+      expect(query.values).toEqual([REALM_ID, id, 'ada@example.com']);
   });
 
   it.each([
@@ -195,23 +231,32 @@ describe('createUsersRepository — an account that keeps its id (#1341)', () =>
 
   it('asks nothing for no id', async () => {
     const { db, queries } = createRecordingDb();
-    await expect(createUsersRepository(db).idsInUse(REALM_ID, MALFORMED_IDS)).resolves.toEqual(
-      new Set()
-    );
+    await expect(
+      createUsersRepository(db).idsInUse(REALM_ID, MALFORMED_IDS)
+    ).resolves.toEqual(new Set());
     expect(queries).toEqual([]);
   });
 
   it('says that the id is taken, by the constraint, when another account has it', async () => {
     const client = {
-      query: () => Promise.reject(Object.assign(new Error('duplicate key'), { code: '23505' })),
+      query: () =>
+        Promise.reject(
+          Object.assign(new Error('duplicate key'), { code: '23505' })
+        ),
     };
     const db = drizzle(client as unknown as Pool) as unknown as DbClient;
     const created = createUsersRepository(db).create(
       { id: ID, realmId: REALM_ID },
-      { providerType: 'password', externalSub: 'ada@example.com', credentialData: {} },
+      {
+        providerType: 'password',
+        externalSub: 'ada@example.com',
+        credentialData: {},
+      },
       db
     );
     await expect(created).rejects.toBeInstanceOf(UniqueConstraintError);
-    await expect(created).rejects.toMatchObject({ constraint: USER_ID_CONSTRAINT });
+    await expect(created).rejects.toMatchObject({
+      constraint: USER_ID_CONSTRAINT,
+    });
   });
 });

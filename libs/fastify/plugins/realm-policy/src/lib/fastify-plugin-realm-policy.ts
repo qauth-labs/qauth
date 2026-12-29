@@ -36,10 +36,16 @@ export type RealmPolicyStoreOfRealms = RealmPolicyStore<Realm, DbClient>;
  * value is not here either: only the mail sender holds a
  * {@link RealmSecretReader}, handed to it where it is registered.
  */
-export type RealmSecretStoreOfRealms = Pick<RealmSecretStoreWithSeed<DbClient>, 'isSet' | 'seed'>;
+export type RealmSecretStoreOfRealms = Pick<
+  RealmSecretStoreWithSeed<DbClient>,
+  'isSet' | 'seed'
+>;
 
 /** The one reader of a realm secret's value (#529): the realm's mail sender. */
-export type RealmSecretReader = Pick<RealmSecretStoreWithSeed<DbClient>, 'getForUse'>;
+export type RealmSecretReader = Pick<
+  RealmSecretStoreWithSeed<DbClient>,
+  'getForUse'
+>;
 
 /** The realm secret store over `realm_secrets`, whole: what {@link createRealmSecretStoreOfRealms} gives. */
 export type FullRealmSecretStoreOfRealms = RealmSecretStoreWithSeed<DbClient>;
@@ -65,7 +71,10 @@ declare module 'fastify' {
 /** What the realm secret store is built from (#529). */
 export interface RealmSecretStoreSettings {
   /** The database plugin's `fastify.repositories.realmSecrets`. */
-  readonly repository: Pick<RealmSecretsRepository, 'find' | 'write' | 'insertIfAbsent'>;
+  readonly repository: Pick<
+    RealmSecretsRepository,
+    'find' | 'write' | 'insertIfAbsent'
+  >;
   /** The signer's data-at-rest operations, under the role of the component that calls. */
   readonly cipher: RealmSecretCipher;
 }
@@ -131,14 +140,18 @@ export const realmPolicyPlugin = fp(
     const secrets = options.secrets ?? null;
     fastify.decorate(
       'realmSecretStore',
-      secrets === null ? null : Object.freeze({ isSet: secrets.isSet, seed: secrets.seed })
+      secrets === null
+        ? null
+        : Object.freeze({ isSet: secrets.isSet, seed: secrets.seed })
     );
     fastify.decorate(
       'policyStore',
       createPolicyStore({
         storage: createRealmPolicyStorage(fastify.db, options.realms),
         seeds: options.seeds,
-        rules: realmPolicyRules({ allowedSmtpHosts: options.allowedSmtpHosts ?? [] }),
+        rules: realmPolicyRules({
+          allowedSmtpHosts: options.allowedSmtpHosts ?? [],
+        }),
         ...(secrets === null ? {} : { secrets }),
       })
     );

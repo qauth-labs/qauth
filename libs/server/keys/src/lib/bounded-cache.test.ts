@@ -5,7 +5,9 @@ import { BoundedCache } from './bounded-cache';
 describe('BoundedCache', () => {
   it('evicts the least recently used entry past its limit', () => {
     const evicted: string[] = [];
-    const cache = new BoundedCache<string, string>(2, (value) => evicted.push(value));
+    const cache = new BoundedCache<string, string>(2, (value) =>
+      evicted.push(value)
+    );
 
     cache.set('a', 'A');
     cache.set('b', 'B');
@@ -21,7 +23,9 @@ describe('BoundedCache', () => {
 
   it('replaces an entry without evicting it', () => {
     const evicted: string[] = [];
-    const cache = new BoundedCache<string, string>(1, (value) => evicted.push(value));
+    const cache = new BoundedCache<string, string>(1, (value) =>
+      evicted.push(value)
+    );
 
     cache.set('a', 'A');
     cache.set('a', 'A2');

@@ -30,7 +30,9 @@ export class InsufficientUserAuthenticationError extends Error {
   readonly maxAge: number;
 
   constructor(maxAge = 0) {
-    super('The operation needs a fresh sign-in with the account’s strongest bound factor.');
+    super(
+      'The operation needs a fresh sign-in with the account’s strongest bound factor.'
+    );
     this.name = 'InsufficientUserAuthenticationError';
     this.maxAge = Number.isSafeInteger(maxAge) && maxAge >= 0 ? maxAge : 0;
   }
@@ -47,7 +49,9 @@ export class DelegatedTokenRefusedError extends Error {
   readonly code = 'DELEGATED_TOKEN_REFUSED';
 
   constructor() {
-    super('The operation takes no act-chain token: only the person may do this.');
+    super(
+      'The operation takes no act-chain token: only the person may do this.'
+    );
     this.name = 'DelegatedTokenRefusedError';
   }
 }
@@ -80,7 +84,9 @@ export class SecondFactorRequiredError extends Error {
   readonly code = 'SECOND_FACTOR_REQUIRED';
 
   constructor() {
-    super('The change would remove the last second factor the realm requires of the account.');
+    super(
+      'The change would remove the last second factor the realm requires of the account.'
+    );
     this.name = 'SecondFactorRequiredError';
   }
 }
@@ -197,7 +203,9 @@ export class DisabledByRealmError extends Error {
   readonly code = 'DISABLED_BY_REALM';
 
   constructor(what: string) {
-    super(`The realm's policy does not let a person do this themselves: ${what}.`);
+    super(
+      `The realm's policy does not let a person do this themselves: ${what}.`
+    );
     this.name = 'DisabledByRealmError';
   }
 }

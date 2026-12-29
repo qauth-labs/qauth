@@ -1,5 +1,11 @@
-import { createPasswordHasher, type PasswordHasher } from '@qauth-labs/server-password';
-import { createPasswordValidators, type PasswordValidators } from '@qauth-labs/shared-validation';
+import {
+  createPasswordHasher,
+  type PasswordHasher,
+} from '@qauth-labs/server-password';
+import {
+  createPasswordValidators,
+  type PasswordValidators,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 

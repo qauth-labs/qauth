@@ -43,7 +43,11 @@ import type {
 import type { DbClient } from '../db';
 import { oauthClients, realms } from '../schema/core';
 import type { EventDeliveryStatus } from '../schema/event-deliveries';
-import { sessionClients, type SessionRevokedReason, sessions } from '../schema/sessions';
+import {
+  sessionClients,
+  type SessionRevokedReason,
+  sessions,
+} from '../schema/sessions';
 import { authorizationCodes } from '../schema/tokens';
 import { createEventsRepository } from './events.repository';
 import { allowLongStatement, withLongStatement } from './long-statement';
@@ -53,7 +57,8 @@ import { returnedRow } from './returned-row';
  * The event a revocation writes for each client to notify by back-channel
  * logout (#624): `user.client_session_ended` of `@qauth-labs/shared-events`.
  */
-const CLIENT_SESSION_ENDED_EVENT = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
+const CLIENT_SESSION_ENDED_EVENT =
+  'urn:qauth:event:user.client_session_ended:v1-rc.0';
 
 /**
  * The most credentials a session names as bound or proved while new (#1064):
@@ -110,7 +115,8 @@ export function createSessionsRepository(
   defaultDb: DbClient,
   options: SessionsRepositoryOptions = {}
 ): SessionsRepository {
-  const events = options.events ?? createEventsRepository(defaultDb as Database);
+  const events =
+    options.events ?? createEventsRepository(defaultDb as Database);
 
   /**
    * The registry rows of the realm's live sessions (not revoked, before
@@ -176,7 +182,9 @@ export function createSessionsRepository(
     if (tx === undefined) {
       for (let attempt = 1; ; attempt++) {
         try {
-          return await defaultDb.transaction(outwait, { isolationLevel: 'read committed' });
+          return await defaultDb.transaction(outwait, {
+            isolationLevel: 'read committed',
+          });
         } catch (error) {
           if (attempt >= DEADLOCK_ATTEMPTS || !isDeadlock(error)) throw error;
         }
@@ -220,10 +228,18 @@ export function createSessionsRepository(
     return rows
       .flatMap((row) => {
         const client = byId.get(row.oauthClientId);
-        if (client === undefined || client.realmId !== realmOf.get(row.sessionId)) return [];
+        if (
+          client === undefined ||
+          client.realmId !== realmOf.get(row.sessionId)
+        )
+          return [];
         return [
           {
-            detail: { ...row, clientId: client.clientId, clientName: client.name },
+            detail: {
+              ...row,
+              clientId: client.clientId,
+              clientName: client.name,
+            },
             notify: typeof client.backchannelLogoutUri === 'string',
           },
         ];
@@ -325,7 +341,9 @@ export function createSessionsRepository(
       .where(and(isNull(sessions.revokedAt), where))
       .orderBy(asc(sessions.id))
       .$dynamic();
-    const locked = await (limit === undefined ? select : select.limit(limit)).for('update');
+    const locked = await (
+      limit === undefined ? select : select.limit(limit)
+    ).for('update');
     const last = locked.at(-1);
     if (last === undefined) return { ended: [], last: null, selected: 0 };
     const ended = await t
@@ -417,7 +435,10 @@ export function createSessionsRepository(
     const removed = await t
       .delete(sessionClients)
       .where(
-        and(anyOf(sessionClients.sessionId, ids), eq(sessionClients.oauthClientId, oauthClientId))
+        and(
+          anyOf(sessionClients.sessionId, ids),
+          eq(sessionClients.oauthClientId, oauthClientId)
+        )
       )
       .returning();
     const spent = await t
@@ -478,11 +499,22 @@ export function createSessionsRepository(
         ? undefined
         : or(
             lt(sessions.createdAt, page.after.createdAt),
-            and(eq(sessions.createdAt, page.after.createdAt), lt(sessions.id, page.after.id))
+            and(
+              eq(sessions.createdAt, page.after.createdAt),
+              lt(sessions.id, page.after.id)
+            )
           );
-    const base = invoker.select(getTableColumns(sessions)).from(sessions).$dynamic();
+    const base = invoker
+      .select(getTableColumns(sessions))
+      .from(sessions)
+      .$dynamic();
     const rows = await (
-      viaClient ? base.innerJoin(sessionClients, eq(sessionClients.sessionId, sessions.id)) : base
+      viaClient
+        ? base.innerJoin(
+            sessionClients,
+            eq(sessionClients.sessionId, sessions.id)
+          )
+        : base
     )
       .where(and(eq(sessions.realmId, realmId), where, after))
       .orderBy(desc(sessions.createdAt), desc(sessions.id))
@@ -494,12 +526,17 @@ export function createSessionsRepository(
    * The rows of a list, each with the clients its registry holds: none for a
    * revoked one.
    */
-  async function withRegistry(invoker: DbClient, rows: Session[]): Promise<ListedSession[]> {
+  async function withRegistry(
+    invoker: DbClient,
+    rows: Session[]
+  ): Promise<ListedSession[]> {
     if (rows.length === 0) return [];
     // A revoked session holds no client. One a previous release revoked
     // during a rolling upgrade may still have registry rows; they are not
     // shown.
-    const unrevoked = rows.filter((row) => row.revokedAt === null).map((row) => row.id);
+    const unrevoked = rows
+      .filter((row) => row.revokedAt === null)
+      .map((row) => row.id);
     const registry =
       unrevoked.length === 0
         ? []
@@ -526,12 +563,21 @@ export function createSessionsRepository(
       // still gets a database id and a live session.
       const rows = await invoker
         .insert(sessions)
-        .values({ ...data, id: undefined, revokedAt: null, revokedReason: null })
+        .values({
+          ...data,
+          id: undefined,
+          revokedAt: null,
+          revokedReason: null,
+        })
         .returning();
       return returnedRow(rows, 'sessions.create');
     },
 
-    async findById(realmId: string, id: string, tx?: DbClient): Promise<Session | undefined> {
+    async findById(
+      realmId: string,
+      id: string,
+      tx?: DbClient
+    ): Promise<Session | undefined> {
       const invoker = tx ?? defaultDb;
       const [session] = await invoker
         .select()
@@ -582,7 +628,9 @@ export function createSessionsRepository(
               eq(sessions.realmId, realmId),
               eq(sessions.id, id),
               isNull(sessions.revokedAt),
-              filter.userId === undefined ? undefined : eq(sessions.userId, filter.userId)
+              filter.userId === undefined
+                ? undefined
+                : eq(sessions.userId, filter.userId)
             )
           )
           .returning();
@@ -593,7 +641,11 @@ export function createSessionsRepository(
       return inReadCommitted('sessions.revoke', end, tx);
     },
 
-    async listActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<Session[]> {
+    async listActiveForUser(
+      realmId: string,
+      userId: string,
+      tx?: DbClient
+    ): Promise<Session[]> {
       const invoker = tx ?? defaultDb;
       return invoker
         .select()
@@ -672,7 +724,10 @@ export function createSessionsRepository(
         .from(sessions)
         .innerJoin(
           oauthClients,
-          and(eq(oauthClients.id, oauthClientId), eq(oauthClients.realmId, sessions.realmId))
+          and(
+            eq(oauthClients.id, oauthClientId),
+            eq(oauthClients.realmId, sessions.realmId)
+          )
         )
         .where(
           and(
@@ -691,7 +746,11 @@ export function createSessionsRepository(
       return true;
     },
 
-    async lockLive(realmId: string, sessionId: string, tx: DbTransaction): Promise<boolean> {
+    async lockLive(
+      realmId: string,
+      sessionId: string,
+      tx: DbTransaction
+    ): Promise<boolean> {
       // As `recordClient`: a revocation waits for `tx`, and one that
       // committed first leaves no row that still matches.
       const [live] = await tx
@@ -717,7 +776,11 @@ export function createSessionsRepository(
       return registryRows(realmId, eq(sessionClients.sessionId, sessionId), tx);
     },
 
-    listClientsForUser(realmId: string, userId: string, tx?: DbClient): Promise<SessionClient[]> {
+    listClientsForUser(
+      realmId: string,
+      userId: string,
+      tx?: DbClient
+    ): Promise<SessionClient[]> {
       return registryRows(realmId, eq(sessions.userId, userId), tx);
     },
 
@@ -726,7 +789,11 @@ export function createSessionsRepository(
       oauthClientId: string,
       tx?: DbClient
     ): Promise<SessionClient[]> {
-      return registryRows(realmId, eq(sessionClients.oauthClientId, oauthClientId), tx);
+      return registryRows(
+        realmId,
+        eq(sessionClients.oauthClientId, oauthClientId),
+        tx
+      );
     },
 
     listForUser(realmId, userId, page, tx) {
@@ -740,7 +807,10 @@ export function createSessionsRepository(
           ? undefined
           : or(
               lt(sessions.lastSeenAt, page.after.lastSeenAt),
-              and(eq(sessions.lastSeenAt, page.after.lastSeenAt), lt(sessions.id, page.after.id))
+              and(
+                eq(sessions.lastSeenAt, page.after.lastSeenAt),
+                lt(sessions.id, page.after.id)
+              )
             );
       const rows = await invoker
         .select(getTableColumns(sessions))
@@ -774,7 +844,10 @@ export function createSessionsRepository(
               ? undefined
               : or(
                   lt(sessions.createdAt, page.after.createdAt),
-                  and(eq(sessions.createdAt, page.after.createdAt), lt(sessions.id, page.after.id))
+                  and(
+                    eq(sessions.createdAt, page.after.createdAt),
+                    lt(sessions.id, page.after.id)
+                  )
                 )
           )
         )
@@ -795,7 +868,10 @@ export function createSessionsRepository(
               ? undefined
               : or(
                   lt(sessions.revokedAt, page.after.revokedAt),
-                  and(eq(sessions.revokedAt, page.after.revokedAt), lt(sessions.id, page.after.id))
+                  and(
+                    eq(sessions.revokedAt, page.after.revokedAt),
+                    lt(sessions.id, page.after.id)
+                  )
                 )
           )
         )
@@ -812,7 +888,9 @@ export function createSessionsRepository(
           .where(
             and(
               liveSessionsOf(realmId, at),
-              at.activeSince === undefined ? undefined : gte(sessions.lastSeenAt, at.activeSince)
+              at.activeSince === undefined
+                ? undefined
+                : gte(sessions.lastSeenAt, at.activeSince)
             )
           )
       );
@@ -842,7 +920,8 @@ export function createSessionsRepository(
                 nextAttemptAt: Number(row.next_attempt_at),
                 lastStatusCode: row.last_status_code,
                 lastErrorClass: row.last_error_class,
-                finishedAt: row.finished_at === null ? null : Number(row.finished_at),
+                finishedAt:
+                  row.finished_at === null ? null : Number(row.finished_at),
               },
       }));
     },
@@ -850,7 +929,10 @@ export function createSessionsRepository(
     listForClient(realmId, oauthClientId, page, tx) {
       return listPage(
         realmId,
-        and(eq(sessionClients.oauthClientId, oauthClientId), isNull(sessions.revokedAt)) as SQL,
+        and(
+          eq(sessionClients.oauthClientId, oauthClientId),
+          isNull(sessions.revokedAt)
+        ) as SQL,
         page,
         true,
         tx
@@ -861,7 +943,15 @@ export function createSessionsRepository(
       const batch = await inReadCommitted(
         'sessions.endClientSession',
         (t) =>
-          endClientPart(t, realmId, oauthClientId, eq(sessions.id, sessionId), reason, 1, true),
+          endClientPart(
+            t,
+            realmId,
+            oauthClientId,
+            eq(sessions.id, sessionId),
+            reason,
+            1,
+            true
+          ),
         tx
       );
       return batch.ended[0];
@@ -892,7 +982,9 @@ export function createSessionsRepository(
             and(
               eq(sessions.realmId, realmId),
               eq(sessions.userId, userId),
-              filter.exceptId === undefined ? undefined : ne(sessions.id, filter.exceptId),
+              filter.exceptId === undefined
+                ? undefined
+                : ne(sessions.id, filter.exceptId),
               filter.createdBefore === undefined
                 ? undefined
                 : lt(sessions.createdAt, filter.createdBefore)
@@ -912,7 +1004,9 @@ export function createSessionsRepository(
             t,
             and(
               eq(sessions.realmId, realmId),
-              batch.after === undefined ? undefined : gt(sessions.id, batch.after),
+              batch.after === undefined
+                ? undefined
+                : gt(sessions.id, batch.after),
               lte(sessions.createdAt, batch.createdThrough),
               batch.activeSince === undefined
                 ? undefined
@@ -931,7 +1025,9 @@ export function createSessionsRepository(
       // lifespan (SESSION_COOKIE_TTL without one) ends it sooner; the idle end
       // is the stored `last_seen_at` plus the realm's idle limit. Each end is
       // the first moment the session is no longer live.
-      const { absoluteEnd, idleEnd } = sessionEndsOf(batch.defaultMaxLifespanMs);
+      const { absoluteEnd, idleEnd } = sessionEndsOf(
+        batch.defaultMaxLifespanMs
+      );
       // A NULL idle end (no idle limit, or a logout-only session, #1144) is
       // never reached.
       const lapsed = or(
@@ -946,7 +1042,9 @@ export function createSessionsRepository(
           .where(
             and(
               isNull(sessions.revokedAt),
-              batch.after === undefined ? undefined : gt(sessions.id, batch.after),
+              batch.after === undefined
+                ? undefined
+                : gt(sessions.id, batch.after),
               lapsed
             )
           )
@@ -996,7 +1094,14 @@ export function createSessionsRepository(
       const doomed = await defaultDb
         .select({ id: sessions.id })
         .from(sessions)
-        .where(and(batch.after === undefined ? undefined : gt(sessions.id, batch.after), ended))
+        .where(
+          and(
+            batch.after === undefined
+              ? undefined
+              : gt(sessions.id, batch.after),
+            ended
+          )
+        )
         .orderBy(asc(sessions.id))
         .limit(batch.limit);
       const last = doomed.at(-1);
@@ -1034,7 +1139,10 @@ export function createSessionsRepository(
  * browser uses and which ends at its absolute end alone. Each end is the first
  * moment the session is no longer live.
  */
-function sessionEndsOf(defaultMaxLifespanMs: number): { absoluteEnd: SQL; idleEnd: SQL } {
+function sessionEndsOf(defaultMaxLifespanMs: number): {
+  absoluteEnd: SQL;
+  idleEnd: SQL;
+} {
   return {
     absoluteEnd: sql`least(${sessions.expiresAt}, ${sessions.createdAt} + coalesce(${realms.ssoMaxLifespan} * 1000, ${defaultMaxLifespanMs}::bigint))`,
     idleEnd: sql`(case when ${sessions.kind} = 'browser' then ${sessions.lastSeenAt} + ${realms.ssoIdleTimeout} * 1000 end)`,

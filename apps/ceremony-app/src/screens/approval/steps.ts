@@ -1,4 +1,8 @@
-import type { ApprovalParams, Interaction, StepName } from '@qauth-labs/shared-interaction-client';
+import type {
+  ApprovalParams,
+  Interaction,
+  StepName,
+} from '@qauth-labs/shared-interaction-client';
 
 /**
  * An admin's approval of a security operation (#617, #622; ADR-019 Decision

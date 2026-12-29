@@ -22,9 +22,9 @@ import { JWS_TYPS } from './signer-typ';
 function grantsOf(caller: SignerCaller): string[] {
   return SIGNER_OPERATIONS.flatMap((operation) =>
     operation === 'signJws'
-      ? JWS_TYPS.filter((typ) => isSignerCallAllowed(caller, 'signJws', typ)).map(
-          (typ) => `signJws:${typ}`
-        )
+      ? JWS_TYPS.filter((typ) =>
+          isSignerCallAllowed(caller, 'signJws', typ)
+        ).map((typ) => `signJws:${typ}`)
       : isSignerCallAllowed(caller, operation)
         ? [operation]
         : []
@@ -33,11 +33,17 @@ function grantsOf(caller: SignerCaller): string[] {
 
 describe('SIGNER_POLICY', () => {
   it('has one grant per role and nothing else', () => {
-    expect(Object.keys(SIGNER_POLICY).sort()).toEqual([...SIGNER_CALLERS].sort());
+    expect(Object.keys(SIGNER_POLICY).sort()).toEqual(
+      [...SIGNER_CALLERS].sort()
+    );
   });
 
   it('pins what each role may call', () => {
-    expect(Object.fromEntries(SIGNER_CALLERS.map((caller) => [caller, grantsOf(caller)]))).toEqual({
+    expect(
+      Object.fromEntries(
+        SIGNER_CALLERS.map((caller) => [caller, grantsOf(caller)])
+      )
+    ).toEqual({
       local: [
         'signJws:at+jwt',
         'signJws:JWT',
@@ -88,7 +94,13 @@ describe('SIGNER_POLICY', () => {
         'getJwks',
         'getUpstreamJwks',
       ],
-      admin: ['signJws:at+jwt', 'signHybrid', 'getVerificationKeys', 'getJwks', 'getUpstreamJwks'],
+      admin: [
+        'signJws:at+jwt',
+        'signHybrid',
+        'getVerificationKeys',
+        'getJwks',
+        'getUpstreamJwks',
+      ],
     });
   });
 
@@ -96,13 +108,19 @@ describe('SIGNER_POLICY', () => {
     // Pinned as a string: the auth server builds its contexts from it, and the
     // values it seals name it.
     expect(ADMIN_SEALED_VALUE_CONTEXT_PREFIX).toBe('admin-sealed-value:');
-    expect(SIGNER_POLICY.admin.encrypt).toEqual([ADMIN_SEALED_VALUE_CONTEXT_PREFIX]);
-    expect(SIGNER_POLICY.admin.decrypt).toEqual([ADMIN_SEALED_VALUE_CONTEXT_PREFIX]);
+    expect(SIGNER_POLICY.admin.encrypt).toEqual([
+      ADMIN_SEALED_VALUE_CONTEXT_PREFIX,
+    ]);
+    expect(SIGNER_POLICY.admin.decrypt).toEqual([
+      ADMIN_SEALED_VALUE_CONTEXT_PREFIX,
+    ]);
     const context = 'admin-sealed-value:plugins.update:/secrets/clientSecret';
     expect(isSignerCallAllowed('admin', 'encrypt', context)).toBe(true);
     expect(isSignerCallAllowed('admin', 'decrypt', context)).toBe(true);
     expect(
-      SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'decrypt', context))
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'decrypt', context)
+      )
     ).toEqual(['local', 'admin']);
     // Nothing else of the role encrypts or decrypts: no stored secret, and no
     // context without the prefix.
@@ -118,32 +136,44 @@ describe('SIGNER_POLICY', () => {
       'oid4vp-response-key:ephemeral-kid',
       'totp-secret:realm-1:user-1',
     ]) {
-      expect(isSignerCallAllowed('admin', 'encrypt', other), String(other)).toBe(false);
-      expect(isSignerCallAllowed('admin', 'decrypt', other), String(other)).toBe(false);
+      expect(
+        isSignerCallAllowed('admin', 'encrypt', other),
+        String(other)
+      ).toBe(false);
+      expect(
+        isSignerCallAllowed('admin', 'decrypt', other),
+        String(other)
+      ).toBe(false);
     }
   });
 
   it('lets delivery sign webhooks, and the roles that serve sign-in sign client assertions (#497)', () => {
-    expect(SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'signWebhook'))).toEqual([
-      'local',
-      'delivery',
-    ]);
     expect(
-      SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'signClientAssertion'))
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'signWebhook')
+      )
+    ).toEqual(['local', 'delivery']);
+    expect(
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'signClientAssertion')
+      )
     ).toEqual(['local', 'web', 'api']);
   });
 
   it('lets local call every operation', () => {
-    expect(grantsOf('local')).toHaveLength(SIGNER_OPERATIONS.length - 1 + JWS_TYPS.length);
+    expect(grantsOf('local')).toHaveLength(
+      SIGNER_OPERATIONS.length - 1 + JWS_TYPS.length
+    );
   });
 
   it('lets web sign request objects and client assertions, and no token (#546, #497)', () => {
-    expect(grantsOf('web').filter((grant) => grant.startsWith('sign'))).toEqual([
-      'signClientAssertion',
-      'signRequestObject',
-    ]);
+    expect(grantsOf('web').filter((grant) => grant.startsWith('sign'))).toEqual(
+      ['signClientAssertion', 'signRequestObject']
+    );
     expect(
-      SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'signRequestObject'))
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'signRequestObject')
+      )
     ).toEqual(['local', 'web']);
   });
 
@@ -169,11 +199,17 @@ describe('SIGNER_POLICY', () => {
       'upstream-oidc:client-secret:realm-1:oidc_corp',
       'auth-method-plugin:corp:@example/qauth-plugin-corp-sso:corp_sso:clientSecret',
     ]) {
-      expect(isSignerCallAllowed('web', 'encrypt', other), String(other)).toBe(false);
+      expect(isSignerCallAllowed('web', 'encrypt', other), String(other)).toBe(
+        false
+      );
     }
     for (const caller of ['delivery', 'admin'] as const) {
-      expect(isSignerCallAllowed(caller, 'decrypt', context), caller).toBe(false);
-      expect(isSignerCallAllowed(caller, 'encrypt', context), caller).toBe(false);
+      expect(isSignerCallAllowed(caller, 'decrypt', context), caller).toBe(
+        false
+      );
+      expect(isSignerCallAllowed(caller, 'encrypt', context), caller).toBe(
+        false
+      );
     }
     // A grant of `true` takes any context, or none.
     expect(isSignerCallAllowed('api', 'encrypt')).toBe(true);
@@ -181,8 +217,12 @@ describe('SIGNER_POLICY', () => {
   });
 
   it('lets delivery decrypt only a delivery destination secret, and never encrypt', () => {
-    expect(SIGNER_POLICY.delivery.decrypt).toEqual([DELIVERY_SECRET_CONTEXT_PREFIX]);
-    expect(isSignerCallAllowed('delivery', 'decrypt', 'delivery:ssf_streams.x:1')).toBe(true);
+    expect(SIGNER_POLICY.delivery.decrypt).toEqual([
+      DELIVERY_SECRET_CONTEXT_PREFIX,
+    ]);
+    expect(
+      isSignerCallAllowed('delivery', 'decrypt', 'delivery:ssf_streams.x:1')
+    ).toBe(true);
     for (const context of [
       undefined,
       '',
@@ -190,24 +230,30 @@ describe('SIGNER_POLICY', () => {
       'Delivery:x',
       'xdelivery:',
     ]) {
-      expect(isSignerCallAllowed('delivery', 'decrypt', context), String(context)).toBe(false);
+      expect(
+        isSignerCallAllowed('delivery', 'decrypt', context),
+        String(context)
+      ).toBe(false);
     }
     // A grant of `true` takes any context, or none.
     expect(isSignerCallAllowed('local', 'decrypt')).toBe(true);
     expect(isSignerCallAllowed('local', 'decrypt', 'anything')).toBe(true);
     // Without a context, only a grant of `true` encrypts; web's is a list.
-    expect(SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'encrypt'))).toEqual([
-      'local',
-      'api',
-    ]);
+    expect(
+      SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'encrypt'))
+    ).toEqual(['local', 'api']);
   });
 
   it("lets api decrypt only a realm's mail secret, an upstream client secret, a plugin secret and an OID4VP response key (#529, #601, #600, #546)", () => {
     // Pinned as strings: server-realm-policy makes the mail contexts without
     // importing this library, and a changed prefix must fail here.
     expect(REALM_MAIL_SECRET_CONTEXT_PREFIX).toBe('realm_secrets:mail.');
-    expect(UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX).toBe('upstream-oidc:client-secret:');
-    expect(AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX).toBe('auth-method-plugin:');
+    expect(UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX).toBe(
+      'upstream-oidc:client-secret:'
+    );
+    expect(AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX).toBe(
+      'auth-method-plugin:'
+    );
     expect(TOTP_SECRET_CONTEXT_PREFIX).toBe('totp-secret:');
     expect(SIGNER_POLICY.api.decrypt).toEqual([
       REALM_MAIL_SECRET_CONTEXT_PREFIX,
@@ -226,7 +272,9 @@ describe('SIGNER_POLICY', () => {
       'auth-method-plugin:corp:@example/qauth-plugin-corp-sso:corp_sso:clientSecret',
       'totp-secret:realm-1:user-1',
     ]) {
-      expect(isSignerCallAllowed('api', 'decrypt', context), context).toBe(true);
+      expect(isSignerCallAllowed('api', 'decrypt', context), context).toBe(
+        true
+      );
     }
     for (const context of [
       undefined,
@@ -244,20 +292,27 @@ describe('SIGNER_POLICY', () => {
       'totp-secretx:realm-1:user-1',
       'TOTP-secret:realm-1:user-1',
     ]) {
-      expect(isSignerCallAllowed('api', 'decrypt', context), String(context)).toBe(false);
+      expect(
+        isSignerCallAllowed('api', 'decrypt', context),
+        String(context)
+      ).toBe(false);
     }
     // Neither delivery nor admin opens a provider's, a plugin's or an
     // account's TOTP secret, nor makes a TOTP ciphertext.
     for (const caller of ['delivery', 'admin'] as const) {
-      expect(isSignerCallAllowed(caller, 'encrypt', 'totp-secret:realm-1:user-1'), caller).toBe(
-        false
-      );
+      expect(
+        isSignerCallAllowed(caller, 'encrypt', 'totp-secret:realm-1:user-1'),
+        caller
+      ).toBe(false);
       for (const context of [
         'upstream-oidc:client-secret:realm-1:oidc_corp',
         'auth-method-plugin:corp:@example/qauth-plugin-corp-sso:corp_sso:clientSecret',
         'totp-secret:realm-1:user-1',
       ]) {
-        expect(isSignerCallAllowed(caller, 'decrypt', context), `${caller} ${context}`).toBe(false);
+        expect(
+          isSignerCallAllowed(caller, 'decrypt', context),
+          `${caller} ${context}`
+        ).toBe(false);
       }
     }
   });
@@ -269,7 +324,9 @@ describe('SIGNER_POLICY', () => {
       AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX,
       TOTP_SECRET_CONTEXT_PREFIX,
     ]);
-    expect(SIGNER_POLICY.web.decrypt).toEqual([...SIGN_IN_SECRET_CONTEXT_PREFIXES]);
+    expect(SIGNER_POLICY.web.decrypt).toEqual([
+      ...SIGN_IN_SECRET_CONTEXT_PREFIXES,
+    ]);
     for (const context of [
       'realm_secrets:mail.smtp.password',
       `upstream-oidc:client-secret:realm-1:oidc_corp:${'ab'.repeat(32)}`,
@@ -277,13 +334,17 @@ describe('SIGNER_POLICY', () => {
       'totp-secret:realm-1:user-1',
     ]) {
       expect(
-        SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'decrypt', context)),
+        SIGNER_CALLERS.filter((caller) =>
+          isSignerCallAllowed(caller, 'decrypt', context)
+        ),
         context
       ).toEqual(['local', 'web', 'api']);
     }
     // It seals a TOTP secret when an authenticator app is bound, and nothing
     // else of sign-in's.
-    expect(isSignerCallAllowed('web', 'encrypt', 'totp-secret:realm-1:user-1')).toBe(true);
+    expect(
+      isSignerCallAllowed('web', 'encrypt', 'totp-secret:realm-1:user-1')
+    ).toBe(true);
     for (const context of [
       undefined,
       '',
@@ -293,7 +354,10 @@ describe('SIGNER_POLICY', () => {
       'realm_secrets:admin.x',
       'totp-secretx:realm-1:user-1',
     ]) {
-      expect(isSignerCallAllowed('web', 'decrypt', context), String(context)).toBe(false);
+      expect(
+        isSignerCallAllowed('web', 'decrypt', context),
+        String(context)
+      ).toBe(false);
     }
     for (const context of [
       'realm_secrets:mail.smtp.password',
@@ -301,14 +365,18 @@ describe('SIGNER_POLICY', () => {
       'auth-method-plugin:corp:clientSecret',
       'delivery:ssf_streams.x:1',
     ]) {
-      expect(isSignerCallAllowed('web', 'encrypt', context), context).toBe(false);
+      expect(isSignerCallAllowed('web', 'encrypt', context), context).toBe(
+        false
+      );
     }
   });
 
   it("grants no role a decrypt prefix that is the start of another role's, but sign-in's to api and web", () => {
     const granted = SIGNER_CALLERS.flatMap((caller) => {
       const { decrypt } = SIGNER_POLICY[caller];
-      return Array.isArray(decrypt) ? decrypt.map((prefix: string) => ({ caller, prefix })) : [];
+      return Array.isArray(decrypt)
+        ? decrypt.map((prefix: string) => ({ caller, prefix }))
+        : [];
     });
     const signIn = (entry: { caller: string; prefix: string }) =>
       (entry.caller === 'api' || entry.caller === 'web') &&
@@ -318,7 +386,8 @@ describe('SIGNER_POLICY', () => {
       expect(one.prefix, one.caller).not.toBe('');
       for (const other of granted) {
         if (other.caller === one.caller) continue;
-        if (signIn(one) && signIn(other) && one.prefix === other.prefix) continue;
+        if (signIn(one) && signIn(other) && one.prefix === other.prefix)
+          continue;
         expect(
           other.prefix.startsWith(one.prefix),
           `${one.caller}'s ${one.prefix} starts ${other.caller}'s ${other.prefix}`
@@ -329,13 +398,19 @@ describe('SIGNER_POLICY', () => {
 
   it('gives the cookie secrets to web and local only, and what makes no cookie to api too (#497)', () => {
     expect(
-      SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'getCookieSecrets'))
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'getCookieSecrets')
+      )
     ).toEqual(['local', 'web']);
     expect(
-      SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'getCookieDerivedKey'))
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'getCookieDerivedKey')
+      )
     ).toEqual(['local', 'web', 'api']);
     expect(
-      SIGNER_CALLERS.filter((caller) => isSignerCallAllowed(caller, 'verifyCookieMac'))
+      SIGNER_CALLERS.filter((caller) =>
+        isSignerCallAllowed(caller, 'verifyCookieMac')
+      )
     ).toEqual(['local', 'api']);
   });
 
@@ -344,8 +419,10 @@ describe('SIGNER_POLICY', () => {
     for (const grant of Object.values(SIGNER_POLICY)) {
       expect(Object.isFrozen(grant)).toBe(true);
       expect(Object.isFrozen(grant.signJws)).toBe(true);
-      if (Array.isArray(grant.encrypt)) expect(Object.isFrozen(grant.encrypt)).toBe(true);
-      if (Array.isArray(grant.decrypt)) expect(Object.isFrozen(grant.decrypt)).toBe(true);
+      if (Array.isArray(grant.encrypt))
+        expect(Object.isFrozen(grant.encrypt)).toBe(true);
+      if (Array.isArray(grant.decrypt))
+        expect(Object.isFrozen(grant.decrypt)).toBe(true);
     }
   });
 });
@@ -356,7 +433,9 @@ describe('isSignerCallAllowed', () => {
     (caller) => {
       expect(isSignerCaller(caller)).toBe(false);
       for (const operation of SIGNER_OPERATIONS) {
-        expect(isSignerCallAllowed(caller, operation, 'token_signing')).toBe(false);
+        expect(isSignerCallAllowed(caller, operation, 'token_signing')).toBe(
+          false
+        );
       }
     }
   );
@@ -367,8 +446,12 @@ describe('isSignerCallAllowed', () => {
     expect(isSignerCallAllowed('api', 'signJws', 'event_signing')).toBe(false);
     // A purpose is not a type: no role is granted a key on its purpose alone
     // (#624). Delivery signs logout tokens with the token key, api none.
-    expect(isSignerCallAllowed('local', 'signJws', 'token_signing')).toBe(false);
-    expect(isSignerCallAllowed('delivery', 'signJws', 'token_signing')).toBe(false);
+    expect(isSignerCallAllowed('local', 'signJws', 'token_signing')).toBe(
+      false
+    );
+    expect(isSignerCallAllowed('delivery', 'signJws', 'token_signing')).toBe(
+      false
+    );
     expect(isSignerCallAllowed('delivery', 'signJws', 'logout+jwt')).toBe(true);
     expect(isSignerCallAllowed('api', 'signJws', 'logout+jwt')).toBe(false);
     expect(isSignerCallAllowed('delivery', 'signJws', 'JWT')).toBe(false);

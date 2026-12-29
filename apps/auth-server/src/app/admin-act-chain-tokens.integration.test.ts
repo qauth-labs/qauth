@@ -1,8 +1,19 @@
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeJwt } from 'jose';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -25,7 +36,10 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
 /**
@@ -81,12 +95,15 @@ async function fixtureAdminApi() {
     class: 'security',
     effects: ['issue-for-other'],
     permissions: ['users.security'],
-    description: 'Act for a user of the realm with an act-chain token (fixture).',
+    description:
+      'Act for a user of the realm with an act-chain token (fixture).',
     render: (request: { params: unknown }) => ({
       title: `Act for the user ${(request.params as { userId: string }).userId}`,
     }),
   });
-  const registry = operations.createAdminOperationRegistry([actFor], { reserved: [] });
+  const registry = operations.createAdminOperationRegistry([actFor], {
+    reserved: [],
+  });
 
   return {
     registry,
@@ -101,17 +118,23 @@ async function fixtureAdminApi() {
             'x-qauth-errors': [400, 401, 403, 404],
             security: [{ dpopAuth: [] }],
             params: z.object({ realmId: z.uuid(), userId: z.uuid() }),
-            body: z.strictObject({ scopes: z.array(z.string().max(64)).max(2).optional() }),
+            body: z.strictObject({
+              scopes: z.array(z.string().max(64)).max(2).optional(),
+            }),
           },
         },
         async (request) => {
           const { userId } = request.params as { userId: string };
           const { scopes } = request.body as { scopes?: string[] };
-          const minted = await mintActChainToken(requestAuthorizedOperation(request), {
-            userId,
-            ...(scopes === undefined ? {} : { scopes }),
-          });
-          if (steer.failAfterMint) throw new Error('the fixture failed after its mint');
+          const minted = await mintActChainToken(
+            requestAuthorizedOperation(request),
+            {
+              userId,
+              ...(scopes === undefined ? {} : { scopes }),
+            }
+          );
+          if (steer.failAfterMint)
+            throw new Error('the fixture failed after its mint');
           return minted;
         }
       );
@@ -214,7 +237,8 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     }
     await resetE2eState(booted.app);
     steer.failAfterMint = false;
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -238,7 +262,10 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   async function securityAdmin() {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     const grant = await app().repositories.adminGrants.create({
       userId,
@@ -281,8 +308,17 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     approver: { realmId: string; accountId: string }
   ) {
     const engine = await import('./admin/approvals/engine');
-    const decision = { realmId, approvalId, approver, sessionIssuedAtMs: Date.now() };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const decision = {
+      realmId,
+      approvalId,
+      approver,
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     return engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, approver),
@@ -297,17 +333,26 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   async function actForUser(body: { scopes?: string[] } = {}) {
     const realm = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     const requester = await securityAdmin();
-    const filed = await adminPost(`/admin/v1-rc.0/realms/${realm.id}/approvals`, requester.token, {
-      operation: OPERATION,
-      params: { userId },
-      body,
-    });
+    const filed = await adminPost(
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      requester.token,
+      {
+        operation: OPERATION,
+        params: { userId },
+        body,
+      }
+    );
     expect(filed.statusCode, filed.body).toBe(201);
     const approvalId = filed.json<{ id: string }>().id;
-    expect((await approve(realm.id, approvalId, requester.approver)).status).toBe('approved');
+    expect(
+      (await approve(realm.id, approvalId, requester.approver)).status
+    ).toBe('approved');
     const response = await adminPost(
       `/admin/v1-rc.0/realms/${realm.id}/fixture-users/${userId}/act-chain-tokens`,
       requester.token,
@@ -338,7 +383,10 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     method: 'GET' | 'POST',
     path: string,
     token: string,
-    options: { key?: Awaited<ReturnType<typeof dpopTestKey>>; payload?: unknown } = {}
+    options: {
+      key?: Awaited<ReturnType<typeof dpopTestKey>>;
+      payload?: unknown;
+    } = {}
   ): Promise<LightMyRequestResponse> {
     return app().inject({
       method,
@@ -365,7 +413,9 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
 
   /** The audit rows of the account API calls `adminId` made with an act-chain token. */
   async function accountCallRowsOf(adminId: string): Promise<AuditRow[]> {
-    return (await auditRowsOf(adminId)).filter((row) => row.operation_id.startsWith('account.'));
+    return (await auditRowsOf(adminId)).filter((row) =>
+      row.operation_id.startsWith('account.')
+    );
   }
 
   async function sessionRowsOf(userId: string) {
@@ -390,7 +440,8 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   const CONSENTS = '/account/v1-rc.1/consents';
 
   it('mints a token for the user, naming the admin, for the account API, bound to the admin key', async () => {
-    const { realm, userId, requester, accessToken, tokenType } = await actChainToken();
+    const { realm, userId, requester, accessToken, tokenType } =
+      await actChainToken();
     const claims = decodeJwt(accessToken);
     expect(tokenType).toBe('DPoP');
     expect(claims).toMatchObject({
@@ -403,11 +454,17 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
       scope: ACCOUNT_READ,
     });
     expect(claims).not.toHaveProperty('auth_time');
-    expect((claims.exp as number) - (claims.iat as number)).toBeLessThanOrEqual(600);
+    expect((claims.exp as number) - (claims.iat as number)).toBeLessThanOrEqual(
+      600
+    );
 
     // It works with a proof of the admin's key, and with no other.
-    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(200);
-    const stranger = await accountCall('GET', CONSENTS, accessToken, { key: await dpopTestKey() });
+    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(
+      200
+    );
+    const stranger = await accountCall('GET', CONSENTS, accessToken, {
+      key: await dpopTestKey(),
+    });
     expect(stranger.statusCode).toBe(401);
   });
 
@@ -429,15 +486,29 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   // Acceptance criterion: a route that calls requireFreshAuthentication
   // refuses it.
   it('is refused by a route that asks for a fresh sign-in, and by an operation that refuses it', async () => {
-    const { accessToken } = await actChainToken({ scopes: [ACCOUNT_READ, ACCOUNT_WRITE] });
-    const fresh = await accountCall('GET', '/account/v1-rc.1/fixture-act-chain/fresh', accessToken);
+    const { accessToken } = await actChainToken({
+      scopes: [ACCOUNT_READ, ACCOUNT_WRITE],
+    });
+    const fresh = await accountCall(
+      'GET',
+      '/account/v1-rc.1/fixture-act-chain/fresh',
+      accessToken
+    );
     expect(fresh.statusCode, fresh.body).toBe(403);
     expect(fresh.json()).toMatchObject({ code: 'delegated_token_refused' });
 
     // The real password change asks for a fresh sign-in and refuses the token.
-    const change = await accountCall('POST', '/account/v1-rc.1/password/change', accessToken, {
-      payload: { currentPassword: 'irrelevant', newPassword: 'irrelevant as well' },
-    });
+    const change = await accountCall(
+      'POST',
+      '/account/v1-rc.1/password/change',
+      accessToken,
+      {
+        payload: {
+          currentPassword: 'irrelevant',
+          newPassword: 'irrelevant as well',
+        },
+      }
+    );
     expect(change.statusCode, change.body).toBe(403);
     expect(change.json()).toMatchObject({ code: 'delegated_token_refused' });
   });
@@ -445,7 +516,8 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   // Acceptance criterion: the admin_act_sessions row and the audit row are
   // written in one transaction.
   it('writes its record and the operation audit row in one transaction, or neither', async () => {
-    const { userId, requester, approvalId, sessionId, accessToken } = await actChainToken();
+    const { userId, requester, approvalId, sessionId, accessToken } =
+      await actChainToken();
     const [session] = await sessionRowsOf(userId);
     assert.isDefined(session);
     expect(session).toMatchObject({
@@ -477,7 +549,8 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   // approval id.
   it('is listed for the user: who acted for them, when, and on which approval', async () => {
     const before = Date.now();
-    const { realm, userId, requester, approvalId, sessionId, accessToken } = await actChainToken();
+    const { realm, userId, requester, approvalId, sessionId, accessToken } =
+      await actChainToken();
     const { listAdminAccess } = await import('./helpers/admin-access');
     const entries = await listAdminAccess(app(), realm.id, userId);
     const claims = decodeJwt(accessToken);
@@ -493,7 +566,9 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
         expiresAt: (claims.exp as number) * 1000,
       },
     ]);
-    expect(entries[0]?.actedAt).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+    expect(entries[0]?.actedAt).toBeGreaterThanOrEqual(
+      Math.floor(before / 1000) * 1000
+    );
     // Another user of the realm sees nothing of it.
     const neighbour = await app().repositories.users.create(
       { realmId: realm.id },
@@ -506,9 +581,13 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   // use.
   it("fails on its next use once the admin's grant is revoked", async () => {
     const { realm, requester, accessToken } = await actChainToken();
-    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(200);
+    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(
+      200
+    );
 
-    expect(await app().repositories.adminGrants.revoke(realm.id, requester.grantId)).toBeDefined();
+    expect(
+      await app().repositories.adminGrants.revoke(realm.id, requester.grantId)
+    ).toBeDefined();
     const refused = await accountCall('GET', CONSENTS, accessToken);
     expect(refused.statusCode, refused.body).toBe(401);
     expect(refused.headers['www-authenticate']).toContain('invalid_token');
@@ -527,10 +606,20 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     const { realm, userId, requester, accessToken } = await actChainToken({
       scopes: [ACCOUNT_READ, ACCOUNT_WRITE],
     });
-    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(200);
-    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(200);
+    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(
+      200
+    );
+    expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(
+      200
+    );
     expect(
-      (await accountCall('GET', '/account/v1-rc.1/fixture-act-chain/fresh', accessToken)).statusCode
+      (
+        await accountCall(
+          'GET',
+          '/account/v1-rc.1/fixture-act-chain/fresh',
+          accessToken
+        )
+      ).statusCode
     ).toBe(403);
 
     const chain = {
@@ -539,9 +628,18 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     };
     const calls = await accountCallRowsOf(requester.userId);
     expect(calls).toEqual([
-      expect.objectContaining({ operation_id: 'account.consents.list', outcome: 'succeeded' }),
-      expect.objectContaining({ operation_id: 'account.consents.list', outcome: 'succeeded' }),
-      expect.objectContaining({ operation_id: 'account.fixture.freshSignIn', outcome: 'denied' }),
+      expect.objectContaining({
+        operation_id: 'account.consents.list',
+        outcome: 'succeeded',
+      }),
+      expect.objectContaining({
+        operation_id: 'account.consents.list',
+        outcome: 'succeeded',
+      }),
+      expect.objectContaining({
+        operation_id: 'account.fixture.freshSignIn',
+        outcome: 'denied',
+      }),
     ]);
     for (const row of calls) {
       expect(row.act_chain).toEqual(chain);

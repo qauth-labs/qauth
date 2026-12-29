@@ -7,5 +7,8 @@ for (const [from, to] of [
   ['source/openapi.json', 'stable-surface/openapi.json'],
   ['source/events.schema.json', 'stable-surface/events.schema.json'],
 ]) {
-  writeFileSync(to, `${JSON.stringify(JSON.parse(readFileSync(from, 'utf8')), null, 2)}\n`);
+  writeFileSync(
+    to,
+    `${JSON.stringify(JSON.parse(readFileSync(from, 'utf8')), null, 2)}\n`
+  );
 }

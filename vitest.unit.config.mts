@@ -29,7 +29,10 @@ export default mergeConfig(
       projects: [
         {
           extends: true,
-          test: { name: 'node', exclude: UI_PROJECTS.map((project) => `${project}/**`) },
+          test: {
+            name: 'node',
+            exclude: UI_PROJECTS.map((project) => `${project}/**`),
+          },
         },
         ...UI_PROJECTS.map((project) => `./${project}/vitest.config.mts`),
       ],

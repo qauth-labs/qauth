@@ -1,11 +1,22 @@
-import { Alert, Button, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, useAccountAction, useResumedResult } from './account-action';
+import {
+  ActionOutcome,
+  useAccountAction,
+  useResumedResult,
+} from './account-action';
 import { sectionName } from './console-shell';
 import { sectionIntro } from './section';
 import {
@@ -86,7 +97,10 @@ export function kindLabel(t: Translator['t'], kind: SecurityLogKind): string {
 }
 
 /** What a credential is called. */
-function credentialLabel(t: Translator['t'], credential: SecurityLogCredential): string {
+function credentialLabel(
+  t: Translator['t'],
+  credential: SecurityLogCredential
+): string {
   switch (credential) {
     case 'password':
       return t('account.security-log.credential.password');
@@ -122,10 +136,16 @@ export function placeText(
   const { city } = location;
   const region = location.region === city ? undefined : location.region;
   if (city !== undefined && region !== undefined) {
-    return t('account.security-log.location.city-region', { city, region, country });
+    return t('account.security-log.location.city-region', {
+      city,
+      region,
+      country,
+    });
   }
-  if (city !== undefined) return t('account.security-log.location.city', { city, country });
-  if (region !== undefined) return t('account.security-log.location.region', { region, country });
+  if (city !== undefined)
+    return t('account.security-log.location.city', { city, country });
+  if (region !== undefined)
+    return t('account.security-log.location.region', { region, country });
   return country;
 }
 
@@ -170,12 +190,21 @@ function EntryFacts({
           key: 'when',
           label: t('account.security-log.when'),
           value: (
-            <EntryTime at={entry.occurredAt} {...(timeId === undefined ? {} : { id: timeId })} />
+            <EntryTime
+              at={entry.occurredAt}
+              {...(timeId === undefined ? {} : { id: timeId })}
+            />
           ),
         },
         ...(device === undefined
           ? []
-          : [{ key: 'device', label: t('account.security-log.device'), value: device }]),
+          : [
+              {
+                key: 'device',
+                label: t('account.security-log.device'),
+                value: device,
+              },
+            ]),
         ...(location === undefined
           ? []
           : [
@@ -192,7 +221,10 @@ function EntryFacts({
                 key: 'app',
                 label: t('account.security-log.app'),
                 // The name the app declared, else its id: text, never a link.
-                value: client.name ?? client.id ?? t('account.security-log.app.unreadable'),
+                value:
+                  client.name ??
+                  client.id ??
+                  t('account.security-log.app.unreadable'),
               },
             ]),
         ...(credentialType === undefined
@@ -213,9 +245,12 @@ function EntryFacts({
 function EntryNotes({ entry }: { readonly entry: SecurityLogEntry }) {
   const { t } = useTranslator();
   const notes: string[] = [];
-  if (entry.initiator === 'admin') notes.push(t('account.security-log.by.admin'));
-  if (entry.initiator === 'policy') notes.push(t('account.security-log.by.policy'));
-  if (entry.initiator === 'system') notes.push(t('account.security-log.by.system'));
+  if (entry.initiator === 'admin')
+    notes.push(t('account.security-log.by.admin'));
+  if (entry.initiator === 'policy')
+    notes.push(t('account.security-log.by.policy'));
+  if (entry.initiator === 'system')
+    notes.push(t('account.security-log.by.system'));
   if (entry.delegated) notes.push(t('account.security-log.delegated'));
   if (notes.length === 0) return null;
   return (
@@ -283,7 +318,8 @@ function LogEntry({
 function isSettled(result: ActionResult): boolean {
   return (
     result.kind === 'done' ||
-    (result.kind === 'refused' && (result.code === 'not_found' || result.code === 'conflict'))
+    (result.kind === 'refused' &&
+      (result.code === 'not_found' || result.code === 'conflict'))
   );
 }
 
@@ -294,15 +330,21 @@ function ReportMessage({ result }: { readonly result: ActionResult }) {
     return (
       <Alert variant="success">
         {t('account.security-log.reported')}{' '}
-        <Link href="/sessions">{t('account.security-log.reported.sessions-link')}</Link>
+        <Link href="/sessions">
+          {t('account.security-log.reported.sessions-link')}
+        </Link>
       </Alert>
     );
   }
   if (result.kind === 'refused' && result.code === 'not_found') {
-    return <Alert variant="info">{t('account.security-log.report.not-found')}</Alert>;
+    return (
+      <Alert variant="info">{t('account.security-log.report.not-found')}</Alert>
+    );
   }
   if (result.kind === 'refused' && result.code === 'conflict') {
-    return <Alert variant="info">{t('account.security-log.report.conflict')}</Alert>;
+    return (
+      <Alert variant="info">{t('account.security-log.report.conflict')}</Alert>
+    );
   }
   return <ActionOutcome result={result} />;
 }
@@ -328,13 +370,16 @@ function ReportDialog({
   const { state, run } = useAccountAction(csrf);
   const result = state.kind === 'finished' ? state.result : undefined;
   // Following a sign-in: the page is leaving, and nothing more is pressed.
-  const leaving = result?.kind === 'renewSignIn' || result?.kind === 'signInAgain';
+  const leaving =
+    result?.kind === 'renewSignIn' || result?.kind === 'signInAgain';
   const pending = state.kind === 'running' || leaving;
 
   const confirm = () => {
-    void run(SECURITY_LOG_REPORT_ACTION, { entryId: entry.id }).then((answer) => {
-      if (isSettled(answer)) onSettled(answer);
-    });
+    void run(SECURITY_LOG_REPORT_ACTION, { entryId: entry.id }).then(
+      (answer) => {
+        if (isSettled(answer)) onSettled(answer);
+      }
+    );
   };
 
   return (
@@ -345,10 +390,20 @@ function ReportDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.security-log.report.cancel')}
           </Button>
-          <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={confirm}
+            loading={pending}
+          >
             {t('account.security-log.report.confirm')}
           </Button>
         </>
@@ -356,7 +411,9 @@ function ReportDialog({
     >
       <p>{t('account.security-log.report.body')}</p>
       <EntryFacts entry={entry} />
-      {result === undefined || isSettled(result) ? null : <ActionOutcome result={result} />}
+      {result === undefined || isSettled(result) ? null : (
+        <ActionOutcome result={result} />
+      )}
     </Dialog>
   );
 }
@@ -386,7 +443,10 @@ function reportedIdOf(result: ActionResult | undefined): string | undefined {
 }
 
 /** The query of the log's page for `kind`, from `cursor`: a path of the console. */
-export function logHref(kind: SecurityLogKind | undefined, cursor?: string): string {
+export function logHref(
+  kind: SecurityLogKind | undefined,
+  cursor?: string
+): string {
   const query = new URLSearchParams();
   if (kind !== undefined) query.set('kind', kind);
   if (cursor !== undefined) query.set('cursor', cursor);
@@ -407,7 +467,9 @@ function EntryList({
   const { t } = useTranslator();
   const headingId = useId();
   const resumed = useResumedResult(SECURITY_LOG_REPORT_ACTION);
-  const [reporting, setReporting] = useState<SecurityLogEntry | undefined>(undefined);
+  const [reporting, setReporting] = useState<SecurityLogEntry | undefined>(
+    undefined
+  );
   const [outcome, setOutcome] = useState<ReportOutcome | undefined>(preview);
   const outcomeRef = useRef<HTMLDivElement>(null);
   const focusOutcome = useRef(false);
@@ -423,7 +485,9 @@ function EntryList({
   // Back from a sign-in the account API asked for, a report's result is the page's to say.
   const shown =
     outcome ??
-    (resumed === undefined ? undefined : { entryId: reportedIdOf(resumed) ?? '', result: resumed });
+    (resumed === undefined
+      ? undefined
+      : { entryId: reportedIdOf(resumed) ?? '', result: resumed });
   const gone =
     shown?.result.kind === 'refused' && shown.result.code === 'not_found'
       ? shown.entryId
@@ -448,18 +512,33 @@ function EntryList({
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-security-log="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-security-log=""
+    >
       <Heading level={2} id={headingId}>
-        {view.older ? t('account.security-log.list.older') : t('account.security-log.list.heading')}
+        {view.older
+          ? t('account.security-log.list.older')
+          : t('account.security-log.list.heading')}
       </Heading>
       {kind === undefined ? null : (
         <Text size="sm" tone="muted">
-          {t('account.security-log.list.filtered', { kind: kindLabel(t, kind) })}{' '}
-          <Link href={logHref(undefined)}>{t('account.security-log.list.every-kind')}</Link>
+          {t('account.security-log.list.filtered', {
+            kind: kindLabel(t, kind),
+          })}{' '}
+          <Link href={logHref(undefined)}>
+            {t('account.security-log.list.every-kind')}
+          </Link>
         </Text>
       )}
       {shown === undefined ? null : (
-        <div ref={outcomeRef} tabIndex={-1} data-security-log-outcome="" className="outline-none">
+        <div
+          ref={outcomeRef}
+          tabIndex={-1}
+          data-security-log-outcome=""
+          className="outline-none"
+        >
           <ReportMessage result={shown.result} />
         </div>
       )}
@@ -467,7 +546,9 @@ function EntryList({
         <Text>
           {kind === undefined
             ? t('account.security-log.none')
-            : t('account.security-log.none-of-kind', { kind: kindLabel(t, kind) })}
+            : t('account.security-log.none-of-kind', {
+                kind: kindLabel(t, kind),
+              })}
         </Text>
       ) : (
         <ul className="flex flex-col gap-3">
@@ -487,11 +568,18 @@ function EntryList({
         </Alert>
       )}
       {view.log.nextCursor === null && !view.older ? null : (
-        <div className="flex flex-wrap gap-x-6 gap-y-2" data-security-log-pages="">
+        <div
+          className="flex flex-wrap gap-x-6 gap-y-2"
+          data-security-log-pages=""
+        >
           {view.log.nextCursor === null ? null : (
-            <Link href={logHref(kind, view.log.nextCursor)}>{t('account.security-log.older')}</Link>
+            <Link href={logHref(kind, view.log.nextCursor)}>
+              {t('account.security-log.older')}
+            </Link>
           )}
-          {view.older ? <Link href={logHref(kind)}>{t('account.security-log.newest')}</Link> : null}
+          {view.older ? (
+            <Link href={logHref(kind)}>{t('account.security-log.newest')}</Link>
+          ) : null}
         </div>
       )}
       {reporting === undefined ? null : (
@@ -565,7 +653,11 @@ export function SecurityLogPage({
         <Text>{sectionIntro(t, 'security-log')}</Text>
       </div>
       <KindFilter kind={view.kind} />
-      <EntryList view={view} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+      <EntryList
+        view={view}
+        csrf={csrf}
+        {...(preview === undefined ? {} : { preview })}
+      />
     </div>
   );
 }

@@ -33,7 +33,11 @@ import type {
   StoredEvent,
 } from '../../types';
 import { afterCommit, trackCommits } from '../events/after-commit';
-import { EVENT_CHAIN_GENESIS_HASH, EVENT_CHAIN_LOCK_PREFIX, eventChainHash } from '../events/chain';
+import {
+  EVENT_CHAIN_GENESIS_HASH,
+  EVENT_CHAIN_LOCK_PREFIX,
+  eventChainHash,
+} from '../events/chain';
 import {
   compareEventPositions,
   decodeEventPosition,
@@ -43,7 +47,11 @@ import {
   type EventPositionParts,
 } from '../events/position';
 import { uuidv7 } from '../events/uuidv7';
-import { eventChainAnchors, eventRetentionMarks, events } from '../schema/events';
+import {
+  eventChainAnchors,
+  eventRetentionMarks,
+  events,
+} from '../schema/events';
 import { returnedRow } from './returned-row';
 
 /**
@@ -73,9 +81,11 @@ const SESSION_REPORT_LOCK_PREFIX = 'qauth:security-log-report:';
 export const EVENT_STREAM_WINDOW = 5000;
 
 /** The event of an account `db:import-users` created (#648). */
-const USER_IMPORTED_EVENT: EmitEvent['type'] = 'urn:qauth:event:user.imported:v1-rc.0';
+const USER_IMPORTED_EVENT: EmitEvent['type'] =
+  'urn:qauth:event:user.imported:v1-rc.0';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DEFAULT_VERIFY_BATCH_SIZE = 500;
 
@@ -90,12 +100,16 @@ interface BuiltEvent {
 }
 
 /** An emitted event of any type, before it is checked: what `emit` sees at run time. */
-type UncheckedEvent = Omit<EmitEvent, 'type' | 'data'> & { type: string; data: unknown };
+type UncheckedEvent = Omit<EmitEvent, 'type' | 'data'> & {
+  type: string;
+  data: unknown;
+};
 
 /** The JSON-pointer-like paths of every string under `value` that holds U+0000. */
 function nulPaths(value: unknown, path: string): string[] {
   if (typeof value === 'string') return value.includes('\u0000') ? [path] : [];
-  if (Array.isArray(value)) return value.flatMap((item, i) => nulPaths(item, `${path}/${i}`));
+  if (Array.isArray(value))
+    return value.flatMap((item, i) => nulPaths(item, `${path}/${i}`));
   if (value !== null && typeof value === 'object') {
     return Object.entries(value).flatMap(([key, item]) => [
       ...(key.includes('\u0000') ? [`${path}/${key}`] : []),
@@ -107,16 +121,20 @@ function nulPaths(value: unknown, path: string): string[] {
 
 /** Whether a value is an object with no own member. */
 function isEmptyObject(value: unknown): boolean {
-  return typeof value === 'object' && value !== null && Object.keys(value).length === 0;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Object.keys(value).length === 0
+  );
 }
 
 /**
  * `party` with a user's id in lower case, as Postgres prints a UUID and the
  * security log compares it; any other party as it is.
  */
-function asStored<Party extends { readonly type: string; readonly id?: string }>(
-  party: Party
-): Party {
+function asStored<
+  Party extends { readonly type: string; readonly id?: string },
+>(party: Party): Party {
   return party.type === 'user' && typeof party.id === 'string'
     ? { ...party, id: party.id.toLowerCase() }
     : party;
@@ -132,10 +150,13 @@ function asStored<Party extends { readonly type: string; readonly id?: string }>
 function buildEvent(event: UncheckedEvent, at: number): BuiltEvent {
   const definition = getEventType(event.type);
   if (!definition) {
-    throw new EventValidationError('unknown event type', [`${event.type} is not in the registry`]);
+    throw new EventValidationError('unknown event type', [
+      `${event.type} is not in the registry`,
+    ]);
   }
   // Postgres prints a UUID in lower case; the realm is stored and read back so.
-  const realm = typeof event.realm === 'string' ? event.realm.toLowerCase() : event.realm;
+  const realm =
+    typeof event.realm === 'string' ? event.realm.toLowerCase() : event.realm;
   const envelope = parseEvent({
     id: uuidv7(at),
     type: event.type,
@@ -143,7 +164,9 @@ function buildEvent(event: UncheckedEvent, at: number): BuiltEvent {
     realm,
     category: definition.category,
     ...(event.actor === undefined ? {} : { actor: asStored(event.actor) }),
-    ...(event.subject === undefined ? {} : { subject: asStored(event.subject) }),
+    ...(event.subject === undefined
+      ? {}
+      : { subject: asStored(event.subject) }),
     ...(event.client === undefined ? {} : { client: event.client }),
     // An empty `request` is left out: a row stores it as three NULL columns,
     // which read back as no `request`, so an admin event's hash covers what a
@@ -159,7 +182,9 @@ function buildEvent(event: UncheckedEvent, at: number): BuiltEvent {
   if (unstorable.length > 0) {
     throw new EventValidationError(
       `not a storable ${envelope.type} event`,
-      unstorable.map((path) => `${path}: holds a NUL character, which Postgres cannot store`)
+      unstorable.map(
+        (path) => `${path}: holds a NUL character, which Postgres cannot store`
+      )
     );
   }
   const row = {
@@ -205,7 +230,10 @@ function rowToWrite(row: BuiltEvent['row']): EventRowToWrite {
   };
 }
 
-async function insertEvent(client: DbClient, row: NewEventRow): Promise<string> {
+async function insertEvent(
+  client: DbClient,
+  row: NewEventRow
+): Promise<string> {
   // No RETURNING: a writer granted only INSERT may not read the row back.
   await client.insert(events).values(row);
   return row.id;
@@ -255,7 +283,10 @@ export interface EnvelopeRow extends Record<string, unknown> {
 }
 
 /** A row of the read: the horizon, and a row's columns, all `null` when none qualified. */
-type ReadRow = Record<string, unknown> & { horizon: string; seq: string | null };
+type ReadRow = Record<string, unknown> & {
+  horizon: string;
+  seq: string | null;
+};
 
 /**
  * An admin row with its chain columns.
@@ -283,7 +314,9 @@ export function envelopeOf(row: EnvelopeRow): EventEnvelope {
   const request = {
     ...(row.request_id === null ? {} : { traceId: row.request_id }),
     ...(row.request_ip === null ? {} : { ip: row.request_ip }),
-    ...(row.request_user_agent === null ? {} : { userAgent: row.request_user_agent }),
+    ...(row.request_user_agent === null
+      ? {}
+      : { userAgent: row.request_user_agent }),
   };
   const event = {
     id: row.id,
@@ -358,7 +391,8 @@ async function appendToChain(
   // hash, the chain would break at this row for good, so the insert is
   // undone even when the caller catches the error and commits.
   await tx.transaction(async (savepoint) => {
-    if (write === undefined) await savepoint.insert(events).values({ ...row, prevHash, hash });
+    if (write === undefined)
+      await savepoint.insert(events).values({ ...row, prevHash, hash });
     else await write(savepoint, { ...rowToWrite(row), prevHash, hash });
     // The function's rows are named as the table, so the columns read as they do from it.
     const { rows } = await savepoint.execute<ChainRow>(sql`
@@ -398,7 +432,9 @@ export function checkChainRow(
   } catch {
     return 'unreadable_row';
   }
-  return Buffer.isBuffer(row.hash) && computed.equals(row.hash) ? undefined : 'hash_mismatch';
+  return Buffer.isBuffer(row.hash) && computed.equals(row.hash)
+    ? undefined
+    : 'hash_mismatch';
 }
 
 /** The stored form of an approval: the members its schema names, nothing else. */
@@ -408,25 +444,35 @@ function storedApproval(approval: AdminApproval): AdminApproval {
     credentialId: approval.credentialId,
     approverCreatedBy: {
       type: approval.approverCreatedBy.type,
-      ...(approval.approverCreatedBy.id === undefined ? {} : { id: approval.approverCreatedBy.id }),
+      ...(approval.approverCreatedBy.id === undefined
+        ? {}
+        : { id: approval.approverCreatedBy.id }),
     },
-    ...(approval.approvedAt === undefined ? {} : { approvedAt: approval.approvedAt }),
+    ...(approval.approvedAt === undefined
+      ? {}
+      : { approvedAt: approval.approvedAt }),
   };
 }
 
 function checkChainPoint(point: EventChainPoint): EventChainPoint {
   if (typeof point.seq !== 'bigint' || point.seq < 0n) {
-    throw new TypeError('events: a chain point needs a seq, a bigint of 0 or more');
+    throw new TypeError(
+      'events: a chain point needs a seq, a bigint of 0 or more'
+    );
   }
   if (typeof point.hash !== 'string' || !SHA256_HEX.test(point.hash)) {
-    throw new TypeError('events: a chain point needs its hash as 64 hex digits');
+    throw new TypeError(
+      'events: a chain point needs its hash as 64 hex digits'
+    );
   }
   return { seq: point.seq, hash: point.hash.toLowerCase() };
 }
 
 function checkRealmId(realmId: string): string {
   if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) {
-    throw new TypeError('events: a read needs the id of the realm it reads, a UUID');
+    throw new TypeError(
+      'events: a read needs the id of the realm it reads, a UUID'
+    );
   }
   return realmId.toLowerCase();
 }
@@ -453,7 +499,9 @@ async function reportedSessionsOf(
 /** A user id, as the store keeps a subject's: lowercase. */
 function checkUserId(userId: string): string {
   if (typeof userId !== 'string' || !UUID_PATTERN.test(userId)) {
-    throw new TypeError('events: a security log read needs the id of its account, a UUID');
+    throw new TypeError(
+      'events: a security log read needs the id of its account, a UUID'
+    );
   }
   return userId.toLowerCase();
 }
@@ -471,13 +519,20 @@ function checkTimeFilters(filters: EventReadFilters): void {
 function filterConditions(filters: EventReadFilters): SQL[] {
   checkTimeFilters(filters);
   const conditions: SQL[] = [];
-  if (filters.types !== undefined) conditions.push(inArray(events.type, [...filters.types]));
-  if (filters.category !== undefined) conditions.push(eq(events.category, filters.category));
-  if (filters.subjectId !== undefined) conditions.push(eq(events.subjectId, filters.subjectId));
-  if (filters.clientId !== undefined) conditions.push(eq(events.clientId, filters.clientId));
-  if (filters.fromTime !== undefined) conditions.push(gte(events.time, filters.fromTime));
-  if (filters.toTime !== undefined) conditions.push(lt(events.time, filters.toTime));
-  if (filters.actorId !== undefined) conditions.push(eq(events.actorId, filters.actorId));
+  if (filters.types !== undefined)
+    conditions.push(inArray(events.type, [...filters.types]));
+  if (filters.category !== undefined)
+    conditions.push(eq(events.category, filters.category));
+  if (filters.subjectId !== undefined)
+    conditions.push(eq(events.subjectId, filters.subjectId));
+  if (filters.clientId !== undefined)
+    conditions.push(eq(events.clientId, filters.clientId));
+  if (filters.fromTime !== undefined)
+    conditions.push(gte(events.time, filters.fromTime));
+  if (filters.toTime !== undefined)
+    conditions.push(lt(events.time, filters.toTime));
+  if (filters.actorId !== undefined)
+    conditions.push(eq(events.actorId, filters.actorId));
   if (filters.requestIp !== undefined) {
     // As events_read_page compares them (migration 0115): as addresses.
     conditions.push(
@@ -493,8 +548,14 @@ function filterConditions(filters: EventReadFilters): SQL[] {
 }
 
 function checkLimit(limit: number): number {
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > EVENT_READ_LIMIT_MAX) {
-    throw new TypeError(`events: the limit must be an integer from 1 to ${EVENT_READ_LIMIT_MAX}`);
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > EVENT_READ_LIMIT_MAX
+  ) {
+    throw new TypeError(
+      `events: the limit must be an integer from 1 to ${EVENT_READ_LIMIT_MAX}`
+    );
   }
   return limit;
 }
@@ -508,7 +569,8 @@ function coveredCategories(filters: EventReadFilters): EventCategory[] {
   let covered: EventCategory[] =
     filters.category === undefined ? [...EVENT_CATEGORIES] : [filters.category];
   // A target is a member of admin events alone: a read by target covers no user event.
-  if (filters.targetId !== undefined) covered = covered.filter((category) => category === 'admin');
+  if (filters.targetId !== undefined)
+    covered = covered.filter((category) => category === 'admin');
   if (filters.types !== undefined) {
     const ofTypes = new Set<EventCategory>(
       filters.types.flatMap((type) => {
@@ -602,7 +664,9 @@ export function createEventsRepository(
   const now = options.now ?? Date.now;
   const batchSize = options.verifyBatchSize ?? DEFAULT_VERIFY_BATCH_SIZE;
   if (!Number.isSafeInteger(batchSize) || batchSize < 1) {
-    throw new TypeError('createEventsRepository: verifyBatchSize must be a positive integer');
+    throw new TypeError(
+      'createEventsRepository: verifyBatchSize must be a positive integer'
+    );
   }
 
   const telemetry = options.telemetry;
@@ -616,7 +680,8 @@ export function createEventsRepository(
     const built = buildEvent(event, now());
     const { write } = options;
     let id: string;
-    if (built.row.category === 'admin') id = await appendToChain(tx, built, write);
+    if (built.row.category === 'admin')
+      id = await appendToChain(tx, built, write);
     else if (write === undefined) id = await insertEvent(tx, built.row);
     else {
       await write(tx, rowToWrite(built.row));
@@ -624,7 +689,8 @@ export function createEventsRepository(
     }
     // A transaction opened elsewhere cannot report its commit, and the
     // event is then not handed over (see EventsRepository).
-    if (telemetry !== undefined) afterCommit(tx, () => handOver(telemetry, built.envelope));
+    if (telemetry !== undefined)
+      afterCommit(tx, () => handOver(telemetry, built.envelope));
     return id;
   }
 
@@ -651,12 +717,16 @@ export function createEventsRepository(
 
     async emitAdminEvent(tx, input: AdminEventInput) {
       if (!input.actor) {
-        throw new TypeError('emitAdminEvent: an admin change needs the actor who made it');
+        throw new TypeError(
+          'emitAdminEvent: an admin change needs the actor who made it'
+        );
       }
       const data = {
         operation: input.operation,
         target: { type: input.target.type, id: input.target.id },
-        diff: buildAdminDiff(input.before, input.after, { secretFields: input.secretFields }),
+        diff: buildAdminDiff(input.before, input.after, {
+          secretFields: input.secretFields,
+        }),
         approvals: (input.approvals ?? []).map(storedApproval),
       };
       return emit(tx, {
@@ -677,7 +747,10 @@ export function createEventsRepository(
           // Where retention left the chain (#536): the last admin row it
           // deleted, read in the snapshot the rows are read in.
           const [stored] = await tx
-            .select({ seq: eventChainAnchors.seq, hash: eventChainAnchors.hash })
+            .select({
+              seq: eventChainAnchors.seq,
+              hash: eventChainAnchors.hash,
+            })
             .from(eventChainAnchors)
             .where(eq(eventChainAnchors.realmId, realm));
           const anchor: EventChainPoint | undefined = stored && {
@@ -688,9 +761,16 @@ export function createEventsRepository(
           // The start: the point asked for, unless retention has deleted it,
           // and then the anchor, which the oldest row left must follow.
           let start: EventChainPoint = asked ??
-            anchor ?? { seq: 0n, hash: EVENT_CHAIN_GENESIS_HASH.toString('hex') };
+            anchor ?? {
+              seq: 0n,
+              hash: EVENT_CHAIN_GENESIS_HASH.toString('hex'),
+            };
           let pruned = asked === undefined && anchor !== undefined;
-          if (asked !== undefined && anchor !== undefined && asked.seq <= anchor.seq) {
+          if (
+            asked !== undefined &&
+            anchor !== undefined &&
+            asked.seq <= anchor.seq
+          ) {
             if (asked.seq === anchor.seq && asked.hash !== anchor.hash) {
               return {
                 ok: false,
@@ -773,13 +853,24 @@ export function createEventsRepository(
       );
     },
 
-    async readAfter(realmId, position, limit, filters = {}): Promise<EventPage> {
+    async readAfter(
+      realmId,
+      position,
+      limit,
+      filters = {}
+    ): Promise<EventPage> {
       const realm = checkRealmId(realmId);
       const from = decodeEventPosition(position);
       if (from.realmId !== realm) {
-        throw new EventPositionError('event position: the position belongs to another realm');
+        throw new EventPositionError(
+          'event position: the position belongs to another realm'
+        );
       }
-      if (!Number.isSafeInteger(limit) || limit < 1 || limit > EVENT_READ_LIMIT_MAX) {
+      if (
+        !Number.isSafeInteger(limit) ||
+        limit < 1 ||
+        limit > EVENT_READ_LIMIT_MAX
+      ) {
         throw new TypeError(
           `events: the limit must be an integer from 1 to ${EVENT_READ_LIMIT_MAX}`
         );
@@ -823,7 +914,9 @@ export function createEventsRepository(
           xid: BigInt(returnedRow(rows, 'events: reading the horizon').horizon),
           seq: 0n,
         };
-        next = encodeEventPosition(compareEventPositions(horizon, from) > 0 ? horizon : from);
+        next = encodeEventPosition(
+          compareEventPositions(horizon, from) > 0 ? horizon : from
+        );
       }
       return { events: page, next };
     },
@@ -846,11 +939,16 @@ export function createEventsRepository(
           sql`select pg_snapshot_xmin(pg_current_snapshot())::text as "horizon"`
         );
         const horizon = rows[0]?.horizon;
-        if (horizon === undefined) throw new Error('events: reading the horizon returned no row');
+        if (horizon === undefined)
+          throw new Error('events: reading the horizon returned no row');
         return {
           expired: false,
           events: [],
-          next: encodeEventPosition({ realmId: realm, xid: BigInt(horizon), seq: 0n }),
+          next: encodeEventPosition({
+            realmId: realm,
+            xid: BigInt(horizon),
+            seq: 0n,
+          }),
         };
       }
 
@@ -858,7 +956,9 @@ export function createEventsRepository(
       if (from !== 'earliest') {
         after = decodeEventPosition(from);
         if (after.realmId !== realm) {
-          throw new EventPositionError('event position: the position belongs to another realm');
+          throw new EventPositionError(
+            'event position: the position belongs to another realm'
+          );
         }
       }
       const categories = coveredCategories(filters);
@@ -912,8 +1012,16 @@ export function createEventsRepository(
       const mark: EventPositionParts | undefined =
         first.mark_xid === null || first.mark_seq === null
           ? undefined
-          : { realmId: realm, xid: BigInt(first.mark_xid), seq: BigInt(first.mark_seq) };
-      if (after !== undefined && mark !== undefined && compareEventPositions(after, mark) < 0) {
+          : {
+              realmId: realm,
+              xid: BigInt(first.mark_xid),
+              seq: BigInt(first.mark_seq),
+            };
+      if (
+        after !== undefined &&
+        mark !== undefined &&
+        compareEventPositions(after, mark) < 0
+      ) {
         return { expired: true };
       }
 
@@ -940,7 +1048,8 @@ export function createEventsRepository(
       // Fewer rows than asked, and the window reached the horizon: every row
       // the read covers below it has been returned, so reading on starts at
       // the horizon, as readAfter's.
-      const begin: EventPositionParts = after ?? mark ?? { realmId: realm, xid: 0n, seq: 0n };
+      const begin: EventPositionParts = after ??
+        mark ?? { realmId: realm, xid: 0n, seq: 0n };
       const horizon: EventPositionParts = {
         realmId: realm,
         xid: BigInt(first.horizon),
@@ -949,21 +1058,33 @@ export function createEventsRepository(
       return {
         expired: false,
         events: page,
-        next: encodeEventPosition(compareEventPositions(horizon, begin) > 0 ? horizon : begin),
+        next: encodeEventPosition(
+          compareEventPositions(horizon, begin) > 0 ? horizon : begin
+        ),
       };
     },
 
-    async oldestKept(realmId: string, client: DbClient = defaultDb): Promise<OldestEventsKept> {
+    async oldestKept(
+      realmId: string,
+      client: DbClient = defaultDb
+    ): Promise<OldestEventsKept> {
       const realm = checkRealmId(realmId);
       // Through a function (migration 0115), as the stream's reads are: the
       // admin role holds no SELECT on events.
-      const { rows } = await client.execute<{ category: string; time: string | null }>(
+      const { rows } = await client.execute<{
+        category: string;
+        time: string | null;
+      }>(
         sql`select "kept"."category", "kept"."time"::text as "time" from "events_oldest_kept"(${realm}::uuid) as "kept"`
       );
-      const kept: Record<EventCategory, number | null> = { user: null, admin: null };
+      const kept: Record<EventCategory, number | null> = {
+        user: null,
+        admin: null,
+      };
       for (const row of rows) {
         if ((EVENT_CATEGORIES as readonly string[]).includes(row.category)) {
-          kept[row.category as EventCategory] = row.time === null ? null : Number(row.time);
+          kept[row.category as EventCategory] =
+            row.time === null ? null : Number(row.time);
         }
       }
       return kept;
@@ -985,8 +1106,13 @@ export function createEventsRepository(
         );
       }
       if (read.before !== undefined) {
-        if (!Number.isSafeInteger(read.before.time) || !UUID_PATTERN.test(read.before.id)) {
-          throw new TypeError('events: a security log cursor is a time and an event id');
+        if (
+          !Number.isSafeInteger(read.before.time) ||
+          !UUID_PATTERN.test(read.before.id)
+        ) {
+          throw new TypeError(
+            'events: a security log cursor is a time and an event id'
+          );
         }
       }
       if (read.matches.length === 0) return [];
@@ -1010,7 +1136,8 @@ export function createEventsRepository(
     async findSecurityLogEntry(realmId, userId, eventId) {
       const realm = checkRealmId(realmId);
       const user = checkUserId(userId);
-      if (!UUID_PATTERN.test(eventId)) throw new TypeError('events: an event id is a UUID');
+      if (!UUID_PATTERN.test(eventId))
+        throw new TypeError('events: an event id is a UUID');
       const { rows } = await defaultDb.execute<EnvelopeRow>(sql`
         select ${ENVELOPE_COLUMNS}
         from "events_security_log_entry"(${realm}::uuid, ${user}, ${eventId}::uuid) as ${events}
@@ -1019,7 +1146,13 @@ export function createEventsRepository(
       return row === undefined ? undefined : envelopeOf(row);
     },
 
-    async reportedSessions(realmId, userId, reportType, sids, client = defaultDb) {
+    async reportedSessions(
+      realmId,
+      userId,
+      reportType,
+      sids,
+      client = defaultDb
+    ) {
       return reportedSessionsOf(
         client,
         checkRealmId(realmId),
@@ -1035,7 +1168,9 @@ export function createEventsRepository(
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${SESSION_REPORT_LOCK_PREFIX}::text || ${user}::text || ':' || ${sid}::text, 0))`
       );
-      const reported = await reportedSessionsOf(tx, realm, user, reportType, [sid]);
+      const reported = await reportedSessionsOf(tx, realm, user, reportType, [
+        sid,
+      ]);
       return reported.has(sid);
     },
 
@@ -1056,15 +1191,24 @@ export function createEventsRepository(
         .select({
           userId: events.subjectId,
           sourceSubject: sql<string | null>`${events.data} ->> 'sourceSubject'`,
-          identityProved: sql<string | null>`${events.data} ->> 'identityProved'`,
+          identityProved: sql<
+            string | null
+          >`${events.data} ->> 'identityProved'`,
         })
         .from(events)
-        .where(and(eq(events.realmId, realm), eq(events.type, USER_IMPORTED_EVENT)));
+        .where(
+          and(eq(events.realmId, realm), eq(events.type, USER_IMPORTED_EVENT))
+        );
       return new Map(
         rows.flatMap(({ userId, sourceSubject, identityProved }) =>
           userId === null
             ? []
-            : [[userId, { sourceSubject, identityProved: identityProved === 'true' }] as const]
+            : [
+                [
+                  userId,
+                  { sourceSubject, identityProved: identityProved === 'true' },
+                ] as const,
+              ]
         )
       );
     },

@@ -9,8 +9,15 @@ import { ContentTooLargeError } from '../../helpers/interaction-errors';
 import { PngImageError } from '../images/png-upload';
 import type { AdminRateLimitCheck } from '../pipeline';
 import { BRAND_LOGO_MAX_UPLOAD_BYTES } from './brand-logo-image';
-import { BRAND_LOGO_OPERATION_IDS, NO_BRAND_LOGO_VERSION } from './brand-logo-operations';
-import { auditedLogo, BRAND_LOGO_UPLOAD_BODY_LIMIT, logoRefusal } from './brand-logo-routes';
+import {
+  BRAND_LOGO_OPERATION_IDS,
+  NO_BRAND_LOGO_VERSION,
+} from './brand-logo-operations';
+import {
+  auditedLogo,
+  BRAND_LOGO_UPLOAD_BODY_LIMIT,
+  logoRefusal,
+} from './brand-logo-routes';
 
 /**
  * The brand logo operations of the admin API (#695), without a listener:
@@ -59,7 +66,10 @@ describe('the brand logo operations in the registry (#695)', () => {
       { scheme: 'light', sha256: 'a'.repeat(64) },
     ]);
     const request = {
-      adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: TX },
+      adminPipeline: {
+        authority: { targetRealm: { id: REALM } },
+        transaction: TX,
+      },
       server: { repositories: { realmBrandLogos: { listByRealm } } },
     } as unknown as FastifyRequest;
     const input = (scheme: string) => ({
@@ -80,14 +90,23 @@ describe('the brand logo operations in the registry (#695)', () => {
   it('reads its logo only behind the admin pipeline', async () => {
     const put = operation(BRAND_LOGO_OPERATION_IDS.put);
     await expect(
-      put.loadState?.({} as FastifyRequest, { method: 'PUT', params: {}, query: {}, body: {} })
+      put.loadState?.({} as FastifyRequest, {
+        method: 'PUT',
+        params: {},
+        query: {},
+        body: {},
+      })
     ).rejects.toThrow(/behind the admin pipeline/);
   });
 
   it('lets an editor upload and a viewer only read', () => {
-    expect(BUILT_IN_ROLES.editor.permissionIds).toContain('realms.policies.write');
+    expect(BUILT_IN_ROLES.editor.permissionIds).toContain(
+      'realms.policies.write'
+    );
     expect(BUILT_IN_ROLES.viewer.permissionIds).toContain('realms.read');
-    expect(BUILT_IN_ROLES.viewer.permissionIds).not.toContain('realms.policies.write');
+    expect(BUILT_IN_ROLES.viewer.permissionIds).not.toContain(
+      'realms.policies.write'
+    );
   });
 });
 
@@ -98,16 +117,18 @@ describe('the refusal of an upload (#695)', () => {
     expect(answer).toMatchObject({ statusCode: 413, message: 'big' });
   });
 
-  it.each(['unsupported_type', 'malformed', 'dimensions', 'stored_too_large'] as const)(
-    'answers %s with 422, naming /image',
-    (reason) => {
-      const answer = logoRefusal(new PngImageError(reason, 'why'));
-      expect(answer).toBeInstanceOf(UnprocessableContentError);
-      expect((answer as UnprocessableContentError).fields).toEqual([
-        { pointer: '/image', message: 'why' },
-      ]);
-    }
-  );
+  it.each([
+    'unsupported_type',
+    'malformed',
+    'dimensions',
+    'stored_too_large',
+  ] as const)('answers %s with 422, naming /image', (reason) => {
+    const answer = logoRefusal(new PngImageError(reason, 'why'));
+    expect(answer).toBeInstanceOf(UnprocessableContentError);
+    expect((answer as UnprocessableContentError).fields).toEqual([
+      { pointer: '/image', message: 'why' },
+    ]);
+  });
 
   it('leaves any other error as it is', () => {
     const error = new Error('boom');
@@ -145,15 +166,21 @@ describe('the audit record of a logo (#695)', () => {
 
 describe('the brand logo routes in the admin OpenAPI document (#695)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { brandLogoRoutes } = await import('./brand-logo-routes');
 
     const app = Fastify({ logger: false });
@@ -161,7 +188,10 @@ describe('the brand logo routes in the admin OpenAPI document (#695)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -179,7 +209,9 @@ describe('the brand logo routes in the admin OpenAPI document (#695)', () => {
         '/admin/v1-rc.0/realms/{realmId}/brand/logos',
         '/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}',
       ]);
-      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}']);
+      const one = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}']
+      );
       expect(one['put']).toMatchObject({
         operationId: 'realms.brand.logos.put',
         'x-qauth-class': 'write',
@@ -200,13 +232,17 @@ describe('the brand logo routes in the admin OpenAPI document (#695)', () => {
         ])
       );
       expect(one['put']).not.toHaveProperty('x-qauth-effects');
-      expect(one['delete']).toMatchObject({ operationId: 'realms.brand.logos.delete' });
+      expect(one['delete']).toMatchObject({
+        operationId: 'realms.brand.logos.delete',
+      });
       expect(one['get']).toMatchObject({
         operationId: 'realms.brand.logos.get',
         'x-qauth-class': 'read',
         'x-qauth-permission': 'realms.read',
       });
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(4);
     } finally {

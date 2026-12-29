@@ -36,7 +36,13 @@ const headingVariants = cva('text-foreground', {
 export const Heading = forwardRef<HTMLHeadingElement, HeadingProps>(
   ({ level, className, ...props }, ref) => {
     const Element = `h${level}` as const;
-    return <Element ref={ref} className={cn(headingVariants({ level }), className)} {...props} />;
+    return (
+      <Element
+        ref={ref}
+        className={cn(headingVariants({ level }), className)}
+        {...props}
+      />
+    );
   }
 );
 Heading.displayName = 'Heading';

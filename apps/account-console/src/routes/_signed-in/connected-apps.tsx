@@ -1,7 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ConnectedAppsPage, type RemovalOutcome } from '../../components/connected-apps';
+import {
+  ConnectedAppsPage,
+  type RemovalOutcome,
+} from '../../components/connected-apps';
 import {
   CONNECTED_APPS_CURSOR,
   CONNECTED_APPS_PREVIEWS,
@@ -27,7 +30,11 @@ type RemovalPreview = RemovalOutcome['kind'];
  * page between two others (`later`), and beside one app the outcomes of a
  * removal: removed (`removed`), and removed before (`already-removed`).
  */
-type ConnectedAppsState = 'loading' | 'error' | RemovalPreview | ConnectedAppsPreview;
+type ConnectedAppsState =
+  | 'loading'
+  | 'error'
+  | RemovalPreview
+  | ConnectedAppsPreview;
 
 const isAppsPreview = (value: unknown): value is ConnectedAppsPreview =>
   typeof value === 'string' && Object.hasOwn(CONNECTED_APPS_PREVIEWS, value);
@@ -36,7 +43,9 @@ const isRemovalPreview = (value: unknown): value is RemovalPreview =>
   value === 'removed' || value === 'already-removed';
 
 const cursorOf = (value: unknown): string | undefined =>
-  typeof value === 'string' && CONNECTED_APPS_CURSOR.test(value) ? value : undefined;
+  typeof value === 'string' && CONNECTED_APPS_CURSOR.test(value)
+    ? value
+    : undefined;
 
 /** The section's search: the cursor of the page shown, and `state` in the checks' build alone. */
 function connectedAppsSearch(search: Record<string, unknown>): {
@@ -47,7 +56,10 @@ function connectedAppsSearch(search: Record<string, unknown>): {
   const page = cursor === undefined ? {} : { cursor };
   if (!STATE_PREVIEW) return page;
   const state = search['state'];
-  return state === 'loading' || state === 'error' || isRemovalPreview(state) || isAppsPreview(state)
+  return state === 'loading' ||
+    state === 'error' ||
+    isRemovalPreview(state) ||
+    isAppsPreview(state)
     ? { ...page, state }
     : page;
 }
@@ -59,10 +71,11 @@ interface ConnectedAppsDeps {
 }
 
 /** The section's data, on the server alone: the account API's answer, or a state the checks show. */
-const connectedApps = createServerOnlyFn((deps: ConnectedAppsDeps): Promise<ConnectedAppsView> =>
-  STATE_PREVIEW && deps.preview !== undefined
-    ? Promise.resolve(CONNECTED_APPS_PREVIEWS[deps.preview])
-    : loadConnectedApps(deps.cursor)
+const connectedApps = createServerOnlyFn(
+  (deps: ConnectedAppsDeps): Promise<ConnectedAppsView> =>
+    STATE_PREVIEW && deps.preview !== undefined
+      ? Promise.resolve(CONNECTED_APPS_PREVIEWS[deps.preview])
+      : loadConnectedApps(deps.cursor)
 );
 
 /**
@@ -97,11 +110,19 @@ function ConnectedAppsRoute() {
   const view = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <SectionPending section="connected-apps" />;
-  if (STATE_PREVIEW && state === 'error') return <SectionFailed section="connected-apps" />;
+  if (STATE_PREVIEW && state === 'loading')
+    return <SectionPending section="connected-apps" />;
+  if (STATE_PREVIEW && state === 'error')
+    return <SectionFailed section="connected-apps" />;
   const preview: RemovalOutcome | undefined =
-    STATE_PREVIEW && isRemovalPreview(state) ? { app: PREVIEW_REMOVED, kind: state } : undefined;
+    STATE_PREVIEW && isRemovalPreview(state)
+      ? { app: PREVIEW_REMOVED, kind: state }
+      : undefined;
   return (
-    <ConnectedAppsPage view={view} csrf={csrf} {...(preview === undefined ? {} : { preview })} />
+    <ConnectedAppsPage
+      view={view}
+      csrf={csrf}
+      {...(preview === undefined ? {} : { preview })}
+    />
   );
 }

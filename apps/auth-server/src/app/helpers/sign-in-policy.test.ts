@@ -27,7 +27,9 @@ const SIGN_IN = {
 function storeWith(signIn: unknown) {
   return {
     get: vi.fn(async (realmId: string, _tx?: unknown) =>
-      signIn === undefined ? undefined : ({ realmId, policies: { signIn } } as never)
+      signIn === undefined
+        ? undefined
+        : ({ realmId, policies: { signIn } } as never)
     ),
   };
 }
@@ -43,8 +45,9 @@ const CLIENT_POLICY = {
 /** The realm's clients: one whose row holds `signInPolicy`, or none. */
 function clientsWith(signInPolicy?: unknown) {
   return {
-    findByClientId: vi.fn(async (_realmId: string, _clientId: string, _tx?: unknown) =>
-      signInPolicy === undefined ? undefined : ({ signInPolicy } as never)
+    findByClientId: vi.fn(
+      async (_realmId: string, _clientId: string, _tx?: unknown) =>
+        signInPolicy === undefined ? undefined : ({ signInPolicy } as never)
     ),
   };
 }
@@ -52,8 +55,13 @@ function clientsWith(signInPolicy?: unknown) {
 describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
   it("reads the realm's whole signIn group, and a client that sets nothing", async () => {
     for (const clients of [clientsWith(null), clientsWith()]) {
-      const reader = realmSignInPolicyReader({ policyStore: storeWith(SIGN_IN), clients });
-      await expect(reader.read({ realmId: 'realm-a', clientId: 'app' })).resolves.toEqual({
+      const reader = realmSignInPolicyReader({
+        policyStore: storeWith(SIGN_IN),
+        clients,
+      });
+      await expect(
+        reader.read({ realmId: 'realm-a', clientId: 'app' })
+      ).resolves.toEqual({
         realm: SIGN_IN,
         client: NO_CLIENT_SIGN_IN_POLICY,
       });
@@ -63,13 +71,22 @@ describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
 
   it("reads the client's own policy from its row on every round, never a copy it kept", async () => {
     const clients = clientsWith(CLIENT_POLICY);
-    const reader = realmSignInPolicyReader({ policyStore: storeWith(SIGN_IN), clients });
-    await expect(reader.read({ realmId: 'realm-a', clientId: 'app' })).resolves.toEqual({
+    const reader = realmSignInPolicyReader({
+      policyStore: storeWith(SIGN_IN),
+      clients,
+    });
+    await expect(
+      reader.read({ realmId: 'realm-a', clientId: 'app' })
+    ).resolves.toEqual({
       realm: SIGN_IN,
       client: CLIENT_POLICY,
     });
-    clients.findByClientId.mockResolvedValueOnce({ signInPolicy: null } as never);
-    await expect(reader.read({ realmId: 'realm-a', clientId: 'app' })).resolves.toMatchObject({
+    clients.findByClientId.mockResolvedValueOnce({
+      signInPolicy: null,
+    } as never);
+    await expect(
+      reader.read({ realmId: 'realm-a', clientId: 'app' })
+    ).resolves.toMatchObject({
       client: NO_CLIENT_SIGN_IN_POLICY,
     });
     expect(clients.findByClientId).toHaveBeenCalledTimes(2);
@@ -81,10 +98,13 @@ describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
       policyStore: storeWith({ ...SIGN_IN, mfa: 'off' }),
       clients: clientsWith(CLIENT_POLICY),
     });
-    await expect(reader.ofScope({ realmId: 'realm-a', clientId: 'app' })).resolves.toEqual(
-      CLIENT_POLICY
-    );
-    await expect(reader.ofScope('realm-a')).resolves.toEqual({ ...SIGN_IN, mfa: 'off' });
+    await expect(
+      reader.ofScope({ realmId: 'realm-a', clientId: 'app' })
+    ).resolves.toEqual(CLIENT_POLICY);
+    await expect(reader.ofScope('realm-a')).resolves.toEqual({
+      ...SIGN_IN,
+      mfa: 'off',
+    });
     await expect(reader.ofScope({ realmId: 'realm-a' })).resolves.toEqual({
       ...SIGN_IN,
       mfa: 'off',
@@ -97,18 +117,25 @@ describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
         policyStore: storeWith(SIGN_IN),
         clients: clientsWith(broken),
       });
-      await expect(reader.read({ realmId: 'realm-a', clientId: 'app' })).rejects.toThrow();
+      await expect(
+        reader.read({ realmId: 'realm-a', clientId: 'app' })
+      ).rejects.toThrow();
     }
   });
 
   it('reads the store on every round, never a copy it kept', async () => {
     const store = storeWith(SIGN_IN);
-    const reader = realmSignInPolicyReader({ policyStore: store, clients: clientsWith(null) });
+    const reader = realmSignInPolicyReader({
+      policyStore: store,
+      clients: clientsWith(null),
+    });
     await reader.read({ realmId: 'realm-a', clientId: 'app' });
     store.get.mockResolvedValueOnce({
       policies: { signIn: { ...SIGN_IN, methods: ['password'] } },
     } as never);
-    await expect(reader.read({ realmId: 'realm-a', clientId: 'app' })).resolves.toMatchObject({
+    await expect(
+      reader.read({ realmId: 'realm-a', clientId: 'app' })
+    ).resolves.toMatchObject({
       realm: { methods: ['password'] },
     });
     expect(store.get).toHaveBeenCalledTimes(2);
@@ -118,10 +145,10 @@ describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
   it("reads in the caller's transaction when it gives one", async () => {
     const store = storeWith(SIGN_IN);
     const tx = { tx: true } as never;
-    await realmSignInPolicyReader({ policyStore: store, clients: clientsWith(null) }).ofRealm(
-      'realm-a',
-      tx
-    );
+    await realmSignInPolicyReader({
+      policyStore: store,
+      clients: clientsWith(null),
+    }).ofRealm('realm-a', tx);
     expect(store.get).toHaveBeenCalledWith('realm-a', tx);
   });
 
@@ -130,11 +157,18 @@ describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
       policyStore: storeWith(undefined),
       clients: clientsWith(null),
     });
-    await expect(gone.read({ realmId: 'gone', clientId: 'app' })).rejects.toThrow();
-    await expect(gone.ofRealm('gone')).rejects.toThrow();
-    const failing = { get: vi.fn(async () => Promise.reject(new Error('database down'))) };
     await expect(
-      realmSignInPolicyReader({ policyStore: failing, clients: clientsWith(null) }).read({
+      gone.read({ realmId: 'gone', clientId: 'app' })
+    ).rejects.toThrow();
+    await expect(gone.ofRealm('gone')).rejects.toThrow();
+    const failing = {
+      get: vi.fn(async () => Promise.reject(new Error('database down'))),
+    };
+    await expect(
+      realmSignInPolicyReader({
+        policyStore: failing,
+        clients: clientsWith(null),
+      }).read({
         realmId: 'realm-a',
         clientId: 'app',
       })
@@ -147,7 +181,9 @@ describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
       clients: clientsWith(null),
       mfa: { read: async () => ({ realm: 'off', client: 'required' }) },
     });
-    await expect(reader.read({ realmId: 'realm-a', clientId: 'app' })).resolves.toEqual({
+    await expect(
+      reader.read({ realmId: 'realm-a', clientId: 'app' })
+    ).resolves.toEqual({
       realm: { ...SIGN_IN, mfa: 'off' },
       client: { ...NO_CLIENT_SIGN_IN_POLICY, mfa: 'required' },
     });
@@ -155,42 +191,57 @@ describe('realmSignInPolicyReader (#696, #1504, #1511)', () => {
 });
 
 describe('what the auth server asks of the policy (#1504)', () => {
-  const server = (signIn: Parameters<typeof testSignInPolicy>[0], passkeySignIn = true) => ({
+  const server = (
+    signIn: Parameters<typeof testSignInPolicy>[0],
+    passkeySignIn = true
+  ) => ({
     signInPolicy: testSignInPolicy(signIn),
     passkeySignIn,
   });
 
   it("allows the realm's methods and no other", async () => {
     const fastify = server({ methods: ['password', 'wallet'] });
-    await expect(signInMethodAllowed(fastify, 'r', 'password')).resolves.toBe(true);
-    await expect(signInMethodAllowed(fastify, 'r', 'wallet')).resolves.toBe(true);
-    await expect(signInMethodAllowed(fastify, 'r', 'passkey')).resolves.toBe(false);
-    await expect(signInMethodAllowed(fastify, 'r', 'upstream')).resolves.toBe(false);
+    await expect(signInMethodAllowed(fastify, 'r', 'password')).resolves.toBe(
+      true
+    );
+    await expect(signInMethodAllowed(fastify, 'r', 'wallet')).resolves.toBe(
+      true
+    );
+    await expect(signInMethodAllowed(fastify, 'r', 'passkey')).resolves.toBe(
+      false
+    );
+    await expect(signInMethodAllowed(fastify, 'r', 'upstream')).resolves.toBe(
+      false
+    );
   });
 
   it('allows passkeys only where the server and the realm both do', async () => {
     await expect(passkeysAllowed(server({}), 'r')).resolves.toBe(true);
-    await expect(passkeysAllowed(server({ methods: ['password'] }), 'r')).resolves.toBe(false);
+    await expect(
+      passkeysAllowed(server({ methods: ['password'] }), 'r')
+    ).resolves.toBe(false);
     await expect(passkeysAllowed(server({}, false), 'r')).resolves.toBe(false);
   });
 
   it('finds a first factor of the engine: a password, or a passkey the server signs in with', async () => {
-    await expect(firstFactorAllowed(server({ methods: ['password'] }, false), 'r')).resolves.toBe(
-      true
-    );
-    await expect(firstFactorAllowed(server({ methods: ['passkey'] }), 'r')).resolves.toBe(true);
-    await expect(firstFactorAllowed(server({ methods: ['passkey'] }, false), 'r')).resolves.toBe(
-      false
-    );
+    await expect(
+      firstFactorAllowed(server({ methods: ['password'] }, false), 'r')
+    ).resolves.toBe(true);
+    await expect(
+      firstFactorAllowed(server({ methods: ['passkey'] }), 'r')
+    ).resolves.toBe(true);
+    await expect(
+      firstFactorAllowed(server({ methods: ['passkey'] }, false), 'r')
+    ).resolves.toBe(false);
     await expect(
       firstFactorAllowed(server({ methods: ['upstream', 'wallet'] }), 'r')
     ).resolves.toBe(false);
   });
 
   it("gives the realm's step-up window in milliseconds", async () => {
-    await expect(stepUpWindowMs(server({ stepUp: { freshSignInSeconds: 60 } }), 'r')).resolves.toBe(
-      60_000
-    );
+    await expect(
+      stepUpWindowMs(server({ stepUp: { freshSignInSeconds: 60 } }), 'r')
+    ).resolves.toBe(60_000);
   });
 
   it('reads the defaults on a bare test instance: every method, and two minutes', async () => {
@@ -213,10 +264,16 @@ describe('what the auth server asks of the policy (#1504)', () => {
     async (realm, client, admin, expected) => {
       const fastify = {
         signInPolicy: testSignInPolicy({ mfa: realm }, client),
-        repositories: { adminGrants: { listLive: vi.fn(async () => (admin ? [{}] : [])) } },
+        repositories: {
+          adminGrants: { listLive: vi.fn(async () => (admin ? [{}] : [])) },
+        },
       } as never;
       await expect(
-        secondFactorRequiredOf(fastify, { realmId: 'r', userId: 'u', clientId: 'app' })
+        secondFactorRequiredOf(fastify, {
+          realmId: 'r',
+          userId: 'u',
+          clientId: 'app',
+        })
       ).resolves.toBe(expected);
     }
   );
@@ -233,8 +290,12 @@ describe('a client’s own policy outside the engine (#1511)', () => {
       ),
       passkeySignIn: true,
     };
-    await expect(signInMethodAllowed(fastify, APP, 'password')).resolves.toBe(false);
-    await expect(signInMethodAllowed(fastify, 'r', 'password')).resolves.toBe(true);
+    await expect(signInMethodAllowed(fastify, APP, 'password')).resolves.toBe(
+      false
+    );
+    await expect(signInMethodAllowed(fastify, 'r', 'password')).resolves.toBe(
+      true
+    );
     await expect(passkeysAllowed(fastify, APP)).resolves.toBe(false);
     await expect(firstFactorAllowed(fastify, APP)).resolves.toBe(false);
     await expect(firstFactorAllowed(fastify, 'r')).resolves.toBe(true);
@@ -251,13 +312,19 @@ describe('a client’s own policy outside the engine (#1511)', () => {
     await expect(wallets({ methods: ['password'] })).resolves.toBe(false);
     // A link, or the account's pages: the realm alone decides.
     await expect(
-      walletSignInAllowed({ signInPolicy: testSignInPolicy({}, 'required') }, { realmId: 'r' })
+      walletSignInAllowed(
+        { signInPolicy: testSignInPolicy({}, 'required') },
+        { realmId: 'r' }
+      )
     ).resolves.toBe(true);
   });
 
   it('names the client an interaction signs in to', () => {
     expect(
-      signInClientOf({ purpose: 'authorization', request: { client_id: 'app' } as never })
+      signInClientOf({
+        purpose: 'authorization',
+        request: { client_id: 'app' } as never,
+      })
     ).toBe('app');
     expect(
       signInClientOf({
@@ -266,8 +333,13 @@ describe('a client’s own policy outside the engine (#1511)', () => {
       })
     ).toBe('tv');
     expect(
-      signInClientOf({ purpose: 'account', request: { intent: 'sign_in', device: {} } })
+      signInClientOf({
+        purpose: 'account',
+        request: { intent: 'sign_in', device: {} },
+      })
     ).toBeUndefined();
-    expect(signInClientOf({ purpose: 'mailed_pass', request: {} as never })).toBeUndefined();
+    expect(
+      signInClientOf({ purpose: 'mailed_pass', request: {} as never })
+    ).toBeUndefined();
   });
 });

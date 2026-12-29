@@ -12,7 +12,14 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { assert, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import {
+  assert,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from 'vitest';
 
 import { REPO_ROOT } from './workspace';
 
@@ -27,7 +34,9 @@ import { REPO_ROOT } from './workspace';
 
 const guide = readFileSync(join(REPO_ROOT, 'graphs/README.md'), 'utf8');
 
-const DELURIO = dirname(createRequire(__filename).resolve('@delurio/cli/package.json'));
+const DELURIO = dirname(
+  createRequire(__filename).resolve('@delurio/cli/package.json')
+);
 
 /** The code blocks of the guide: what follows the language on the fence, and the text. */
 const blocks = [...guide.matchAll(/^```(\w+)(?: (\S+))?\n(.*?)^```$/gms)].map(
@@ -36,7 +45,9 @@ const blocks = [...guide.matchAll(/^```(\w+)(?: (\S+))?\n(.*?)^```$/gms)].map(
 
 /** The example, by the file each block is saved as. */
 const example = new Map(
-  blocks.flatMap(({ file, text }) => (file === undefined ? [] : [[file, text] as const]))
+  blocks.flatMap(({ file, text }) =>
+    file === undefined ? [] : [[file, text] as const]
+  )
 );
 
 const FLOW = 'graphs/flows/account/revoke-consent';
@@ -71,19 +82,27 @@ describe('the example of the graph guide', () => {
         ...[join(DELURIO, 'js/cli.js'), 'check', 'graphs', '--strict'],
         ...['--app', REPO_ROOT]
       ),
-      domain: run(join(REPO_ROOT, 'scripts/graph-domain/check.mjs'), join(root, 'graphs')),
+      domain: run(
+        join(REPO_ROOT, 'scripts/graph-domain/check.mjs'),
+        join(root, 'graphs')
+      ),
     };
   }
 
   /** The example with the field of "Reading a failure", and with more in place of a text of it. */
-  function withField(...edits: readonly (readonly [file: string, from: string, to: string])[]) {
+  function withField(
+    ...edits: readonly (readonly [file: string, from: string, to: string])[]
+  ) {
     const field = blocks.find(
       ({ language, file, text }) =>
         language === 'yaml' && file === undefined && text.startsWith('nodes:\n')
     );
     assert.isDefined(field, 'the guide shows the field to add');
     const files = new Map(example);
-    for (const [file, from, to] of [[`${FLOW}/ui.yaml`, 'nodes:\n', field.text], ...edits]) {
+    for (const [file, from, to] of [
+      [`${FLOW}/ui.yaml`, 'nodes:\n', field.text],
+      ...edits,
+    ]) {
       const text = files.get(file) ?? '';
       expect(text.split(from), `${file} holds ${from} once`).toHaveLength(2);
       files.set(
@@ -111,27 +130,35 @@ describe('the example of the graph guide', () => {
   });
 
   it('is marked on every block of the guide that is a whole graph', () => {
-    const whole = blocks.filter(({ text }) => /^schema: /m.test(text) && /^id: /m.test(text));
+    const whole = blocks.filter(
+      ({ text }) => /^schema: /m.test(text) && /^id: /m.test(text)
+    );
 
     expect(whole).toHaveLength(3);
     expect(whole.filter(({ file }) => file === undefined)).toEqual([]);
   });
 
   it('is in no file of the repository, so a reader who saves it overwrites nothing', () => {
-    expect([...example.keys()].filter((file) => existsSync(join(REPO_ROOT, file)))).toEqual([]);
+    expect(
+      [...example.keys()].filter((file) => existsSync(join(REPO_ROOT, file)))
+    ).toEqual([]);
   });
 
   it('passes graphs:check', () => {
     const { delurio, domain } = check(example);
 
-    expect(delurio.output).toContain('delurio check: 1 graph, 0 errors, 0 warnings');
+    expect(delurio.output).toContain(
+      'delurio check: 1 graph, 0 errors, 0 warnings'
+    );
     expect(delurio.status).toBe(0);
     expect(domain.status, domain.output).toBe(0);
   });
 
   it('fails with the line the guide shows once the field is added', () => {
     const { delurio, domain } = check(withField());
-    const findings = delurio.output.split('\n').filter((line) => line.includes(': error: '));
+    const findings = delurio.output
+      .split('\n')
+      .filter((line) => line.includes(': error: '));
 
     expect(findings).toHaveLength(1);
     expect(blocks).toContainEqual({
@@ -171,11 +198,9 @@ describe('the commands of the graph guide', () => {
   for (const [, project = '', target = ''] of [
     ...guide.matchAll(/\bnx run ([\w-]+):([\w:-]+)/g),
     ...guide.matchAll(/`([a-z][\w-]*):([a-z][\w-]*)`/g),
-    ...[...guide.matchAll(/\bnx (?!run\b)([\w-]+) ([\w-]+)/g)].map(([all, target, project]) => [
-      all,
-      project,
-      target,
-    ]),
+    ...[...guide.matchAll(/\bnx (?!run\b)([\w-]+) ([\w-]+)/g)].map(
+      ([all, target, project]) => [all, project, target]
+    ),
   ]) {
     named.set(project, (named.get(project) ?? new Set()).add(target));
   }
@@ -185,16 +210,24 @@ describe('the commands of the graph guide', () => {
   // Nx may have to compute the project graph first, as in CI's coverage job.
   beforeAll(() => {
     for (const project of named.keys()) {
-      const shown = execFileSync('pnpm', ['exec', 'nx', 'show', 'project', project, '--json'], {
-        cwd: REPO_ROOT,
-        encoding: 'utf8',
-      });
+      const shown = execFileSync(
+        'pnpm',
+        ['exec', 'nx', 'show', 'project', project, '--json'],
+        {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+        }
+      );
       targets.set(project, Object.keys(JSON.parse(shown).targets));
     }
   }, 120_000);
 
   it('finds the commands the guide explains', () => {
-    expect([...named.keys()].sort()).toEqual(['docs-checks', 'graphs', 'ui-checks']);
+    expect([...named.keys()].sort()).toEqual([
+      'docs-checks',
+      'graphs',
+      'ui-checks',
+    ]);
     expect([...(named.get('graphs') ?? [])].sort()).toEqual([
       'check',
       'claims',
@@ -225,7 +258,9 @@ describe('the commands of the graph guide', () => {
 });
 
 describe('the delurio of the graph guide', () => {
-  const { version } = JSON.parse(readFileSync(join(DELURIO, 'package.json'), 'utf8')) as {
+  const { version } = JSON.parse(
+    readFileSync(join(DELURIO, 'package.json'), 'utf8')
+  ) as {
     version: string;
   };
   const links = [

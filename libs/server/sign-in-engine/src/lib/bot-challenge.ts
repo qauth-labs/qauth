@@ -113,15 +113,22 @@ export function proofOfWorkInput(challenge: string, nonce: string): string {
  * vectors, `test-vectors/interaction/proof-of-work.json`, which the reference
  * solver runs too.
  */
-export function solvesProofOfWork(params: StepParams<'captcha'>, token: string): boolean {
+export function solvesProofOfWork(
+  params: StepParams<'captcha'>,
+  token: string
+): boolean {
   if (params.provider !== PROOF_OF_WORK_PROVIDER) return false;
   if (!NONCE_PATTERN.test(token)) return false;
-  const digest = createHash('sha256').update(proofOfWorkInput(params.challenge, token)).digest();
+  const digest = createHash('sha256')
+    .update(proofOfWorkInput(params.challenge, token))
+    .digest();
   return leadingZeroBits(digest) >= params.difficulty;
 }
 
 /** Whether `difficulty` is one the step's schema takes. */
-export function isProofOfWorkDifficulty(difficulty: unknown): difficulty is number {
+export function isProofOfWorkDifficulty(
+  difficulty: unknown
+): difficulty is number {
   return (
     Number.isSafeInteger(difficulty) &&
     (difficulty as number) >= PROOF_OF_WORK_MIN_DIFFICULTY &&
@@ -135,7 +142,9 @@ export interface ProofOfWorkProviderOptions {
    * The realm's difficulty: its policy (`botChallenge.difficulty`), read for
    * every new puzzle. A value outside 1 to 32 is a store fault.
    */
-  readonly difficulty: (input: { readonly realmId: string }) => number | Promise<number>;
+  readonly difficulty: (input: {
+    readonly realmId: string;
+  }) => number | Promise<number>;
   /** The puzzle's randomness: `crypto.randomBytes` by default. For tests. */
   readonly random?: (size: number) => Buffer;
 }
@@ -182,6 +191,7 @@ export function createProofOfWorkProvider(
  */
 export function checkedChallengeParams(params: unknown): StepParams<'captcha'> {
   const parsed = grammarStep('captcha').params.safeParse(params);
-  if (!parsed.success) throw new Error('bot challenge params outside the captcha step’s schema');
+  if (!parsed.success)
+    throw new Error('bot challenge params outside the captcha step’s schema');
   return parsed.data as StepParams<'captcha'>;
 }

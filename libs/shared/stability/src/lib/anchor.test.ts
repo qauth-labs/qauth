@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { headingAnchor, markdownHeadingAnchors, RESERVED_ANCHORS } from './anchor';
+import {
+  headingAnchor,
+  markdownHeadingAnchors,
+  RESERVED_ANCHORS,
+} from './anchor';
 
 describe('headingAnchor', () => {
   // The values the docs site renders, checked against its built HTML for this
@@ -38,7 +42,14 @@ describe('markdownHeadingAnchors', () => {
 
   it('skips fenced code and lines that are not headings', () => {
     const anchors = markdownHeadingAnchors(
-      ['Some text', '```bash', '# a shell comment', '```', '#not-a-heading', '## Real'].join('\n')
+      [
+        'Some text',
+        '```bash',
+        '# a shell comment',
+        '```',
+        '#not-a-heading',
+        '## Real',
+      ].join('\n')
     );
     expect([...anchors]).toEqual(['real']);
   });
@@ -53,6 +64,10 @@ describe('markdownHeadingAnchors', () => {
 
 describe('RESERVED_ANCHORS', () => {
   it('holds the anchors of the page headings above the items', () => {
-    expect([...RESERVED_ANCHORS]).toEqual(['what-experimental-means', 'becoming-stable', 'items']);
+    expect([...RESERVED_ANCHORS]).toEqual([
+      'what-experimental-means',
+      'becoming-stable',
+      'items',
+    ]);
   });
 });

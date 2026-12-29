@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FetchLike } from '../types';
-import { IntrospectionError, InvalidTokenError, ResourceGuardConfigError } from './errors';
+import {
+  IntrospectionError,
+  InvalidTokenError,
+  ResourceGuardConfigError,
+} from './errors';
 import { IntrospectionValidator } from './introspection-validator';
 
 const ENDPOINT = 'https://auth.example.com/oauth/introspect';
@@ -77,7 +81,9 @@ describe('IntrospectionValidator', () => {
 
   it('rejects an inactive token', async () => {
     const validator = makeValidator(fakeFetch({ body: { active: false } }));
-    await expect(validator.validate('x')).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
     await expect(validator.validate('x')).rejects.toThrow(/not active/i);
   });
 
@@ -90,20 +96,30 @@ describe('IntrospectionValidator', () => {
 
   it('accepts an active token whose aud array includes the resource', async () => {
     const validator = makeValidator(
-      fakeFetch({ body: { active: true, aud: ['https://other.example.com', RESOURCE] } })
+      fakeFetch({
+        body: { active: true, aud: ['https://other.example.com', RESOURCE] },
+      })
     );
     const result = await validator.validate('x');
     expect(result.audience).toEqual(['https://other.example.com', RESOURCE]);
   });
 
   it('surfaces a non-2xx as an operational IntrospectionError, NOT invalid_token (e.g. our client misconfigured → AS 401s us)', async () => {
-    const validator = makeValidator(fakeFetch({ ok: false, status: 401, body: {} }));
+    const validator = makeValidator(
+      fakeFetch({ ok: false, status: 401, body: {} })
+    );
     // A non-2xx is an RS/AS-side fault; it must not be reported as the
     // *bearer's* token being invalid (that would 401 the client and can drive
     // futile refresh loops). It is operational → propagates as a 5xx.
-    await expect(validator.validate('x')).rejects.toBeInstanceOf(IntrospectionError);
-    await expect(validator.validate('x')).rejects.not.toBeInstanceOf(InvalidTokenError);
-    await expect(validator.validate('x')).rejects.toThrow(/failed with status 401/i);
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
+    await expect(validator.validate('x')).rejects.not.toBeInstanceOf(
+      InvalidTokenError
+    );
+    await expect(validator.validate('x')).rejects.toThrow(
+      /failed with status 401/i
+    );
   });
 
   it('surfaces a transport failure as an operational IntrospectionError, NOT invalid_token', async () => {
@@ -111,8 +127,12 @@ describe('IntrospectionValidator', () => {
       throw new Error('ECONNREFUSED');
     }) as unknown as FetchLike;
     const validator = makeValidator(throwing);
-    await expect(validator.validate('x')).rejects.toBeInstanceOf(IntrospectionError);
-    await expect(validator.validate('x')).rejects.not.toBeInstanceOf(InvalidTokenError);
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
+    await expect(validator.validate('x')).rejects.not.toBeInstanceOf(
+      InvalidTokenError
+    );
     await expect(validator.validate('x')).rejects.toThrow(/unreachable/i);
   });
 
@@ -128,13 +148,17 @@ describe('IntrospectionValidator', () => {
       text: async () => 'not json',
     })) as FetchLike;
     const validator = makeValidator(bespoke);
-    await expect(validator.validate('x')).rejects.toBeInstanceOf(IntrospectionError);
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
     await expect(validator.validate('x')).rejects.toThrow(/malformed/i);
   });
 
   it('still rejects an inactive token as InvalidTokenError (token-state fault → 401)', async () => {
     const validator = makeValidator(fakeFetch({ body: { active: false } }));
-    await expect(validator.validate('x')).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
   });
 });
 
@@ -155,8 +179,12 @@ describe('IntrospectionValidator — sender-constrained tokens (RFC 9449 §6.2, 
   const DPOP_CNF = { jkt: '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I' };
 
   it('accepts an ordinary Bearer token', async () => {
-    const validator = makeValidator(fakeFetch({ body: { ...ACTIVE, token_type: 'Bearer' } }));
-    await expect(validator.validate('x')).resolves.toMatchObject({ sub: 'user-1' });
+    const validator = makeValidator(
+      fakeFetch({ body: { ...ACTIVE, token_type: 'Bearer' } })
+    );
+    await expect(validator.validate('x')).resolves.toMatchObject({
+      sub: 'user-1',
+    });
   });
 
   it('refuses a token reported as DPoP-bound, as QAuth reports one', async () => {
@@ -173,13 +201,17 @@ describe('IntrospectionValidator — sender-constrained tokens (RFC 9449 §6.2, 
   it.each(['DPoP', 'dpop', 'DPOP'])(
     'refuses token_type %s even without cnf (case-insensitive, RFC 6749 §5.1)',
     async (tokenType) => {
-      const validator = makeValidator(fakeFetch({ body: { ...ACTIVE, token_type: tokenType } }));
+      const validator = makeValidator(
+        fakeFetch({ body: { ...ACTIVE, token_type: tokenType } })
+      );
       await expect(validator.validate('x')).rejects.toThrow(/DPoP-bound/);
     }
   );
 
   it('refuses a token whose response carries cnf only', async () => {
-    const validator = makeValidator(fakeFetch({ body: { ...ACTIVE, cnf: DPOP_CNF } }));
+    const validator = makeValidator(
+      fakeFetch({ body: { ...ACTIVE, cnf: DPOP_CNF } })
+    );
     await expect(validator.validate('x')).rejects.toThrow(/DPoP-bound/);
   });
 
@@ -187,7 +219,9 @@ describe('IntrospectionValidator — sender-constrained tokens (RFC 9449 §6.2, 
     const validator = makeValidator(
       fakeFetch({ body: { ...ACTIVE, token_type: 'Bearer', cnf: DPOP_CNF } })
     );
-    await expect(validator.validate('x')).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(validator.validate('x')).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
   });
 
   it('refuses a certificate-bound (mTLS, cnf.x5t#S256) token', async () => {
@@ -215,10 +249,15 @@ describe('IntrospectionValidator — sender-constrained tokens (RFC 9449 §6.2, 
   ])('accepts token_type %s', async (_label, tokenType) => {
     const validator = makeValidator(
       fakeFetch({
-        body: { ...ACTIVE, ...(tokenType === undefined ? {} : { token_type: tokenType }) },
+        body: {
+          ...ACTIVE,
+          ...(tokenType === undefined ? {} : { token_type: tokenType }),
+        },
       })
     );
-    await expect(validator.validate('x')).resolves.toMatchObject({ sub: 'user-1' });
+    await expect(validator.validate('x')).resolves.toMatchObject({
+      sub: 'user-1',
+    });
   });
 
   it.each([
@@ -231,18 +270,27 @@ describe('IntrospectionValidator — sender-constrained tokens (RFC 9449 §6.2, 
     ['an object', { type: 'Bearer' }],
     ['null', null],
     ['a number', 1],
-  ])('refuses token_type %s without cnf as not Bearer', async (_label, tokenType) => {
-    const validator = makeValidator(fakeFetch({ body: { ...ACTIVE, token_type: tokenType } }));
-    const rejection = validator.validate('x');
-    await expect(rejection).rejects.toBeInstanceOf(InvalidTokenError);
-    await expect(rejection).rejects.toMatchObject({ reason: 'token type is not Bearer' });
-  });
+  ])(
+    'refuses token_type %s without cnf as not Bearer',
+    async (_label, tokenType) => {
+      const validator = makeValidator(
+        fakeFetch({ body: { ...ACTIVE, token_type: tokenType } })
+      );
+      const rejection = validator.validate('x');
+      await expect(rejection).rejects.toBeInstanceOf(InvalidTokenError);
+      await expect(rejection).rejects.toMatchObject({
+        reason: 'token type is not Bearer',
+      });
+    }
+  );
 
   it.each([
     ['a null cnf', null],
     ['an empty cnf object', {}],
   ])('fails closed on %s', async (_label, cnf) => {
-    const validator = makeValidator(fakeFetch({ body: { ...ACTIVE, token_type: 'Bearer', cnf } }));
+    const validator = makeValidator(
+      fakeFetch({ body: { ...ACTIVE, token_type: 'Bearer', cnf } })
+    );
     await expect(validator.validate('x')).rejects.toMatchObject({
       reason: 'sender-constrained token presented without a proof',
     });
@@ -259,7 +307,13 @@ describe('IntrospectionValidator — sender-constrained tokens (RFC 9449 §6.2, 
 describe('IntrospectionValidator — the answer cache (#750)', () => {
   const NOW_MS = Date.UTC(2026, 11, 8, 12, 0, 0);
   const EXP = NOW_MS / 1000 + 900;
-  const ACTIVE = { active: true, sub: 'user-1', scope: 'mcp:read', aud: RESOURCE, exp: EXP };
+  const ACTIVE = {
+    active: true,
+    sub: 'user-1',
+    scope: 'mcp:read',
+    aud: RESOURCE,
+    exp: EXP,
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -281,7 +335,9 @@ describe('IntrospectionValidator — the answer cache (#750)', () => {
       audience: RESOURCE,
       client: CLIENT,
       fetch: fakeFetch(response, (_input, init) => {
-        calls.push(new URLSearchParams(String(init?.['body'])).get('token') ?? '');
+        calls.push(
+          new URLSearchParams(String(init?.['body'])).get('token') ?? ''
+        );
       }),
       ...(cacheMaxAgeMs === undefined ? {} : { cacheMaxAgeMs }),
     });
@@ -310,7 +366,9 @@ describe('IntrospectionValidator — the answer cache (#750)', () => {
   });
 
   it('never answers from the cache past the exp the AS reported', async () => {
-    const { validator, calls } = counted({ body: { ...ACTIVE, exp: NOW_MS / 1000 + 5 } });
+    const { validator, calls } = counted({
+      body: { ...ACTIVE, exp: NOW_MS / 1000 + 5 },
+    });
     await validator.validate('token-a');
     vi.setSystemTime(NOW_MS + 5_000);
     await validator.validate('token-a');
@@ -321,23 +379,33 @@ describe('IntrospectionValidator — the answer cache (#750)', () => {
   it('keeps a refusal too, and refuses the repeat the same way without a call', async () => {
     const { validator, calls } = counted({ body: { active: false } });
     await expect(validator.validate('token-a')).rejects.toThrow(/not active/);
-    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
 
     expect(calls).toEqual(['token-a']);
   });
 
   it('keeps no failed call: a 429 from the AS is asked again', async () => {
     const { validator, calls } = counted({ ok: false, status: 429, body: {} });
-    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(IntrospectionError);
-    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(IntrospectionError);
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
 
     expect(calls).toEqual(['token-a', 'token-a']);
   });
 
   it('refuses an answer that is not a JSON object as malformed, and keeps nothing', async () => {
     const { validator, calls } = counted({ body: null });
-    await expect(validator.validate('token-a')).rejects.toThrow('malformed introspection response');
-    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(IntrospectionError);
+    await expect(validator.validate('token-a')).rejects.toThrow(
+      'malformed introspection response'
+    );
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(
+      IntrospectionError
+    );
 
     expect(calls).toEqual(['token-a', 'token-a']);
   });
@@ -371,10 +439,16 @@ describe('IntrospectionValidator — the answer cache (#750)', () => {
   });
 
   it('refuses a cache age above 60 seconds, or one that is not a whole number of ms', () => {
-    expect(() => counted({ body: ACTIVE }, 60_001)).toThrow(ResourceGuardConfigError);
-    expect(() => counted({ body: ACTIVE }, 60_001)).toThrow(/above the 60000 ms/);
+    expect(() => counted({ body: ACTIVE }, 60_001)).toThrow(
+      ResourceGuardConfigError
+    );
+    expect(() => counted({ body: ACTIVE }, 60_001)).toThrow(
+      /above the 60000 ms/
+    );
     for (const age of [-1, 1.5, Number.NaN]) {
-      expect(() => counted({ body: ACTIVE }, age)).toThrow(/whole number of milliseconds/);
+      expect(() => counted({ body: ACTIVE }, age)).toThrow(
+        /whole number of milliseconds/
+      );
     }
   });
 });

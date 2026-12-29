@@ -3,7 +3,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { emitUserEvent, deleteSessionSideRecord } = vi.hoisted(() => ({
-  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'event-id'),
+  emitUserEvent: vi.fn<(...args: unknown[]) => Promise<string>>(
+    async () => 'event-id'
+  ),
   deleteSessionSideRecord: vi.fn(async () => undefined),
 }));
 // The helpers' modules read the environment at import; these rules read none of it.
@@ -18,7 +20,11 @@ vi.mock('./session-side-record', () => ({
 import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { createBrowserSessionFixture } from '../../testing/browser-sessions';
-import { endAccountSession, endAllAccountSessions, pageAccountSessions } from './account-sessions';
+import {
+  endAccountSession,
+  endAllAccountSessions,
+  pageAccountSessions,
+} from './account-sessions';
 import { InvalidCursorError } from './api-request-errors';
 
 const REALM_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -27,7 +33,11 @@ const USER_ID = '00000000-0000-4000-8000-000000000001';
 const OTHER_USER_ID = '00000000-0000-4000-8000-000000000002';
 const REQUEST = { id: 'request-1' } as unknown as FastifyRequest;
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
-const OWNER = { realmId: REALM_ID, userId: USER_ID, clientId: 'account-console' };
+const OWNER = {
+  realmId: REALM_ID,
+  userId: USER_ID,
+  clientId: 'account-console',
+};
 
 /** A server whose sessions are the fixture's, with the token repositories the changes call. */
 function server() {
@@ -42,9 +52,9 @@ function server() {
     // The rows behind the fixture's sessions: browser sessions unless a test
     // says otherwise (#1144).
     sessions: {
-      findById: vi.fn<(realmId: string, id: string) => Promise<{ kind: string } | undefined>>(
-        async () => undefined
-      ),
+      findById: vi.fn<
+        (realmId: string, id: string) => Promise<{ kind: string } | undefined>
+      >(async () => undefined),
     },
     // The clients a listed session served, as the display rules read them (#699).
     oauthClients: {
@@ -76,7 +86,11 @@ function server() {
     repositories,
     log: { warn: vi.fn() },
   } as unknown as FastifyInstance;
-  const signIn = (seed: { userId?: string; realmId?: string; authTime?: number }) =>
+  const signIn = (seed: {
+    userId?: string;
+    realmId?: string;
+    authTime?: number;
+  }) =>
     sessions.service.seed({
       realmId: seed.realmId ?? REALM_ID,
       userId: seed.userId ?? USER_ID,
@@ -98,7 +112,10 @@ describe('pageAccountSessions (#1110)', () => {
     signIn({ userId: OTHER_USER_ID });
     signIn({ realmId: OTHER_REALM_ID });
 
-    const page = await pageAccountSessions(fastify, OWNER, { limit: 10, currentSid: mine });
+    const page = await pageAccountSessions(fastify, OWNER, {
+      limit: 10,
+      currentSid: mine,
+    });
 
     expect(page.items.map((item) => [item.sid, item.current]).sort()).toEqual(
       [
@@ -113,7 +130,10 @@ describe('pageAccountSessions (#1110)', () => {
     const { fastify, sessions, signIn } = server();
     signIn({});
 
-    const page = await pageAccountSessions(fastify, OWNER, { limit: 7, cursor: 'abc' });
+    const page = await pageAccountSessions(fastify, OWNER, {
+      limit: 7,
+      cursor: 'abc',
+    });
 
     expect(page.items.every((item) => !item.current)).toBe(true);
     expect(sessions.service.listLiveForUser).toHaveBeenCalledWith({
@@ -145,7 +165,11 @@ describe('pageAccountSessions (#1110)', () => {
           ...(listed as NonNullable<typeof listed>),
           clients: [
             client('row-notes', 'notes', 'Notes'),
-            client('row-bank', '0190f0a0-0000-7000-8000-0000000000d9', 'Bank of Example'),
+            client(
+              'row-bank',
+              '0190f0a0-0000-7000-8000-0000000000d9',
+              'Bank of Example'
+            ),
             client('row-gone', 'gone', 'Gone Bank'),
           ],
         },
@@ -153,7 +177,10 @@ describe('pageAccountSessions (#1110)', () => {
       nextCursor: null,
     });
 
-    const page = await pageAccountSessions(fastify, OWNER, { limit: 1, currentSid: sid });
+    const page = await pageAccountSessions(fastify, OWNER, {
+      limit: 1,
+      currentSid: sid,
+    });
 
     expect(page.items[0]?.clients).toEqual([
       'notes.example.com',
@@ -164,14 +191,18 @@ describe('pageAccountSessions (#1110)', () => {
 
   it('answers a cursor the list did not issue with invalid_cursor, and passes other failures on', async () => {
     const { fastify, sessions } = server();
-    sessions.service.listLiveForUser.mockRejectedValueOnce(new InvalidSessionCursorError());
+    sessions.service.listLiveForUser.mockRejectedValueOnce(
+      new InvalidSessionCursorError()
+    );
     await expect(
       pageAccountSessions(fastify, OWNER, { limit: 1, cursor: 'x' })
     ).rejects.toBeInstanceOf(InvalidCursorError);
 
     const down = new Error('store down');
     sessions.service.listLiveForUser.mockRejectedValueOnce(down);
-    await expect(pageAccountSessions(fastify, OWNER, { limit: 1 })).rejects.toBe(down);
+    await expect(
+      pageAccountSessions(fastify, OWNER, { limit: 1 })
+    ).rejects.toBe(down);
   });
 });
 
@@ -182,7 +213,9 @@ describe('endAccountSession (#1110)', () => {
     const sid = signIn({ authTime });
     const kept = signIn({});
 
-    expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({ kind: 'ended' });
+    expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({
+      kind: 'ended',
+    });
 
     expect(sessions.service.sessions.has(sid)).toBe(false);
     expect(sessions.service.sessions.has(kept)).toBe(true);
@@ -193,19 +226,19 @@ describe('endAccountSession (#1110)', () => {
       actor: { type: 'user', id: USER_ID },
       userId: USER_ID,
     });
-    expect(deleteSessionSideRecord).toHaveBeenCalledWith(fastify, REALM_ID, sid);
-    expect(repositories.refreshTokens.revokeFamiliesOfSignIns).toHaveBeenCalledWith(
-      USER_ID,
-      [authTime],
-      'session_ended'
+    expect(deleteSessionSideRecord).toHaveBeenCalledWith(
+      fastify,
+      REALM_ID,
+      sid
     );
+    expect(
+      repositories.refreshTokens.revokeFamiliesOfSignIns
+    ).toHaveBeenCalledWith(USER_ID, [authTime], 'session_ended');
     // And the families its codes started (#1144), which a logout-only
     // session's carry no `auth_time` to find them by.
-    expect(repositories.refreshTokens.revokeFamiliesOfSession).toHaveBeenCalledWith(
-      USER_ID,
-      sid,
-      'session_ended'
-    );
+    expect(
+      repositories.refreshTokens.revokeFamiliesOfSession
+    ).toHaveBeenCalledWith(USER_ID, sid, 'session_ended');
     expect(repositories.refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
     expect(emitUserEvent).toHaveBeenCalledWith(
@@ -241,7 +274,11 @@ describe('endAccountSession (#1110)', () => {
     const theirs = signIn({ userId: OTHER_USER_ID });
     const elsewhere = signIn({ realmId: OTHER_REALM_ID });
 
-    for (const sid of [theirs, elsewhere, '00000000-0000-4000-8000-0000000000ff']) {
+    for (const sid of [
+      theirs,
+      elsewhere,
+      '00000000-0000-4000-8000-0000000000ff',
+    ]) {
       expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({
         kind: 'not_found',
       });
@@ -249,7 +286,9 @@ describe('endAccountSession (#1110)', () => {
 
     expect(sessions.service.sessions.has(theirs)).toBe(true);
     expect(sessions.service.sessions.has(elsewhere)).toBe(true);
-    expect(repositories.refreshTokens.revokeFamiliesOfSignIns).not.toHaveBeenCalled();
+    expect(
+      repositories.refreshTokens.revokeFamiliesOfSignIns
+    ).not.toHaveBeenCalled();
     expect(deleteSessionSideRecord).not.toHaveBeenCalled();
     expect(emitUserEvent).not.toHaveBeenCalled();
   });
@@ -258,18 +297,24 @@ describe('endAccountSession (#1110)', () => {
     const { fastify, repositories, signIn } = server();
     const authTime = Date.now() - 60_000;
     const sid = signIn({ authTime });
-    repositories.refreshTokens.revokeFamiliesOfSignIns.mockRejectedValueOnce(new Error('pool'));
-    await expect(endAccountSession(fastify, REQUEST, OWNER, sid)).rejects.toThrow('pool');
+    repositories.refreshTokens.revokeFamiliesOfSignIns.mockRejectedValueOnce(
+      new Error('pool')
+    );
+    await expect(
+      endAccountSession(fastify, REQUEST, OWNER, sid)
+    ).rejects.toThrow('pool');
     expect(emitUserEvent).not.toHaveBeenCalled();
 
-    expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({ kind: 'not_found' });
+    expect(await endAccountSession(fastify, REQUEST, OWNER, sid)).toEqual({
+      kind: 'not_found',
+    });
 
-    expect(repositories.refreshTokens.revokeFamiliesOfSignIns).toHaveBeenCalledTimes(2);
-    expect(repositories.refreshTokens.revokeFamiliesOfSignIns).toHaveBeenLastCalledWith(
-      USER_ID,
-      [authTime],
-      'session_ended'
-    );
+    expect(
+      repositories.refreshTokens.revokeFamiliesOfSignIns
+    ).toHaveBeenCalledTimes(2);
+    expect(
+      repositories.refreshTokens.revokeFamiliesOfSignIns
+    ).toHaveBeenLastCalledWith(USER_ID, [authTime], 'session_ended');
     // The end already happened: no second sign-out is recorded for it.
     expect(emitUserEvent).not.toHaveBeenCalled();
   });
@@ -292,16 +337,29 @@ describe('endAllAccountSessions (#1110)', () => {
       reason: 'sign_out_everywhere',
       actor: { type: 'user', id: USER_ID },
     });
-    expect(repositories.authorizationCodes.invalidateForUser).toHaveBeenCalledWith(USER_ID);
-    expect(repositories.refreshTokens.revokeAllForUser).toHaveBeenCalledWith(USER_ID, 'logout');
+    expect(
+      repositories.authorizationCodes.invalidateForUser
+    ).toHaveBeenCalledWith(USER_ID);
+    expect(repositories.refreshTokens.revokeAllForUser).toHaveBeenCalledWith(
+      USER_ID,
+      'logout'
+    );
     // Codes first: one redeemed after the refresh sweep would survive it.
     expect(
-      repositories.authorizationCodes.invalidateForUser.mock.invocationCallOrder[0]
+      repositories.authorizationCodes.invalidateForUser.mock
+        .invocationCallOrder[0]
     ).toBeLessThan(
-      defined(repositories.refreshTokens.revokeAllForUser.mock.invocationCallOrder[0])
+      defined(
+        repositories.refreshTokens.revokeAllForUser.mock.invocationCallOrder[0]
+      )
     );
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
-    expect(emitUserEvent).toHaveBeenCalledWith(REQUEST, SIGNED_OUT, {}, expect.any(Object));
+    expect(emitUserEvent).toHaveBeenCalledWith(
+      REQUEST,
+      SIGNED_OUT,
+      {},
+      expect.any(Object)
+    );
   });
 
   it('keeps the session asked for, and records one sign-out per session it ended', async () => {
@@ -310,7 +368,9 @@ describe('endAllAccountSessions (#1110)', () => {
     const one = signIn({});
     const two = signIn({});
 
-    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, { keepSid: kept });
+    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, {
+      keepSid: kept,
+    });
 
     expect([...ended].sort()).toEqual([one, two].sort());
     expect(sessions.service.sessions.has(kept)).toBe(true);
@@ -318,8 +378,13 @@ describe('endAllAccountSessions (#1110)', () => {
       expect.objectContaining({ exceptSid: kept })
     );
     // Every refresh family still: a family names no session to keep.
-    expect(repositories.refreshTokens.revokeAllForUser).toHaveBeenCalledWith(USER_ID, 'logout');
-    const recorded = emitUserEvent.mock.calls.map((call) => call[2] as { sid?: string });
+    expect(repositories.refreshTokens.revokeAllForUser).toHaveBeenCalledWith(
+      USER_ID,
+      'logout'
+    );
+    const recorded = emitUserEvent.mock.calls.map(
+      (call) => call[2] as { sid?: string }
+    );
     expect(recorded.map((data) => data.sid).sort()).toEqual([one, two].sort());
     expect(recorded.every((data) => Object.keys(data).length === 1)).toBe(true);
   });
@@ -332,10 +397,15 @@ describe('endAllAccountSessions (#1110)', () => {
       id === signUp ? { kind: 'registration' } : undefined
     );
 
-    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, { keepSid: signUp });
+    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, {
+      keepSid: signUp,
+    });
 
     expect([...ended].sort()).toEqual([signUp, one].sort());
-    expect(repositories.sessions.findById).toHaveBeenCalledWith(REALM_ID, signUp);
+    expect(repositories.sessions.findById).toHaveBeenCalledWith(
+      REALM_ID,
+      signUp
+    );
     expect(sessions.service.revokeAllForUser).toHaveBeenCalledWith({
       realmId: REALM_ID,
       userId: USER_ID,
@@ -345,7 +415,12 @@ describe('endAllAccountSessions (#1110)', () => {
     expect(sessions.service.sessions.size).toBe(0);
     // Every session ended: one sign-out without a sid.
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
-    expect(emitUserEvent).toHaveBeenCalledWith(REQUEST, SIGNED_OUT, {}, expect.any(Object));
+    expect(emitUserEvent).toHaveBeenCalledWith(
+      REQUEST,
+      SIGNED_OUT,
+      {},
+      expect.any(Object)
+    );
   });
 
   it('keeps nothing when the session asked for has ended, and records one sign-out without a sid', async () => {
@@ -356,12 +431,19 @@ describe('endAllAccountSessions (#1110)', () => {
     const two = signIn({});
     emitUserEvent.mockClear();
 
-    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, { keepSid: gone });
+    const ended = await endAllAccountSessions(fastify, REQUEST, OWNER, {
+      keepSid: gone,
+    });
 
     expect([...ended].sort()).toEqual([one, two].sort());
     expect(sessions.service.sessions.size).toBe(0);
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
-    expect(emitUserEvent).toHaveBeenCalledWith(REQUEST, SIGNED_OUT, {}, expect.any(Object));
+    expect(emitUserEvent).toHaveBeenCalledWith(
+      REQUEST,
+      SIGNED_OUT,
+      {},
+      expect.any(Object)
+    );
   });
 
   it('keeps nothing of another account’s session named as the one to keep', async () => {
@@ -372,6 +454,11 @@ describe('endAllAccountSessions (#1110)', () => {
     await endAllAccountSessions(fastify, REQUEST, OWNER, { keepSid: theirs });
 
     expect(emitUserEvent).toHaveBeenCalledTimes(1);
-    expect(emitUserEvent).toHaveBeenCalledWith(REQUEST, SIGNED_OUT, {}, expect.any(Object));
+    expect(emitUserEvent).toHaveBeenCalledWith(
+      REQUEST,
+      SIGNED_OUT,
+      {},
+      expect.any(Object)
+    );
   });
 });

@@ -35,7 +35,11 @@ import tls, { type SecureVersion } from 'node:tls';
  * Opens a TCP connection to one of `addresses` — already checked — on `port`.
  * `hostname` is the URL's host; it is never resolved again.
  */
-export type Dial = (hostname: string, addresses: readonly LookupAddress[], port: number) => Socket;
+export type Dial = (
+  hostname: string,
+  addresses: readonly LookupAddress[],
+  port: number
+) => Socket;
 
 /** One request on one connection, as plain data that can cross to a fetch process. */
 export interface ExchangeJob {
@@ -109,7 +113,11 @@ export const dialPinned: Dial = (hostname, addresses, port) => {
   const lookup = (
     _hostname: string,
     options: { all?: boolean } | number | undefined,
-    callback: (err: Error | null, address: string | LookupAddress[], family?: number) => void
+    callback: (
+      err: Error | null,
+      address: string | LookupAddress[],
+      family?: number
+    ) => void
   ): void => {
     if (typeof options === 'object' && options?.all === true) {
       callback(null, pinned);
@@ -182,7 +190,8 @@ function negotiatedGroup(socket: tls.TLSSocket): string | undefined {
   }
   if (info === null || typeof info !== 'object') return undefined;
   const name = (info as { name?: unknown }).name;
-  if (typeof name === 'string') return KEY_EXCHANGE_NAME.test(name) ? name : undefined;
+  if (typeof name === 'string')
+    return KEY_EXCHANGE_NAME.test(name) ? name : undefined;
   return Object.keys(info).length === 0 ? 'none' : undefined;
 }
 
@@ -219,7 +228,9 @@ export const MAX_LOCATION_BYTES = 8 * 1024;
 const MAX_INTERIM_RESPONSES = 3;
 
 /** Statuses that are redirects when they carry a `Location`. */
-const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
+  301, 302, 303, 307, 308,
+]);
 
 function responseHeaders(res: IncomingMessage): Record<string, string> {
   const headers: Record<string, string> = {};
@@ -293,7 +304,10 @@ export function exchange(
     // The TCP socket and the TLS socket over it; both are destroyed at the end.
     const sockets: Socket[] = [];
 
-    const failure = (reason: ExchangeFailureReason, what: string): ExchangeOutcome => ({
+    const failure = (
+      reason: ExchangeFailureReason,
+      what: string
+    ): ExchangeOutcome => ({
       kind: 'failed',
       reason,
       message: `egress to ${job.hostname} failed: ${what}`,
@@ -315,7 +329,8 @@ export function exchange(
     };
     const failed = (what: string): void => finish(failure('network', what));
 
-    const onAbort = (): void => finish(failure('timeout', 'the call timed out'));
+    const onAbort = (): void =>
+      finish(failure('timeout', 'the call timed out'));
     if (signal.aborted) {
       onAbort();
       return;
@@ -352,21 +367,26 @@ export function exchange(
       secure.on('error', (err) => failed(err.message));
 
       const tooLarge = (): ExchangeOutcome =>
-        failure('size', `the response is larger than ${job.maxResponseBytes} bytes`);
+        failure(
+          'size',
+          `the response is larger than ${job.maxResponseBytes} bytes`
+        );
 
       // The body cap counts body bytes only. Chunk-size lines, chunk extensions
       // and trailers are not body, and a host could send them without end; this
       // caps everything read from the connection: the heads, and twice the body
       // cap for the body with its framing.
       const maxWireBytes =
-        2 * job.maxResponseBytes + MAX_HEADER_BYTES * (MAX_INTERIM_RESPONSES + 2);
+        2 * job.maxResponseBytes +
+        MAX_HEADER_BYTES * (MAX_INTERIM_RESPONSES + 2);
       let wireBytes = 0;
       secure.on('data', (chunk: Buffer) => {
         wireBytes += chunk.length;
         // Fail once this chunk has reached the HTTP parser, which listens after
         // this listener: a socket destroyed under it in the middle of a 'data'
         // event trips an assertion in Node's HTTP client, an uncaught exception.
-        if (wireBytes > maxWireBytes) process.nextTick(() => finish(tooLarge()));
+        if (wireBytes > maxWireBytes)
+          process.nextTick(() => finish(tooLarge()));
       });
       let keyExchange: string | undefined;
       secure.once('secureConnect', () => {
@@ -380,7 +400,8 @@ export function exchange(
         host: hostHeader(job),
         connection: 'close',
       };
-      if (job.body !== undefined) headers['content-length'] = String(job.body.byteLength);
+      if (job.body !== undefined)
+        headers['content-length'] = String(job.body.byteLength);
 
       const req = httpsRequest(
         {
@@ -398,8 +419,12 @@ export function exchange(
           const status = res.statusCode ?? 0;
           const resHeaders = responseHeaders(res);
           const location = resHeaders['location'];
-          const redirect = REDIRECT_STATUSES.has(status) && location !== undefined;
-          const problem = responseHeadProblem(resHeaders, redirect ? location : undefined);
+          const redirect =
+            REDIRECT_STATUSES.has(status) && location !== undefined;
+          const problem = responseHeadProblem(
+            resHeaders,
+            redirect ? location : undefined
+          );
           if (problem !== undefined) {
             failed(problem);
             return;
@@ -417,9 +442,14 @@ export function exchange(
           }
 
           // A HEAD answer, a 204 and a 304 declare a length they do not send.
-          const hasBody = job.method !== 'HEAD' && status !== 204 && status !== 304;
+          const hasBody =
+            job.method !== 'HEAD' && status !== 204 && status !== 304;
           const declared = Number(resHeaders['content-length']);
-          if (hasBody && Number.isFinite(declared) && declared > job.maxResponseBytes) {
+          if (
+            hasBody &&
+            Number.isFinite(declared) &&
+            declared > job.maxResponseBytes
+          ) {
             finish(tooLarge());
             return;
           }
@@ -452,7 +482,8 @@ export function exchange(
       let interim = 0;
       req.on('information', () => {
         interim += 1;
-        if (interim > MAX_INTERIM_RESPONSES) failed('too many interim responses');
+        if (interim > MAX_INTERIM_RESPONSES)
+          failed('too many interim responses');
       });
       req.on('error', (err) => failed(err.message));
       // Once the request has closed the exchange is over, whatever else
@@ -461,7 +492,9 @@ export function exchange(
       req.on('close', () => failed('the connection closed without a response'));
       req.end(job.body);
     } catch (err) {
-      failed(err instanceof Error ? err.message : 'the request could not be sent');
+      failed(
+        err instanceof Error ? err.message : 'the request could not be sent'
+      );
     }
   });
 }
@@ -516,11 +549,8 @@ export const FRAME = Object.freeze({
  * in the server's process, and gives that reason itself, as it does `busy`
  * (#934).
  */
-export const FETCH_PROCESS_FAILURE_REASONS: readonly ExchangeFailureReason[] = Object.freeze([
-  'timeout',
-  'network',
-  'size',
-]);
+export const FETCH_PROCESS_FAILURE_REASONS: readonly ExchangeFailureReason[] =
+  Object.freeze(['timeout', 'network', 'size']);
 
 /** Longest failure message a fetch process sends, in bytes of UTF-8; the pool keeps less. */
 export const MAX_FAILURE_MESSAGE_BYTES = 2 * 1024;
@@ -549,7 +579,10 @@ export const MAX_RESPONSE_FIELDS_BYTES =
   MAX_KEY_EXCHANGE_BYTES;
 
 /** A frame of `type` with `parts` as its payload: the buffers to write, in order. */
-export function encodeFrame(type: number, parts: readonly Uint8Array[] = []): Uint8Array[] {
+export function encodeFrame(
+  type: number,
+  parts: readonly Uint8Array[] = []
+): Uint8Array[] {
   let length = 0;
   for (const part of parts) length += part.byteLength;
   if (length > MAX_FRAME_PAYLOAD_BYTES) {
@@ -585,7 +618,9 @@ export interface FrameRules {
  * of the payload's length; never a chunk, and nothing after a refused header.
  * `push` returns `false` once the reader has stopped.
  */
-export function createFrameReader(rules: FrameRules): (chunk: Buffer) => boolean {
+export function createFrameReader(
+  rules: FrameRules
+): (chunk: Buffer) => boolean {
   const header = Buffer.alloc(FRAME_HEADER_BYTES);
   let headerFill = 0;
   let type = 0;
@@ -637,7 +672,10 @@ export interface FetchProcessInit {
   readonly ca: readonly string[];
   readonly tls: TlsDefaults;
   /** `SSL_CERT_FILE` and `SSL_CERT_DIR` of the server, for OpenSSL's store. */
-  readonly opensslStore: { readonly certFile?: string; readonly certDir?: string };
+  readonly opensslStore: {
+    readonly certFile?: string;
+    readonly certDir?: string;
+  };
 }
 
 /** The pool's `init` frame. */
@@ -670,10 +708,15 @@ export function encodeExchange(id: number, job: ExchangeJob): Uint8Array[] {
 
 function decodeExchange(payload: Buffer): { id: number; job: ExchangeJob } {
   const headLength = payload.readUInt32BE(0);
-  const head = JSON.parse(payload.toString('utf8', 4, 4 + headLength)) as ExchangeHead;
+  const head = JSON.parse(
+    payload.toString('utf8', 4, 4 + headLength)
+  ) as ExchangeHead;
   return {
     id: head.id,
-    job: { ...head.job, body: head.hasBody ? payload.subarray(4 + headLength) : undefined },
+    job: {
+      ...head.job,
+      body: head.hasBody ? payload.subarray(4 + headLength) : undefined,
+    },
   };
 }
 
@@ -715,10 +758,16 @@ function utf8Prefix(text: string, maxBytes: number): Buffer {
  *   the frame. The exchange has held the fields to their bounds
  *   ({@link responseHeadProblem}, {@link KEY_EXCHANGE_NAME}).
  */
-export function encodeOutcome(id: number, outcome: ExchangeOutcome): Uint8Array[] {
+export function encodeOutcome(
+  id: number,
+  outcome: ExchangeOutcome
+): Uint8Array[] {
   if (outcome.kind === 'failed') {
     const reason = FETCH_PROCESS_FAILURE_REASONS.indexOf(outcome.reason);
-    if (reason === -1) throw new RangeError(`a fetch process does not fail with ${outcome.reason}`);
+    if (reason === -1)
+      throw new RangeError(
+        `a fetch process does not fail with ${outcome.reason}`
+      );
     const message = utf8Prefix(outcome.message, MAX_FAILURE_MESSAGE_BYTES);
     const fields = Buffer.alloc(7);
     fields.writeUInt32BE(id, 0);
@@ -729,12 +778,20 @@ export function encodeOutcome(id: number, outcome: ExchangeOutcome): Uint8Array[
   const entries = Object.entries(outcome.headers);
   const { location } = outcome;
   const keyExchange =
-    outcome.keyExchange !== undefined && KEY_EXCHANGE_NAME.test(outcome.keyExchange)
+    outcome.keyExchange !== undefined &&
+    KEY_EXCHANGE_NAME.test(outcome.keyExchange)
       ? outcome.keyExchange
       : '';
   let length =
-    4 + 2 + 2 + 1 + (location === undefined ? 0 : 2 + location.length) + 1 + keyExchange.length;
-  for (const [name, value] of entries) length += 2 + name.length + 2 + value.length;
+    4 +
+    2 +
+    2 +
+    1 +
+    (location === undefined ? 0 : 2 + location.length) +
+    1 +
+    keyExchange.length;
+  for (const [name, value] of entries)
+    length += 2 + name.length + 2 + value.length;
   const fields = Buffer.alloc(length);
   let at = fields.writeUInt32BE(id, 0);
   at = fields.writeUInt16BE(outcome.status, at);
@@ -761,7 +818,11 @@ export type FromFetchProcess =
   | { readonly type: 'ready' }
   /** The TLS handshake of exchange `id` is done. */
   | { readonly type: 'secured'; readonly id: number }
-  | { readonly type: 'outcome'; readonly id: number; readonly outcome: ExchangeOutcome };
+  | {
+      readonly type: 'outcome';
+      readonly id: number;
+      readonly outcome: ExchangeOutcome;
+    };
 
 /* -------------------------------------------------------------------------- */
 /*                              The fetch process                             */
@@ -786,7 +847,11 @@ const OWN_TIMER_SLACK_MS = 1000;
  * reason itself, and this process's own connect timer, a second behind the
  * pool's, only ends a connection the pool has not killed yet.
  */
-function outcomeFrame(id: number, job: ExchangeJob, outcome: ExchangeOutcome): Uint8Array[] {
+function outcomeFrame(
+  id: number,
+  job: ExchangeJob,
+  outcome: ExchangeOutcome
+): Uint8Array[] {
   try {
     return encodeOutcome(
       id,
@@ -839,7 +904,9 @@ function runFetchProcess(channel: Socket): void {
   // once, then one exchange at a time.
   const read = createFrameReader({
     limit: (type) =>
-      type === (initialized ? FRAME.exchange : FRAME.init) ? MAX_FRAME_PAYLOAD_BYTES : undefined,
+      type === (initialized ? FRAME.exchange : FRAME.init)
+        ? MAX_FRAME_PAYLOAD_BYTES
+        : undefined,
     frame: (type, payload) => {
       if (type === FRAME.init) {
         const init = JSON.parse(payload.toString('utf8')) as FetchProcessInit;
@@ -905,7 +972,11 @@ export function closeInheritedDescriptors(list: string | undefined): void {
 function openChannel(): Socket | undefined {
   try {
     if (!fstatSync(FETCH_PROCESS_CHANNEL_FD).isSocket()) return undefined;
-    return new Socket({ fd: FETCH_PROCESS_CHANNEL_FD, readable: true, writable: true });
+    return new Socket({
+      fd: FETCH_PROCESS_CHANNEL_FD,
+      readable: true,
+      writable: true,
+    });
   } catch {
     return undefined;
   }

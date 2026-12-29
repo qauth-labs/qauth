@@ -8,7 +8,11 @@ import { CodeBlock, EngineMailLayout, Paragraph } from './layout';
  * Decisions 3 and 5), and `confirm_address`, the account API's proof of a new
  * address before it becomes the account's (#690).
  */
-export type MailCodePurpose = 'verify_account' | 'recovery' | 'confirm_sign_in' | 'confirm_address';
+export type MailCodePurpose =
+  | 'verify_account'
+  | 'recovery'
+  | 'confirm_sign_in'
+  | 'confirm_address';
 
 export interface CodeEmailProps {
   readonly brand: MailBrand;
@@ -22,7 +26,10 @@ export interface CodeEmailProps {
 
 /** The heading, preview and explanation of each purpose. */
 const COPY: Readonly<
-  Record<MailCodePurpose, { title: string; preview: string; why: string; notYou: string }>
+  Record<
+    MailCodePurpose,
+    { title: string; preview: string; why: string; notYou: string }
+  >
 > = {
   verify_account: {
     title: 'Your verification code',
@@ -61,15 +68,26 @@ const COPY: Readonly<
  * factor on its own. No link: the code is
  * typed into the page that asked for it.
  */
-export function CodeEmail({ brand, baseUrl, purpose, code, expiresIn }: CodeEmailProps) {
+export function CodeEmail({
+  brand,
+  baseUrl,
+  purpose,
+  code,
+  expiresIn,
+}: CodeEmailProps) {
   const copy = COPY[purpose];
   return (
-    <EngineMailLayout brand={brand} baseUrl={baseUrl} preview={copy.preview} title={copy.title}>
+    <EngineMailLayout
+      brand={brand}
+      baseUrl={baseUrl}
+      preview={copy.preview}
+      title={copy.title}
+    >
       <Paragraph brand={brand}>{copy.why}</Paragraph>
       <CodeBlock brand={brand} code={code} />
       <Paragraph brand={brand}>
-        The code works once and expires in {expiresIn}. Enter it only on the page where you asked
-        for it.
+        The code works once and expires in {expiresIn}. Enter it only on the
+        page where you asked for it.
       </Paragraph>
       <Paragraph brand={brand}>{copy.notYou}</Paragraph>
     </EngineMailLayout>

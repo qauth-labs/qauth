@@ -55,7 +55,9 @@ export function parseEventType(type: string): ParsedEventType | null {
   const [, name, major, rc] = EVENT_TYPE_PATTERN.exec(type) ?? [];
   if (name === undefined || major === undefined) return null;
   const version = Number(major);
-  return rc === undefined ? { name, version } : { name, version, rc: Number(rc) };
+  return rc === undefined
+    ? { name, version }
+    : { name, version, rc: Number(rc) };
 }
 
 /** The version as an identifier ends with it: `v1`, or `v1-rc.0` for a candidate. */
@@ -82,7 +84,11 @@ export function compareEventVersions(a: EventVersion, b: EventVersion): number {
  *
  * @throws {Error} when the name, the version or the candidate number is not well formed
  */
-export function eventTypeId(name: string, version: number, rc?: number): EventTypeId {
+export function eventTypeId(
+  name: string,
+  version: number,
+  rc?: number
+): EventTypeId {
   if (!EVENT_NAME_PATTERN.test(name)) {
     throw new Error(
       `event name "${name}" must be snake_case segments joined by full stops, such as "user.signed_in"`
@@ -92,7 +98,9 @@ export function eventTypeId(name: string, version: number, rc?: number): EventTy
     throw new Error(`event version must be a positive integer, got ${version}`);
   }
   if (rc !== undefined && (!Number.isSafeInteger(rc) || rc < 0)) {
-    throw new Error(`event release-candidate number must be a non-negative integer, got ${rc}`);
+    throw new Error(
+      `event release-candidate number must be a non-negative integer, got ${rc}`
+    );
   }
   return `${EVENT_TYPE_PREFIX}${name}:${eventVersionLabel({ version, rc })}` as EventTypeId;
 }

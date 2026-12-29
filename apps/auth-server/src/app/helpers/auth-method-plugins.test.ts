@@ -18,7 +18,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { redactLoggedUrl } from '../../config/logger';
-import { fixturePluginMethod, fixturePluginPackages } from '../../testing/auth-method-plugins';
+import {
+  fixturePluginMethod,
+  fixturePluginPackages,
+} from '../../testing/auth-method-plugins';
 import {
   INSTALLED_PLUGIN_CODE_RAN,
   INSTALLED_PLUGIN_ID,
@@ -42,7 +45,10 @@ import {
   SIGNED_SECRET_PRESET_PACKAGE,
   signedSecretPresetPackage,
 } from '../../testing/signed-secret-preset';
-import { pluginConfigBodySchema, pluginResource } from '../admin/plugins/routes';
+import {
+  pluginConfigBodySchema,
+  pluginResource,
+} from '../admin/plugins/routes';
 import {
   AUTH_METHOD_PLUGIN_SIGNER_CALLER,
   authMethodPluginContext,
@@ -76,10 +82,17 @@ const silent = () => ({ info: vi.fn(), warn: vi.fn() });
 async function corpPlugin() {
   const { runtime } = await loadDeploymentAuthMethodPlugins(
     silent(),
-    { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
+    {
+      packages: [PLUGIN_PACKAGE],
+      pluginApiEnabled: true,
+      nodeEnv: 'test',
+      loadCode: true,
+    },
     {
       ...fixturePluginPackages({
-        [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+        [PLUGIN_PACKAGE]: {
+          authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+        },
       }),
     }
   );
@@ -135,7 +148,12 @@ async function server(row: Partial<RealmAuthMethodPlugin> | undefined) {
     dbPool: db,
     redis,
   } as unknown as FastifyInstance;
-  const child = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const child = {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  };
   const request = {
     realm: REALM,
     log: { child: vi.fn(() => child) },
@@ -149,7 +167,11 @@ function reachable(root: unknown): unknown[] {
   const queue: unknown[] = [root];
   while (queue.length > 0) {
     const value = queue.shift();
-    if ((typeof value !== 'object' && typeof value !== 'function') || value === null) continue;
+    if (
+      (typeof value !== 'object' && typeof value !== 'function') ||
+      value === null
+    )
+      continue;
     if (seen.has(value)) continue;
     seen.add(value);
     for (const key of Reflect.ownKeys(value)) {
@@ -157,7 +179,8 @@ function reachable(root: unknown): unknown[] {
       if (descriptor && 'value' in descriptor) queue.push(descriptor.value);
     }
     const prototype = Object.getPrototypeOf(value) as unknown;
-    if (prototype !== Object.prototype && prototype !== Function.prototype) queue.push(prototype);
+    if (prototype !== Object.prototype && prototype !== Function.prototype)
+      queue.push(prototype);
   }
   return [...seen];
 }
@@ -166,16 +189,32 @@ describe('the plugin context (#600)', () => {
   // Acceptance criterion: the plugin context exposes no database handle and
   // no key material.
   it('holds the config, the egress client, the signer and a logger, and nothing that reaches the database or a key', async () => {
-    const { fastify, request, runtime, signer, egress, db, redis } = await server({});
+    const { fastify, request, runtime, signer, egress, db, redis } =
+      await server({});
     const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
 
     const context = await authMethodPluginContext(fastify, request, method);
 
-    expect(Object.keys(context).sort()).toEqual(['config', 'egress', 'log', 'routeUrl', 'signer']);
+    expect(Object.keys(context).sort()).toEqual([
+      'config',
+      'egress',
+      'log',
+      'routeUrl',
+      'signer',
+    ]);
     expect(Object.keys(context.egress)).toEqual(['request']);
-    expect(Object.keys(context.signer).sort()).toEqual(['getUpstreamJwks', 'signClientAssertion']);
-    expect(Object.keys(context.log).sort()).toEqual(['debug', 'error', 'info', 'warn']);
+    expect(Object.keys(context.signer).sort()).toEqual([
+      'getUpstreamJwks',
+      'signClientAssertion',
+    ]);
+    expect(Object.keys(context.log).sort()).toEqual([
+      'debug',
+      'error',
+      'info',
+      'warn',
+    ]);
 
     const values = reachable(context);
     for (const forbidden of [fastify, db, redis, signer, egress, request]) {
@@ -200,7 +239,8 @@ describe('the plugin context (#600)', () => {
   it("decrypts the realm's secret members under the plugin's own context, as the api signer caller", async () => {
     const { fastify, request, runtime, signer } = await server({});
     const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
 
     const context = await authMethodPluginContext(fastify, request, method);
 
@@ -210,11 +250,14 @@ describe('the plugin context (#600)', () => {
       clientSecret: SECRET,
     });
     expect(Object.isFrozen(context.config)).toBe(true);
-    expect(signer.decrypt).toHaveBeenCalledWith(AUTH_METHOD_PLUGIN_SIGNER_CALLER, {
-      realmId: REALM.id,
-      ciphertext: CIPHERTEXT,
-      context: authMethodPluginSecretContext(CORP, 'clientSecret'),
-    });
+    expect(signer.decrypt).toHaveBeenCalledWith(
+      AUTH_METHOD_PLUGIN_SIGNER_CALLER,
+      {
+        realmId: REALM.id,
+        ciphertext: CIPHERTEXT,
+        context: authMethodPluginSecretContext(CORP, 'clientSecret'),
+      }
+    );
     expect(AUTH_METHOD_PLUGIN_SIGNER_CALLER).toBe('api');
     expect(authMethodPluginSecretContext(CORP, 'clientSecret')).toBe(
       'auth-method-plugin:corp:@example/qauth-plugin-corp-sso:corp_sso:clientSecret'
@@ -225,11 +268,17 @@ describe('the plugin context (#600)', () => {
     const { fastify, signer } = await server({});
     const cipher = authMethodPluginSecretCipher(fastify);
 
-    expect(await cipher.seal(REALM.id, CORP, 'clientSecret', SECRET)).toBe(CIPHERTEXT);
-    expect(await cipher.open(REALM.id, CORP, 'clientSecret', CIPHERTEXT)).toBe(SECRET);
+    expect(await cipher.seal(REALM.id, CORP, 'clientSecret', SECRET)).toBe(
+      CIPHERTEXT
+    );
+    expect(await cipher.open(REALM.id, CORP, 'clientSecret', CIPHERTEXT)).toBe(
+      SECRET
+    );
 
     const context = authMethodPluginSecretContext(CORP, 'clientSecret');
-    expect(context.startsWith(AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX)).toBe(true);
+    expect(context.startsWith(AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX)).toBe(
+      true
+    );
     expect(signer.encrypt).toHaveBeenCalledWith('local', {
       realmId: REALM.id,
       plaintext: Buffer.from(SECRET, 'utf8'),
@@ -245,7 +294,8 @@ describe('the plugin context (#600)', () => {
   it('binds the signer to the realm, the plugin and the api caller', async () => {
     const { fastify, request, runtime, signer } = await server({});
     const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
     const context = await authMethodPluginContext(fastify, request, method);
 
     await context.signer.signClientAssertion({
@@ -258,7 +308,11 @@ describe('the plugin context (#600)', () => {
       'api',
       expect.objectContaining({ realmId: REALM.id, providerId: 'corp_sso' })
     );
-    expect(signer.getUpstreamJwks).toHaveBeenCalledWith('api', REALM.id, 'corp_sso');
+    expect(signer.getUpstreamJwks).toHaveBeenCalledWith(
+      'api',
+      REALM.id,
+      'corp_sso'
+    );
     expect(context.routeUrl('/callback')).toBe(
       'https://auth.example.com/upstream/corp_sso/callback'
     );
@@ -267,12 +321,15 @@ describe('the plugin context (#600)', () => {
   it('logs through a child logger that names the plugin', async () => {
     const { fastify, request, runtime, child } = await server({});
     const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
     const context = await authMethodPluginContext(fastify, request, method);
 
     context.log.info({ code: 'abc' }, 'callback reached');
 
-    expect(request.log.child).toHaveBeenCalledWith({ authMethodPlugin: 'corp' });
+    expect(request.log.child).toHaveBeenCalledWith({
+      authMethodPlugin: 'corp',
+    });
     expect(child.info).toHaveBeenCalledWith(
       { authMethod: { code: '[Redacted]' } },
       'callback reached'
@@ -282,10 +339,14 @@ describe('the plugin context (#600)', () => {
   it("redacts the plugin's own secrets in its log lines, by name and by value", async () => {
     const { fastify, request, runtime, child } = await server({});
     const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
     const context = await authMethodPluginContext(fastify, request, method);
 
-    context.log.warn({ clientSecret: 'by-name', sent: `secret=${SECRET}` }, `sent ${SECRET}`);
+    context.log.warn(
+      { clientSecret: 'by-name', sent: `secret=${SECRET}` },
+      `sent ${SECRET}`
+    );
 
     expect(child.warn).toHaveBeenCalledWith(
       { authMethod: { clientSecret: '[Redacted]', sent: 'secret=[Redacted]' } },
@@ -299,13 +360,16 @@ describe('the plugin context (#600)', () => {
   ])('builds no context when the realm %s', async (_case, row) => {
     const { fastify, request, runtime, signer } = await server(row);
     const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
 
-    await expect(authMethodPluginContext(fastify, request, method)).rejects.toBeInstanceOf(
-      AuthMethodPluginDisabledError
-    );
+    await expect(
+      authMethodPluginContext(fastify, request, method)
+    ).rejects.toBeInstanceOf(AuthMethodPluginDisabledError);
     expect(signer.decrypt).not.toHaveBeenCalled();
-    expect(await authMethodPluginEnabledIn(fastify, REALM.id, CORP)).toBe(false);
+    expect(await authMethodPluginEnabledIn(fastify, REALM.id, CORP)).toBe(
+      false
+    );
   });
 
   // #949: a state is the plugin's that wrote it, its package and its type.
@@ -318,18 +382,30 @@ describe('the plugin context (#600)', () => {
       'this package wrote under another type',
       { pluginPackage: PLUGIN_PACKAGE, pluginType: 'corp_sso_v1' },
     ],
-    ['a release before #949 wrote, naming no package', { pluginPackage: null, pluginType: null }],
-  ])('builds no context, and opens no secret, from an enabled state %s', async (_case, binding) => {
-    const { fastify, request, runtime, signer } = await server({ enabled: true, ...binding });
-    const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    [
+      'a release before #949 wrote, naming no package',
+      { pluginPackage: null, pluginType: null },
+    ],
+  ])(
+    'builds no context, and opens no secret, from an enabled state %s',
+    async (_case, binding) => {
+      const { fastify, request, runtime, signer } = await server({
+        enabled: true,
+        ...binding,
+      });
+      const method = runtime.ofType('corp_sso')?.method;
+      if (method === undefined)
+        throw new Error('the fixture plugin did not load');
 
-    await expect(authMethodPluginContext(fastify, request, method)).rejects.toBeInstanceOf(
-      AuthMethodPluginDisabledError
-    );
-    expect(signer.decrypt).not.toHaveBeenCalled();
-    expect(await authMethodPluginEnabledIn(fastify, REALM.id, CORP)).toBe(false);
-  });
+      await expect(
+        authMethodPluginContext(fastify, request, method)
+      ).rejects.toBeInstanceOf(AuthMethodPluginDisabledError);
+      expect(signer.decrypt).not.toHaveBeenCalled();
+      expect(await authMethodPluginEnabledIn(fastify, REALM.id, CORP)).toBe(
+        false
+      );
+    }
+  );
 
   it('names why a state is not the plugin, or nothing when the package and the type match', () => {
     const plugin = { package: PLUGIN_PACKAGE, type: 'corp_sso' };
@@ -340,18 +416,30 @@ describe('the plugin context (#600)', () => {
       })
     ).toBeNull();
     expect(
-      authMethodPluginStateMismatch(plugin, { pluginPackage: '@example/b', pluginType: 'corp_sso' })
+      authMethodPluginStateMismatch(plugin, {
+        pluginPackage: '@example/b',
+        pluginType: 'corp_sso',
+      })
     ).toBe('package_changed');
     // The package is named first: both differ.
     expect(
-      authMethodPluginStateMismatch(plugin, { pluginPackage: '@example/b', pluginType: 'b_sso' })
+      authMethodPluginStateMismatch(plugin, {
+        pluginPackage: '@example/b',
+        pluginType: 'b_sso',
+      })
     ).toBe('package_changed');
     expect(
-      authMethodPluginStateMismatch(plugin, { pluginPackage: PLUGIN_PACKAGE, pluginType: 'b_sso' })
+      authMethodPluginStateMismatch(plugin, {
+        pluginPackage: PLUGIN_PACKAGE,
+        pluginType: 'b_sso',
+      })
     ).toBe('type_changed');
-    expect(authMethodPluginStateMismatch(plugin, { pluginPackage: null, pluginType: null })).toBe(
-      'package_unrecorded'
-    );
+    expect(
+      authMethodPluginStateMismatch(plugin, {
+        pluginPackage: null,
+        pluginType: null,
+      })
+    ).toBe('package_unrecorded');
   });
 
   // #949, acceptance: a version bump of the same package needs nothing.
@@ -360,16 +448,27 @@ describe('the plugin context (#600)', () => {
     // The new version: another method object, the same package, id and type.
     const { runtime: upgraded } = await loadDeploymentAuthMethodPlugins(
       silent(),
-      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
+      {
+        packages: [PLUGIN_PACKAGE],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
       {
         ...fixturePluginPackages({
-          [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+          [PLUGIN_PACKAGE]: {
+            authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+          },
         }),
       }
     );
-    const server2 = { ...fastify, authMethodPlugins: upgraded } as unknown as FastifyInstance;
+    const server2 = {
+      ...fastify,
+      authMethodPlugins: upgraded,
+    } as unknown as FastifyInstance;
     const method = upgraded.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
 
     const context = await authMethodPluginContext(server2, request, method);
     expect(context.config).toMatchObject({ clientSecret: SECRET });
@@ -383,20 +482,27 @@ describe('the plugin context (#600)', () => {
   it('builds no context for a method that is no loaded plugin', async () => {
     const { fastify, request } = await server({});
     await expect(
-      authMethodPluginContext(fastify, request, fixturePluginMethod({ type: 'other_sso' }))
+      authMethodPluginContext(
+        fastify,
+        request,
+        fixturePluginMethod({ type: 'other_sso' })
+      )
     ).rejects.toBeInstanceOf(AuthMethodPluginDisabledError);
   });
 
   it("refuses a stored config the plugin's schema refuses, naming members, never values", async () => {
     const { fastify, request, runtime } = await server({ secrets: {} });
     const method = runtime.ofType('corp_sso')?.method;
-    if (method === undefined) throw new Error('the fixture plugin did not load');
+    if (method === undefined)
+      throw new Error('the fixture plugin did not load');
 
     const error = await authMethodPluginContext(fastify, request, method).catch(
       (reason: unknown) => reason
     );
     expect(error).toBeInstanceOf(AuthMethodConfigError);
-    expect((error as AuthMethodConfigError).issues).toEqual(['clientSecret: invalid_type']);
+    expect((error as AuthMethodConfigError).issues).toEqual([
+      'clientSecret: invalid_type',
+    ]);
   });
 });
 
@@ -407,10 +513,16 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
    * context opens, and nothing else.
    */
   function sealingSigner() {
-    const sealed = new Map<string, { context: string | undefined; plaintext: Buffer }>();
+    const sealed = new Map<
+      string,
+      { context: string | undefined; plaintext: Buffer }
+    >();
     return {
       encrypt: vi.fn(
-        async (_caller: string, request: { plaintext: Uint8Array; context?: string }) => {
+        async (
+          _caller: string,
+          request: { plaintext: Uint8Array; context?: string }
+        ) => {
           const ciphertext = `v1.kid-1.${`n${sealed.size}`.padEnd(16, 'A')}.Y2lwaGVydGV4dGNpcGhlcnRleHQ`;
           sealed.set(ciphertext, {
             context: request.context,
@@ -419,13 +531,18 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
           return ciphertext;
         }
       ),
-      decrypt: vi.fn(async (_caller: string, request: { ciphertext: string; context?: string }) => {
-        const entry = sealed.get(request.ciphertext);
-        if (entry === undefined || entry.context !== request.context) {
-          throw new Error('the ciphertext does not open under this context');
+      decrypt: vi.fn(
+        async (
+          _caller: string,
+          request: { ciphertext: string; context?: string }
+        ) => {
+          const entry = sealed.get(request.ciphertext);
+          if (entry === undefined || entry.context !== request.context) {
+            throw new Error('the ciphertext does not open under this context');
+          }
+          return entry.plaintext;
         }
-        return entry.plaintext;
-      }),
+      ),
       signClientAssertion: vi.fn(),
       getUpstreamJwks: vi.fn(async () => ({ keys: [] })),
     };
@@ -444,7 +561,9 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
         loadCode: true,
       },
       {
-        ...fixturePluginPackages({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
+        ...fixturePluginPackages({
+          [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage(),
+        }),
         firstParty: [EXAMPLE_PRESET_PACKAGE],
       }
     );
@@ -458,7 +577,9 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
       }),
       `AuthMethod plugin ${EXAMPLE_PRESET_PACKAGE} loaded: ${EXAMPLE_PRESET_ID} (${EXAMPLE_PRESET_TYPE})`
     );
-    expect(runtime.find(EXAMPLE_PRESET_ID)?.secretPaths).toEqual([EXAMPLE_PRESET_SECRET_PATH]);
+    expect(runtime.find(EXAMPLE_PRESET_ID)?.secretPaths).toEqual([
+      EXAMPLE_PRESET_SECRET_PATH,
+    ]);
   });
 
   // Acceptance: its client secret is write-only end to end.
@@ -472,7 +593,9 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
         loadCode: true,
       },
       {
-        ...fixturePluginPackages({ [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage() }),
+        ...fixturePluginPackages({
+          [EXAMPLE_PRESET_PACKAGE]: examplePresetPackage(),
+        }),
         firstParty: [EXAMPLE_PRESET_PACKAGE],
       }
     );
@@ -489,7 +612,10 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
     for (const config of [
       {
         ...plainConfig,
-        clientAuthentication: { method: 'client_secret_basic', clientSecret: SECRET },
+        clientAuthentication: {
+          method: 'client_secret_basic',
+          clientSecret: SECRET,
+        },
       },
       { ...plainConfig, [EXAMPLE_PRESET_SECRET_PATH]: SECRET },
     ]) {
@@ -499,7 +625,12 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
     // It seals the value for the member, under the plugin's own context...
     const sealed = await authMethodPluginSecretCipher({
       signer,
-    } as unknown as FastifyInstance).seal(REALM.id, plugin, EXAMPLE_PRESET_SECRET_PATH, SECRET);
+    } as unknown as FastifyInstance).seal(
+      REALM.id,
+      plugin,
+      EXAMPLE_PRESET_SECRET_PATH,
+      SECRET
+    );
     expect(signer.encrypt).toHaveBeenCalledWith('local', {
       realmId: REALM.id,
       plaintext: Buffer.from(SECRET, 'utf8'),
@@ -536,7 +667,8 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
       updatedAt: 0,
     };
     const described = descriptions.find(EXAMPLE_PRESET_ID);
-    if (described === undefined) throw new Error('the preset was not described');
+    if (described === undefined)
+      throw new Error('the preset was not described');
     const resource = pluginResource(described, row);
     expect(resource).toMatchObject({
       name: EXAMPLE_PRESET_ID,
@@ -549,10 +681,17 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
     expect(JSON.stringify(resource)).not.toContain(sealed);
 
     // ...and only the plugin's context gets it back, in place, as the api caller.
-    const child = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const child = {
+      debug: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    };
     const fastify = {
       authMethodPlugins: runtime,
-      repositories: { realmAuthMethodPlugins: { find: vi.fn(async () => row) } },
+      repositories: {
+        realmAuthMethodPlugins: { find: vi.fn(async () => row) },
+      },
       signer,
       egress: { request: vi.fn(), validateDestination: vi.fn() },
     } as unknown as FastifyInstance;
@@ -560,10 +699,17 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
       realm: REALM,
       log: { child: vi.fn(() => child) },
     } as unknown as FastifyRequest;
-    const context = await authMethodPluginContext(fastify, request, plugin.method);
+    const context = await authMethodPluginContext(
+      fastify,
+      request,
+      plugin.method
+    );
     expect(context.config).toEqual({
       clientId: 'qauth',
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: SECRET },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: SECRET,
+      },
       formPost: false,
     });
     expect(signer.decrypt).toHaveBeenCalledWith('api', {
@@ -571,25 +717,52 @@ describe('a preset plugin on the generic OpenID Connect client (#951)', () => {
       ciphertext: sealed,
       context: `auth-method-plugin:${EXAMPLE_PRESET_ID}:${EXAMPLE_PRESET_PACKAGE}:${EXAMPLE_PRESET_TYPE}:${EXAMPLE_PRESET_SECRET_PATH}`,
     });
-    context.log.warn({ clientSecret: SECRET, note: `sent ${SECRET}` }, `sent ${SECRET}`);
+    context.log.warn(
+      { clientSecret: SECRET, note: `sent ${SECRET}` },
+      `sent ${SECRET}`
+    );
     expect(JSON.stringify(child.warn.mock.calls)).not.toContain(SECRET);
 
     // A ciphertext sealed for another plugin, another package behind the same
     // id (#949), or another member, never opens as this one.
-    const cipher = authMethodPluginSecretCipher({ signer } as unknown as FastifyInstance);
+    const cipher = authMethodPluginSecretCipher({
+      signer,
+    } as unknown as FastifyInstance);
     for (const foreign of [
-      { id: 'corp', package: EXAMPLE_PRESET_PACKAGE, type: EXAMPLE_PRESET_TYPE },
-      { id: EXAMPLE_PRESET_ID, package: '@example/another-preset', type: EXAMPLE_PRESET_TYPE },
-      { id: EXAMPLE_PRESET_ID, package: EXAMPLE_PRESET_PACKAGE, type: 'another_type' },
+      {
+        id: 'corp',
+        package: EXAMPLE_PRESET_PACKAGE,
+        type: EXAMPLE_PRESET_TYPE,
+      },
+      {
+        id: EXAMPLE_PRESET_ID,
+        package: '@example/another-preset',
+        type: EXAMPLE_PRESET_TYPE,
+      },
+      {
+        id: EXAMPLE_PRESET_ID,
+        package: EXAMPLE_PRESET_PACKAGE,
+        type: 'another_type',
+      },
     ]) {
-      const other = await cipher.seal(REALM.id, foreign, EXAMPLE_PRESET_SECRET_PATH, SECRET);
-      const misplaced = { ...row, secrets: { [EXAMPLE_PRESET_SECRET_PATH]: other } };
-      (
-        fastify.repositories.realmAuthMethodPlugins.find as ReturnType<typeof vi.fn>
-      ).mockResolvedValue(misplaced);
-      await expect(authMethodPluginContext(fastify, request, plugin.method)).rejects.toThrow(
-        'does not open'
+      const other = await cipher.seal(
+        REALM.id,
+        foreign,
+        EXAMPLE_PRESET_SECRET_PATH,
+        SECRET
       );
+      const misplaced = {
+        ...row,
+        secrets: { [EXAMPLE_PRESET_SECRET_PATH]: other },
+      };
+      (
+        fastify.repositories.realmAuthMethodPlugins.find as ReturnType<
+          typeof vi.fn
+        >
+      ).mockResolvedValue(misplaced);
+      await expect(
+        authMethodPluginContext(fastify, request, plugin.method)
+      ).rejects.toThrow('does not open');
     }
   });
 });
@@ -614,7 +787,9 @@ describe("a preset's stored assertion client", () => {
         nodeEnv: 'test',
         loadCode: true,
       },
-      fixturePluginPackages({ [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage() })
+      fixturePluginPackages({
+        [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage(),
+      })
     );
     const plugin = runtime.find(SIGNED_SECRET_PRESET_ID);
     if (plugin === undefined) throw new Error('the preset did not load');
@@ -635,10 +810,20 @@ describe("a preset's stored assertion client", () => {
   });
 
   it.each([
-    ['another client id', { ...STORED, assertionClientId: ` ${CONFIG.servicesId}` }],
+    [
+      'another client id',
+      { ...STORED, assertionClientId: ` ${CONFIG.servicesId}` },
+    ],
     ['another assertion issuer', { ...STORED, assertionIssuer: null }],
     ['another algorithm', { ...STORED, assertionAlgorithm: 'RS256' as const }],
-    ['none', { assertionClientId: null, assertionIssuer: null, assertionAlgorithm: null }],
+    [
+      'none',
+      {
+        assertionClientId: null,
+        assertionIssuer: null,
+        assertionAlgorithm: null,
+      },
+    ],
   ])('refuses the config when the row holds %s', async (_case, row) => {
     const error = await contextOf(row).catch((thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(AuthMethodConfigError);
@@ -660,7 +845,12 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
     const importPackage = vi.fn(fixturePluginPackages({}).importPackage);
     const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test', loadCode: true },
+      {
+        packages: [PLUGIN_PACKAGE],
+        pluginApiEnabled: false,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
       { importPackage, readManifest }
     );
 
@@ -669,7 +859,9 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
     expect(readManifest).not.toHaveBeenCalled();
     expect(log.warn).toHaveBeenCalledWith(
       { authMethodPlugin: PLUGIN_PACKAGE, reason: 'plugin-api-off' },
-      expect.stringContaining('the experimental plugin API is off. Set PLUGIN_API_ENABLED=true')
+      expect.stringContaining(
+        'the experimental plugin API is off. Set PLUGIN_API_ENABLED=true'
+      )
     );
     expect(log.info).not.toHaveBeenCalled();
   });
@@ -678,11 +870,18 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
     const log = silent();
     const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test', loadCode: true },
+      {
+        packages: [PLUGIN_PACKAGE],
+        pluginApiEnabled: false,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
       {
         firstParty: [PLUGIN_PACKAGE],
         ...fixturePluginPackages({
-          [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+          [PLUGIN_PACKAGE]: {
+            authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+          },
         }),
       }
     );
@@ -708,18 +907,27 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
   it('reads the manifests alone when the process does not serve sign-in, and says so', async () => {
     const log = silent();
     const packages = fixturePluginPackages({
-      [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+      [PLUGIN_PACKAGE]: {
+        authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+      },
     });
     const importPackage = vi.fn(packages.importPackage);
     const { descriptions, runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [PLUGIN_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: false },
+      {
+        packages: [PLUGIN_PACKAGE],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: false,
+      },
       { ...packages, importPackage }
     );
 
     expect(importPackage).not.toHaveBeenCalled();
     expect(runtime.installed).toEqual([]);
-    expect(descriptions.installed.map((plugin) => plugin.package)).toEqual([PLUGIN_PACKAGE]);
+    expect(descriptions.installed.map((plugin) => plugin.package)).toEqual([
+      PLUGIN_PACKAGE,
+    ]);
     const plugin = descriptions.find('corp');
     expect(plugin).toMatchObject({
       type: 'corp_sso',
@@ -730,7 +938,10 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
     expect(JSON.parse(JSON.stringify(plugin))).toEqual(plugin);
     expect(descriptions.find('other')).toBeUndefined();
     expect(log.info).toHaveBeenCalledWith(
-      expect.objectContaining({ authMethodPlugin: PLUGIN_PACKAGE, codeLoaded: false }),
+      expect.objectContaining({
+        authMethodPlugin: PLUGIN_PACKAGE,
+        codeLoaded: false,
+      }),
       `AuthMethod plugin ${PLUGIN_PACKAGE} read from its manifest: corp (corp_sso). Its code is not loaded in this process`
     );
     expect(log.warn).not.toHaveBeenCalled();
@@ -740,7 +951,12 @@ describe('loadDeploymentAuthMethodPlugins (#600)', () => {
     await expect(
       loadDeploymentAuthMethodPlugins(
         silent(),
-        { packages: [], pluginApiEnabled: false, nodeEnv: 'production', loadCode: true },
+        {
+          packages: [],
+          pluginApiEnabled: false,
+          nodeEnv: 'production',
+          loadCode: true,
+        },
         { firstParty: [PLUGIN_PACKAGE] }
       )
     ).rejects.toThrow(/refused unless NODE_ENV is test/);
@@ -769,13 +985,24 @@ describe('a plugin installed as a package (#1009)', () => {
       loadCode: true,
     });
 
-    expect(runtime.installed.map((plugin) => [plugin.package, plugin.id, plugin.type])).toEqual([
+    expect(
+      runtime.installed.map((plugin) => [
+        plugin.package,
+        plugin.id,
+        plugin.type,
+      ])
+    ).toEqual([
       [installed.packageName, INSTALLED_PLUGIN_ID, INSTALLED_PLUGIN_TYPE],
     ]);
     // Its secret member is read from the schema it built with the server's Zod.
-    expect(runtime.ofType(INSTALLED_PLUGIN_TYPE)?.secretPaths).toEqual(['clientSecret']);
+    expect(runtime.ofType(INSTALLED_PLUGIN_TYPE)?.secretPaths).toEqual([
+      'clientSecret',
+    ]);
     expect(log.info).toHaveBeenCalledWith(
-      expect.objectContaining({ authMethodPlugin: installed.packageName, firstParty: false }),
+      expect.objectContaining({
+        authMethodPlugin: installed.packageName,
+        firstParty: false,
+      }),
       `AuthMethod plugin ${installed.packageName} loaded: ${INSTALLED_PLUGIN_ID} (${INSTALLED_PLUGIN_TYPE})`
     );
     expect(log.warn).not.toHaveBeenCalled();
@@ -830,7 +1057,9 @@ describe('an installed package whose import throws (#950)', () => {
     });
     expect(runtime.installed).toEqual([]);
 
-    await expect(load(true)).rejects.toThrow(`importing it failed: ${INSTALLED_PLUGIN_CODE_RAN}`);
+    await expect(load(true)).rejects.toThrow(
+      `importing it failed: ${INSTALLED_PLUGIN_CODE_RAN}`
+    );
   });
 });
 
@@ -848,15 +1077,26 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
   });
 
   it('imports the plugin SDK and its peer Zod, and nothing of the server', () => {
-    expect(importedPackages(SDK_PRESET_SOURCE)).toEqual(['@qauth-labs/plugin-sdk', 'zod']);
+    expect(importedPackages(SDK_PRESET_SOURCE)).toEqual([
+      '@qauth-labs/plugin-sdk',
+      'zod',
+    ]);
   });
 
   it("loads with the plugin API on, its method built on the server's client, and says how it was built", async () => {
     const log = silent();
     const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
-      { importPackage: written.importPackage, readManifest: written.readManifest }
+      {
+        packages: [SDK_PRESET_PACKAGE],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
+      {
+        importPackage: written.importPackage,
+        readManifest: written.readManifest,
+      }
     );
 
     const plugin = runtime.ofType(SDK_PRESET_TYPE);
@@ -869,10 +1109,9 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
       responseMembers: [SDK_PRESET_MEMBER],
     });
     // The server's client: its callback and its form_post bounce.
-    expect(plugin?.method.routes.map((route) => `${route.method} ${route.path}`)).toEqual([
-      'GET /callback',
-      'POST /callback',
-    ]);
+    expect(
+      plugin?.method.routes.map((route) => `${route.method} ${route.path}`)
+    ).toEqual(['GET /callback', 'POST /callback']);
     expect(log.info).toHaveBeenCalledWith(
       expect.objectContaining({
         authMethodPlugin: SDK_PRESET_PACKAGE,
@@ -889,7 +1128,12 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
     const importPackage = vi.fn(written.importPackage);
     const { runtime } = await loadDeploymentAuthMethodPlugins(
       log,
-      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: false, nodeEnv: 'test', loadCode: true },
+      {
+        packages: [SDK_PRESET_PACKAGE],
+        pluginApiEnabled: false,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
       { importPackage, readManifest: written.readManifest }
     );
 
@@ -906,8 +1150,16 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
     const url = `/upstream/${SDK_PRESET_TYPE}/callback?state=s&${SDK_PRESET_MEMBER}=${encodeURIComponent(JSON.stringify({ name: 'Ada' }))}`;
     await loadDeploymentAuthMethodPlugins(
       silent(),
-      { packages: [SDK_PRESET_PACKAGE], pluginApiEnabled: true, nodeEnv: 'test', loadCode: true },
-      { importPackage: written.importPackage, readManifest: written.readManifest }
+      {
+        packages: [SDK_PRESET_PACKAGE],
+        pluginApiEnabled: true,
+        nodeEnv: 'test',
+        loadCode: true,
+      },
+      {
+        importPackage: written.importPackage,
+        readManifest: written.readManifest,
+      }
     );
 
     const logged = redactLoggedUrl(url);
@@ -917,7 +1169,9 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
 
   it("records on the preset-built method's attributes how it was built, and nothing on a plain plugin's", async () => {
     const corp = fixturePluginPackages({
-      [PLUGIN_PACKAGE]: { authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }) },
+      [PLUGIN_PACKAGE]: {
+        authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+      },
     });
     const { runtime } = await loadDeploymentAuthMethodPlugins(
       silent(),
@@ -929,22 +1183,28 @@ describe('a preset package that imports only the plugin SDK (#671)', () => {
       },
       {
         importPackage: (name) =>
-          name === PLUGIN_PACKAGE ? corp.importPackage(name) : written.importPackage(name),
+          name === PLUGIN_PACKAGE
+            ? corp.importPackage(name)
+            : written.importPackage(name),
         readManifest: (name) =>
-          name === PLUGIN_PACKAGE ? corp.readManifest(name) : written.readManifest(name),
+          name === PLUGIN_PACKAGE
+            ? corp.readManifest(name)
+            : written.readManifest(name),
       }
     );
 
     const fastify = { authMethodPlugins: runtime };
-    expect(upstreamAttributeProvenance(fastify, SDK_PRESET_TYPE)).toBe(UPSTREAM_PRESET_PROVENANCE);
+    expect(upstreamAttributeProvenance(fastify, SDK_PRESET_TYPE)).toBe(
+      UPSTREAM_PRESET_PROVENANCE
+    );
     expect(upstreamAttributeProvenance(fastify, 'corp_sso')).toBeNull();
     expect(upstreamAttributeProvenance(fastify, 'oidc_corp')).toBeNull();
     // A process without the plugin runtime records none.
     expect(upstreamAttributeProvenance({}, SDK_PRESET_TYPE)).toBeNull();
     // The rank reads it from the row, on any role.
-    expect(rankAttributeSource(SDK_PRESET_TYPE, UPSTREAM_PRESET_PROVENANCE)).toBe(
-      rankAttributeSource('oidc_corp')
-    );
+    expect(
+      rankAttributeSource(SDK_PRESET_TYPE, UPSTREAM_PRESET_PROVENANCE)
+    ).toBe(rankAttributeSource('oidc_corp'));
     expect(rankAttributeSource('corp_sso', null)).toBe(0);
   });
 });

@@ -59,7 +59,9 @@ export function vaultErrorsOf(body: unknown): readonly string[] {
   return errors
     .filter((error): error is string => typeof error === 'string')
     .slice(0, MAX_ERRORS)
-    .map((error) => error.replace(/\s+/g, ' ').trim().slice(0, MAX_ERROR_LENGTH));
+    .map((error) =>
+      error.replace(/\s+/g, ' ').trim().slice(0, MAX_ERROR_LENGTH)
+    );
 }
 
 /** Vault answered a call with a status other than 200 or 204. */
@@ -69,7 +71,11 @@ export class VaultHttpError extends Error {
   /** Vault's own error messages. */
   readonly errors: readonly string[];
 
-  constructor(operation: VaultOperation, status: number, errors: readonly string[]) {
+  constructor(
+    operation: VaultOperation,
+    status: number,
+    errors: readonly string[]
+  ) {
     super(
       `Vault answered ${status} to ${operation}${errors.length > 0 ? `: ${errors.join('; ')}` : ''}`
     );
@@ -87,10 +93,16 @@ export class VaultTransportError extends Error {
   readonly code: string | undefined;
 
   constructor(operation: VaultOperation, cause: unknown) {
-    const code = cause instanceof Error ? (cause as NodeJS.ErrnoException).code : undefined;
-    super(`Vault could not be reached for ${operation}${code === undefined ? '' : ` (${code})`}`, {
-      cause,
-    });
+    const code =
+      cause instanceof Error
+        ? (cause as NodeJS.ErrnoException).code
+        : undefined;
+    super(
+      `Vault could not be reached for ${operation}${code === undefined ? '' : ` (${code})`}`,
+      {
+        cause,
+      }
+    );
     this.name = 'VaultTransportError';
     this.operation = operation;
     this.code = code;
@@ -150,27 +162,42 @@ const VERSION_REFUSALS = ['version is too new', 'disallowed by policy'];
 const KEY_NOT_FOUND = 'encryption key not found';
 
 function mentions(error: VaultHttpError, phrases: readonly string[]): boolean {
-  return error.errors.some((message) => phrases.some((phrase) => message.includes(phrase)));
+  return error.errors.some((message) =>
+    phrases.some((phrase) => message.includes(phrase))
+  );
 }
 
 /** The key-custody error for a failed Vault call. `kekRef` is the reference a decrypt was for. */
-export function toKeyCustodyError(error: unknown, kekRef?: string): KeyCustodyError {
+export function toKeyCustodyError(
+  error: unknown,
+  kekRef?: string
+): KeyCustodyError {
   if (isKeyCustodyError(error)) return error;
   if (error instanceof VaultHttpError) {
     if (error.status === 403) return new KekAccessDeniedError({ cause: error });
-    if (isRetryableStatus(error.status) || (error.status >= 300 && error.status < 400)) {
+    if (
+      isRetryableStatus(error.status) ||
+      (error.status >= 300 && error.status < 400)
+    ) {
       return new KekUnavailableError({ cause: error });
     }
     if (error.operation === 'decrypt' && error.status === 400) {
       if (kekRef !== undefined && mentions(error, VERSION_REFUSALS)) {
         return new UnknownKekRefError(kekRef);
       }
-      if (mentions(error, [KEY_NOT_FOUND])) return new KekAccessDeniedError({ cause: error });
-      return new KeyDecryptionError({ detail: 'Vault refused the ciphertext', cause: error });
+      if (mentions(error, [KEY_NOT_FOUND]))
+        return new KekAccessDeniedError({ cause: error });
+      return new KeyDecryptionError({
+        detail: 'Vault refused the ciphertext',
+        cause: error,
+      });
     }
     return new KekAccessDeniedError({ cause: error });
   }
-  if (error instanceof VaultKeyRefusedError || error instanceof InvalidConfigurationError) {
+  if (
+    error instanceof VaultKeyRefusedError ||
+    error instanceof InvalidConfigurationError
+  ) {
     return new KekAccessDeniedError({ cause: error });
   }
   if (
@@ -188,7 +215,10 @@ export function describeVaultFailure(error: unknown): string | undefined {
   if (error instanceof VaultHttpError)
     return `Vault answered ${error.status} to ${error.operation}`;
   if (error instanceof VaultTransportError) return error.message;
-  if (error instanceof VaultAnswerError || error instanceof VaultKeyRefusedError) {
+  if (
+    error instanceof VaultAnswerError ||
+    error instanceof VaultKeyRefusedError
+  ) {
     return error.message;
   }
   if (error instanceof InvalidConfigurationError) return error.message;

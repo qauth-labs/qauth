@@ -32,7 +32,8 @@ export interface AdminRoute {
 /** Methods that only read, and so emit no admin event. */
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-const routeKey = (method: string, url: string) => `${method.toUpperCase()} ${url}`;
+const routeKey = (method: string, url: string) =>
+  `${method.toUpperCase()} ${url}`;
 
 /** Admin event coverage of a route table, as {@link adminEventCoverage} collects it. */
 export interface AdminEventCoverage {
@@ -59,17 +60,21 @@ export function adminEventCoverage(): AdminEventCoverage {
   const covered = new Set<string>();
   return {
     record(route, emitted) {
-      if (emitted.some((event) => getEventType(event.type)?.category === 'admin')) {
+      if (
+        emitted.some((event) => getEventType(event.type)?.category === 'admin')
+      ) {
         covered.add(routeKey(route.method, route.url));
       }
     },
     missing(table) {
       const missing = new Set<string>();
       for (const route of table) {
-        const methods = typeof route.method === 'string' ? [route.method] : route.method;
+        const methods =
+          typeof route.method === 'string' ? [route.method] : route.method;
         for (const method of methods) {
           const key = routeKey(method, route.url);
-          if (!READ_METHODS.has(method.toUpperCase()) && !covered.has(key)) missing.add(key);
+          if (!READ_METHODS.has(method.toUpperCase()) && !covered.has(key))
+            missing.add(key);
         }
       }
       return [...missing].sort();

@@ -42,11 +42,15 @@ function generatedFiles(): Artifact[] {
     artifact.path === ACCOUNT_PAGE_PATH
       ? {
           ...artifact,
-          content: execFileSync(process.execPath, [OXFMT, `--stdin-filepath=${pagePath}`], {
-            cwd: REPO_ROOT,
-            input: artifact.content,
-            encoding: 'utf8',
-          }),
+          content: execFileSync(
+            process.execPath,
+            [OXFMT, `--stdin-filepath=${pagePath}`],
+            {
+              cwd: REPO_ROOT,
+              input: artifact.content,
+              encoding: 'utf8',
+            }
+          ),
         }
       : artifact
   );
@@ -64,7 +68,9 @@ describe('the published account API contract files', () => {
     '%s equals its generator output',
     (path) => {
       const artifact = generated.find((file) => file.path === path);
-      expect(read(path), `${path} is stale: ${REGENERATE}`).toBe(artifact?.content);
+      expect(read(path), `${path} is stale: ${REGENERATE}`).toBe(
+        artifact?.content
+      );
     }
   );
 
@@ -82,18 +88,22 @@ describe('the published account API contract files', () => {
         stability: string;
       }>;
     };
-    const contract = registry.surfaces.filter((surface) => surface.generator === EXPORT_COMMAND);
+    const contract = registry.surfaces.filter(
+      (surface) => surface.generator === EXPORT_COMMAND
+    );
     expect(contract.map((surface) => surface.path)).toEqual(
       contractFiles().map((file) => file.path)
     );
-    expect(contract.map((surface) => [surface.format, surface.stability])).toEqual([
-      ['openapi', 'stable'],
-    ]);
+    expect(
+      contract.map((surface) => [surface.format, surface.stability])
+    ).toEqual([['openapi', 'stable']]);
   });
 });
 
 describe('the rules', () => {
-  const description = String((ACCOUNT_OPENAPI['info'] as { description: string }).description);
+  const description = String(
+    (ACCOUNT_OPENAPI['info'] as { description: string }).description
+  );
 
   it.each(
     [
@@ -106,7 +116,9 @@ describe('the rules', () => {
     ].map((rule) => [rule] as const)
   )('appear in the document and on the docs page: %s', (rule) => {
     expect(description).toContain(rule);
-    expect(read(ACCOUNT_PAGE_PATH).replace(/\s+/g, ' ')).toContain(rule.replace(/\s+/g, ' '));
+    expect(read(ACCOUNT_PAGE_PATH).replace(/\s+/g, ' ')).toContain(
+      rule.replace(/\s+/g, ' ')
+    );
   });
 
   it('state the rc rule and the 12-month overlap of ADR-018 §5', () => {

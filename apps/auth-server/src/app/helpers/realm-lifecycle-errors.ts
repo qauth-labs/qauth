@@ -32,18 +32,20 @@ export type RealmLifecycleRefusal =
   | 'operator_realm_split'
   | 'last_realm_beside_operator';
 
-const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze({
-  operator_realm:
-    'The realm is the operator realm, whose admins administer every realm: it is never disabled or deleted.',
-  issuer_host_permanent:
-    "The host is the realm's issuer host, which is permanent: no operation removes or changes it, and it goes only with the realm.",
-  operator_realm_not_split:
-    'The default realm is still the operator realm: split the operator realm from it first (realms.operator.split), which gives the operator realm a host of its own; realms are added after that.',
-  operator_realm_split:
-    'The operator realm is already a realm of its own, next to the deployment’s other realms: there is nothing to split.',
-  last_realm_beside_operator:
-    'The realm is the only realm beside the operator realm. Once the operator realm is split from the default realm, the deployment keeps a realm beside it: this one is not deleted.',
-});
+const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze(
+  {
+    operator_realm:
+      'The realm is the operator realm, whose admins administer every realm: it is never disabled or deleted.',
+    issuer_host_permanent:
+      "The host is the realm's issuer host, which is permanent: no operation removes or changes it, and it goes only with the realm.",
+    operator_realm_not_split:
+      'The default realm is still the operator realm: split the operator realm from it first (realms.operator.split), which gives the operator realm a host of its own; realms are added after that.',
+    operator_realm_split:
+      'The operator realm is already a realm of its own, next to the deployment’s other realms: there is nothing to split.',
+    last_realm_beside_operator:
+      'The realm is the only realm beside the operator realm. Once the operator realm is split from the default realm, the deployment keeps a realm beside it: this one is not deleted.',
+  }
+);
 
 /**
  * A realm lifecycle operation the realm does not allow as it stands: `409`,

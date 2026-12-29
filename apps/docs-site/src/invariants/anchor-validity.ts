@@ -25,7 +25,11 @@ function findBacktickSpans(text: string): BacktickSpan[] {
   const re = /`([^`\n]+)`/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text))) {
-    spans.push({ content: match[1] ?? '', start: match.index, end: match.index + match[0].length });
+    spans.push({
+      content: match[1] ?? '',
+      start: match.index,
+      end: match.index + match[0].length,
+    });
   }
   return spans;
 }
@@ -79,7 +83,10 @@ function findAdjacentSymbol(
  * unrelated edit above them, and a guard that fails on innocent edits gets
  * disabled. The file and the quoted symbol are the durable part.
  */
-export function findInvalidAnchors(pages: AnchorablePage[], repoRoot: string): AnchorViolation[] {
+export function findInvalidAnchors(
+  pages: AnchorablePage[],
+  repoRoot: string
+): AnchorViolation[] {
   const violations: AnchorViolation[] = [];
 
   for (const page of pages) {

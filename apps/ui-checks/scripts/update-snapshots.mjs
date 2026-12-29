@@ -51,22 +51,31 @@ function fail(message) {
 }
 
 if (spawnSync('docker', ['version'], { stdio: 'ignore' }).status !== 0) {
-  fail('Docker is not running; the baselines are made in CI’s container image only');
+  fail(
+    'Docker is not running; the baselines are made in CI’s container image only'
+  );
 }
 
 // The working tree as git sees it: tracked files that still exist, and new files it does not
 // ignore: no node_modules, no dist.
-const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-  cwd: WORKSPACE,
-  encoding: 'utf8',
-  maxBuffer: 64 * 1024 * 1024,
-});
+const listed = spawnSync(
+  'git',
+  ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+  {
+    cwd: WORKSPACE,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  }
+);
 if (listed.status !== 0) fail(`git ls-files failed: ${listed.stderr}`);
 // A key or an environment file never goes into the container, tracked or not.
 const SECRET = /(^|\/)(\.env[^/]*|[^/]+\.(pem|key|p12|pfx|jwk|kek))$/i;
 const files = listed.stdout
   .split('\0')
-  .filter((file) => file !== '' && !SECRET.test(file) && existsSync(join(WORKSPACE, file)));
+  .filter(
+    (file) =>
+      file !== '' && !SECRET.test(file) && existsSync(join(WORKSPACE, file))
+  );
 
 // Runs in the container, from an empty /work. Everything but the final tar goes to stderr.
 const script = `
@@ -146,19 +155,27 @@ if (tarCode !== 0 || dockerCode !== 0 || !written) {
 // stray file leaves the baselines as they were.
 const staged = join(scratch, 'out');
 mkdirSync(staged);
-const extracted = spawnSync('tar', ['-x', '--no-same-owner', '-f', archive, '-C', staged], {
-  stdio: 'inherit',
-});
+const extracted = spawnSync(
+  'tar',
+  ['-x', '--no-same-owner', '-f', archive, '-C', staged],
+  {
+    stdio: 'inherit',
+  }
+);
 if (extracted.status !== 0) keep('could not unpack the new baselines');
 const dir = join(staged, BASELINE_APP);
 if (!existsSync(dir)) keep('the container sent no baselines');
 for (const entry of readdirSync(dir, { withFileTypes: true })) {
   if (!entry.isFile() || !/^[a-z0-9-]+\.png$/.test(entry.name)) {
-    keep(`the container sent ${BASELINE_APP}/${entry.name}, which is not a baseline`);
+    keep(
+      `the container sent ${BASELINE_APP}/${entry.name}, which is not a baseline`
+    );
   }
 }
 mkdirSync(SNAPSHOTS, { recursive: true });
 rmSync(join(SNAPSHOTS, BASELINE_APP), { recursive: true, force: true });
 cpSync(dir, join(SNAPSHOTS, BASELINE_APP), { recursive: true });
 rmSync(scratch, { recursive: true, force: true });
-console.log('update-snapshots: rewrote the baselines; review them with git diff');
+console.log(
+  'update-snapshots: rewrote the baselines; review them with git diff'
+);

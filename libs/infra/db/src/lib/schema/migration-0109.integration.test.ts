@@ -84,12 +84,15 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
   async function seedCode(): Promise<Seeded> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -106,7 +109,11 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
        RETURNING id`,
       [defined(client).id, defined(user).id, REDIRECT_URI, CHALLENGE]
     );
-    return { userId: defined(user).id, clientId: defined(client).id, codeId: defined(code).id };
+    return {
+      userId: defined(user).id,
+      clientId: defined(client).id,
+      codeId: defined(code).id,
+    };
   }
 
   /** The columns of a code a test may set; every other one takes its default. */
@@ -150,7 +157,11 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
   it('leaves a code from before it as it was, issued via authorize', async () => {
     const seeded = await seedCode();
     const read = async () =>
-      (await db().query('SELECT * FROM authorization_codes WHERE id = $1', [seeded.codeId])).rows;
+      (
+        await db().query('SELECT * FROM authorization_codes WHERE id = $1', [
+          seeded.codeId,
+        ])
+      ).rows;
     const earlier = await read();
 
     await migrate();
@@ -332,7 +343,11 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
     ],
     [
       'a browser code without a PKCE challenge',
-      { issuedVia: 'authorize', redirectUri: REDIRECT_URI, codeChallenge: null },
+      {
+        issuedVia: 'authorize',
+        redirectUri: REDIRECT_URI,
+        codeChallenge: null,
+      },
       'authorization_codes_browser_code_pkce',
     ],
     [
@@ -359,10 +374,12 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
     const seeded = await seedCode();
     await migrate();
 
-    await expect(insertCode(seeded, 'code-bad', columns)).rejects.toMatchObject({
-      code: '23514',
-      constraint,
-    });
+    await expect(insertCode(seeded, 'code-bad', columns)).rejects.toMatchObject(
+      {
+        code: '23514',
+        constraint,
+      }
+    );
   });
 
   it('refuses an issuer the type does not know', async () => {

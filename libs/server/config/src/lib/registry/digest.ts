@@ -59,7 +59,9 @@ export class UnclassifiedConfigKeyError extends Error {
  *   value at run time beside the realm's policy;
  * - only a `shared` key names roles, at least one, each a service role.
  */
-export function digestClassificationProblems(keys: readonly ConfigKey[]): string[] {
+export function digestClassificationProblems(
+  keys: readonly ConfigKey[]
+): string[] {
   const problems: string[] = [];
   for (const key of keys) {
     const { name, digest } = key;
@@ -68,7 +70,9 @@ export function digestClassificationProblems(keys: readonly ConfigKey[]): string
       continue;
     }
     if (!KEY_DIGEST_CLASSES.includes(digest)) {
-      problems.push(`${name} has an unknown digest class ${JSON.stringify(digest)}`);
+      problems.push(
+        `${name} has an unknown digest class ${JSON.stringify(digest)}`
+      );
       continue;
     }
     if (key.secret !== (digest === 'secret')) {
@@ -79,7 +83,9 @@ export function digestClassificationProblems(keys: readonly ConfigKey[]): string
       );
     }
     if (!key.secret && digest === 'realm-seed' && key.role !== 'realm-seed') {
-      problems.push(`${name} seeds no realm policy, so its digest class cannot be realm-seed`);
+      problems.push(
+        `${name} seeds no realm policy, so its digest class cannot be realm-seed`
+      );
     } else if (
       !key.secret &&
       key.role === 'realm-seed' &&
@@ -98,7 +104,9 @@ export function digestClassificationProblems(keys: readonly ConfigKey[]): string
       } else {
         for (const role of key.digestRoles) {
           if (!(SERVICE_ROLE_NAMES as readonly string[]).includes(role)) {
-            problems.push(`${name} names ${JSON.stringify(role)}, which is not a service role`);
+            problems.push(
+              `${name} names ${JSON.stringify(role)}, which is not a service role`
+            );
           }
         }
       }
@@ -118,13 +126,17 @@ export function digestedKeys(
   keys: readonly ConfigKey[],
   roles: readonly ServiceRole[]
 ): ConfigKey[] {
-  const unclassified = keys.filter((key) => key.digest === undefined).map((key) => key.name);
-  if (unclassified.length > 0) throw new UnclassifiedConfigKeyError(unclassified);
+  const unclassified = keys
+    .filter((key) => key.digest === undefined)
+    .map((key) => key.name);
+  if (unclassified.length > 0)
+    throw new UnclassifiedConfigKeyError(unclassified);
   return keys.filter(
     (key) =>
       key.digest === 'shared' &&
       !key.secret &&
-      (key.digestRoles === undefined || key.digestRoles.some((role) => roles.includes(role)))
+      (key.digestRoles === undefined ||
+        key.digestRoles.some((role) => roles.includes(role)))
   );
 }
 
@@ -155,7 +167,9 @@ function canonical(name: string, value: unknown): string {
     case 'object':
       break;
     default:
-      throw new TypeError(`The configuration digest cannot read the ${typeof value} of ${name}`);
+      throw new TypeError(
+        `The configuration digest cannot read the ${typeof value} of ${name}`
+      );
   }
   if (Array.isArray(value)) {
     return `[${value.map((item) => canonical(name, item)).join(',')}]`;
@@ -169,7 +183,8 @@ function canonical(name: string, value: unknown): string {
   if (value instanceof Map) {
     return `map{${[...value]
       .map(
-        ([entryKey, entryValue]) => `${canonical(name, entryKey)}:${canonical(name, entryValue)}`
+        ([entryKey, entryValue]) =>
+          `${canonical(name, entryKey)}:${canonical(name, entryValue)}`
       )
       .sort()
       .join(',')}}`;
@@ -179,10 +194,15 @@ function canonical(name: string, value: unknown): string {
   if (isPlainObject(value)) {
     return `{${Object.keys(value)
       .sort()
-      .map((property) => `${JSON.stringify(property)}:${canonical(name, value[property])}`)
+      .map(
+        (property) =>
+          `${JSON.stringify(property)}:${canonical(name, value[property])}`
+      )
       .join(',')}}`;
   }
-  throw new TypeError(`The configuration digest cannot read the value of ${name}`);
+  throw new TypeError(
+    `The configuration digest cannot read the value of ${name}`
+  );
 }
 
 function sha256(text: string): string {
@@ -206,12 +226,16 @@ export function configurationDigest(
 ): ConfigurationDigest {
   const perKey: Record<string, string> = {};
   for (const key of digestedKeys(keys, roles)) {
-    perKey[key.name] = sha256(`${key.name}=${canonical(key.name, values[key.name])}`);
+    perKey[key.name] = sha256(
+      `${key.name}=${canonical(key.name, values[key.name])}`
+    );
   }
   const names = Object.keys(perKey).sort();
   return {
     digest: sha256(names.map((name) => `${name}:${perKey[name]}\n`).join('')),
-    keys: Object.freeze(Object.fromEntries(names.map((name) => [name, perKey[name] as string]))),
+    keys: Object.freeze(
+      Object.fromEntries(names.map((name) => [name, perKey[name] as string]))
+    ),
   };
 }
 
@@ -224,6 +248,8 @@ export function differingKeys(
   theirs: Readonly<Record<string, string>>
 ): string[] {
   return Object.keys(ours)
-    .filter((name) => Object.hasOwn(theirs, name) && theirs[name] !== ours[name])
+    .filter(
+      (name) => Object.hasOwn(theirs, name) && theirs[name] !== ours[name]
+    )
     .sort();
 }

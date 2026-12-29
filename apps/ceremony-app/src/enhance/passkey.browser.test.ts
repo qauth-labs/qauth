@@ -1,5 +1,14 @@
 import { holdNavigations } from '@qauth-labs/ui/testing';
-import { afterEach, beforeEach, describe, expect, it, type Mock, onTestFinished, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import SOURCE from './passkey.js?raw';
@@ -10,7 +19,8 @@ import SOURCE from './passkey.js?raw';
  * `PublicKeyCredential`'s answers stubbed: no browser here has an authenticator.
  */
 
-const ANSWER = '/interaction/v1-rc.0/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU/answer';
+const ANSWER =
+  '/interaction/v1-rc.0/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU/answer';
 
 /** base64url of `text`, as the engine sends a challenge. */
 const b64 = (text: string) =>
@@ -30,7 +40,10 @@ const CREATE_OPTIONS = {
   rp: { id: 'localhost', name: 'Example' },
   pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
   timeout: 60000,
-  authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  authenticatorSelection: {
+    residentKey: 'required',
+    userVerification: 'required',
+  },
   attestation: 'none',
 };
 
@@ -99,8 +112,14 @@ let credentials: { get: Mock; create: Mock };
 
 /** The user entity and the passkeys to exclude, as the personal read holds them. */
 const PERSONAL = {
-  user: { id: b64('user-handle'), name: 'alice@example.com', displayName: 'alice@example.com' },
-  excludeCredentials: [{ type: 'public-key', id: b64('old-passkey'), transports: ['usb'] }],
+  user: {
+    id: b64('user-handle'),
+    name: 'alice@example.com',
+    displayName: 'alice@example.com',
+  },
+  excludeCredentials: [
+    { type: 'public-key', id: b64('old-passkey'), transports: ['usb'] },
+  ],
 };
 
 /**
@@ -113,7 +132,11 @@ function run(
     webauthn = true,
     conditional = false,
     personal = Promise.resolve<unknown>(PERSONAL),
-  }: { webauthn?: boolean; conditional?: boolean; personal?: Promise<unknown> } = {}
+  }: {
+    webauthn?: boolean;
+    conditional?: boolean;
+    personal?: Promise<unknown>;
+  } = {}
 ) {
   document.body.innerHTML = html;
   vi.stubGlobal('qauthPersonal', personal);
@@ -123,7 +146,10 @@ function run(
       .mockResolvedValue(undefined);
   credentials = { get: spy('get'), create: spy('create') };
   if (webauthn) {
-    vi.spyOn(PublicKeyCredential, 'isConditionalMediationAvailable').mockResolvedValue(conditional);
+    vi.spyOn(
+      PublicKeyCredential,
+      'isConditionalMediationAvailable'
+    ).mockResolvedValue(conditional);
   } else {
     vi.stubGlobal('navigator', {});
     vi.stubGlobal('PublicKeyCredential', undefined);
@@ -133,12 +159,14 @@ function run(
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const press = () => userEvent.click(page.getByRole('button', { name: 'Go' }));
-const nickname = () => document.querySelector('[name=nickname]') as HTMLInputElement;
+const nickname = () =>
+  document.querySelector('[name=nickname]') as HTMLInputElement;
 const shown = () =>
   [...document.querySelectorAll<HTMLElement>('[data-passkey-state]')]
     .filter((el) => !el.hidden)
     .map((el) => el.dataset['passkeyState']);
-const decoded = (value: unknown) => new TextDecoder().decode(value as Uint8Array);
+const decoded = (value: unknown) =>
+  new TextDecoder().decode(value as Uint8Array);
 
 beforeEach(() => {
   held = holdNavigations();
@@ -151,16 +179,24 @@ afterEach(() => {
 describe('the passkey script', () => {
   it('leaves the controls hidden and the note shown without WebAuthn', () => {
     run(control('get', GET_OPTIONS), { webauthn: false });
-    expect((document.querySelector('[data-passkey-control]') as HTMLElement).hidden).toBe(true);
-    expect((document.querySelector('[data-passkey-unsupported]') as HTMLElement).hidden).toBe(
-      false
-    );
+    expect(
+      (document.querySelector('[data-passkey-control]') as HTMLElement).hidden
+    ).toBe(true);
+    expect(
+      (document.querySelector('[data-passkey-unsupported]') as HTMLElement)
+        .hidden
+    ).toBe(false);
   });
 
   it('shows the controls and hides the note where WebAuthn is', () => {
     run(control('get', GET_OPTIONS));
-    expect((document.querySelector('[data-passkey-control]') as HTMLElement).hidden).toBe(false);
-    expect((document.querySelector('[data-passkey-unsupported]') as HTMLElement).hidden).toBe(true);
+    expect(
+      (document.querySelector('[data-passkey-control]') as HTMLElement).hidden
+    ).toBe(false);
+    expect(
+      (document.querySelector('[data-passkey-unsupported]') as HTMLElement)
+        .hidden
+    ).toBe(true);
   });
 
   it("signs in with the engine's options and posts the assertion as toJSON() would", async () => {
@@ -172,7 +208,9 @@ describe('the passkey script', () => {
     const [{ publicKey, signal }] = credentials.get.mock.calls[0] as [
       { publicKey: Record<string, unknown>; signal: AbortSignal },
     ];
-    expect(decoded(publicKey['challenge'])).toBe('challenge-of-32-random-bytes-----');
+    expect(decoded(publicKey['challenge'])).toBe(
+      'challenge-of-32-random-bytes-----'
+    );
     expect(publicKey).toMatchObject({
       rpId: 'localhost',
       timeout: 60000,
@@ -215,7 +253,9 @@ describe('the passkey script', () => {
 
   it('counts a refusal at the end of the timeout as timed out', async () => {
     run(control('get', { ...GET_OPTIONS, timeout: 1000 }));
-    credentials.get.mockRejectedValue(new DOMException('gone', 'NotAllowedError'));
+    credentials.get.mockRejectedValue(
+      new DOMException('gone', 'NotAllowedError')
+    );
     await press();
     await expect.poll(shown).toEqual(['timeout']);
   });
@@ -225,7 +265,9 @@ describe('the passkey script', () => {
     run(control('create', CREATE_OPTIONS, NICKNAME), {
       personal: new Promise((resolve) => (give = resolve)),
     });
-    const button = document.querySelector('[data-passkey-start]') as HTMLButtonElement;
+    const button = document.querySelector(
+      '[data-passkey-start]'
+    ) as HTMLButtonElement;
     await settle();
     expect(button.disabled).toBe(true);
     expect(shown()).toEqual([]);
@@ -266,11 +308,14 @@ describe('the passkey script', () => {
   });
 
   it('reads personal data that came before the script ran', async () => {
-    run(control('create', CREATE_OPTIONS), { personal: Promise.resolve(PERSONAL) });
+    run(control('create', CREATE_OPTIONS), {
+      personal: Promise.resolve(PERSONAL),
+    });
     await settle();
-    expect((document.querySelector('[data-passkey-start]') as HTMLButtonElement).disabled).toBe(
-      false
-    );
+    expect(
+      (document.querySelector('[data-passkey-start]') as HTMLButtonElement)
+        .disabled
+    ).toBe(false);
   });
 
   it('sends no name when none is given, and keeps a long one to 64 units', async () => {
@@ -294,9 +339,10 @@ describe('the passkey script', () => {
     for (const personal of [Promise.resolve(undefined), Promise.resolve({})]) {
       run(control('create', CREATE_OPTIONS), { personal });
       await settle();
-      expect((document.querySelector('[data-passkey-start]') as HTMLButtonElement).disabled).toBe(
-        true
-      );
+      expect(
+        (document.querySelector('[data-passkey-start]') as HTMLButtonElement)
+          .disabled
+      ).toBe(true);
       expect(shown()).toEqual(['failed']);
     }
   });

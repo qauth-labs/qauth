@@ -26,7 +26,15 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -97,11 +105,15 @@ describe('the configuration digest check at boot (#499)', () => {
   afterEach(async () => {
     // Rows a test wrote by hand go with the nodes; each node removes its own.
     await running[0]?.app.dbPool.query('DELETE FROM deployment_nodes');
-    await Promise.all(running.splice(0).map(async (node) => node.server.close()));
+    await Promise.all(
+      running.splice(0).map(async (node) => node.server.close())
+    );
   });
 
   /** The deployment's settings, plus `extra`; the key boot step generates the keys. */
-  function variables(extra: Record<string, string> = {}): Record<string, string> {
+  function variables(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const environment: Record<string, string> = {
       ...baseEnvironment(infra, jwt),
@@ -113,10 +125,14 @@ describe('the configuration digest check at boot (#499)', () => {
     return environment;
   }
 
-  async function boot(environment: Record<string, string> = variables()): Promise<Node> {
+  async function boot(
+    environment: Record<string, string> = variables()
+  ): Promise<Node> {
     const lines: LogLine[] = [];
     const server = await bootAuthServer(environment, {
-      logStream: { write: (line) => void lines.push(JSON.parse(line) as LogLine) },
+      logStream: {
+        write: (line) => void lines.push(JSON.parse(line) as LogLine),
+      },
     });
     const { app } = server;
     const nodes = app.deploymentNodes;
@@ -147,16 +163,24 @@ describe('the configuration digest check at boot (#499)', () => {
 
   /** The node list's own warnings. */
   function nodeListWarnings(node: Node): LogLine[] {
-    return node.lines.filter((line) => line.level >= WARN && line.component === 'deployment-nodes');
+    return node.lines.filter(
+      (line) => line.level >= WARN && line.component === 'deployment-nodes'
+    );
   }
 
   async function configDigestCheck(node: Node) {
     const response = await node.app.inject({ method: 'GET', url: '/ready' });
-    return response.json<{ checks: Record<string, unknown> }>().checks['config_digest'];
+    return response.json<{ checks: Record<string, unknown> }>().checks[
+      'config_digest'
+    ];
   }
 
   /** Move a row's last sighting `ms` before the database's clock. */
-  async function lastSeen(owner: Node, nodeId: string, ms: number): Promise<void> {
+  async function lastSeen(
+    owner: Node,
+    nodeId: string,
+    ms: number
+  ): Promise<void> {
     await owner.app.dbPool.query(
       `UPDATE deployment_nodes
           SET last_seen_at = (extract(epoch FROM clock_timestamp()) * 1000)::bigint - $2::bigint
@@ -183,10 +207,14 @@ describe('the configuration digest check at boot (#499)', () => {
 
     // A node missing from the list is not ready: a booting node would not
     // compare its settings with it.
-    await second.app.dbPool.query('DELETE FROM deployment_nodes WHERE node_id = $1', [
-      second.nodes.nodeId,
-    ]);
-    expect(await configDigestCheck(second)).toEqual({ status: 'fail', reason: 'error' });
+    await second.app.dbPool.query(
+      'DELETE FROM deployment_nodes WHERE node_id = $1',
+      [second.nodes.nodeId]
+    );
+    expect(await configDigestCheck(second)).toEqual({
+      status: 'fail',
+      reason: 'error',
+    });
   }, 180_000);
 
   it('refuses a second node whose HYBRID_SIGNING_ENABLED differs, naming the key and no value', async () => {
@@ -216,7 +244,9 @@ describe('the configuration digest check at boot (#499)', () => {
   it('boots a node of another release with a warning, whether or not its settings differ', async () => {
     const first = await boot();
 
-    const sameSettings = await boot(variables({ QAUTH_VERSION: OTHER_RELEASE }));
+    const sameSettings = await boot(
+      variables({ QAUTH_VERSION: OTHER_RELEASE })
+    );
     expect(nodeListWarnings(sameSettings)).toEqual([
       expect.objectContaining({
         version: UNRELEASED_VERSION,
@@ -230,7 +260,9 @@ describe('the configuration digest check at boot (#499)', () => {
     );
     await stop(sameSettings);
 
-    const otherSettings = await boot(variables({ ...HYBRID_OFF, QAUTH_VERSION: OTHER_RELEASE }));
+    const otherSettings = await boot(
+      variables({ ...HYBRID_OFF, QAUTH_VERSION: OTHER_RELEASE })
+    );
     const [warning] = nodeListWarnings(otherSettings);
     expect(warning).toMatchObject({
       version: UNRELEASED_VERSION,
@@ -245,7 +277,9 @@ describe('the configuration digest check at boot (#499)', () => {
   it('turns the refusal into a warning with CONFIG_DIGEST_ROLLOUT=true', async () => {
     const first = await boot();
 
-    const rolling = await boot(variables({ ...HYBRID_OFF, CONFIG_DIGEST_ROLLOUT: 'true' }));
+    const rolling = await boot(
+      variables({ ...HYBRID_OFF, CONFIG_DIGEST_ROLLOUT: 'true' })
+    );
     const warnings = nodeListWarnings(rolling);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({
@@ -266,7 +300,9 @@ describe('the configuration digest check at boot (#499)', () => {
 
     // A node with hybrid signing off, which stops without closing: its row
     // stays as it was, and nothing marks it seen any more.
-    const stopped = await boot(variables({ ...HYBRID_OFF, CONFIG_DIGEST_ROLLOUT: 'true' }));
+    const stopped = await boot(
+      variables({ ...HYBRID_OFF, CONFIG_DIGEST_ROLLOUT: 'true' })
+    );
     const { rows } = await owner.app.dbPool.query<{
       node_id: string;
       roles: string[];
@@ -306,10 +342,13 @@ describe('the configuration digest check at boot (#499)', () => {
     await lastSeen(owner, row.node_id, 125_000);
     const next = await boot();
     expect(nodeListWarnings(next)).toEqual([]);
-    expect(new Set(await listed(next))).toEqual(new Set([owner.nodes.nodeId, next.nodes.nodeId]));
-    const left = await owner.app.dbPool.query('SELECT 1 FROM deployment_nodes WHERE node_id = $1', [
-      row.node_id,
-    ]);
+    expect(new Set(await listed(next))).toEqual(
+      new Set([owner.nodes.nodeId, next.nodes.nodeId])
+    );
+    const left = await owner.app.dbPool.query(
+      'SELECT 1 FROM deployment_nodes WHERE node_id = $1',
+      [row.node_id]
+    );
     expect(left.rows).toEqual([]);
   }, 240_000);
 });

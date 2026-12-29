@@ -46,7 +46,9 @@ import { base64url } from './zod-kit';
  */
 
 /** Marks a step only the Interaction API serves, in the FiPA mapper table. */
-export const INTERACTION_ONLY: unique symbol = Symbol('step-grammar.interaction-only');
+export const INTERACTION_ONLY: unique symbol = Symbol(
+  'step-grammar.interaction-only'
+);
 
 /** What the FiPA endpoint makes of one step's params: the same object, or a refusal. */
 export type FipaStepMapper<S extends AnyGrammarStep> = (
@@ -60,7 +62,10 @@ export type FipaStepMapper<S extends AnyGrammarStep> = (
  * Interaction-API-only step cannot be given a mapper.
  */
 export type FipaMapperTable<S extends AnyGrammarStep = GrammarStepUnion> = {
-  readonly [K in S as K['name']]: K['transports'] extends readonly ['interaction', 'fipa']
+  readonly [K in S as K['name']]: K['transports'] extends readonly [
+    'interaction',
+    'fipa',
+  ]
     ? FipaStepMapper<K>
     : typeof INTERACTION_ONLY;
 };
@@ -108,7 +113,9 @@ export const FIPA_STEP_MAPPERS: FipaMapperTable = Object.freeze({
  * before it offers one; an offer of one to a client that cannot answer it is
  * refused with `not_negotiated`.
  */
-export const NEVER_REDIRECTED: readonly FipaStepName[] = Object.freeze(['captcha'] as const);
+export const NEVER_REDIRECTED: readonly FipaStepName[] = Object.freeze([
+  'captcha',
+] as const);
 
 /** The URN of a step the FiPA endpoint may serve. */
 export type FipaStepUrn = StepNamed<FipaStepName>['urn'];
@@ -123,7 +130,9 @@ export interface FipaInsufficientAuthorization {
   /** Every step the engine accepts next, preferred first; the first is `interaction_type_required`. */
   readonly qauth_interaction_types_offered: readonly FipaStepUrn[];
   /** The params of every offered step, keyed by step name: always present, `{}` for a step that has none (ADR-017 Decision 3). */
-  readonly qauth_interaction_params: Readonly<Partial<Record<FipaStepUrn, unknown>>>;
+  readonly qauth_interaction_params: Readonly<
+    Partial<Record<FipaStepUrn, unknown>>
+  >;
   /** Why the last answer was refused, from the required step's closed set. */
   readonly qauth_interaction_error?: StepError<FipaStepName>;
 }
@@ -168,7 +177,9 @@ export type FipaListing = Pick<FipaRoundContext, 'interactionTypesSupported'>;
 /** The most entries `interaction_types_supported` may list (ADR-017 Decision 3). */
 export const MAX_INTERACTION_TYPES_SUPPORTED = 16;
 
-const listingSchema = z.array(z.string().max(1024)).max(MAX_INTERACTION_TYPES_SUPPORTED);
+const listingSchema = z
+  .array(z.string().max(1024))
+  .max(MAX_INTERACTION_TYPES_SUPPORTED);
 
 const contextSchema = z.strictObject({
   // An issuer identifier has no query and no fragment (RFC 8414 §2), and no
@@ -184,7 +195,9 @@ const contextSchema = z.strictObject({
       const url = new URL(value);
       return url.username === '' && url.password === '';
     }),
-  newAuthSession: z.custom<() => string>((value) => typeof value === 'function'),
+  newAuthSession: z.custom<() => string>(
+    (value) => typeof value === 'function'
+  ),
   interactionTypesSupported: listingSchema,
 });
 
@@ -192,7 +205,10 @@ const authSessionSchema = base64url(43, 43, 'The auth_session handle.');
 
 function refuseContext(error: z.ZodError, at: string): never {
   const paths = error.issues.map((issue) => issue.path.join('.') || '(root)');
-  throw new StepMappingError('invalid_configuration', `${at}: ${[...new Set(paths)].join(', ')}`);
+  throw new StepMappingError(
+    'invalid_configuration',
+    `${at}: ${[...new Set(paths)].join(', ')}`
+  );
 }
 
 /** What the endpoint presents for an offer: the steps it names, required first, or nothing. */
@@ -257,7 +273,10 @@ export function createFipaMapper(config: FipaTransportConfig): FipaMapper {
       throw new StepMappingError('invalid_configuration', `serves ${name}`);
     }
     if (serves.has(name))
-      throw new StepMappingError('invalid_configuration', `serves ${name} twice`);
+      throw new StepMappingError(
+        'invalid_configuration',
+        `serves ${name} twice`
+      );
     serves.add(name);
   }
 
@@ -294,7 +313,10 @@ export function createFipaMapper(config: FipaTransportConfig): FipaMapper {
     if (negotiated(current.step)) {
       return {
         redirect: false,
-        steps: [{ step: current.step, params: current.params }, ...alternatives],
+        steps: [
+          { step: current.step, params: current.params },
+          ...alternatives,
+        ],
         ...(current.error === undefined ? {} : { error: current.error }),
       };
     }
@@ -318,32 +340,48 @@ export function createFipaMapper(config: FipaTransportConfig): FipaMapper {
     readAnswer(lastOffer, listing, stepUrn, form) {
       const read = readOffer(lastOffer);
       const presented = present(read, readListing(listing));
-      if (presented.redirect) throw new StepAnswerError('not_offered', 'the answered step');
+      if (presented.redirect)
+        throw new StepAnswerError('not_offered', 'the answered step');
       const [first, ...others] = presented.steps;
       // The step the response required: the offer's own current step, with
       // its error, or the alternative that took its place.
       const current =
         first.step === read.current.step
-          ? { ...first, ...(read.current.error === undefined ? {} : { error: read.current.error }) }
+          ? {
+              ...first,
+              ...(read.current.error === undefined
+                ? {}
+                : { error: read.current.error }),
+            }
           : first;
-      return readAnswer({ current, alternatives: others } as StepOffer, stepUrn, form, 'form');
+      return readAnswer(
+        { current, alternatives: others } as StepOffer,
+        stepUrn,
+        form,
+        'form'
+      );
     },
     challenge(offer, context) {
       const read = readOffer(offer);
       const parsedContext = contextSchema.safeParse(context);
       if (!parsedContext.success) refuseContext(parsedContext.error, 'context');
-      const { issuer, newAuthSession, interactionTypesSupported } = parsedContext.data;
+      const { issuer, newAuthSession, interactionTypesSupported } =
+        parsedContext.data;
       const presented = present(read, new Set(interactionTypesSupported));
       if (presented.redirect) {
         return { status: 403, body: { error: 'redirect_to_web', iss: issuer } };
       }
       const types = presented.steps.map((step) => STEP_URNS[step.step]);
       const params = Object.fromEntries(
-        presented.steps.map((step) => [STEP_URNS[step.step], mapParams(step.step, step.params)])
+        presented.steps.map((step) => [
+          STEP_URNS[step.step],
+          mapParams(step.step, step.params),
+        ])
       );
       // Last, after every check: a refused offer makes no handle.
       const authSession = authSessionSchema.safeParse(newAuthSession());
-      if (!authSession.success) refuseContext(authSession.error, 'context.newAuthSession');
+      if (!authSession.success)
+        refuseContext(authSession.error, 'context.newAuthSession');
       return {
         status: 403,
         body: {
@@ -355,7 +393,10 @@ export function createFipaMapper(config: FipaTransportConfig): FipaMapper {
           qauth_interaction_params: params,
           ...(presented.error === undefined
             ? {}
-            : { qauth_interaction_error: presented.error as StepError<FipaStepName> }),
+            : {
+                qauth_interaction_error:
+                  presented.error as StepError<FipaStepName>,
+              }),
         },
       };
     },
@@ -363,4 +404,6 @@ export function createFipaMapper(config: FipaTransportConfig): FipaMapper {
 }
 
 /** Every step the FiPA endpoint may serve: the configuration of a deployment that serves them all. */
-export const FIPA_SERVES_ALL: FipaTransportConfig = Object.freeze({ serves: FIPA_STEP_NAMES });
+export const FIPA_SERVES_ALL: FipaTransportConfig = Object.freeze({
+  serves: FIPA_STEP_NAMES,
+});

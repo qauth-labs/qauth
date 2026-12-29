@@ -28,7 +28,10 @@ import { isDangerousScope } from './step-up';
 /** How far a provider's clock may be from this server's, in milliseconds. */
 export const PROVIDER_CLOCK_SKEW_MS = 60_000;
 
-type SignInState = Extract<InteractionState, { readonly purpose: 'authorization' | 'account' }>;
+type SignInState = Extract<
+  InteractionState,
+  { readonly purpose: 'authorization' | 'account' }
+>;
 
 /** Whether the interaction's sign-in must be a new one. */
 export async function needsNewSignIn(
@@ -40,13 +43,25 @@ export async function needsNewSignIn(
   // signs nobody in to that account.
   if (state.upstreamLink?.state === 'signing_in') return true;
   if (state.purpose === 'account') {
-    return state.request.returnTo !== undefined || state.request.device?.newSignIn === true;
+    return (
+      state.request.returnTo !== undefined ||
+      state.request.device?.newSignIn === true
+    );
   }
   const { request } = state;
-  if (request.prompt === 'login' || request.max_age !== undefined || asksForSetUp(request)) {
+  if (
+    request.prompt === 'login' ||
+    request.max_age !== undefined ||
+    asksForSetUp(request)
+  ) {
     return true;
   }
-  return clientNeedsNewSignIn(fastify, realm, request.client_id, request.scope ?? '');
+  return clientNeedsNewSignIn(
+    fastify,
+    realm,
+    request.client_id,
+    request.scope ?? ''
+  );
 }
 
 /** The client's part: its profile, and the scopes asked for. */
@@ -56,11 +71,15 @@ async function clientNeedsNewSignIn(
   clientId: string,
   scope: string
 ): Promise<boolean> {
-  const client = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+  const client = await fastify.repositories.oauthClients.findByClientId(
+    realm.id,
+    clientId
+  );
   // Gone since the interaction started: the request is refused later on.
   if (client === undefined || client === null) return true;
   if (forcesLoginPrompt(client)) return true;
-  if (!resolveEnvironmentPolicy(client, realm).agentStepUpEnforced) return false;
+  if (!resolveEnvironmentPolicy(client, realm).agentStepUpEnforced)
+    return false;
   return scope.split(' ').some(isDangerousScope);
 }
 
@@ -70,7 +89,9 @@ export async function newSignInRoundOf(
   realm: RealmRow,
   state: SignInState
 ): Promise<Pick<RoundContext, 'newSignIn'>> {
-  return (await needsNewSignIn(fastify, realm, state)) ? { newSignIn: true } : {};
+  return (await needsNewSignIn(fastify, realm, state))
+    ? { newSignIn: true }
+    : {};
 }
 
 /**

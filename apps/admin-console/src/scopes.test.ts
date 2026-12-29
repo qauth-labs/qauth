@@ -2,7 +2,10 @@ import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
 import { csrfValue } from './server/csrf';
-import { OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import {
   CALENDAR_SCOPE_ID,
   CIMD_CLIENT_ID,
@@ -22,7 +25,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * page read.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -30,7 +35,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** A scope as the fake realm names its version. */
 const versionOf = (html: string, id: string) => {
@@ -42,7 +50,10 @@ const versionOf = (html: string, id: string) => {
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -52,15 +63,22 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
   /** Start `operation`, expecting it refused at once, with no approval filed. */
-  const refusedAtOnce = async (operation: string, request: Record<string, unknown>) => {
+  const refusedAtOnce = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const asked = setup.realm.approvals().length;
     const answer = await post({ action: 'start', operation, request });
     expect(setup.realm.approvals(), operation).toHaveLength(asked);
@@ -85,7 +103,9 @@ describe('the scope catalog page', () => {
     // Another realm's scope is not this realm's.
     expect(html).not.toContain(REPORTS_SCOPE_ID);
     const acme = await page(`/scopes?realm=${TENANT_REALM_ID}`);
-    expect(acme).toContain(`href="/scopes/${REPORTS_SCOPE_ID}?realm=${TENANT_REALM_ID}"`);
+    expect(acme).toContain(
+      `href="/scopes/${REPORTS_SCOPE_ID}?realm=${TENANT_REALM_ID}"`
+    );
   });
 
   it('adds a scope only once approved, and refuses one QAuth owns at once', async () => {
@@ -101,10 +121,21 @@ describe('the scope catalog page', () => {
       clients: ['docs-app', 'https://other.example/client.json'],
     };
     expect(
-      await post({ action: 'start', operation: 'scopes.create', request: request(added) })
-    ).toMatchObject({ kind: 'approval', approval: { title: 'Add a scope to the catalog' } });
+      await post({
+        action: 'start',
+        operation: 'scopes.create',
+        request: request(added),
+      })
+    ).toMatchObject({
+      kind: 'approval',
+      approval: { title: 'Add a scope to the catalog' },
+    });
     const created = await runApproved('scopes.create', request(added));
-    expect(created).toMatchObject({ kind: 'done', status: 201, data: { scope: 'files:read' } });
+    expect(created).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { scope: 'files:read' },
+    });
     const id = (created['data'] as { id: string }).id;
     expect(await page('/scopes')).toContain(`href="/scopes/${id}"`);
     const shown = await page(`/scopes/${id}?done=created`);
@@ -116,7 +147,10 @@ describe('the scope catalog page', () => {
     });
     for (const scope of ['openid', 'agent:exec', 'qauth:admin', 'files:*']) {
       expect(
-        await refusedAtOnce('scopes.create', request({ ...added, scope, clients: 'any_client' })),
+        await refusedAtOnce(
+          'scopes.create',
+          request({ ...added, scope, clients: 'any_client' })
+        ),
         scope
       ).toMatchObject({ kind: 'refused', status: 400 });
     }
@@ -138,13 +172,17 @@ describe('a scope’s page', () => {
     // A client no operator registered says so, and comes after those an operator did.
     expect(html).toContain('data-unverified="document"');
     expect(html).toContain('data-unverified="developer"');
-    const found = [...html.matchAll(/data-found="([^"]+)"/g)].map((match) => match[1]);
+    const found = [...html.matchAll(/data-found="([^"]+)"/g)].map(
+      (match) => match[1]
+    );
     expect(found.at(-1)).toBe('billing-portal');
     expect(found).toContain('nightly-export');
     expect(await page(`/scopes/${REPORTS_SCOPE_ID}`)).toContain(
       en.t('admin.scopes.not-found.heading')
     );
-    expect(await page('/scopes/not-a-scope')).toContain(en.t('admin.scopes.not-found.heading'));
+    expect(await page('/scopes/not-a-scope')).toContain(
+      en.t('admin.scopes.not-found.heading')
+    );
   });
 
   it('keeps a system scope’s meaning: its text alone changes, and it is never deleted', async () => {
@@ -163,13 +201,18 @@ describe('a scope’s page', () => {
       })
     ).toMatchObject({ kind: 'refused', status: 422 });
     expect(
-      await runApproved('scopes.delete', { path, headers: { 'if-match': etag } })
+      await runApproved('scopes.delete', {
+        path,
+        headers: { 'if-match': etag },
+      })
     ).toMatchObject({ kind: 'refused', status: 422 });
     expect(
       await runApproved('scopes.update', {
         path,
         headers: { 'if-match': etag },
-        body: { text: { en: 'Confirm who you are', de: 'Bestätigen, wer Sie sind' } },
+        body: {
+          text: { en: 'Confirm who you are', de: 'Bestätigen, wer Sie sind' },
+        },
       })
     ).toMatchObject({ kind: 'done', status: 200 });
     expect(await page(`/scopes/${OPENID_SCOPE_ID}?done=updated`)).toContain(
@@ -179,7 +222,10 @@ describe('a scope’s page', () => {
 
   it('previews a change, saves it once approved with the version read, and refuses a stale one', async () => {
     const { page, post, runApproved, refusedAtOnce } = await signedIn();
-    const etag = versionOf(await page(`/scopes/${INVOICES_SCOPE_ID}`), INVOICES_SCOPE_ID);
+    const etag = versionOf(
+      await page(`/scopes/${INVOICES_SCOPE_ID}`),
+      INVOICES_SCOPE_ID
+    );
     const path = { realmId: OPERATOR_REALM_ID, scopeId: INVOICES_SCOPE_ID };
     const body = { sensitive: false, clients: 'any_client' };
     const previewed = await post({
@@ -203,7 +249,11 @@ describe('a scope’s page', () => {
       status: 428,
     });
     expect(
-      await runApproved('scopes.update', { path, headers: { 'if-match': etag }, body })
+      await runApproved('scopes.update', {
+        path,
+        headers: { 'if-match': etag },
+        body,
+      })
     ).toMatchObject({
       kind: 'done',
       status: 200,
@@ -211,7 +261,11 @@ describe('a scope’s page', () => {
     });
     // The version it named moved.
     expect(
-      await refusedAtOnce('scopes.update', { path, headers: { 'if-match': etag }, body })
+      await refusedAtOnce('scopes.update', {
+        path,
+        headers: { 'if-match': etag },
+        body,
+      })
     ).toMatchObject({ kind: 'refused', status: 412 });
     expect(await page(`/scopes/${INVOICES_SCOPE_ID}?done=updated`)).toContain(
       en.t('admin.scopes.done.updated')
@@ -220,12 +274,17 @@ describe('a scope’s page', () => {
 
   it('deletes a scope once approved, with the version read', async () => {
     const { page, post, runApproved } = await signedIn();
-    const etag = versionOf(await page(`/scopes/${CALENDAR_SCOPE_ID}`), CALENDAR_SCOPE_ID);
+    const etag = versionOf(
+      await page(`/scopes/${CALENDAR_SCOPE_ID}`),
+      CALENDAR_SCOPE_ID
+    );
     const request = {
       path: { realmId: OPERATOR_REALM_ID, scopeId: CALENDAR_SCOPE_ID },
       headers: { 'if-match': etag },
     };
-    expect(await post({ action: 'start', operation: 'scopes.delete', request })).toMatchObject({
+    expect(
+      await post({ action: 'start', operation: 'scopes.delete', request })
+    ).toMatchObject({
       kind: 'approval',
       approval: { title: 'Remove a scope from the catalog' },
     });

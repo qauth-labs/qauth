@@ -1,5 +1,10 @@
 import type { SignatureAlgorithm, SlhDsaAlgorithm } from './algorithms';
-import type { MlDsaKey, RawSigningKeyPair, SlhDsaKey, SlhDsaKeyPair } from './keys';
+import type {
+  MlDsaKey,
+  RawSigningKeyPair,
+  SlhDsaKey,
+  SlhDsaKeyPair,
+} from './keys';
 
 /** Options for {@link SignatureBackend.generateKeyPair}. */
 export interface GenerateRawKeyPairOptions {
@@ -53,7 +58,11 @@ export interface SignatureBackend {
    * (no error-shape oracle). A registered backend may return a promise, which
    * every caller awaits: one that rejects refuses the signature too.
    */
-  verify(publicKey: MlDsaKey, message: Uint8Array, signature: Uint8Array): void | Promise<void>;
+  verify(
+    publicKey: MlDsaKey,
+    message: Uint8Array,
+    signature: Uint8Array
+  ): void | Promise<void>;
 
   /**
    * Serialize a key to a compact `base64url` string. For a private key this is
@@ -64,7 +73,11 @@ export interface SignatureBackend {
   exportKey(key: MlDsaKey): string;
 
   /** Import a `base64url` key produced by {@link exportKey}. */
-  importKey(encoded: string, kind: 'public' | 'private', options?: ImportRawKeyOptions): MlDsaKey;
+  importKey(
+    encoded: string,
+    kind: 'public' | 'private',
+    options?: ImportRawKeyOptions
+  ): MlDsaKey;
 }
 
 /**
@@ -107,7 +120,11 @@ export interface SlhDsaSignatureBackend {
    * on any failure, a signature of the wrong length included, with one
    * failure vocabulary.
    */
-  verify(publicKey: SlhDsaKey, message: Uint8Array, signature: Uint8Array): void | Promise<void>;
+  verify(
+    publicKey: SlhDsaKey,
+    message: Uint8Array,
+    signature: Uint8Array
+  ): void | Promise<void>;
 
   /**
    * Serialize a key to `base64url`: the FIPS 205 private key (64 bytes for
@@ -117,5 +134,9 @@ export interface SlhDsaSignatureBackend {
   exportKey(key: SlhDsaKey): string;
 
   /** Import a `base64url` key produced by {@link exportKey}. */
-  importKey(encoded: string, kind: 'public' | 'private', options?: ImportRawKeyOptions): SlhDsaKey;
+  importKey(
+    encoded: string,
+    kind: 'public' | 'private',
+    options?: ImportRawKeyOptions
+  ): SlhDsaKey;
 }

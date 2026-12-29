@@ -56,8 +56,13 @@ function never(what: string) {
 
 describe('the command list', () => {
   it('holds exactly enrol-admin and retire-key, the event registry’s names', () => {
-    expect(Object.keys(BREAK_GLASS_COMMANDS)).toEqual(['enrol-admin', 'retire-key']);
-    expect(Object.keys(BREAK_GLASS_COMMANDS)).toEqual([...BREAK_GLASS_COMMAND_NAMES]);
+    expect(Object.keys(BREAK_GLASS_COMMANDS)).toEqual([
+      'enrol-admin',
+      'retire-key',
+    ]);
+    expect(Object.keys(BREAK_GLASS_COMMANDS)).toEqual([
+      ...BREAK_GLASS_COMMAND_NAMES,
+    ]);
   });
 
   it('takes exactly these options: none sets a password or carries a key', () => {
@@ -74,13 +79,21 @@ describe('the command list', () => {
     });
     for (const spec of Object.values(BREAK_GLASS_COMMANDS)) {
       for (const option of Object.keys(spec.options)) {
-        expect(option).not.toMatch(/pass|secret|key|jwk|pem|private|import|file|credential/i);
+        expect(option).not.toMatch(
+          /pass|secret|key|jwk|pem|private|import|file|credential/i
+        );
       }
     }
   });
 
   it('refuses every other command', () => {
-    for (const name of ['set-password', 'import-key', 'verify-account', 'enrol', 'Enrol-Admin']) {
+    for (const name of [
+      'set-password',
+      'import-key',
+      'verify-account',
+      'enrol',
+      'Enrol-Admin',
+    ]) {
       expect(() => parseBreakGlassArguments([name, '--realm', 'acme'])).toThrow(
         BreakGlassUsageError
       );
@@ -96,16 +109,28 @@ describe('parseBreakGlassArguments', () => {
   });
 
   it('reads enrol-admin, an hour by default', () => {
-    expect(parsed(['enrol-admin', '--realm', 'acme', '--role', 'security-admin'])).toEqual({
+    expect(
+      parsed(['enrol-admin', '--realm', 'acme', '--role', 'security-admin'])
+    ).toEqual({
       name: 'enrol-admin',
       realmName: 'acme',
       role: 'security-admin',
       ttlMs: 60 * 60_000,
       everyRealm: false,
-      arguments: { values: { realm: 'acme', role: 'security-admin' }, annotations: {} },
+      arguments: {
+        values: { realm: 'acme', role: 'security-admin' },
+        annotations: {},
+      },
     });
     expect(
-      parsed(['enrol-admin', '--realm', 'operator', '--role', 'security-admin', '--every-realm'])
+      parsed([
+        'enrol-admin',
+        '--realm',
+        'operator',
+        '--role',
+        'security-admin',
+        '--every-realm',
+      ])
     ).toEqual({
       name: 'enrol-admin',
       realmName: 'operator',
@@ -113,12 +138,21 @@ describe('parseBreakGlassArguments', () => {
       ttlMs: 60 * 60_000,
       everyRealm: true,
       arguments: {
-        values: { realm: 'operator', role: 'security-admin', 'every-realm': true },
+        values: {
+          realm: 'operator',
+          role: 'security-admin',
+          'every-realm': true,
+        },
         annotations: {},
       },
     });
     expect(
-      parsed(['enrol-admin', '--realm=acme', '--role=viewer', '--expires-in=15'])
+      parsed([
+        'enrol-admin',
+        '--realm=acme',
+        '--role=viewer',
+        '--expires-in=15',
+      ])
     ).toMatchObject({ role: 'viewer', ttlMs: 15 * 60_000 });
     expect(
       parsed(['enrol-admin', '--realm=a', '--role=editor', '--expires-in=1440'])
@@ -134,29 +168,71 @@ describe('parseBreakGlassArguments', () => {
       ['enrol-admin', '--realm', 'acme', '--role', 'Viewer'],
       ['enrol-admin', '--realm', 'acme', '--role', 'viewer', '--password', 'x'],
       ['enrol-admin', '--realm', 'acme', '--role', 'viewer', 'extra'],
-      ['enrol-admin', '--realm', 'acme', '--role', 'viewer', '--expires-in', '0'],
-      ['enrol-admin', '--realm', 'acme', '--role', 'viewer', '--expires-in', '1441'],
-      ['enrol-admin', '--realm', 'acme', '--role', 'viewer', '--expires-in', '1.5'],
-      ['enrol-admin', '--realm', 'acme', '--role', 'viewer', '--expires-in', '060'],
+      [
+        'enrol-admin',
+        '--realm',
+        'acme',
+        '--role',
+        'viewer',
+        '--expires-in',
+        '0',
+      ],
+      [
+        'enrol-admin',
+        '--realm',
+        'acme',
+        '--role',
+        'viewer',
+        '--expires-in',
+        '1441',
+      ],
+      [
+        'enrol-admin',
+        '--realm',
+        'acme',
+        '--role',
+        'viewer',
+        '--expires-in',
+        '1.5',
+      ],
+      [
+        'enrol-admin',
+        '--realm',
+        'acme',
+        '--role',
+        'viewer',
+        '--expires-in',
+        '060',
+      ],
       ['enrol-admin', '--realm', 'a'.repeat(256), '--role', 'viewer'],
     ]) {
-      expect(() => parseBreakGlassArguments(argv), argv.join(' ')).toThrow(BreakGlassUsageError);
+      expect(() => parseBreakGlassArguments(argv), argv.join(' ')).toThrow(
+        BreakGlassUsageError
+      );
     }
   });
 
   it('reads retire-key, which needs --confirm and a kid', () => {
-    expect(parsed(['retire-key', '--realm', 'acme', '--kid', KID, '--confirm'])).toEqual({
+    expect(
+      parsed(['retire-key', '--realm', 'acme', '--kid', KID, '--confirm'])
+    ).toEqual({
       name: 'retire-key',
       realmName: 'acme',
       kid: KID,
-      arguments: { values: { realm: 'acme', kid: KID, confirm: true }, annotations: {} },
+      arguments: {
+        values: { realm: 'acme', kid: KID, confirm: true },
+        annotations: {},
+      },
     });
     // A base64url kid may start with `-`: it is read as the kid, either way.
     for (const argv of [
       ['retire-key', '--realm', 'acme', '--kid', '-Ab_c-1', '--confirm'],
       ['retire-key', '--realm', 'acme', '--kid=-Ab_c-1', '--confirm'],
     ]) {
-      expect(parsed(argv), argv.join(' ')).toMatchObject({ kid: '-Ab_c-1', realmName: 'acme' });
+      expect(parsed(argv), argv.join(' ')).toMatchObject({
+        kid: '-Ab_c-1',
+        realmName: 'acme',
+      });
     }
     for (const argv of [
       ['retire-key', '--realm', 'acme', '--kid', KID],
@@ -168,7 +244,9 @@ describe('parseBreakGlassArguments', () => {
       ['retire-key', '--realm', 'acme', '--kid', KID, '--confirm=yes'],
       ['retire-key', '--realm', 'acme', '--kid', KID, '--confirm', '--yes'],
     ]) {
-      expect(() => parseBreakGlassArguments(argv), argv.join(' ')).toThrow(BreakGlassUsageError);
+      expect(() => parseBreakGlassArguments(argv), argv.join(' ')).toThrow(
+        BreakGlassUsageError
+      );
     }
   });
 });
@@ -181,8 +259,18 @@ describe('the record of a run', () => {
   });
 
   it('names the break-glass operator, the user and uid, the host, the command and its arguments', () => {
-    const command = parsed(['enrol-admin', '--realm', 'acme', '--role', 'security-admin']);
-    expect(breakGlassAuditEntry(run(command), REALM_ID, { account: { id: ACCOUNT_ID } })).toEqual({
+    const command = parsed([
+      'enrol-admin',
+      '--realm',
+      'acme',
+      '--role',
+      'security-admin',
+    ]);
+    expect(
+      breakGlassAuditEntry(run(command), REALM_ID, {
+        account: { id: ACCOUNT_ID },
+      })
+    ).toEqual({
       realmId: REALM_ID,
       actorKind: 'break_glass_operator',
       actorId: 'ops',
@@ -199,7 +287,12 @@ describe('the record of a run', () => {
             run: {
               command: 'enrol-admin',
               arguments: { realm: 'acme', role: 'security-admin' },
-              operatingSystemUser: { name: 'ops', uid: 1001, loginUid: 1000, sudoUser: 'alice' },
+              operatingSystemUser: {
+                name: 'ops',
+                uid: 1001,
+                loginUid: 1000,
+                sudoUser: 'alice',
+              },
               host: 'db-host-1',
             },
             account: { id: ACCOUNT_ID },
@@ -211,8 +304,17 @@ describe('the record of a run', () => {
       requestDigest: null,
       traceId: 'run-1',
     });
-    const retire = parsed(['retire-key', '--realm', 'acme', '--kid', KID, '--confirm']);
-    expect(breakGlassAuditEntry(run(retire), REALM_ID, {}, DIGEST)).toMatchObject({
+    const retire = parsed([
+      'retire-key',
+      '--realm',
+      'acme',
+      '--kid',
+      KID,
+      '--confirm',
+    ]);
+    expect(
+      breakGlassAuditEntry(run(retire), REALM_ID, {}, DIGEST)
+    ).toMatchObject({
       operationId: 'breakGlass.retireKey',
       effects: [...KEY_RETIRE_EFFECTS],
       requestDigest: DIGEST,
@@ -225,19 +327,28 @@ describe('the record of a run', () => {
         summary: 'a command with a secret option',
         options: {
           realm: { type: 'string', required: true, description: 'realm' },
-          token: { type: 'string', required: true, secret: true, description: 'secret' },
+          token: {
+            type: 'string',
+            required: true,
+            secret: true,
+            description: 'secret',
+          },
         },
       },
       { realm: 'acme', token: 'hunter2' }
     );
     expect(recorded.annotations).toEqual({ 'arguments.token': 'secret' });
-    const command = { ...parsed(['retire-key', '--realm=a', `--kid=${KID}`, '--confirm']) };
+    const command = {
+      ...parsed(['retire-key', '--realm=a', `--kid=${KID}`, '--confirm']),
+    };
     const entry = breakGlassAuditEntry(
       run({ ...command, arguments: recorded } as BreakGlassCommand),
       REALM_ID,
       {}
     );
-    expect(entry.diff?.annotations).toEqual({ 'run.arguments.token': 'secret' });
+    expect(entry.diff?.annotations).toEqual({
+      'run.arguments.token': 'secret',
+    });
   });
 
   it('reads the operator from the operating system, and the sudo user as reported', () => {
@@ -245,12 +356,14 @@ describe('the record of a run', () => {
     expect(operator.name).not.toBe('');
     expect(operator.host).not.toBe('');
     expect(operator.uid === null || Number.isInteger(operator.uid)).toBe(true);
-    expect(operator.loginUid === null || Number.isInteger(operator.loginUid)).toBe(true);
+    expect(
+      operator.loginUid === null || Number.isInteger(operator.loginUid)
+    ).toBe(true);
     expect(operator.sudoUser).toBeNull();
     // The user name never comes from the environment.
-    expect(hostOperator({ USER: 'someone-else', LOGNAME: 'someone-else' }).name).toBe(
-      operator.name
-    );
+    expect(
+      hostOperator({ USER: 'someone-else', LOGNAME: 'someone-else' }).name
+    ).toBe(operator.name);
     expect(hostOperator({ SUDO_USER: 'alice' }).sudoUser).toBe('alice');
     expect(hostOperator({ SUDO_USER: ' ' }).sudoUser).toBeNull();
   });
@@ -276,16 +389,20 @@ function enrolmentFakes(
           issuer: ISSUER,
           isOperator: overrides.operator === true,
         };
-  const appendAdminAudit = vi.fn<(tx: unknown, entry: unknown) => Promise<never>>(async (tx) => {
+  const appendAdminAudit = vi.fn<
+    (tx: unknown, entry: unknown) => Promise<never>
+  >(async (tx) => {
     log.push(`audit:${tx === TX}`);
     if (overrides.appendFails) throw new Error('audit log down');
     return {} as never;
   });
-  const emit = vi.fn<(tx: unknown, event: unknown) => Promise<string>>(async (tx) => {
-    log.push(`event:${tx === TX}`);
-    if (overrides.emitFails) throw new Error('event log down');
-    return 'event-id';
-  });
+  const emit = vi.fn<(tx: unknown, event: unknown) => Promise<string>>(
+    async (tx) => {
+      log.push(`event:${tx === TX}`);
+      if (overrides.emitFails) throw new Error('event log down');
+      return 'event-id';
+    }
+  );
   const deps: EnrolAdminDependencies = {
     adminAuditLog: { appendAdminAudit },
     events: { emit },
@@ -306,7 +423,11 @@ function enrolmentFakes(
       issue: vi.fn(async (enrolment, tx) => {
         log.push(`account+enrolment:${tx === TX}`);
         return {
-          account: { id: enrolment.accountId, realmId: enrolment.realmId, createdAt: NOW },
+          account: {
+            id: enrolment.accountId,
+            realmId: enrolment.realmId,
+            createdAt: NOW,
+          },
           enrolment: {} as never,
           token: TOKEN,
         };
@@ -323,7 +444,9 @@ function enrolmentFakes(
   return { deps, appendAdminAudit, emit };
 }
 
-function dependencies(overrides: Partial<BreakGlassDependencies> = {}): BreakGlassDependencies & {
+function dependencies(
+  overrides: Partial<BreakGlassDependencies> = {}
+): BreakGlassDependencies & {
   readonly out: ReturnType<typeof vi.fn>;
   readonly err: ReturnType<typeof vi.fn>;
 } {
@@ -348,7 +471,11 @@ describe('runBreakGlass: the KEK', () => {
   const failingProviders = {
     unusable: {
       name: 'fake',
-      health: async () => ({ ok: false, provider: 'fake', reason: 'backend down' }),
+      health: async () => ({
+        ok: false,
+        provider: 'fake',
+        reason: 'backend down',
+      }),
       wrap: async () => {
         throw new Error('not used');
       },
@@ -391,10 +518,16 @@ describe('runBreakGlass: the KEK', () => {
         ['enrol-admin', '--realm', 'acme', '--role', 'security-admin'],
         ['retire-key', '--realm', 'acme', '--kid', KID, '--confirm'],
       ]) {
-        const deps = dependencies({ proveKeyCustody: () => proveKeyCustody(provider, store) });
-        expect(await runBreakGlass(parsed(argv), deps)).toBe(BREAK_GLASS_EXIT.kekUnproven);
+        const deps = dependencies({
+          proveKeyCustody: () => proveKeyCustody(provider, store),
+        });
+        expect(await runBreakGlass(parsed(argv), deps)).toBe(
+          BREAK_GLASS_EXIT.kekUnproven
+        );
         expect(deps.err).toHaveBeenCalledWith(
-          expect.stringMatching(/^break-glass: the KEK provider does not open a stored key/)
+          expect.stringMatching(
+            /^break-glass: the KEK provider does not open a stored key/
+          )
         );
         expect(deps.out).not.toHaveBeenCalled();
       }
@@ -402,7 +535,10 @@ describe('runBreakGlass: the KEK', () => {
   }
 
   it('exits 4 when the KEK opens nothing: the database holds no key', async () => {
-    const provider = { ...failingProviders['refusing'], health: async () => ({ ok: true }) };
+    const provider = {
+      ...failingProviders['refusing'],
+      health: async () => ({ ok: true }),
+    };
     const deps = dependencies({
       proveKeyCustody: () =>
         proveKeyCustody(provider as never, {
@@ -411,13 +547,17 @@ describe('runBreakGlass: the KEK', () => {
         }),
     });
     expect(
-      await runBreakGlass(parsed(['enrol-admin', '--realm=acme', '--role=viewer']), deps)
+      await runBreakGlass(
+        parsed(['enrol-admin', '--realm=acme', '--role=viewer']),
+        deps
+      )
     ).toBe(BREAK_GLASS_EXIT.kekUnproven);
   });
 });
 
 describe('runBreakGlass: enrol-admin', () => {
-  const command = () => parsed(['enrol-admin', '--realm', 'acme', '--role', 'security-admin']);
+  const command = () =>
+    parsed(['enrol-admin', '--realm', 'acme', '--role', 'security-admin']);
 
   it('records the run, then creates the account, the enrolment and the grant, in one transaction', async () => {
     const log: string[] = [];
@@ -469,9 +609,13 @@ describe('runBreakGlass: enrol-admin', () => {
     expect(JSON.stringify(emit.mock.calls)).not.toContain(TOKEN);
 
     const printed = deps.out.mock.calls.map(([line]) => line as string);
-    expect(printed).toContain(`  ${ISSUER}${ADMIN_ENROLMENT_PAGE_PATH}#token=${TOKEN}`);
+    expect(printed).toContain(
+      `  ${ISSUER}${ADMIN_ENROLMENT_PAGE_PATH}#token=${TOKEN}`
+    );
     expect(printed.filter((line) => line.includes(TOKEN))).toHaveLength(1);
-    expect(printed.join('\n')).toContain(new Date(NOW + 60 * 60_000).toISOString());
+    expect(printed.join('\n')).toContain(
+      new Date(NOW + 60 * 60_000).toISOString()
+    );
     expect(printed.join('\n')).toContain(
       `cannot approve another admin's request before ${new Date(NOW + 5 + TWO_ADMIN_WINDOW_MS).toISOString()}`
     );
@@ -480,7 +624,9 @@ describe('runBreakGlass: enrol-admin', () => {
 
   it('grants on every realm with --every-realm in the operator realm, and records null', async () => {
     const log: string[] = [];
-    const { deps: enrolment, appendAdminAudit } = enrolmentFakes(log, { operator: true });
+    const { deps: enrolment, appendAdminAudit } = enrolmentFakes(log, {
+      operator: true,
+    });
     const deps = dependencies({ enrolment: () => enrolment });
     const every = parsed([
       'enrol-admin',
@@ -506,9 +652,9 @@ describe('runBreakGlass: enrol-admin', () => {
       expect.objectContaining({ targetRealmId: null }),
       TX
     );
-    expect(deps.out.mock.calls.map(([line]) => line as string).join('\n')).toContain(
-      'on every realm'
-    );
+    expect(
+      deps.out.mock.calls.map(([line]) => line as string).join('\n')
+    ).toContain('on every realm');
   });
 
   it('refuses --every-realm outside the operator realm, with nothing written', async () => {
@@ -527,7 +673,9 @@ describe('runBreakGlass: enrol-admin', () => {
     expect(await runBreakGlass(every, deps)).toBe(BREAK_GLASS_EXIT.failed);
     expect(log).toEqual([]);
     expect(appendAdminAudit).not.toHaveBeenCalled();
-    expect(deps.err.mock.calls.map(([line]) => line as string).join('\n')).toContain(
+    expect(
+      deps.err.mock.calls.map(([line]) => line as string).join('\n')
+    ).toContain(
       "the realm 'acme' is not the operator realm: only an operator-realm admin holds a grant on every realm"
     );
   });
@@ -541,66 +689,89 @@ describe('runBreakGlass: enrol-admin', () => {
       const { deps: enrolment } = enrolmentFakes(log, overrides);
       const deps = dependencies({ enrolment: () => enrolment });
 
-      expect(await runBreakGlass(command(), deps)).toBe(BREAK_GLASS_EXIT.failed);
+      expect(await runBreakGlass(command(), deps)).toBe(
+        BREAK_GLASS_EXIT.failed
+      );
       expect(log).not.toContain('account+enrolment:true');
       expect(log).not.toContain('grant:true');
       expect(log.at(-1)).toBe('rollback');
       expect(deps.out).not.toHaveBeenCalled();
-      expect(deps.err).toHaveBeenCalledWith(expect.stringMatching(/Nothing was changed\.$/));
+      expect(deps.err).toHaveBeenCalledWith(
+        expect.stringMatching(/Nothing was changed\.$/)
+      );
     });
   }
 
   for (const [what, realm] of [
     ['an unknown realm', undefined],
-    ['a disabled realm', { id: REALM_ID, name: 'acme', enabled: false, issuer: ISSUER }],
-    ['a realm with no issuer', { id: REALM_ID, name: 'acme', enabled: true, issuer: null }],
+    [
+      'a disabled realm',
+      { id: REALM_ID, name: 'acme', enabled: false, issuer: ISSUER },
+    ],
+    [
+      'a realm with no issuer',
+      { id: REALM_ID, name: 'acme', enabled: true, issuer: null },
+    ],
   ] as const) {
     it(`refuses ${what} before it writes anything`, async () => {
       const log: string[] = [];
       const { deps: enrolment } = enrolmentFakes(log, { realm });
       const deps = dependencies({ enrolment: () => enrolment });
 
-      expect(await runBreakGlass(command(), deps)).toBe(BREAK_GLASS_EXIT.failed);
+      expect(await runBreakGlass(command(), deps)).toBe(
+        BREAK_GLASS_EXIT.failed
+      );
       expect(log).toEqual([]);
-      expect(deps.err).toHaveBeenCalledWith(expect.stringMatching(/^break-glass enrol-admin: /));
+      expect(deps.err).toHaveBeenCalledWith(
+        expect.stringMatching(/^break-glass enrol-admin: /)
+      );
     });
   }
 });
 
 describe('runBreakGlass: retire-key', () => {
-  const command = () => parsed(['retire-key', '--realm', 'acme', '--kid', KID, '--confirm']);
+  const command = () =>
+    parsed(['retire-key', '--realm', 'acme', '--kid', KID, '--confirm']);
 
   function retireFakes(log: string[], appendFails = false) {
-    const appendAdminAudit = vi.fn<(tx: unknown, entry: unknown) => Promise<never>>(async (tx) => {
+    const appendAdminAudit = vi.fn<
+      (tx: unknown, entry: unknown) => Promise<never>
+    >(async (tx) => {
       log.push(`audit:${tx === TX}`);
       if (appendFails) throw new Error('audit log down');
       return {} as never;
     });
-    const emit = vi.fn<(tx: unknown, event: unknown) => Promise<string>>(async (tx) => {
-      log.push(`event:${tx === TX}`);
-      return 'event-id';
-    });
-    const retireKeyNow = vi.fn<KeysRetireDependencies['retireKeyNow']>(async (input) => {
-      // As the key library does: the approval is consumed in the
-      // transaction, before the first change.
-      await input.approval.consume(DIGEST, TX as never);
-      log.push('retired');
-      return {
-        record: {
-          realmId: REALM_ID,
-          kid: KID,
-          actor: { kind: 'break_glass', operatingSystemUser: 'ops' },
-          approvalId: 'approval-1',
-          operationDigest: DIGEST,
-          retired: [{ kid: KID, algorithm: 'EdDSA', previousStatus: 'active' }],
-          replacements: [{ kid: 'kid-2', algorithm: 'EdDSA' }],
-          signedSince: null,
-          purpose: 'token_signing',
-        },
-        families: { families: 0, tokens: 0 },
-        sessions: { ended: 0, batches: 0 },
-      } as never;
-    });
+    const emit = vi.fn<(tx: unknown, event: unknown) => Promise<string>>(
+      async (tx) => {
+        log.push(`event:${tx === TX}`);
+        return 'event-id';
+      }
+    );
+    const retireKeyNow = vi.fn<KeysRetireDependencies['retireKeyNow']>(
+      async (input) => {
+        // As the key library does: the approval is consumed in the
+        // transaction, before the first change.
+        await input.approval.consume(DIGEST, TX as never);
+        log.push('retired');
+        return {
+          record: {
+            realmId: REALM_ID,
+            kid: KID,
+            actor: { kind: 'break_glass', operatingSystemUser: 'ops' },
+            approvalId: 'approval-1',
+            operationDigest: DIGEST,
+            retired: [
+              { kid: KID, algorithm: 'EdDSA', previousStatus: 'active' },
+            ],
+            replacements: [{ kid: 'kid-2', algorithm: 'EdDSA' }],
+            signedSince: null,
+            purpose: 'token_signing',
+          },
+          families: { families: 0, tokens: 0 },
+          sessions: { ended: 0, batches: 0 },
+        } as never;
+      }
+    );
     const keysRetire: KeysRetireDependencies = {
       realmIdOf: async (name) => (name === 'acme' ? REALM_ID : undefined),
       retireKeyNow,
@@ -616,18 +787,27 @@ describe('runBreakGlass: retire-key', () => {
 
   it('runs the emergency retirement, its record written when the approval is consumed, before the change', async () => {
     const log: string[] = [];
-    const { appendAdminAudit, emit, keysRetire, retireKeyNow } = retireFakes(log);
+    const { appendAdminAudit, emit, keysRetire, retireKeyNow } =
+      retireFakes(log);
     const deps = dependencies({
-      records: () => ({ adminAuditLog: { appendAdminAudit }, events: { emit } }),
+      records: () => ({
+        adminAuditLog: { appendAdminAudit },
+        events: { emit },
+      }),
       keysRetire: () => keysRetire,
     });
 
     expect(await runBreakGlass(command(), deps)).toBe(BREAK_GLASS_EXIT.done);
     expect(deps.out).toHaveBeenCalledWith(
-      expect.stringMatching(/^break-glass retire-key, run run-1 by ops on db-host-1: /)
+      expect.stringMatching(
+        /^break-glass retire-key, run run-1 by ops on db-host-1: /
+      )
     );
     expect(retireKeyNow).toHaveBeenCalledTimes(1);
-    expect(retireKeyNow.mock.calls[0]?.[0]).toMatchObject({ realmId: REALM_ID, kid: KID });
+    expect(retireKeyNow.mock.calls[0]?.[0]).toMatchObject({
+      realmId: REALM_ID,
+      kid: KID,
+    });
     expect(log).toEqual(['audit:true', 'event:true', 'retired']);
     expect(appendAdminAudit.mock.calls[0]?.[1]).toMatchObject({
       realmId: REALM_ID,
@@ -645,30 +825,50 @@ describe('runBreakGlass: retire-key', () => {
         },
       },
     });
-    expect(emit.mock.calls[0]?.[1]).toMatchObject({ data: { command: 'retire-key' } });
+    expect(emit.mock.calls[0]?.[1]).toMatchObject({
+      data: { command: 'retire-key' },
+    });
   });
 
   it('hands the retirement a kid that starts with `-` as the kid', async () => {
-    const { appendAdminAudit, emit, keysRetire, retireKeyNow } = retireFakes([]);
+    const { appendAdminAudit, emit, keysRetire, retireKeyNow } = retireFakes(
+      []
+    );
     const deps = dependencies({
-      records: () => ({ adminAuditLog: { appendAdminAudit }, events: { emit } }),
+      records: () => ({
+        adminAuditLog: { appendAdminAudit },
+        events: { emit },
+      }),
       keysRetire: () => keysRetire,
     });
 
     expect(
       await runBreakGlass(
-        parsed(['retire-key', '--realm', 'acme', '--kid', '-Ab_c-1', '--confirm']),
+        parsed([
+          'retire-key',
+          '--realm',
+          'acme',
+          '--kid',
+          '-Ab_c-1',
+          '--confirm',
+        ]),
         deps
       )
     ).toBe(BREAK_GLASS_EXIT.done);
-    expect(retireKeyNow.mock.calls[0]?.[0]).toMatchObject({ realmId: REALM_ID, kid: '-Ab_c-1' });
+    expect(retireKeyNow.mock.calls[0]?.[0]).toMatchObject({
+      realmId: REALM_ID,
+      kid: '-Ab_c-1',
+    });
   });
 
   it('changes nothing when its record cannot be written', async () => {
     const log: string[] = [];
     const { appendAdminAudit, emit, keysRetire } = retireFakes(log, true);
     const deps = dependencies({
-      records: () => ({ adminAuditLog: { appendAdminAudit }, events: { emit } }),
+      records: () => ({
+        adminAuditLog: { appendAdminAudit },
+        events: { emit },
+      }),
       keysRetire: () => keysRetire,
     });
 
@@ -685,18 +885,32 @@ describe('runBreakGlassProcess', () => {
 
   it('prints the usage for help, and exits 2 on a usage error, before it reads anything', async () => {
     const help = io();
-    expect(await runBreakGlassProcess(['--help'], {}, help)).toBe(BREAK_GLASS_EXIT.done);
-    expect(help.out).toHaveBeenCalledWith(expect.stringMatching(/^Usage: break-glass enrol-admin/));
+    expect(await runBreakGlassProcess(['--help'], {}, help)).toBe(
+      BREAK_GLASS_EXIT.done
+    );
+    expect(help.out).toHaveBeenCalledWith(
+      expect.stringMatching(/^Usage: break-glass enrol-admin/)
+    );
 
     const usage = io();
     expect(
-      await runBreakGlassProcess(['set-password', '--realm', 'acme'], { DATABASE_URL: 'x' }, usage)
+      await runBreakGlassProcess(
+        ['set-password', '--realm', 'acme'],
+        { DATABASE_URL: 'x' },
+        usage
+      )
     ).toBe(BREAK_GLASS_EXIT.usage);
-    expect(usage.err).toHaveBeenCalledWith(expect.stringContaining('is not a break-glass command'));
+    expect(usage.err).toHaveBeenCalledWith(
+      expect.stringContaining('is not a break-glass command')
+    );
   });
 
   it('refuses enrol-admin as an Nx task, which keeps the printed token on disk', async () => {
-    for (const variable of ['NX_TASK_TARGET_PROJECT', 'NX_TASK_TARGET_TARGET', 'NX_TASK_HASH']) {
+    for (const variable of [
+      'NX_TASK_TARGET_PROJECT',
+      'NX_TASK_TARGET_TARGET',
+      'NX_TASK_HASH',
+    ]) {
       const written = io();
       expect(
         await runBreakGlassProcess(
@@ -706,7 +920,9 @@ describe('runBreakGlassProcess', () => {
         )
       ).toBe(BREAK_GLASS_EXIT.usage);
       expect(written.err).toHaveBeenCalledWith(
-        expect.stringMatching(/^break-glass: enrol-admin prints a live enrolment token/)
+        expect.stringMatching(
+          /^break-glass: enrol-admin prints a live enrolment token/
+        )
       );
     }
     // retire-key prints no secret: it goes on, here to the missing DATABASE_URL.

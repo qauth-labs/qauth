@@ -69,7 +69,8 @@ export const firstPartyPolicySchema = z.strictObject({
   email_code_after_password: z
     .boolean()
     .refine((asked) => !asked, {
-      message: 'email_code_after_password is not available yet: only false is accepted',
+      message:
+        'email_code_after_password is not available yet: only false is accepted',
     })
     .default(false),
   pkce_required: z.boolean().default(true),
@@ -120,14 +121,20 @@ export function resolveFirstPartyProfile(
   if (profile === null || !isFirstPartyProfile(profile)) return null;
 
   if (client.tokenEndpointAuthMethod !== 'private_key_jwt') return null;
-  if (client.developerId !== null || client.isAgent || client.dynamicRegisteredAt !== null) {
+  if (
+    client.developerId !== null ||
+    client.isAgent ||
+    client.dynamicRegisteredAt !== null
+  ) {
     return null;
   }
   const registrationType = client.metadata?.['registrationType'];
-  if (registrationType === 'dynamic' || registrationType === 'cimd') return null;
+  if (registrationType === 'dynamic' || registrationType === 'cimd')
+    return null;
 
   if (profile === 'web_redirect') {
-    return client.firstPartyPolicy === null || client.firstPartyPolicy === undefined
+    return client.firstPartyPolicy === null ||
+      client.firstPartyPolicy === undefined
       ? { profile }
       : null;
   }

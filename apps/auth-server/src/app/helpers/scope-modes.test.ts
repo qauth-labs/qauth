@@ -81,43 +81,68 @@ describe('isModeWithinCap — cap ordering (ReadOnly ⊂ Admin ⊂ Exec)', () =>
 
 describe('findExceedingAgentScopes — deny-by-default enforcement', () => {
   it('a verified agent within its cap has no exceeding scopes', () => {
-    expect(findExceedingAgentScopes(['agent:readonly'], true, 'admin')).toEqual([]);
-    expect(findExceedingAgentScopes(['agent:admin'], true, 'admin')).toEqual([]);
+    expect(findExceedingAgentScopes(['agent:readonly'], true, 'admin')).toEqual(
+      []
+    );
+    expect(findExceedingAgentScopes(['agent:admin'], true, 'admin')).toEqual(
+      []
+    );
     // Exec cap permits all three (ReadOnly ⊂ Admin ⊂ Exec)
     expect(
-      findExceedingAgentScopes(['agent:readonly', 'agent:admin', 'agent:exec'], true, 'exec')
+      findExceedingAgentScopes(
+        ['agent:readonly', 'agent:admin', 'agent:exec'],
+        true,
+        'exec'
+      )
     ).toEqual([]);
   });
 
   it('a capped agent cannot exceed its mode', () => {
-    expect(findExceedingAgentScopes(['agent:exec'], true, 'readonly')).toEqual(['agent:exec']);
-    expect(findExceedingAgentScopes(['agent:admin'], true, 'readonly')).toEqual(['agent:admin']);
-    expect(findExceedingAgentScopes(['agent:exec'], true, 'admin')).toEqual(['agent:exec']);
+    expect(findExceedingAgentScopes(['agent:exec'], true, 'readonly')).toEqual([
+      'agent:exec',
+    ]);
+    expect(findExceedingAgentScopes(['agent:admin'], true, 'readonly')).toEqual(
+      ['agent:admin']
+    );
+    expect(findExceedingAgentScopes(['agent:exec'], true, 'admin')).toEqual([
+      'agent:exec',
+    ]);
   });
 
   it('a non-agent client can hold NO agent-mode scope, even with a cap (untrusted is_agent)', () => {
     // is_agent omitted/false ⇒ not an agent ⇒ every agent:* scope is rejected
     // regardless of the cap value.
-    expect(findExceedingAgentScopes(['agent:readonly'], false, 'exec')).toEqual(['agent:readonly']);
-    expect(findExceedingAgentScopes(['agent:admin'], false, 'admin')).toEqual(['agent:admin']);
+    expect(findExceedingAgentScopes(['agent:readonly'], false, 'exec')).toEqual(
+      ['agent:readonly']
+    );
+    expect(findExceedingAgentScopes(['agent:admin'], false, 'admin')).toEqual([
+      'agent:admin',
+    ]);
   });
 
   it('an agent with no cap (null) can hold NO agent-mode scope (default-deny)', () => {
-    expect(findExceedingAgentScopes(['agent:readonly'], true, null)).toEqual(['agent:readonly']);
-    expect(findExceedingAgentScopes(['agent:exec'], true, null)).toEqual(['agent:exec']);
+    expect(findExceedingAgentScopes(['agent:readonly'], true, null)).toEqual([
+      'agent:readonly',
+    ]);
+    expect(findExceedingAgentScopes(['agent:exec'], true, null)).toEqual([
+      'agent:exec',
+    ]);
   });
 
   it('ignores non-reserved scopes — they are left to the ordinary allowlist', () => {
     expect(
-      findExceedingAgentScopes(['read:foo', 'email', 'agent:other'], true, 'readonly')
+      findExceedingAgentScopes(
+        ['read:foo', 'email', 'agent:other'],
+        true,
+        'readonly'
+      )
     ).toEqual([]);
   });
 
   it('reports every exceeding scope in the request', () => {
-    expect(findExceedingAgentScopes(['agent:admin', 'agent:exec'], true, 'readonly')).toEqual([
-      'agent:admin',
-      'agent:exec',
-    ]);
+    expect(
+      findExceedingAgentScopes(['agent:admin', 'agent:exec'], true, 'readonly')
+    ).toEqual(['agent:admin', 'agent:exec']);
   });
 });
 
@@ -128,13 +153,19 @@ describe('highestAgentModeInScopes — audit attribution (ADR-007 §2, #186)', (
   });
 
   it('returns the single mode present', () => {
-    expect(highestAgentModeInScopes(['read:foo', 'agent:readonly'])).toBe('readonly');
+    expect(highestAgentModeInScopes(['read:foo', 'agent:readonly'])).toBe(
+      'readonly'
+    );
     expect(highestAgentModeInScopes(['agent:admin'])).toBe('admin');
   });
 
   it('returns the HIGHEST mode when several are present', () => {
-    expect(highestAgentModeInScopes(['agent:readonly', 'agent:exec', 'agent:admin'])).toBe('exec');
-    expect(highestAgentModeInScopes(['agent:readonly', 'agent:admin'])).toBe('admin');
+    expect(
+      highestAgentModeInScopes(['agent:readonly', 'agent:exec', 'agent:admin'])
+    ).toBe('exec');
+    expect(highestAgentModeInScopes(['agent:readonly', 'agent:admin'])).toBe(
+      'admin'
+    );
   });
 
   it('ignores non-reserved agent:* scopes', () => {

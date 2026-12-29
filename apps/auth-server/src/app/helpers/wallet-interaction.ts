@@ -1,4 +1,7 @@
-import type { RoundResult, WalletProof } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import type {
+  RoundResult,
+  WalletProof,
+} from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import type { WalletStatus } from '@qauth-labs/shared-interaction-contract';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
@@ -45,7 +48,10 @@ import {
 } from './wallet-login-flow';
 import { resolveWalletLoginCapabilityIn } from './wallet-login-request';
 import type { PresentedWalletLink } from './wallet-presentation';
-import { advanceWalletSignInFlow, type WalletSignInOutcome } from './wallet-sign-in-flow';
+import {
+  advanceWalletSignInFlow,
+  type WalletSignInOutcome,
+} from './wallet-sign-in-flow';
 import {
   shownWalletFlow,
   SIGN_IN_STEP,
@@ -94,7 +100,10 @@ import {
  */
 
 /** The interactions a wallet step can be part of. */
-type WalletState = Extract<InteractionState, { readonly purpose: 'authorization' | 'account' }>;
+type WalletState = Extract<
+  InteractionState,
+  { readonly purpose: 'authorization' | 'account' }
+>;
 
 /** Whether `state` is one a wallet step can be part of. */
 function takesWallet(state: InteractionState): state is WalletState {
@@ -106,8 +115,12 @@ function takesWallet(state: InteractionState): state is WalletState {
  * wallet step or beside one, or the wallet offered beside a sign-in's first
  * step. `undefined` for every other answer.
  */
-export function walletStateFor(state: InteractionState, type: unknown): WalletState | undefined {
-  return takesWallet(state) && (WALLET_STEPS.includes(state.step.name) || type === WALLET_STEP)
+export function walletStateFor(
+  state: InteractionState,
+  type: unknown
+): WalletState | undefined {
+  return takesWallet(state) &&
+    (WALLET_STEPS.includes(state.step.name) || type === WALLET_STEP)
     ? state
     : undefined;
 }
@@ -152,13 +165,15 @@ function completedDecision(
   receivedAt: number,
   identifier: string
 ): InteractionDecision {
-  if (round.kind === 'redirect') return atStep(walletResultStep('sign_in', 'unavailable'));
+  if (round.kind === 'redirect')
+    return atStep(walletResultStep('sign_in', 'unavailable'));
   if (round.kind === 'refused' && round.reason === 'transaction_ended') {
     return atStep(walletResultStep('sign_in', 'rejected'));
   }
   const decision = decisionOf(reply, round, receivedAt);
   // An account with no address of its own is shown by the asserted one.
-  return decision.kind === 'authenticated' && decision.signIn.identifier === undefined
+  return decision.kind === 'authenticated' &&
+    decision.signIn.identifier === undefined
     ? { ...decision, signIn: { ...decision.signIn, identifier } }
     : decision;
 }
@@ -197,7 +212,8 @@ export async function decideWalletAnswer(
   answer: WalletAnswer
 ): Promise<InteractionDecision> {
   const { state, type, given } = answer;
-  if (type !== WALLET_PRESENTATION_STEP) await leavePresentation(fastify, state);
+  if (type !== WALLET_PRESENTATION_STEP)
+    await leavePresentation(fastify, state);
   switch (type) {
     case SIGN_IN_STEP:
       return answer.restart();
@@ -205,15 +221,22 @@ export async function decideWalletAnswer(
       // With neither member the answer is the path marker to the step (#620).
       return given['device'] === undefined
         ? atStep(walletStep())
-        : startPresentation(fastify, request, reply, 'sign_in', signInClientOf(state), {
-            mode: 'login',
-            interactionId: answer.interactionId,
-            // ADR-009 §1 stores it in `user_credentials.external_sub`, the
-            // column the password provider fills with a normalized email, so
-            // it is normalized the same way.
-            assertedIdentifier: normalizeEmail(String(given['login_hint'])),
-            sameDevice: given['device'] === 'this',
-          });
+        : startPresentation(
+            fastify,
+            request,
+            reply,
+            'sign_in',
+            signInClientOf(state),
+            {
+              mode: 'login',
+              interactionId: answer.interactionId,
+              // ADR-009 §1 stores it in `user_credentials.external_sub`, the
+              // column the password provider fills with a normalized email, so
+              // it is normalized the same way.
+              assertedIdentifier: normalizeEmail(String(given['login_hint'])),
+              sameDevice: given['device'] === 'this',
+            }
+          );
     case WALLET_LINK_STEP: {
       if (given['device'] === undefined) return atStep(walletLinkStep());
       const linkUserId = await linkingUser(fastify, request, reply, state);
@@ -235,7 +258,9 @@ export async function decideWalletAnswer(
       return afterResult(answer);
     default:
       // The step grammar let the answer through, so it names a step above.
-      throw new Error('an answer beside a wallet step that no wallet step offers');
+      throw new Error(
+        'an answer beside a wallet step that no wallet step offers'
+      );
   }
 }
 
@@ -245,7 +270,10 @@ function atStep(step: InteractionStep): InteractionDecision {
 }
 
 /** End the presentation `state` shows, when the person leaves it for another step. */
-async function leavePresentation(fastify: FastifyInstance, state: WalletState): Promise<void> {
+async function leavePresentation(
+  fastify: FastifyInstance,
+  state: WalletState
+): Promise<void> {
   if (state.walletFlow === undefined) return;
   const { handle } = state.walletFlow;
   const flow = await readWalletLoginFlow(fastify, handle);
@@ -267,10 +295,21 @@ async function startPresentation(
   clientId: string | undefined,
   start: WalletFlowStart
 ): Promise<InteractionDecision> {
-  const capability = await resolveWalletLoginCapabilityIn(fastify, requestRealm(request), clientId);
-  if (capability === undefined) return atStep(walletResultStep(purpose, 'unavailable'));
+  const capability = await resolveWalletLoginCapabilityIn(
+    fastify,
+    requestRealm(request),
+    clientId
+  );
+  if (capability === undefined)
+    return atStep(walletResultStep(purpose, 'unavailable'));
   try {
-    const started = await startWalletFlow(fastify, request, reply, capability, start);
+    const started = await startWalletFlow(
+      fastify,
+      request,
+      reply,
+      capability,
+      start
+    );
     return {
       kind: 'step',
       step: walletPresentationStep(purpose, started),
@@ -299,11 +338,17 @@ async function linkingUserOf(
 ): Promise<string | undefined> {
   const { userId } = state.transaction;
   const session = await resolveBrowserSession(fastify, request, reply);
-  if (purposeOf(state) !== 'link' || session === null || session.userId !== userId) {
+  if (
+    purposeOf(state) !== 'link' ||
+    session === null ||
+    session.userId !== userId
+  ) {
     return undefined;
   }
   const { id: realmId } = requestRealm(request);
-  return (await sessionProvesStrongestFactor(fastify, realmId, session)) ? userId : undefined;
+  return (await sessionProvesStrongestFactor(fastify, realmId, session))
+    ? userId
+    : undefined;
 }
 
 /**
@@ -312,7 +357,9 @@ async function linkingUserOf(
  *
  * @throws {InteractionExpiredError}
  */
-async function linkingUser(...link: Parameters<typeof linkingUserOf>): Promise<string> {
+async function linkingUser(
+  ...link: Parameters<typeof linkingUserOf>
+): Promise<string> {
   const userId = await linkingUserOf(...link);
   if (userId === undefined) throw new InteractionExpiredError();
   return userId;
@@ -333,17 +380,32 @@ async function checkPresentation(
     step: state.step,
     ...(state.walletFlow === undefined ? {} : { walletFlow: state.walletFlow }),
   };
-  const moved = await advancePresentation(fastify, request, reply, answer, 'poll');
+  const moved = await advancePresentation(
+    fastify,
+    request,
+    reply,
+    answer,
+    'poll'
+  );
   // A poll never gets as far as the question: only the return leg asks it.
   if (moved.kind === 'pending' || moved.kind === 'confirm') return again;
-  if (moved.kind === 'ended') return atStep(walletResultStep(purposeOf(state), moved.outcome));
+  if (moved.kind === 'ended')
+    return atStep(walletResultStep(purposeOf(state), moved.outcome));
   // A wallet on another device proved the account: the answer that found it
   // completes the sign-in, and the interaction with it, once the engine owes
   // nothing more.
   const { proof, identifier } = moved;
-  const decision = completedDecision(reply, await answer.complete(proof), receivedAt, identifier);
+  const decision = completedDecision(
+    reply,
+    await answer.complete(proof),
+    receivedAt,
+    identifier
+  );
   if (decision.kind === 'authenticated') {
-    answer.answered.signedIn({ method: 'wallet', verifierProfile: proof.verifierProfile });
+    answer.answered.signedIn({
+      method: 'wallet',
+      verifierProfile: proof.verifierProfile,
+    });
   }
   return decision;
 }
@@ -351,7 +413,10 @@ async function checkPresentation(
 /** What advancing a presentation came to. */
 type Advanced =
   | { readonly kind: 'pending' }
-  | { readonly kind: 'ended'; readonly outcome: Exclude<WalletResult, 'signed_in'> }
+  | {
+      readonly kind: 'ended';
+      readonly outcome: Exclude<WalletResult, 'signed_in'>;
+    }
   | {
       readonly kind: 'confirm';
       readonly token: string;
@@ -376,7 +441,8 @@ async function advancePresentation(
 ): Promise<Advanced> {
   const { state, interactionId } = held;
   // A presentation step with no presentation is a record no server writes.
-  if (state.walletFlow === undefined) return { kind: 'ended', outcome: 'expired' };
+  if (state.walletFlow === undefined)
+    return { kind: 'ended', outcome: 'expired' };
   const { handle } = state.walletFlow;
   if (purposeOf(state) === 'link') {
     const userId = await linkingUserOf(fastify, request, reply, state);
@@ -404,7 +470,8 @@ async function advancePresentation(
     via
   );
   if (outcome.status === 'pending') return { kind: 'pending' };
-  if (outcome.status !== 'authenticated') return { kind: 'ended', outcome: outcome.status };
+  if (outcome.status !== 'authenticated')
+    return { kind: 'ended', outcome: outcome.status };
   const { proof, identifier } = outcome;
   return { kind: 'authenticated', proof, identifier };
 }
@@ -413,7 +480,11 @@ async function advancePresentation(
 function linkOutcome(outcome: WalletLinkFlowOutcome): Advanced {
   if (outcome.status === 'pending') return { kind: 'pending' };
   if (outcome.status === 'confirm') {
-    return { kind: 'confirm', token: outcome.token, presented: outcome.presented };
+    return {
+      kind: 'confirm',
+      token: outcome.token,
+      presented: outcome.presented,
+    };
   }
   if (outcome.status === 'linked') {
     return { kind: 'ended', outcome: outcome.rebound ? 'rebound' : 'linked' };
@@ -430,9 +501,12 @@ async function afterResult(answer: WalletAnswer): Promise<InteractionDecision> {
   const { state, answered } = answer;
   const outcome = state.step.params['outcome'] as WalletResult;
   if (outcome === 'rejected' || outcome === 'expired') {
-    return atStep(purposeOf(state) === 'link' ? walletLinkStep() : walletStep());
+    return atStep(
+      purposeOf(state) === 'link' ? walletLinkStep() : walletStep()
+    );
   }
-  if (purposeOf(state) === 'sign_in' && outcome !== 'signed_in') return answer.restart();
+  if (purposeOf(state) === 'sign_in' && outcome !== 'signed_in')
+    return answer.restart();
   // Signed in on the return leg, which recorded it, or a link that is over.
   answered.concluded(purposeOf(state));
   return { kind: 'finished' };
@@ -458,8 +532,14 @@ export async function readWalletStatus(
   if (held.step.name !== WALLET_PRESENTATION_STEP) return 'moved';
   const flow = await shownWalletFlow(fastify, held);
   if (flow === null) return 'ready';
-  const signal = await readWalletPresentationSignalRecord(fastify, flow.stateHash);
-  if (signal === null || decideSignalGate(signal, flow, 'poll').verdict === 'pending') {
+  const signal = await readWalletPresentationSignalRecord(
+    fastify,
+    flow.stateHash
+  );
+  if (
+    signal === null ||
+    decideSignalGate(signal, flow, 'poll').verdict === 'pending'
+  ) {
     return 'pending';
   }
   return 'ready';
@@ -480,7 +560,9 @@ export async function readWalletQrCode(
   const held = await readBoundInteraction(request, id);
   if (held.step.name !== WALLET_PRESENTATION_STEP) return undefined;
   const flow =
-    held.step.params['device'] === 'other' ? await shownWalletFlow(request.server, held) : null;
+    held.step.params['device'] === 'other'
+      ? await shownWalletFlow(request.server, held)
+      : null;
   const code = flow === null ? undefined : walletQrCode(flow.invocationUri);
   if (code === undefined) {
     throw new AlreadyShownError('The current step shows no QR code.');
@@ -493,7 +575,9 @@ export type WalletReturn =
   /** The browser is signed in; the tab that started the interaction goes on. */
   | {
       readonly kind: 'signed_in';
-      readonly transaction: InteractionTransaction & { readonly userId: string };
+      readonly transaction: InteractionTransaction & {
+        readonly userId: string;
+      };
       readonly clientId: string | null;
       readonly verifierProfile: string;
     }
@@ -571,10 +655,13 @@ export async function settleWalletReturn(
 ): Promise<WalletReturn> {
   const { handle, flow } = returning;
   const { interactionId } = flow;
-  if (interactionId === undefined) return refuseReturn(fastify, request, flow, 'no interaction');
+  if (interactionId === undefined)
+    return refuseReturn(fastify, request, flow, 'no interaction');
   // What the state machine said, for the page: written by `decide`, below.
   const settled: { return: WalletReturn } = { return: { kind: 'refused' } };
-  const decide = async (state: InteractionState): Promise<InteractionDecision> => {
+  const decide = async (
+    state: InteractionState
+  ): Promise<InteractionDecision> => {
     if (
       !takesWallet(state) ||
       state.step.name !== WALLET_PRESENTATION_STEP ||
@@ -604,7 +691,12 @@ export async function settleWalletReturn(
       return atStep(walletResultStep(purpose, moved.outcome));
     }
     const { proof, identifier } = moved;
-    const decision = completedDecision(reply, await complete(state, proof), receivedAt, identifier);
+    const decision = completedDecision(
+      reply,
+      await complete(state, proof),
+      receivedAt,
+      identifier
+    );
     if (decision.kind !== 'authenticated') {
       settled.return = {
         kind:
@@ -635,8 +727,12 @@ export async function settleWalletReturn(
       );
       if (result.kind === 'step') {
         const { signedIn } = result;
-        return settled.return.kind === 'signed_in' && signedIn?.userId !== undefined
-          ? { ...settled.return, transaction: { ...signedIn, userId: signedIn.userId } }
+        return settled.return.kind === 'signed_in' &&
+          signedIn?.userId !== undefined
+          ? {
+              ...settled.return,
+              transaction: { ...signedIn, userId: signedIn.userId },
+            }
           : settled.return;
       }
       // Every step a return leg decides is followed by another.
@@ -647,7 +743,12 @@ export async function settleWalletReturn(
   } catch (error) {
     if (error instanceof LinkConfirmationAsked) return error.asked;
     if (!(error instanceof InteractionExpiredError)) throw error;
-    return refuseReturn(fastify, request, flow, 'not this browser’s interaction any more');
+    return refuseReturn(
+      fastify,
+      request,
+      flow,
+      'not this browser’s interaction any more'
+    );
   }
   return refuseReturn(fastify, request, flow, 'the interaction stayed busy');
 }
@@ -660,6 +761,9 @@ async function refuseReturn(
   why: string
 ): Promise<WalletReturn> {
   await discardWalletPresentation(fastify, flow.stateHash);
-  fastify.log.warn({ ip: request.ip, why }, 'same-device return could not finish its interaction');
+  fastify.log.warn(
+    { ip: request.ip, why },
+    'same-device return could not finish its interaction'
+  );
   return { kind: 'refused' };
 }

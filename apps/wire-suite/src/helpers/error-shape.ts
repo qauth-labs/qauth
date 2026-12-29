@@ -17,7 +17,8 @@ import { expect } from 'vitest';
  */
 
 /** Where QAuth documents its problem types; every `type` starts with it. */
-export const PROBLEM_TYPE_BASE = 'https://docs.qauth.dev/reference/problem-types/#';
+export const PROBLEM_TYPE_BASE =
+  'https://docs.qauth.dev/reference/problem-types/#';
 
 /** RFC 9457 §3: `application/problem+json`, with or without parameters. */
 export const PROBLEM_CONTENT_TYPE = /^application\/problem\+json\s*(?:;|$)/i;
@@ -26,7 +27,13 @@ export const PROBLEM_CONTENT_TYPE = /^application\/problem\+json\s*(?:;|$)/i;
 const JSON_CONTENT_TYPE = /^application\/json\s*(?:;|$)/i;
 
 /** The members of the pre-#513 envelope; a problem document carries none of them. */
-export const LEGACY_ERROR_MEMBERS = ['error', 'statusCode', 'message', 'details', 'feedback'];
+export const LEGACY_ERROR_MEMBERS = [
+  'error',
+  'statusCode',
+  'message',
+  'details',
+  'feedback',
+];
 
 /** The members RFC 6749 §5.2 defines for an error body, and the only ones it may carry. */
 export const OAUTH_ERROR_MEMBERS = ['error', 'error_description', 'error_uri'];
@@ -40,7 +47,10 @@ export interface Problem {
   readonly instance?: string;
   readonly code: string;
   readonly trace_id: string;
-  readonly errors?: readonly { readonly pointer: string; readonly message: string }[];
+  readonly errors?: readonly {
+    readonly pointer: string;
+    readonly message: string;
+  }[];
   readonly [member: string]: unknown;
 }
 
@@ -79,7 +89,9 @@ async function readErrorObject(
   const context = `${response.status} ${response.url}: ${text.slice(0, 500)}`;
 
   expect(response.status, context).toBe(status);
-  expect(response.headers.get('content-type') ?? '', context).toMatch(contentType);
+  expect(response.headers.get('content-type') ?? '', context).toMatch(
+    contentType
+  );
 
   let body: unknown;
   try {
@@ -117,7 +129,9 @@ export async function expectProblem(
   );
 
   expect(body['type'], context).toBeTypeOf('string');
-  expect((body['type'] as string).startsWith(PROBLEM_TYPE_BASE), context).toBe(true);
+  expect((body['type'] as string).startsWith(PROBLEM_TYPE_BASE), context).toBe(
+    true
+  );
   expect(body['title'], context).toBeTypeOf('string');
   expect(body['status'], context).toBe(expectation.status);
   expect(body['code'], context).toBeTypeOf('string');
@@ -128,7 +142,8 @@ export async function expectProblem(
     expect(body, `${member} — ${context}`).not.toHaveProperty(member);
   }
 
-  if (expectation.code !== undefined) expect(body['code'], context).toBe(expectation.code);
+  if (expectation.code !== undefined)
+    expect(body['code'], context).toBe(expectation.code);
 
   return body as Problem;
 }
@@ -144,7 +159,11 @@ export async function expectOAuthError(
   response: Response,
   expectation: OAuthErrorExpectation
 ): Promise<OAuthError> {
-  const { body, context } = await readErrorObject(response, expectation.status, JSON_CONTENT_TYPE);
+  const { body, context } = await readErrorObject(
+    response,
+    expectation.status,
+    JSON_CONTENT_TYPE
+  );
 
   expect(body['error'], context).toBeTypeOf('string');
   expect((body['error'] as string).length, context).toBeGreaterThan(0);
@@ -153,10 +172,14 @@ export async function expectOAuthError(
       expect(body[member], `${member} — ${context}`).toBeTypeOf('string');
   }
   for (const member of Object.keys(body)) {
-    expect(OAUTH_ERROR_MEMBERS, `unexpected member ${member} — ${context}`).toContain(member);
+    expect(
+      OAUTH_ERROR_MEMBERS,
+      `unexpected member ${member} — ${context}`
+    ).toContain(member);
   }
 
-  if (expectation.error !== undefined) expect(body['error'], context).toBe(expectation.error);
+  if (expectation.error !== undefined)
+    expect(body['error'], context).toBe(expectation.error);
 
   return body as unknown as OAuthError;
 }

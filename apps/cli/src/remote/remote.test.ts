@@ -1,4 +1,10 @@
-import { constants, createHash, generateKeyPairSync, type KeyObject, verify } from 'node:crypto';
+import {
+  constants,
+  createHash,
+  generateKeyPairSync,
+  type KeyObject,
+  verify,
+} from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,10 +46,16 @@ describe('the DPoP proof', () => {
   it('is signed by the run key, for the method and URL without its query, with ath and a fresh jti', () => {
     const key = DpopKey.generate();
     const proof = key.proof(
-      { method: 'POST', url: `${ADMIN_URL}/admin/v1-rc.0/realms?x=1#f`, accessToken: 'tok' },
+      {
+        method: 'POST',
+        url: `${ADMIN_URL}/admin/v1-rc.0/realms?x=1#f`,
+        accessToken: 'tok',
+      },
       NOW
     );
-    const { header, payload } = verifiedJws(proof, key.jwk as never, { dsaEncoding: 'ieee-p1363' });
+    const { header, payload } = verifiedJws(proof, key.jwk as never, {
+      dsaEncoding: 'ieee-p1363',
+    });
     expect(header).toEqual({ typ: 'dpop+jwt', alg: 'ES256', jwk: key.jwk });
     expect(header['jwk']).not.toHaveProperty('d');
     expect(payload).toMatchObject({
@@ -107,7 +119,9 @@ describe('the service account key file', () => {
           options: object
         ) => { privateKey: KeyObject; publicKey: KeyObject }
       )(type, options);
-      const path = keyFileWith(JSON.stringify(privateKey.export({ format: 'jwk' })));
+      const path = keyFileWith(
+        JSON.stringify(privateKey.export({ format: 'jwk' }))
+      );
       const key = await readServiceAccountKey(path, () => undefined);
       expect(key.alg).toBe(alg);
       const { header } = verifiedJws(
@@ -120,13 +134,22 @@ describe('the service account key file', () => {
   );
 
   it('signs RSA-PSS when the key names PS256, and takes a JWK Set of one key', async () => {
-    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+    });
     const path = keyFileWith(
-      JSON.stringify({ keys: [{ ...privateKey.export({ format: 'jwk' }), alg: 'PS256' }] })
+      JSON.stringify({
+        keys: [{ ...privateKey.export({ format: 'jwk' }), alg: 'PS256' }],
+      })
     );
     const key = await readServiceAccountKey(path, () => undefined);
     expect(key.alg).toBe('PS256');
-    const [header, payload, signature] = clientAssertion(key, CLIENT_ID, ISSUER, NOW).split('.');
+    const [header, payload, signature] = clientAssertion(
+      key,
+      CLIENT_ID,
+      ISSUER,
+      NOW
+    ).split('.');
     assert.isDefined(signature);
     expect(
       verify(
@@ -144,7 +167,11 @@ describe('the service account key file', () => {
 
   it.each([
     ['not JSON', 'd=very-secret-key-material', /is not JSON/],
-    ['a public key', JSON.stringify(serviceAccountKeyFile().publicJwk), /is a public key/],
+    [
+      'a public key',
+      JSON.stringify(serviceAccountKeyFile().publicJwk),
+      /is a public key/,
+    ],
     ['two keys', JSON.stringify({ keys: [{}, {}] }), /JWK Set with 2 keys/],
     [
       'a symmetric key',
@@ -158,16 +185,25 @@ describe('the service account key file', () => {
     ],
     [
       'a broken key',
-      JSON.stringify({ kty: 'EC', crv: 'P-256', d: 'very-secret-key-material', x: 'a', y: 'b' }),
+      JSON.stringify({
+        kty: 'EC',
+        crv: 'P-256',
+        d: 'very-secret-key-material',
+        x: 'a',
+        y: 'b',
+      }),
       /not a valid private key/,
     ],
-  ])('refuses a key file holding %s, quoting none of it', async (_name, content, message) => {
-    const path = keyFileWith(content);
-    const refused = readServiceAccountKey(path, () => undefined);
-    await expect(refused).rejects.toBeInstanceOf(CliError);
-    await expect(refused).rejects.toThrow(message);
-    await expect(refused).rejects.not.toThrow(/very-secret-key-material/);
-  });
+  ])(
+    'refuses a key file holding %s, quoting none of it',
+    async (_name, content, message) => {
+      const path = keyFileWith(content);
+      const refused = readServiceAccountKey(path, () => undefined);
+      await expect(refused).rejects.toBeInstanceOf(CliError);
+      await expect(refused).rejects.toThrow(message);
+      await expect(refused).rejects.not.toThrow(/very-secret-key-material/);
+    }
+  );
 
   it('warns when others than its owner can read the key file', async () => {
     const file = serviceAccountKeyFile();
@@ -183,16 +219,23 @@ describe('the service account key file', () => {
 });
 
 describe('the admin token', () => {
-  const realmPath = '/admin/v1-rc.0/realms/018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
+  const realmPath =
+    '/admin/v1-rc.0/realms/018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 
   it('is a client_credentials token of the service account, bound to the run key, and each call carries a proof', async () => {
     const file = serviceAccountKeyFile();
-    const server = fakeServer({ [`GET ${realmPath}`]: () => json(200, { id: 'realm' }) });
+    const server = fakeServer({
+      [`GET ${realmPath}`]: () => json(200, { id: 'realm' }),
+    });
     const { runtime } = testRuntime(server.fetch, {
       QAUTH_KEY_FILE: file.path,
       QAUTH_CLIENT_ID: CLIENT_ID,
     });
-    const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
+    const client = new AdminClient(
+      runtime,
+      remoteOptionsOf({}, runtime.env),
+      'qauth:admin:read'
+    );
     await client.json({ method: 'GET', path: realmPath }, 'reading');
     await client.json({ method: 'GET', path: realmPath }, 'reading');
 
@@ -207,20 +250,28 @@ describe('the admin token', () => {
     expect(Object.fromEntries(form)).toMatchObject({
       grant_type: 'client_credentials',
       client_id: CLIENT_ID,
-      client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+      client_assertion_type:
+        'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
       scope: 'qauth:admin:read',
       resource: ADMIN_AUDIENCE,
     });
-    verifiedJws(form.get('client_assertion') ?? '', file.publicJwk, { dsaEncoding: 'ieee-p1363' });
+    verifiedJws(form.get('client_assertion') ?? '', file.publicJwk, {
+      dsaEncoding: 'ieee-p1363',
+    });
 
     // The token request's proof and each call's are made with one key.
     const proofOf = (request: (typeof server.received)[number]) => {
       const proof = request.headers['dpop'] ?? '';
-      const jwk = JSON.parse(Buffer.from(proof.split('.')[0] ?? '', 'base64url').toString()).jwk;
+      const jwk = JSON.parse(
+        Buffer.from(proof.split('.')[0] ?? '', 'base64url').toString()
+      ).jwk;
       return { jwk, ...verifiedJws(proof, jwk, { dsaEncoding: 'ieee-p1363' }) };
     };
     const tokenProof = proofOf(token);
-    expect(tokenProof.payload).toMatchObject({ htm: 'POST', htu: `${ISSUER}/oauth/token` });
+    expect(tokenProof.payload).toMatchObject({
+      htm: 'POST',
+      htu: `${ISSUER}/oauth/token`,
+    });
     expect(tokenProof.payload).not.toHaveProperty('ath');
     for (const call of [first, second]) {
       expect(call.headers['authorization']).toBe('DPoP admin-token');
@@ -232,7 +283,9 @@ describe('the admin token', () => {
         ath: createHash('sha256').update('admin-token').digest('base64url'),
       });
     }
-    expect(proofOf(first).payload['jti']).not.toBe(proofOf(second).payload['jti']);
+    expect(proofOf(first).payload['jti']).not.toBe(
+      proofOf(second).payload['jti']
+    );
     // One token for both calls.
     expect(server.received).toHaveLength(4);
   });
@@ -242,13 +295,25 @@ describe('the admin token', () => {
     const server = fakeServer({
       [`GET ${realmPath}`]: () => json(200, {}),
       [`POST ${ISSUER}/oauth/token`]: () =>
-        json(200, { access_token: 'exchanged', token_type: 'DPoP', expires_in: 300 }),
+        json(200, {
+          access_token: 'exchanged',
+          token_type: 'DPoP',
+          expires_in: 300,
+        }),
     });
-    const io = testRuntime(server.fetch, { QAUTH_WORKLOAD_TOKEN: ' eyJ.workload.token \n' });
+    const io = testRuntime(server.fetch, {
+      QAUTH_WORKLOAD_TOKEN: ' eyJ.workload.token \n',
+    });
     const runtime = { ...io.runtime, now: () => NOW + clockStep };
-    const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
+    const client = new AdminClient(
+      runtime,
+      remoteOptionsOf({}, runtime.env),
+      'qauth:admin:read'
+    );
     await client.json({ method: 'GET', path: realmPath }, 'reading');
-    const form = Object.fromEntries(new URLSearchParams(server.received[1]?.body));
+    const form = Object.fromEntries(
+      new URLSearchParams(server.received[1]?.body)
+    );
     expect(form).toEqual({
       grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
       subject_token: 'eyJ.workload.token',
@@ -261,27 +326,34 @@ describe('the admin token', () => {
     expect(retry.headers).not.toHaveProperty('authorization');
 
     clockStep = 301_000;
-    await expect(client.json({ method: 'GET', path: realmPath }, 'reading')).rejects.toThrow(
-      /workload token is exchanged once/
-    );
-    expect(server.received.filter((request) => request.url.endsWith('/oauth/token'))).toHaveLength(
-      1
-    );
+    await expect(
+      client.json({ method: 'GET', path: realmPath }, 'reading')
+    ).rejects.toThrow(/workload token is exchanged once/);
+    expect(
+      server.received.filter((request) => request.url.endsWith('/oauth/token'))
+    ).toHaveLength(1);
   });
 
   it('renews a service account token before it expires', async () => {
     let clockStep = 0;
     const file = serviceAccountKeyFile();
     const server = fakeServer({ [`GET ${realmPath}`]: () => json(200, {}) });
-    const io = testRuntime(server.fetch, { QAUTH_KEY_FILE: file.path, QAUTH_CLIENT_ID: CLIENT_ID });
+    const io = testRuntime(server.fetch, {
+      QAUTH_KEY_FILE: file.path,
+      QAUTH_CLIENT_ID: CLIENT_ID,
+    });
     const runtime = { ...io.runtime, now: () => NOW + clockStep };
-    const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
+    const client = new AdminClient(
+      runtime,
+      remoteOptionsOf({}, runtime.env),
+      'qauth:admin:read'
+    );
     await client.json({ method: 'GET', path: realmPath }, 'reading');
     clockStep = 880_000;
     await client.json({ method: 'GET', path: realmPath }, 'reading');
-    expect(server.received.filter((request) => request.url.endsWith('/oauth/token'))).toHaveLength(
-      2
-    );
+    expect(
+      server.received.filter((request) => request.url.endsWith('/oauth/token'))
+    ).toHaveLength(2);
   });
 
   it('sends the proof again with the nonce the server asks for', async () => {
@@ -294,7 +366,8 @@ describe('the admin token', () => {
           ? new Response('{}', {
               status: 401,
               headers: {
-                'www-authenticate': 'DPoP error="use_dpop_nonce", error_description="nonce"',
+                'www-authenticate':
+                  'DPoP error="use_dpop_nonce", error_description="nonce"',
                 'dpop-nonce': 'n-1',
               },
             })
@@ -305,11 +378,18 @@ describe('the admin token', () => {
       QAUTH_KEY_FILE: file.path,
       QAUTH_CLIENT_ID: CLIENT_ID,
     });
-    const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
+    const client = new AdminClient(
+      runtime,
+      remoteOptionsOf({}, runtime.env),
+      'qauth:admin:read'
+    );
     await client.json({ method: 'GET', path: realmPath }, 'reading');
     const retried = server.received.at(-1);
     const payload = JSON.parse(
-      Buffer.from((retried?.headers['dpop'] ?? '').split('.')[1] ?? '', 'base64url').toString()
+      Buffer.from(
+        (retried?.headers['dpop'] ?? '').split('.')[1] ?? '',
+        'base64url'
+      ).toString()
     );
     expect(payload.nonce).toBe('n-1');
   });
@@ -322,7 +402,11 @@ describe('the admin token', () => {
         calls += 1;
         return calls === 1
           ? json(400, { error: 'use_dpop_nonce' }, { 'dpop-nonce': 'n-token' })
-          : json(200, { access_token: 'admin-token', token_type: 'DPoP', expires_in: 900 });
+          : json(200, {
+              access_token: 'admin-token',
+              token_type: 'DPoP',
+              expires_in: 900,
+            });
       },
       [`GET ${realmPath}`]: () => json(200, {}),
     });
@@ -330,7 +414,11 @@ describe('the admin token', () => {
       QAUTH_KEY_FILE: file.path,
       QAUTH_CLIENT_ID: CLIENT_ID,
     });
-    const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
+    const client = new AdminClient(
+      runtime,
+      remoteOptionsOf({}, runtime.env),
+      'qauth:admin:read'
+    );
     await client.json({ method: 'GET', path: realmPath }, 'reading');
 
     const tokenRequests = server.received.filter(
@@ -341,12 +429,19 @@ describe('the admin token', () => {
     assert.isDefined(second);
     expect(tokenRequests).toHaveLength(2);
     const jtiOf = (request: (typeof tokenRequests)[number]) =>
-      verifiedJws(new URLSearchParams(request.body).get('client_assertion') ?? '', file.publicJwk, {
-        dsaEncoding: 'ieee-p1363',
-      }).payload['jti'];
+      verifiedJws(
+        new URLSearchParams(request.body).get('client_assertion') ?? '',
+        file.publicJwk,
+        {
+          dsaEncoding: 'ieee-p1363',
+        }
+      ).payload['jti'];
     expect(jtiOf(second)).not.toBe(jtiOf(first));
     const retriedProof = JSON.parse(
-      Buffer.from((second.headers['dpop'] ?? '').split('.')[1] ?? '', 'base64url').toString()
+      Buffer.from(
+        (second.headers['dpop'] ?? '').split('.')[1] ?? '',
+        'base64url'
+      ).toString()
     );
     expect(retriedProof.nonce).toBe('n-token');
   });
@@ -354,50 +449,76 @@ describe('the admin token', () => {
   it.each([
     [
       'names another issuer',
-      { issuer: 'https://evil.example.test', token_endpoint: `${ISSUER}/oauth/token` },
+      {
+        issuer: 'https://evil.example.test',
+        token_endpoint: `${ISSUER}/oauth/token`,
+      },
       /names another issuer/,
     ],
     [
       'names a plain http token endpoint',
-      { issuer: ISSUER, token_endpoint: 'http://auth.example.test/oauth/token' },
+      {
+        issuer: ISSUER,
+        token_endpoint: 'http://auth.example.test/oauth/token',
+      },
       /no https token endpoint/,
     ],
-  ])('refuses a discovery document that %s', async (_name, document, message) => {
-    const file = serviceAccountKeyFile();
-    const server = fakeServer({
-      [`GET ${ISSUER}/.well-known/openid-configuration`]: () => json(200, document),
-    });
-    const { runtime } = testRuntime(server.fetch, {
-      QAUTH_KEY_FILE: file.path,
-      QAUTH_CLIENT_ID: CLIENT_ID,
-    });
-    const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
-    await expect(client.json({ method: 'GET', path: realmPath }, 'reading')).rejects.toThrow(
-      message
-    );
-    expect(server.received.map((request) => request.url)).toEqual([
-      `${ISSUER}/.well-known/openid-configuration`,
-    ]);
-  });
-
-  it('refuses a bearer token and reports the token endpoint’s error, escaped', async () => {
-    const file = serviceAccountKeyFile();
-    for (const [answer, message] of [
-      [json(200, { access_token: 'x', token_type: 'Bearer' }), /not bound to the DPoP key/],
-      [
-        json(400, { error: 'invalid_client', error_description: 'disabled\n\u001b[31m' }),
-        /refused the service account's token request \(invalid_client\): disabled\\u\{000A\}\\u\{001B\}\[31m/,
-      ],
-    ] as const) {
-      const server = fakeServer({ [`POST ${ISSUER}/oauth/token`]: () => answer.clone() });
+  ])(
+    'refuses a discovery document that %s',
+    async (_name, document, message) => {
+      const file = serviceAccountKeyFile();
+      const server = fakeServer({
+        [`GET ${ISSUER}/.well-known/openid-configuration`]: () =>
+          json(200, document),
+      });
       const { runtime } = testRuntime(server.fetch, {
         QAUTH_KEY_FILE: file.path,
         QAUTH_CLIENT_ID: CLIENT_ID,
       });
-      const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
-      await expect(client.json({ method: 'GET', path: realmPath }, 'reading')).rejects.toThrow(
-        message
+      const client = new AdminClient(
+        runtime,
+        remoteOptionsOf({}, runtime.env),
+        'qauth:admin:read'
       );
+      await expect(
+        client.json({ method: 'GET', path: realmPath }, 'reading')
+      ).rejects.toThrow(message);
+      expect(server.received.map((request) => request.url)).toEqual([
+        `${ISSUER}/.well-known/openid-configuration`,
+      ]);
+    }
+  );
+
+  it('refuses a bearer token and reports the token endpoint’s error, escaped', async () => {
+    const file = serviceAccountKeyFile();
+    for (const [answer, message] of [
+      [
+        json(200, { access_token: 'x', token_type: 'Bearer' }),
+        /not bound to the DPoP key/,
+      ],
+      [
+        json(400, {
+          error: 'invalid_client',
+          error_description: 'disabled\n\u001b[31m',
+        }),
+        /refused the service account's token request \(invalid_client\): disabled\\u\{000A\}\\u\{001B\}\[31m/,
+      ],
+    ] as const) {
+      const server = fakeServer({
+        [`POST ${ISSUER}/oauth/token`]: () => answer.clone(),
+      });
+      const { runtime } = testRuntime(server.fetch, {
+        QAUTH_KEY_FILE: file.path,
+        QAUTH_CLIENT_ID: CLIENT_ID,
+      });
+      const client = new AdminClient(
+        runtime,
+        remoteOptionsOf({}, runtime.env),
+        'qauth:admin:read'
+      );
+      await expect(
+        client.json({ method: 'GET', path: realmPath }, 'reading')
+      ).rejects.toThrow(message);
     }
   });
 });

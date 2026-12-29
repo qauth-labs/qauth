@@ -4,7 +4,10 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { assert, describe, expect, it } from 'vitest';
 
 /** Every module an entry reaches through its static imports: its files and its packages. */
-function moduleGraph(entry: string): { files: string[]; packages: Set<string> } {
+function moduleGraph(entry: string): {
+  files: string[];
+  packages: Set<string>;
+} {
   const files = new Set<string>();
   const packages = new Set<string>();
   const pending = [entry];
@@ -18,7 +21,8 @@ function moduleGraph(entry: string): { files: string[]; packages: Set<string> } 
     )) {
       const specifier = match[1] ?? match[2];
       assert.isDefined(specifier);
-      if (specifier.startsWith('.')) pending.push(resolveFile(dirname(file), specifier));
+      if (specifier.startsWith('.'))
+        pending.push(resolveFile(dirname(file), specifier));
       else
         packages.add(
           specifier.startsWith('@')
@@ -27,7 +31,10 @@ function moduleGraph(entry: string): { files: string[]; packages: Set<string> } 
         );
     }
   }
-  return { files: [...files].map((f) => relative(__dirname, f)).sort(), packages };
+  return {
+    files: [...files].map((f) => relative(__dirname, f)).sort(),
+    packages,
+  };
 }
 
 function resolveFile(from: string, specifier: string): string {
@@ -47,8 +54,12 @@ describe('the entry points of @qauth-labs/ui', () => {
   const interactiveEntry = moduleGraph(join(__dirname, 'interactive/index.ts'));
 
   it('the static entry imports no react-aria-components module, nor any component library', () => {
-    expect([...staticEntry.packages].filter((p) => COMPONENT_LIBRARIES.test(p))).toEqual([]);
-    expect(staticEntry.files.filter((f) => f.startsWith('interactive'))).toEqual([]);
+    expect(
+      [...staticEntry.packages].filter((p) => COMPONENT_LIBRARIES.test(p))
+    ).toEqual([]);
+    expect(
+      staticEntry.files.filter((f) => f.startsWith('interactive'))
+    ).toEqual([]);
   });
 
   it('the static entry reaches only React, the styling helpers and the message format', () => {
@@ -66,8 +77,12 @@ describe('the entry points of @qauth-labs/ui', () => {
 
   it('the i18n entry imports no component library either, so the ceremony app may use it', () => {
     const i18nEntry = moduleGraph(join(__dirname, 'i18n/index.ts'));
-    expect([...i18nEntry.packages].filter((p) => COMPONENT_LIBRARIES.test(p))).toEqual([]);
-    expect(i18nEntry.files.filter((f) => f.startsWith('interactive'))).toEqual([]);
+    expect(
+      [...i18nEntry.packages].filter((p) => COMPONENT_LIBRARIES.test(p))
+    ).toEqual([]);
+    expect(i18nEntry.files.filter((f) => f.startsWith('interactive'))).toEqual(
+      []
+    );
   });
 
   it('the interactive entry wraps react-aria-components (so the check above can fail)', () => {
@@ -75,12 +90,18 @@ describe('the entry points of @qauth-labs/ui', () => {
   });
 
   it('the package exports the two entries', () => {
-    const manifest = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8')) as {
+    const manifest = JSON.parse(
+      readFileSync(join(__dirname, '../package.json'), 'utf8')
+    ) as {
       exports: Record<string, string>;
     };
     expect(manifest.exports['.']).toBe('./src/index.ts');
-    expect(manifest.exports['./interactive']).toBe('./src/interactive/index.ts');
-    expect(manifest.exports['./interactive.css']).toBe('./src/styles/interactive.css');
+    expect(manifest.exports['./interactive']).toBe(
+      './src/interactive/index.ts'
+    );
+    expect(manifest.exports['./interactive.css']).toBe(
+      './src/styles/interactive.css'
+    );
     expect(manifest.exports['./i18n']).toBe('./src/i18n/index.ts');
   });
 });

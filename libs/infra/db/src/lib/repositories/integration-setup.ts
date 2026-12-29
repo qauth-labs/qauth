@@ -66,7 +66,9 @@ export async function setupIntegrationDb(
     privateContainer: options.privateContainer,
   });
 
-  const database = createDatabase({ connectionString: container.connectionString });
+  const database = createDatabase({
+    connectionString: container.connectionString,
+  });
 
   return {
     database,

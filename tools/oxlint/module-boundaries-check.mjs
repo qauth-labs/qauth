@@ -13,7 +13,11 @@ import { dirname, join, posix, resolve } from 'node:path';
 
 import { getRootTsConfigFileName, resolveModuleByImport } from '@nx/js';
 import { TargetProjectLocator } from '@nx/js/internal';
-import { normalizePath, readCachedProjectGraph, workspaceRoot } from 'nx/src/devkit-exports';
+import {
+  normalizePath,
+  readCachedProjectGraph,
+  workspaceRoot,
+} from 'nx/src/devkit-exports';
 import {
   checkCircularPath,
   createProjectRootMappings,
@@ -68,7 +72,8 @@ export function readWorkspace() {
 
 const quoted = (tags) => tags.map((tag) => `"${tag}"`).join(', ');
 
-const hasTag = (project, tag) => tag === '*' || (project.data.tags ?? []).includes(tag);
+const hasTag = (project, tag) =>
+  tag === '*' || (project.data.tags ?? []).includes(tag);
 
 const isBuildable = (project) => {
   const build = project.data.targets?.build;
@@ -86,7 +91,9 @@ const bannedPattern = (banned) =>
 
 /** The files a package's `exports` names for its subpaths, relative to the workspace root. */
 function subpathEntryFiles(projectRoot) {
-  const manifest = readFileIfExisting(join(workspaceRoot, projectRoot, 'package.json'));
+  const manifest = readFileIfExisting(
+    join(workspaceRoot, projectRoot, 'package.json')
+  );
   const files = new Set();
   const visit = (value, subpath) => {
     if (value === null || value === undefined) return;
@@ -94,7 +101,8 @@ function subpathEntryFiles(projectRoot) {
       if (subpath !== '.') files.add(posix.join(projectRoot, value));
       return;
     }
-    const byCondition = value.default || value.import || value.require || value.node;
+    const byCondition =
+      value.default || value.import || value.require || value.node;
     if (byCondition) {
       visit(byCondition, subpath);
       return;
@@ -107,12 +115,18 @@ function subpathEntryFiles(projectRoot) {
 
 /** The subpath entry file of the project that `file` is, or `undefined`. */
 const subpathEntry = (file, projectRoot) =>
-  file !== undefined && subpathEntryFiles(projectRoot).has(file) ? file : undefined;
+  file !== undefined && subpathEntryFiles(projectRoot).has(file)
+    ? file
+    : undefined;
 
 /** The subpath entry file that `specifier` resolves to from `sourceFile`, or `undefined`. */
 const importedSubpathEntry = (specifier, sourceFile, projectRoot) =>
   subpathEntry(
-    resolveModuleByImport(specifier, sourceFile, join(workspaceRoot, getRootTsConfigFileName())),
+    resolveModuleByImport(
+      specifier,
+      sourceFile,
+      join(workspaceRoot, getRootTsConfigFileName())
+    ),
     projectRoot
   );
 
@@ -123,7 +137,8 @@ function loadsLazily(graph, source, target, visited = new Set()) {
   return (graph.dependencies[source] ?? []).some(
     (edge) =>
       edge.type === 'dynamic' &&
-      (edge.target === target || loadsLazily(graph, edge.target, target, visited))
+      (edge.target === target ||
+        loadsLazily(graph, edge.target, target, visited))
   );
 }
 
@@ -132,9 +147,12 @@ const pathsToTags = (graph, target, tags) =>
   Object.keys(graph.nodes)
     .filter(
       (name) =>
-        tags.some((tag) => hasTag(graph.nodes[name], tag)) && pathExists(graph, target.name, name)
+        tags.some((tag) => hasTag(graph.nodes[name], tag)) &&
+        pathExists(graph, target.name, name)
     )
-    .map((name) => (name === target.name ? [target] : getPath(graph, target.name, name)));
+    .map((name) =>
+      name === target.name ? [target] : getPath(graph, target.name, name)
+    );
 
 /**
  * What is wrong with one import: `{ messageId, data }`, or `undefined`.
@@ -147,10 +165,16 @@ const pathsToTags = (graph, target, tags) =>
  * @param {boolean} imported.isStatic whether an `import` declaration that is
  *   not `import type` imports it
  */
-export function importProblem(known, options, { sourceFile, specifier, isStatic }) {
+export function importProblem(
+  known,
+  options,
+  { sourceFile, specifier, isStatic }
+) {
   const { graph, projectFiles, projectRoots, locator } = known;
-  const { depConstraints = [], enforceBuildableLibDependency = false } = options;
-  const projectOf = (file) => graph.nodes[findProjectForPath(file, projectRoots)];
+  const { depConstraints = [], enforceBuildableLibDependency = false } =
+    options;
+  const projectOf = (file) =>
+    graph.nodes[findProjectForPath(file, projectRoots)];
 
   const source = projectOf(sourceFile);
   if (!source) return undefined;
@@ -180,18 +204,24 @@ export function importProblem(known, options, { sourceFile, specifier, isStatic 
   if (target === source) {
     const { root } = source.data;
     return isRelativePath(specifier) ||
-      importedSubpathEntry(specifier, sourceFile, root) !== subpathEntry(sourceFile, root)
+      importedSubpathEntry(specifier, sourceFile, root) !==
+        subpathEntry(sourceFile, root)
       ? undefined
       : { messageId: 'noSelfCircularDependencies', data: { imp: specifier } };
   }
 
-  const constraints = depConstraints.filter(({ sourceTag }) => hasTag(source, sourceTag));
+  const constraints = depConstraints.filter(({ sourceTag }) =>
+    hasTag(source, sourceTag)
+  );
 
   if (target.type === 'npm') {
     const { packageName } = target.data;
-    const isPackage = specifier === packageName || specifier.startsWith(`${packageName}/`);
+    const isPackage =
+      specifier === packageName || specifier.startsWith(`${packageName}/`);
     const banning = constraints.find(({ bannedExternalImports = [] }) =>
-      bannedExternalImports.some((banned) => bannedPattern(banned).test(specifier))
+      bannedExternalImports.some((banned) =>
+        bannedPattern(banned).test(specifier)
+      )
     );
     return isPackage && banning
       ? {
@@ -204,7 +234,9 @@ export function importProblem(known, options, { sourceFile, specifier, isStatic 
   const cycle = checkCircularPath(graph, source, target);
   if (cycle.length > 0) {
     const files = findFilesInCircularPath(projectFiles, cycle).map((chain) =>
-      chain.length > 1 ? `[${chain.map((file) => `\n    ${file}`).join(',')}\n  ]` : chain[0]
+      chain.length > 1
+        ? `[${chain.map((file) => `\n    ${file}`).join(',')}\n  ]`
+        : chain[0]
     );
     return {
       messageId: 'noCircularDependencies',
@@ -212,7 +244,9 @@ export function importProblem(known, options, { sourceFile, specifier, isStatic 
         sourceProjectName: source.name,
         targetProjectName: target.name,
         path: [source.name, ...cycle.map(({ name }) => name)].join(' -> '),
-        filePaths: [sourceFile, ...files].map((entry) => `- ${entry}`).join('\n'),
+        filePaths: [sourceFile, ...files]
+          .map((entry) => `- ${entry}`)
+          .join('\n'),
       },
     };
   }
@@ -234,7 +268,11 @@ export function importProblem(known, options, { sourceFile, specifier, isStatic 
     loadsLazily(graph, source.name, target.name) &&
     !importedSubpathEntry(specifier, sourceFile, target.data.root)
   ) {
-    const files = findFilesWithDynamicImports(projectFiles, source.name, target.name);
+    const files = findFilesWithDynamicImports(
+      projectFiles,
+      source.name,
+      target.name
+    );
     return {
       messageId: 'noImportsOfLazyLoadedLibraries',
       data: {
@@ -248,7 +286,11 @@ export function importProblem(known, options, { sourceFile, specifier, isStatic 
     return { messageId: 'projectWithoutTagsCannotHaveDependencies' };
   }
   for (const constraint of constraints) {
-    const { sourceTag, onlyDependOnLibsWithTags: only, notDependOnLibsWithTags: not } = constraint;
+    const {
+      sourceTag,
+      onlyDependOnLibsWithTags: only,
+      notDependOnLibsWithTags: not,
+    } = constraint;
     if (only?.length > 0 && !only.some((tag) => hasTag(target, tag))) {
       return {
         messageId: 'onlyTagsConstraintViolation',
@@ -256,7 +298,10 @@ export function importProblem(known, options, { sourceFile, specifier, isStatic 
       };
     }
     if (only?.length === 0 && (target.data.tags ?? []).length > 0) {
-      return { messageId: 'emptyOnlyTagsConstraintViolation', data: { sourceTag } };
+      return {
+        messageId: 'emptyOnlyTagsConstraintViolation',
+        data: { sourceTag },
+      };
     }
     const paths = not?.length > 0 ? pathsToTags(graph, target, not) : [];
     if (paths.length > 0) {
@@ -276,4 +321,5 @@ export function importProblem(known, options, { sourceFile, specifier, isStatic 
 }
 
 /** `filename` relative to the workspace root, as the project graph names files. */
-export const workspacePath = (filename) => normalizePath(filename).slice(ROOT.length + 1);
+export const workspacePath = (filename) =>
+  normalizePath(filename).slice(ROOT.length + 1);

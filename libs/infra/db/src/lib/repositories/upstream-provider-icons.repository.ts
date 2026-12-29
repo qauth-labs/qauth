@@ -62,13 +62,19 @@ export interface UpstreamProviderIconsRepository {
     tx: DbClient
   ): Promise<void>;
   /** Delete the provider's icon, if it has one. */
-  delete(realmId: string, provider: UpstreamIconProvider, tx: DbClient): Promise<void>;
+  delete(
+    realmId: string,
+    provider: UpstreamIconProvider,
+    tx: DbClient
+  ): Promise<void>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse a realm id Postgres would refuse with an error (22P02) before it reaches it. */
-const isRealmId = (realmId: string) => typeof realmId === 'string' && UUID_PATTERN.test(realmId);
+const isRealmId = (realmId: string) =>
+  typeof realmId === 'string' && UUID_PATTERN.test(realmId);
 
 /**
  * Factory for the provider icon repository (#714).
@@ -92,7 +98,12 @@ export function createUpstreamProviderIconsRepository(
       const [row] = await (tx ?? defaultDb)
         .select({ image: upstreamProviderIcons.image })
         .from(upstreamProviderIcons)
-        .where(and(ofProvider(realmId, provider), eq(upstreamProviderIcons.sha256, sha256)))
+        .where(
+          and(
+            ofProvider(realmId, provider),
+            eq(upstreamProviderIcons.sha256, sha256)
+          )
+        )
         .limit(1);
       return row?.image;
     },
@@ -103,7 +114,9 @@ export function createUpstreamProviderIconsRepository(
         .select({
           width: upstreamProviderIcons.width,
           height: upstreamProviderIcons.height,
-          size: sql<number>`octet_length(${upstreamProviderIcons.image})`.mapWith(Number),
+          size: sql<number>`octet_length(${upstreamProviderIcons.image})`.mapWith(
+            Number
+          ),
           sha256: upstreamProviderIcons.sha256,
         })
         .from(upstreamProviderIcons)
@@ -140,7 +153,9 @@ export function createUpstreamProviderIconsRepository(
 
     async delete(realmId, provider, tx) {
       if (!isRealmId(realmId)) return;
-      await tx.delete(upstreamProviderIcons).where(ofProvider(realmId, provider));
+      await tx
+        .delete(upstreamProviderIcons)
+        .where(ofProvider(realmId, provider));
     },
   };
 }

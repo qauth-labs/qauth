@@ -79,12 +79,17 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
   async function seedRealm(): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     return defined(realm).id;
   }
 
   /** A client as the previous release writes one: it does not name the new column. */
-  async function insertClientAsPreviousRelease(realmId: string, clientId: string): Promise<string> {
+  async function insertClientAsPreviousRelease(
+    realmId: string,
+    clientId: string
+  ): Promise<string> {
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -95,8 +100,14 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
     return defined(client).id;
   }
 
-  async function setVerifiedDomain(id: string, value: string | null): Promise<void> {
-    await db().query(`UPDATE oauth_clients SET verified_domain = $2 WHERE id = $1`, [id, value]);
+  async function setVerifiedDomain(
+    id: string,
+    value: string | null
+  ): Promise<void> {
+    await db().query(
+      `UPDATE oauth_clients SET verified_domain = $2 WHERE id = $1`,
+      [id, value]
+    );
   }
 
   it('keeps every existing client unchanged, with no verified domain', async () => {
@@ -144,7 +155,10 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
     const realmId = await seedRealm();
     const id = await insertClientAsPreviousRelease(realmId, 'notes');
     await setVerifiedDomain(id, 'notes.example.com');
-    await db().query(`UPDATE oauth_clients SET name = 'Notes 2' WHERE id = $1`, [id]);
+    await db().query(
+      `UPDATE oauth_clients SET name = 'Notes 2' WHERE id = $1`,
+      [id]
+    );
     const {
       rows: [row],
     } = await db().query<{ verified_domain: string }>(
@@ -185,7 +199,9 @@ describe('migration 0047 — oauth_clients.verified_domain (seed-then-migrate)',
         () => true,
         (error: { code?: string; constraint?: string }) => {
           expect(error.code, value).toBe('23514');
-          expect(error.constraint, value).toBe('oauth_clients_verified_domain_form');
+          expect(error.constraint, value).toBe(
+            'oauth_clients_verified_domain_form'
+          );
           return false;
         }
       );

@@ -25,7 +25,11 @@ import {
   recordingAudit,
   signInPolicy,
 } from '../testing/fakes';
-import { createMemoryPasskeys, fakeAssertion, fakeRegistration } from '../testing/memory-passkeys';
+import {
+  createMemoryPasskeys,
+  fakeAssertion,
+  fakeRegistration,
+} from '../testing/memory-passkeys';
 import { createMemoryRecoveryCodes } from '../testing/memory-recovery-codes';
 import { createMemoryTotp } from '../testing/memory-totp';
 import {
@@ -58,10 +62,15 @@ const KNOWN = 'alice@example.com';
 const UNKNOWN = 'nobody@example.com';
 const PASSKEY = 'credential-alice';
 const T0 = 1_800_000_000_000;
-const CORP: UpstreamProviderEntry = { provider: 'oidc_corp', name: 'Example Corp' };
+const CORP: UpstreamProviderEntry = {
+  provider: 'oidc_corp',
+  name: 'Example Corp',
+};
 
 /** The hosted pages' steps but the bot challenge. */
-const HOSTED: readonly StepName[] = STEP_NAMES.filter((step) => step !== 'captcha');
+const HOSTED: readonly StepName[] = STEP_NAMES.filter(
+  (step) => step !== 'captcha'
+);
 const FIPA: readonly StepName[] = FIPA_STEP_NAMES;
 
 /** The method each step belongs to, as the realm's list names it. */
@@ -76,7 +85,8 @@ const METHODS_OF: Readonly<Partial<Record<StepName, SignInMethod>>> = {
 /** Every set of methods a realm can allow: the fifteen that name at least one. */
 const COMBINATIONS: readonly (readonly SignInMethod[])[] = Array.from(
   { length: 2 ** SIGN_IN_METHODS.length - 1 },
-  (_, index) => SIGN_IN_METHODS.filter((_method, bit) => ((index + 1) & (1 << bit)) !== 0)
+  (_, index) =>
+    SIGN_IN_METHODS.filter((_method, bit) => ((index + 1) & (1 << bit)) !== 0)
 );
 
 function build(
@@ -111,7 +121,10 @@ function build(
     policy,
     identifierDigest: fakeIdentifierDigest,
     requireVerifiedAccount: true,
-    emailCodes: { digest: fakeEmailCodeDigest, addresses: new FakeAddresses(directory) },
+    emailCodes: {
+      digest: fakeEmailCodeDigest,
+      addresses: new FakeAddresses(directory),
+    },
     passwordUpdates: updates,
     breachCheck: new FakeBreachList(),
     registrations,
@@ -147,7 +160,9 @@ function realm(built: Built, members: Partial<RealmSignInPolicy>): void {
   built.policy.policy = signInPolicy(members);
 }
 
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 /** A round of the hosted pages, which can send the browser to a provider. */
 function hosted(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
@@ -169,10 +184,18 @@ function hosted(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
 
 /** A round of the authorization challenge endpoint: no provider, and no recovery step. */
 function fipa(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
-  return { ...hosted(built), startUpstream: undefined, serves: FIPA, ...overrides };
+  return {
+    ...hosted(built),
+    startUpstream: undefined,
+    serves: FIPA,
+    ...overrides,
+  };
 }
 
-const answer = (step: StepName, fields: Record<string, unknown>): RoundAnswer => ({
+const answer = (
+  step: StepName,
+  fields: Record<string, unknown>
+): RoundAnswer => ({
   step: STEP_URNS[step],
   fields,
 });
@@ -183,7 +206,8 @@ const passwordAnswer = (password: string, identifier?: string) =>
   });
 
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
@@ -195,12 +219,16 @@ function offerOf(result: RoundResult): StepOffer {
 /** The steps a result offers, the current one first; none for any other result. */
 function stepsOf(result: RoundResult): StepName[] {
   if (result.kind !== 'step') return [];
-  return [result.offer.current, ...result.offer.alternatives].map((entry) => entry.step);
+  return [result.offer.current, ...result.offer.alternatives].map(
+    (entry) => entry.step
+  );
 }
 
 function paramsOf(result: RoundResult, step: StepName): unknown {
   const offer = offerOf(result);
-  const found = [offer.current, ...offer.alternatives].find((entry) => entry.step === step);
+  const found = [offer.current, ...offer.alternatives].find(
+    (entry) => entry.step === step
+  );
   if (found === undefined) throw new Error(`${step} was not offered`);
   return found.params;
 }
@@ -225,14 +253,24 @@ describe('a policy the engine cannot read whole', () => {
     ['methods that are no list', { methods: 'password' }],
     ['a passkey-first that is no boolean', { passkeyFirst: 'yes' }],
     ['no step-up window', { stepUp: undefined }],
-    ['a step-up window that is no number of seconds', { stepUp: { freshSignInSeconds: 1.5 } }],
-  ])('refuses the round for %s, with no credential checked', async (_, members) => {
-    const built = build();
-    realm(built, members as unknown as Partial<RealmSignInPolicy>);
-    const result = await built.engine.advance(null, passwordAnswer(PASSWORD, KNOWN), hosted(built));
-    expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
-    expect(built.passwords.verifications).toBe(0);
-  });
+    [
+      'a step-up window that is no number of seconds',
+      { stepUp: { freshSignInSeconds: 1.5 } },
+    ],
+  ])(
+    'refuses the round for %s, with no credential checked',
+    async (_, members) => {
+      const built = build();
+      realm(built, members as unknown as Partial<RealmSignInPolicy>);
+      const result = await built.engine.advance(
+        null,
+        passwordAnswer(PASSWORD, KNOWN),
+        hosted(built)
+      );
+      expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
+      expect(built.passwords.verifications).toBe(0);
+    }
+  );
 });
 
 describe('a client’s own policy the engine cannot read whole (#1511)', () => {
@@ -241,23 +279,43 @@ describe('a client’s own policy the engine cannot read whole (#1511)', () => {
     ['a method it does not know', { methods: ['sms'] }],
     ['an MFA mode it does not know', { mfa: 'always' }],
     ['a member left out', { passkeyFirst: undefined }],
-    ['a step-up window that is no number of seconds', { stepUp: { freshSignInSeconds: '60' } }],
-  ])('refuses the round for %s, with no credential checked', async (_, members) => {
-    const built = build();
-    built.policy.policy = signInPolicy({}, members as unknown as Partial<ClientSignInPolicy>);
-    const result = await built.engine.advance(null, passwordAnswer(PASSWORD, KNOWN), hosted(built));
-    expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
-    expect(built.passwords.verifications).toBe(0);
-  });
+    [
+      'a step-up window that is no number of seconds',
+      { stepUp: { freshSignInSeconds: '60' } },
+    ],
+  ])(
+    'refuses the round for %s, with no credential checked',
+    async (_, members) => {
+      const built = build();
+      built.policy.policy = signInPolicy(
+        {},
+        members as unknown as Partial<ClientSignInPolicy>
+      );
+      const result = await built.engine.advance(
+        null,
+        passwordAnswer(PASSWORD, KNOWN),
+        hosted(built)
+      );
+      expect(result).toMatchObject({ kind: 'refused', reason: 'unavailable' });
+      expect(built.passwords.verifications).toBe(0);
+    }
+  );
 });
 
 describe('a client stricter than its realm (#1511)', () => {
   it('offers only the methods both allow, and refuses the rest unverified', async () => {
     const built = build();
-    built.policy.policy = signInPolicy({}, { methods: ['passkey', 'upstream'] });
+    built.policy.policy = signInPolicy(
+      {},
+      { methods: ['passkey', 'upstream'] }
+    );
     const ctx = hosted(built);
     const first = await built.engine.advance(null, null, ctx);
-    expect(stepsOf(first)).toEqual(['webauthn_get', 'upstream', 'recovery_code']);
+    expect(stepsOf(first)).toEqual([
+      'webauthn_get',
+      'upstream',
+      'recovery_code',
+    ]);
 
     const refused = await built.engine.advance(
       kept(first),
@@ -270,7 +328,10 @@ describe('a client stricter than its realm (#1511)', () => {
 
   it('does not bring back a method the realm turned off', async () => {
     const built = build();
-    built.policy.policy = signInPolicy({ methods: ['password'] }, { methods: ['passkey'] });
+    built.policy.policy = signInPolicy(
+      { methods: ['password'] },
+      { methods: ['passkey'] }
+    );
     const first = await built.engine.advance(null, null, hosted(built));
     expect(stepsOf(first)).not.toContain('webauthn_get');
     expect(stepsOf(first)).not.toContain('password');
@@ -283,23 +344,37 @@ describe('a client stricter than its realm (#1511)', () => {
 
   it('starts at a passkey where the client asks for one first and the realm does not', async () => {
     const built = build();
-    built.policy.policy = signInPolicy({ passkeyFirst: false }, { passkeyFirst: true });
-    expect(offerOf(await built.engine.advance(null, null, hosted(built))).current.step).toBe(
-      'webauthn_get'
+    built.policy.policy = signInPolicy(
+      { passkeyFirst: false },
+      { passkeyFirst: true }
     );
+    expect(
+      offerOf(await built.engine.advance(null, null, hosted(built))).current
+        .step
+    ).toBe('webauthn_get');
   });
 
   it('is read on every round: a password proved before the client turned it off signs no one in', async () => {
     const built = build(
-      passwordAccount(USER, PASSWORD, { others: [{ type: 'passkey', disabled: false }] })
+      passwordAccount(USER, PASSWORD, {
+        others: [{ type: 'passkey', disabled: false }],
+      })
     );
     const ctx = hosted(built, { loginHint: KNOWN });
     const first = await built.engine.advance(null, null, ctx);
-    const proved = await built.engine.advance(kept(first), passwordAnswer(PASSWORD), ctx);
+    const proved = await built.engine.advance(
+      kept(first),
+      passwordAnswer(PASSWORD),
+      ctx
+    );
     expect(offerOf(proved).current.step).toBe('webauthn_get');
 
     built.policy.policy = signInPolicy({}, { methods: ['passkey'] });
-    const ended = await built.engine.advance(kept(proved), assertion(proved), ctx);
+    const ended = await built.engine.advance(
+      kept(proved),
+      assertion(proved),
+      ctx
+    );
     expect(ended.kind).toBe('refused');
     expect(ended.transaction).toBeNull();
     expect(ctx.records.at(-1)).toMatchObject({ reason: 'method_not_allowed' });
@@ -333,7 +408,10 @@ describe('the first step, under every combination of methods', () => {
           for (const address of [KNOWN, UNKNOWN]) {
             const built = build(account);
             realm(built, { methods, passkeyFirst });
-            const ctx = transport(built, 'loginHint' in overrides ? { loginHint: address } : {});
+            const ctx = transport(
+              built,
+              'loginHint' in overrides ? { loginHint: address } : {}
+            );
             const first = await built.engine.advance(null, null, ctx);
             // Nothing of an account decides it: none was read.
             expect(built.directory.reads).toEqual([]);
@@ -387,11 +465,15 @@ describe('passkey-first, as the realm sets it', () => {
     const built = build();
     realm(built, { passkeyFirst: false });
     const first = await built.engine.advance(null, null, hosted(built));
-    expect(stepsOf(first)).toEqual(['identifier', 'webauthn_get', 'upstream', 'recovery_code']);
-    expect(stepsOf(await built.engine.advance(null, null, fipa(built)))).toEqual([
+    expect(stepsOf(first)).toEqual([
       'identifier',
       'webauthn_get',
+      'upstream',
+      'recovery_code',
     ]);
+    expect(
+      stepsOf(await built.engine.advance(null, null, fipa(built)))
+    ).toEqual(['identifier', 'webauthn_get']);
     // The address leads to the password, as ever.
     const named = await built.engine.advance(
       kept(first),
@@ -407,7 +489,11 @@ describe('passkey-first, as the realm sets it', () => {
     const ctx = hosted(built);
     const first = await built.engine.advance(null, null, ctx);
     // The account holds no passkey: its assertion is refused like any other.
-    const refused = await built.engine.advance(kept(first), assertion(first), ctx);
+    const refused = await built.engine.advance(
+      kept(first),
+      assertion(first),
+      ctx
+    );
     expect(offerOf(refused).current).toMatchObject({
       step: 'webauthn_get',
       error: 'invalid_credentials',
@@ -427,9 +513,9 @@ describe('passkey-first, as the realm sets it', () => {
     );
     expect(offerOf(named).current.step).toBe('password');
     // A round with no answer starts at the address again.
-    expect(offerOf(await built.engine.advance(kept(refused), null, ctx)).current.step).toBe(
-      'identifier'
-    );
+    expect(
+      offerOf(await built.engine.advance(kept(refused), null, ctx)).current.step
+    ).toBe('identifier');
   });
 
   it('is read on every round: a transaction that began before the change starts again at the address', async () => {
@@ -438,18 +524,17 @@ describe('passkey-first, as the realm sets it', () => {
     const first = await built.engine.advance(null, null, ctx);
     expect(offerOf(first).current.step).toBe('webauthn_get');
     realm(built, { passkeyFirst: false });
-    expect(offerOf(await built.engine.advance(kept(first), null, ctx)).current.step).toBe(
-      'identifier'
-    );
+    expect(
+      offerOf(await built.engine.advance(kept(first), null, ctx)).current.step
+    ).toBe('identifier');
   });
 
   it('asks for no address where only a passkey could follow it', async () => {
     const built = build();
     realm(built, { methods: ['passkey'] });
-    expect(stepsOf(await built.engine.advance(null, null, hosted(built)))).toEqual([
-      'webauthn_get',
-      'recovery_code',
-    ]);
+    expect(
+      stepsOf(await built.engine.advance(null, null, hosted(built)))
+    ).toEqual(['webauthn_get', 'recovery_code']);
   });
 });
 
@@ -457,23 +542,30 @@ describe('a realm that allows no password', () => {
   it.each([
     ['the hosted pages', hosted],
     ['the challenge endpoint', fipa],
-  ] as const)('refuses a correct one sent unasked, unverified and audited: %s', async (_, at) => {
-    const built = build();
-    realm(built, { methods: ['passkey', 'upstream', 'wallet'] });
-    const ctx = at(built);
-    const result = await built.engine.advance(null, passwordAnswer(PASSWORD, KNOWN), ctx);
-    expect(result.kind).toBe('step');
-    expect(stepsOf(result)).not.toContain('password');
-    expect(built.passwords.verifications).toBe(0);
-    expect(built.directory.reads).toEqual([]);
-    expect(ctx.records).toEqual([
-      expect.objectContaining({
-        outcome: 'refused',
-        step: 'password',
-        reason: 'method_not_allowed',
-      }),
-    ]);
-  });
+  ] as const)(
+    'refuses a correct one sent unasked, unverified and audited: %s',
+    async (_, at) => {
+      const built = build();
+      realm(built, { methods: ['passkey', 'upstream', 'wallet'] });
+      const ctx = at(built);
+      const result = await built.engine.advance(
+        null,
+        passwordAnswer(PASSWORD, KNOWN),
+        ctx
+      );
+      expect(result.kind).toBe('step');
+      expect(stepsOf(result)).not.toContain('password');
+      expect(built.passwords.verifications).toBe(0);
+      expect(built.directory.reads).toEqual([]);
+      expect(ctx.records).toEqual([
+        expect.objectContaining({
+          outcome: 'refused',
+          step: 'password',
+          reason: 'method_not_allowed',
+        }),
+      ]);
+    }
+  );
 
   it('refuses a correct one on the round after it was turned off', async () => {
     const built = build();
@@ -482,23 +574,36 @@ describe('a realm that allows no password', () => {
     expect(offerOf(first).current.step).toBe('password');
 
     realm(built, { methods: ['passkey', 'upstream', 'wallet'] });
-    const refused = await built.engine.advance(kept(first), passwordAnswer(PASSWORD), ctx);
+    const refused = await built.engine.advance(
+      kept(first),
+      passwordAnswer(PASSWORD),
+      ctx
+    );
     expect(refused.kind).toBe('step');
     expect(stepsOf(refused)).not.toContain('password');
     expect(stepsOf(refused)).not.toContain('password_reset');
     expect(built.passwords.verifications).toBe(0);
-    expect(ctx.records.at(-1)).toMatchObject({ outcome: 'refused', reason: 'method_not_allowed' });
+    expect(ctx.records.at(-1)).toMatchObject({
+      outcome: 'refused',
+      reason: 'method_not_allowed',
+    });
   });
 
   it('ends a transaction that proved it before it was turned off, whatever it still owes', async () => {
     const built = build(
-      passwordAccount(USER, PASSWORD, { others: [{ type: 'totp', disabled: false }] })
+      passwordAccount(USER, PASSWORD, {
+        others: [{ type: 'totp', disabled: false }],
+      })
     );
     const secret = built.totp.enrol(USER);
     realm(built, { mfa: 'required' });
     const ctx = hosted(built, { loginHint: KNOWN });
     const first = await built.engine.advance(null, null, ctx);
-    const second = await built.engine.advance(kept(first), passwordAnswer(PASSWORD), ctx);
+    const second = await built.engine.advance(
+      kept(first),
+      passwordAnswer(PASSWORD),
+      ctx
+    );
     expect(offerOf(second).current.step).toBe('totp');
 
     realm(built, { mfa: 'required', methods: ['passkey'] });
@@ -537,7 +642,9 @@ describe('a realm that allows no password', () => {
     );
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
     expect(built.actions.cleared).toEqual([]);
-    expect(built.directory.accounts.get(KNOWN)?.requiredActions).toEqual(['update_password']);
+    expect(built.directory.accounts.get(KNOWN)?.requiredActions).toEqual([
+      'update_password',
+    ]);
   });
 
   it('starts and finishes no reset, mailing nothing', async () => {
@@ -555,8 +662,16 @@ describe('a realm that allows no password', () => {
     });
     // One already under way ends: its code proves nothing any more.
     expect(
-      await built.engine.advance(kept(code), answer('email_code', { otp: built.sender.last }), ctx)
-    ).toMatchObject({ kind: 'refused', reason: 'transaction_ended', transaction: null });
+      await built.engine.advance(
+        kept(code),
+        answer('email_code', { otp: built.sender.last }),
+        ctx
+      )
+    ).toMatchObject({
+      kind: 'refused',
+      reason: 'transaction_ended',
+      transaction: null,
+    });
     expect(built.sender.sent).toHaveLength(mailed);
     expect(built.resets.resets).toEqual([]);
   });
@@ -564,14 +679,20 @@ describe('a realm that allows no password', () => {
 
 describe('a realm that allows no passkey', () => {
   const both = () =>
-    passwordAccount(USER, PASSWORD, { others: [{ type: 'passkey', disabled: false }] });
+    passwordAccount(USER, PASSWORD, {
+      others: [{ type: 'passkey', disabled: false }],
+    });
 
   it('refuses an assertion offered before it was turned off', async () => {
     const built = build(both());
     const ctx = hosted(built);
     const first = await built.engine.advance(null, null, ctx);
     realm(built, { methods: ['password'] });
-    const refused = await built.engine.advance(kept(first), assertion(first), ctx);
+    const refused = await built.engine.advance(
+      kept(first),
+      assertion(first),
+      ctx
+    );
     expect(stepsOf(refused)).toEqual(['identifier']);
     expect(ctx.records.at(-1)).toMatchObject({
       outcome: 'refused',
@@ -586,12 +707,20 @@ describe('a realm that allows no passkey', () => {
     const page = hosted(built, { loginHint: KNOWN });
     const first = await built.engine.advance(null, null, page);
     expect(stepsOf(first)).not.toContain('webauthn_get');
-    const next = await built.engine.advance(kept(first), passwordAnswer(PASSWORD), page);
+    const next = await built.engine.advance(
+      kept(first),
+      passwordAnswer(PASSWORD),
+      page
+    );
     expect(next.kind).not.toBe('complete');
     expect(stepsOf(next)).not.toContain('webauthn_get');
     // The challenge endpoint serves no recovery code: it hands over to the pages.
     const app = fipa(built);
-    const direct = await built.engine.advance(null, passwordAnswer(PASSWORD, KNOWN), app);
+    const direct = await built.engine.advance(
+      null,
+      passwordAnswer(PASSWORD, KNOWN),
+      app
+    );
     expect(direct.kind).toBe('redirect');
   });
 
@@ -601,10 +730,19 @@ describe('a realm that allows no passkey', () => {
       realm(built, { methods: ['password'] });
       const ctx = hosted(built, { loginHint: KNOWN });
       const first = await built.engine.advance(null, null, ctx);
-      const done = await built.engine.advance(kept(first), passwordAnswer(PASSWORD), ctx);
-      expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER } });
+      const done = await built.engine.advance(
+        kept(first),
+        passwordAnswer(PASSWORD),
+        ctx
+      );
+      expect(done).toMatchObject({
+        kind: 'complete',
+        signIn: { subject: USER },
+      });
       expect(built.passkeys.calls).toEqual([]);
-      expect(built.directory.accounts.get(KNOWN)?.requiredActions).toEqual(requiredActions);
+      expect(built.directory.accounts.get(KNOWN)?.requiredActions).toEqual(
+        requiredActions
+      );
     }
   });
 });
@@ -615,7 +753,9 @@ describe('a realm that allows no upstream sign-in', () => {
     realm(built, { methods: ['password', 'passkey', 'wallet'] });
     const first = await built.engine.advance(null, null, hosted(built));
     expect(stepsOf(first)).not.toContain('upstream');
-    const startUpstream = vi.fn(async () => ({ kind: 'started', redirectTo: 'x' }) as const);
+    const startUpstream = vi.fn(
+      async () => ({ kind: 'started', redirectTo: 'x' }) as const
+    );
     const routed = await built.engine.advance(
       null,
       null,
@@ -639,7 +779,10 @@ describe('a realm that allows no upstream sign-in', () => {
     realm(built, { methods: ['password', 'passkey'] });
     const back = await built.engine.completeUpstream(
       kept(picked),
-      { provider: CORP, account: { userId: USER, enabled: true, verified: true } },
+      {
+        provider: CORP,
+        account: { userId: USER, enabled: true, verified: true },
+      },
       ctx
     );
     expect(back.kind).toBe('refused');
@@ -653,7 +796,11 @@ describe('a realm that allows no upstream sign-in', () => {
 
 describe('a registration, under the methods the realm allows', () => {
   const start = (built: Built, overrides: Partial<RoundContext> = {}) =>
-    built.engine.advance(null, null, hosted(built, { flow: 'register', ...overrides }));
+    built.engine.advance(
+      null,
+      null,
+      hosted(built, { flow: 'register', ...overrides })
+    );
 
   it('asks for an address alone while it allows no passkey', async () => {
     const built = build();
@@ -701,7 +848,11 @@ describe('a registration, under the methods the realm allows', () => {
     });
     realm(built, { methods: ['passkey'] });
     expect(
-      await built.engine.advance(null, null, fipa(built, { flow: 'register', loginHint: UNKNOWN }))
+      await built.engine.advance(
+        null,
+        null,
+        fipa(built, { flow: 'register', loginHint: UNKNOWN })
+      )
     ).toMatchObject({ kind: 'refused', code: REGISTRATION_NOT_ALLOWED });
     expect(built.registrations.created).toEqual([]);
   });

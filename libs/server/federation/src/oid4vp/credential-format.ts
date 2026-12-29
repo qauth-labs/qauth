@@ -43,7 +43,10 @@
 import type { CredentialFormat } from '../profiles/verifier-profile.types';
 import type { DcqlClaimsQuery, DcqlCredentialQuery } from './dcql';
 import { validateSdJwtVcPresentation } from './sd-jwt-vc';
-import type { PresentationValidationContext, ValidatedCredential } from './validated-credential';
+import type {
+  PresentationValidationContext,
+  ValidatedCredential,
+} from './validated-credential';
 
 /** SD-JWT VC format identifier (OID4VP 1.0 Annex B / SD-JWT VC). */
 export const SD_JWT_VC_FORMAT = 'dc+sd-jwt' satisfies CredentialFormat;
@@ -224,7 +227,12 @@ export const sdJwtVcAdapter: CredentialFormatAdapter = {
     query: DcqlCredentialQuery,
     context: PresentationValidationContext
   ): Promise<ValidatedCredential> {
-    return validateSdJwtVcPresentation(entry.presentation, entry.queryId, query, context);
+    return validateSdJwtVcPresentation(
+      entry.presentation,
+      entry.queryId,
+      query,
+      context
+    );
   },
 };
 
@@ -253,9 +261,10 @@ export type CredentialFormatAdapterRegistry = Readonly<
  * dispatch" can be asserted rather than asserted-about — see
  * `credential-format.mdoc-registration.test.ts`. Frozen, and never mutated.
  */
-export const CREDENTIAL_FORMAT_ADAPTERS: CredentialFormatAdapterRegistry = Object.freeze({
-  [SD_JWT_VC_FORMAT]: sdJwtVcAdapter,
-});
+export const CREDENTIAL_FORMAT_ADAPTERS: CredentialFormatAdapterRegistry =
+  Object.freeze({
+    [SD_JWT_VC_FORMAT]: sdJwtVcAdapter,
+  });
 
 /**
  * Resolve the adapter for a format, fail-closed (issue #233).

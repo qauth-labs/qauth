@@ -1,6 +1,13 @@
 import { Alert, Button, Heading, Input, Label, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ConsoleView } from '../server/console-data';
 import type { DescribedField, RefusedResult } from './administration';
@@ -14,7 +21,8 @@ import { EmptyState } from './empty-state';
  */
 
 /** Where docs.qauth.dev explains the operator-realm split. */
-const SPLIT_DOCS = 'https://docs.qauth.dev/operate/realm-file/#split-the-operator-realm';
+const SPLIT_DOCS =
+  'https://docs.qauth.dev/operate/realm-file/#split-the-operator-realm';
 
 /** The longest name and issuer the admin API takes, and the longest host name there is. */
 const MAX_NAME_LENGTH = 255;
@@ -27,8 +35,13 @@ export function realmPath(id: string): string {
 }
 
 /** The console's pages for the realm `realmId`: its overview, with the realm picked. */
-export function realmConsoleHref(view: Pick<ConsoleView, 'realm'>, realmId: string): string {
-  return realmId === view.realm.id ? '/' : `/?${new URLSearchParams({ realm: realmId })}`;
+export function realmConsoleHref(
+  view: Pick<ConsoleView, 'realm'>,
+  realmId: string
+): string {
+  return realmId === view.realm.id
+    ? '/'
+    : `/?${new URLSearchParams({ realm: realmId })}`;
 }
 
 /** The command that splits the operator realm `realmId` off, with example values for the new one. */
@@ -55,7 +68,10 @@ export function SplitFirst({
       <EmptyState
         heading={t('admin.realms.split.heading')}
         body={t('admin.realms.split.body', { realm: view.realm.name })}
-        snippet={{ label: t('admin.realms.split.snippet'), code: splitCommand(view.realm.id) }}
+        snippet={{
+          label: t('admin.realms.split.snippet'),
+          code: splitCommand(view.realm.id),
+        }}
         guide={{ href: SPLIT_DOCS, label: t('admin.realms.split.guide') }}
       />
       {children}
@@ -72,7 +88,8 @@ export function RealmsOperatorOnly() {
 /** Whether a realm answers requests, as the screens say it. */
 export function useRealmStateName(): (enabled: boolean) => string {
   const { t } = useTranslator();
-  return (enabled) => (enabled ? t('admin.realms.enabled') : t('admin.realms.disabled'));
+  return (enabled) =>
+    enabled ? t('admin.realms.enabled') : t('admin.realms.disabled');
 }
 
 /** The name and the issuer of a new realm, or of a new sandbox, as typed. */
@@ -112,10 +129,12 @@ export function issuerFaultOf(issuer: string): IssuerFault | undefined {
   if (issuer.includes('*')) return 'wildcard';
   const host = issuerHostOf(issuer);
   // `https:auth.example.com` parses as a URL too, and is no issuer.
-  if (host === null || !issuer.includes('://') || /[\s\\]/.test(issuer)) return 'not-a-url';
+  if (host === null || !issuer.includes('://') || /[\s\\]/.test(issuer))
+    return 'not-a-url';
   const url = new URL(issuer);
   const local = host === 'localhost' || host.endsWith('.localhost');
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return 'not-https';
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local))
+    return 'not-https';
   if (/^\[|^\d+(?:\.\d+){3}$/.test(host)) return 'ip-address';
   // The origin alone: no slash at its end, path, query, fragment, user name or password. A
   // default port left in (`:443`) is the admin API's to judge, as the host's spelling is.
@@ -183,7 +202,8 @@ export function useRealmRefusal(
       };
     }
     if (result.status !== 409) return undefined;
-    if (result.code !== 'already_exists') return { problems: {}, notice: conflict };
+    if (result.code !== 'already_exists')
+      return { problems: {}, notice: conflict };
     return view.realms.some((realm) => realm.name === draft.name)
       ? { problems: { name: t('admin.realms.name.taken') } }
       : { problems: { issuer: t('admin.realms.issuer.taken') } };
@@ -191,13 +211,16 @@ export function useRealmRefusal(
 }
 
 /** What the admin API's refusal of an endpoint host says on the field, or `undefined`. */
-export function useHostRefusal(): (result: RefusedResult) => string | undefined {
+export function useHostRefusal(): (
+  result: RefusedResult
+) => string | undefined {
   const { t } = useTranslator();
   return (result) => {
     if (result.status === 409 && result.code === 'already_exists') {
       return t('admin.realms.host.taken');
     }
-    if (result.status === 422) return issuesAt(result, '/host') ?? t('admin.realms.host.refused');
+    if (result.status === 422)
+      return issuesAt(result, '/host') ?? t('admin.realms.host.refused');
     // The request's own shape: an empty host, or one longer than any host.
     if (result.status === 400) return t('admin.realms.host.refused');
     return undefined;
@@ -278,12 +301,18 @@ function RealmField({
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
-        aria-describedby={error === undefined ? `${id}-help` : `${id}-error ${id}-help`}
+        aria-describedby={
+          error === undefined ? `${id}-help` : `${id}-error ${id}-help`
+        }
         aria-invalid={error === undefined ? undefined : true}
         className={mono ? 'font-mono' : undefined}
       />
       {error === undefined ? null : (
-        <p id={`${id}-error`} data-field-error className="text-destructive text-sm wrap-anywhere">
+        <p
+          id={`${id}-error`}
+          data-field-error
+          className="text-destructive text-sm wrap-anywhere"
+        >
           {error}
         </p>
       )}

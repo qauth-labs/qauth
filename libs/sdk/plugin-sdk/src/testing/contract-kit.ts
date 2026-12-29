@@ -91,12 +91,16 @@ export interface AuthMethodKitScenario {
    * provider, for the authorization request `start()` sent it to. Each call
    * signs the same person in.
    */
-  callback(authorizationRequest: URL): AuthMethodKitRequest | Promise<AuthMethodKitRequest>;
+  callback(
+    authorizationRequest: URL
+  ): AuthMethodKitRequest | Promise<AuthMethodKitRequest>;
   /**
    * The request the browser comes back with when the person declines at the
    * provider (`error=access_denied`). Checked when given.
    */
-  declined?(authorizationRequest: URL): AuthMethodKitRequest | Promise<AuthMethodKitRequest>;
+  declined?(
+    authorizationRequest: URL
+  ): AuthMethodKitRequest | Promise<AuthMethodKitRequest>;
 }
 
 /**
@@ -180,7 +184,9 @@ export async function checkAuthMethod(
   scenario: AuthMethodKitScenario
 ): Promise<AuthMethodKitReport> {
   if (process.env['NODE_ENV'] === 'production') {
-    throw new Error('checkAuthMethod is a test kit: it does not run with NODE_ENV=production');
+    throw new Error(
+      'checkAuthMethod is a test kit: it does not run with NODE_ENV=production'
+    );
   }
   const run: KitRun = {
     problems: [],
@@ -214,23 +220,30 @@ export async function checkAuthMethod(
       const context = kitContext(method, scenario, run);
       run.checks.push('context');
 
-      run.problems.push(...manifestProblems({ authMethod: method }, [scenario.config]));
+      run.problems.push(
+        ...manifestProblems({ authMethod: method }, [scenario.config])
+      );
       run.checks.push('manifest');
 
       await runChecks(method, scenario, context, run);
     });
   } catch (error) {
-    if (!(error instanceof KitStop)) run.problems.push(`the run threw: ${describe(error)}`);
+    if (!(error instanceof KitStop))
+      run.problems.push(`the run threw: ${describe(error)}`);
   } finally {
     fetchGuard.restore();
   }
 
   if (fetchGuard.calls() > 0) {
-    run.problems.push('the method called fetch: its outbound calls go through context.egress');
+    run.problems.push(
+      'the method called fetch: its outbound calls go through context.egress'
+    );
   }
   const forms = secretForms(secrets, configStrings(scenario.config));
   if (run.logLines.some((line) => forms.some((form) => line.includes(form)))) {
-    run.problems.push('a log line carries the value of a writeOnly config member');
+    run.problems.push(
+      'a log line carries the value of a writeOnly config member'
+    );
   }
   if (run.problems.length > 0) {
     throw new AuthMethodContractError(
@@ -250,8 +263,13 @@ async function runChecks(
 ): Promise<void> {
   const first = await started(method, context, run);
   const second = await started(method, context, run);
-  if (JSON.stringify(first.start.transaction) === JSON.stringify(second.start.transaction)) {
-    run.fail('two starts answered the same transaction: its state must be fresh for each start');
+  if (
+    JSON.stringify(first.start.transaction) ===
+    JSON.stringify(second.start.transaction)
+  ) {
+    run.fail(
+      'two starts answered the same transaction: its state must be fresh for each start'
+    );
   }
   run.checks.push('start');
 
@@ -268,11 +286,14 @@ async function runChecks(
       "the provider's callback does not carry back the binding start() answered, in the callback route's bindingParameter (state by default): the host answers it as transaction_mismatch before the method runs"
     );
   }
-  const completion = await completeUpstreamStep(method, happy).catch((error: unknown) =>
-    run.stop(`the callback's outcome was refused: ${describe(error)}`)
+  const completion = await completeUpstreamStep(method, happy).catch(
+    (error: unknown) =>
+      run.stop(`the callback's outcome was refused: ${describe(error)}`)
   );
   if (completion.kind !== 'identity') {
-    run.stop(`the provider's callback ended as ${describeOutcome(completion)}, not in an identity`);
+    run.stop(
+      `the provider's callback ended as ${describeOutcome(completion)}, not in an identity`
+    );
   }
   const issuer = completion.identity.rawClaims['iss'];
   if (typeof issuer !== 'string' || issuer.length === 0) {
@@ -291,12 +312,16 @@ async function runChecks(
     third.start,
     run
   );
-  const repeated = await completeUpstreamStep(method, again).catch(() => undefined);
+  const repeated = await completeUpstreamStep(method, again).catch(
+    () => undefined
+  );
   if (
     repeated?.kind !== 'identity' ||
     repeated.identity.externalSub !== completion.identity.externalSub
   ) {
-    run.fail('a second sign-in of the same person did not resolve the same externalSub');
+    run.fail(
+      'a second sign-in of the same person did not resolve the same externalSub'
+    );
   }
   run.checks.push('callback', 'pkce');
 
@@ -305,10 +330,20 @@ async function runChecks(
 
   if (scenario.declined !== undefined) {
     const fourth = await started(method, context, run);
-    const declinedRequest = await scenario.declined(new URL(fourth.start.redirectTo));
-    const declined = await callback(method, context, declinedRequest, fourth.start, run);
+    const declinedRequest = await scenario.declined(
+      new URL(fourth.start.redirectTo)
+    );
+    const declined = await callback(
+      method,
+      context,
+      declinedRequest,
+      fourth.start,
+      run
+    );
     if ((declined as { kind?: unknown }).kind !== 'declined') {
-      run.fail(`the declined callback answered ${describeOutcome(declined)}, not declined`);
+      run.fail(
+        `the declined callback answered ${describeOutcome(declined)}, not declined`
+      );
     }
     run.checks.push('declined');
   }
@@ -324,7 +359,9 @@ async function runChecks(
  */
 function bindingChecks(first: KitStart, second: KitStart, run: KitRun): void {
   if (first.start.binding === second.start.binding) {
-    run.fail('two starts answered the same binding: it must be fresh for each start');
+    run.fail(
+      'two starts answered the same binding: it must be fresh for each start'
+    );
   }
   if (!second.values.includes(second.start.binding)) {
     run.fail(
@@ -344,7 +381,11 @@ const PKCE_S256_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
  * `code_challenge_method=S256` and a challenge, and every token request the
  * callback made carries the verifier whose S256 is that challenge.
  */
-function pkceChecks(start: KitStart, callbackBodies: readonly string[], run: KitRun): void {
+function pkceChecks(
+  start: KitStart,
+  callbackBodies: readonly string[],
+  run: KitRun
+): void {
   const codeRequest = start.authorizationRequests.find(
     (parameters) => parameters.get('response_type') === 'code'
   );
@@ -361,14 +402,17 @@ function pkceChecks(start: KitStart, callbackBodies: readonly string[], run: Kit
   }
   const tokenRequests = callbackBodies
     .map((body) => new URLSearchParams(body))
-    .filter((parameters) => parameters.get('grant_type') === 'authorization_code');
+    .filter(
+      (parameters) => parameters.get('grant_type') === 'authorization_code'
+    );
   for (const tokenRequest of tokenRequests) {
     const verifier = tokenRequest.get('code_verifier');
     if (
       verifier === null ||
       !PKCE_VERIFIER.test(verifier) ||
       challenge === undefined ||
-      createHash('sha256').update(verifier, 'ascii').digest('base64url') !== challenge
+      createHash('sha256').update(verifier, 'ascii').digest('base64url') !==
+        challenge
     ) {
       run.fail(
         "the token request carries no code_verifier whose S256 is the start's code_challenge (RFC 7636 §4.5)"
@@ -379,7 +423,11 @@ function pkceChecks(start: KitStart, callbackBodies: readonly string[], run: Kit
 }
 
 /** `verify()` rejects anything that is not a fresh result of its own callback. */
-async function verifyChecks(method: AuthMethod, result: unknown, run: KitRun): Promise<void> {
+async function verifyChecks(
+  method: AuthMethod,
+  result: unknown,
+  run: KitRun
+): Promise<void> {
   const accepts = (input: unknown) =>
     Promise.resolve()
       .then(() => method.verify(input))
@@ -445,9 +493,11 @@ async function started(
   run: KitRun
 ): Promise<KitStart> {
   const before = run.egressBodies.length;
-  const start = await startUpstreamStep(method, { uiLocales: ['en'] }, context).catch(
-    (error: unknown) => run.stop(`start() failed: ${describe(error)}`)
-  );
+  const start = await startUpstreamStep(
+    method,
+    { uiLocales: ['en'] },
+    context
+  ).catch((error: unknown) => run.stop(`start() failed: ${describe(error)}`));
   const posted = run.egressBodies.slice(before);
   const values = [
     ...new URL(start.redirectTo).searchParams.values(),
@@ -469,7 +519,10 @@ function settled<T>(work: () => Promise<T>): Promise<T> {
  * What the kit's host answers a callback whose binding does not match, as the
  * route mount does: before the method runs.
  */
-const HOST_REFUSED = Object.freeze({ kind: 'failed', reason: 'transaction_mismatch' } as const);
+const HOST_REFUSED = Object.freeze({
+  kind: 'failed',
+  reason: 'transaction_mismatch',
+} as const);
 
 /**
  * Run one request through the method's routes as the host would, following a
@@ -492,19 +545,25 @@ async function callback(
   // The objects the host hands a handler: frozen, with no prototype, within
   // the caps (`authMethodParameters`); a GET has an empty form.
   let query = authMethodParameters(request.query);
-  let form = authMethodParameters(request.method === 'POST' ? request.form : undefined);
+  let form = authMethodParameters(
+    request.method === 'POST' ? request.form : undefined
+  );
   if (route.kind === 'bounce') {
     const bounceRoute = route;
     // A bounce is handed no context, as the host hands it none.
     const bounce: unknown = await settled(() =>
       bounceRoute.handle({ method: bounceRoute.method, query, form })
-    ).catch((error: unknown) => run.stop(`the bounce route threw: ${describe(error)}`));
+    ).catch((error: unknown) =>
+      run.stop(`the bounce route threw: ${describe(error)}`)
+    );
     const { to, query: carried } = (
       typeof bounce === 'object' && bounce !== null ? bounce : {}
     ) as { to?: unknown; query?: unknown };
     const target = method.routes.find(
       (candidate) =>
-        candidate.kind === 'callback' && candidate.method === 'GET' && candidate.path === to
+        candidate.kind === 'callback' &&
+        candidate.method === 'GET' &&
+        candidate.path === to
     );
     if (target === undefined) {
       return run.stop(
@@ -519,7 +578,9 @@ async function callback(
         Object.getPrototypeOf(carried) !== null) ||
       !Object.values(carried).every((value) => typeof value === 'string')
     ) {
-      return run.stop('the bounce route carried a query that is not a plain object of strings');
+      return run.stop(
+        'the bounce route carried a query that is not a plain object of strings'
+      );
     }
     route = target;
     // As the browser brings it back: through the URL the host redirects to.
@@ -533,14 +594,22 @@ async function callback(
   }
   const callbackRoute = route;
   if (
-    !upstreamBindingMatches(start.binding, presentedUpstreamBinding(callbackRoute, { query, form }))
+    !upstreamBindingMatches(
+      start.binding,
+      presentedUpstreamBinding(callbackRoute, { query, form })
+    )
   ) {
     return HOST_REFUSED;
   }
   const transaction = start.transaction;
   return settled(() =>
-    callbackRoute.handle({ method: callbackRoute.method, query, form, transaction }, context)
-  ).catch((error: unknown) => run.stop(`the callback route threw: ${describe(error)}`));
+    callbackRoute.handle(
+      { method: callbackRoute.method, query, form, transaction },
+      context
+    )
+  ).catch((error: unknown) =>
+    run.stop(`the callback route threw: ${describe(error)}`)
+  );
 }
 
 function findRoute(
@@ -582,7 +651,9 @@ function kitContext(
             throw new Error('egress refused: the URL is not https');
           }
           if (scenario.egress === undefined) {
-            throw new Error('egress refused: the scenario answers no outbound call');
+            throw new Error(
+              'egress refused: the scenario answers no outbound call'
+            );
           }
           // The scenario sees the call as the method sent it: no realm, and
           // `redirect: 'error'` for the zero redirect cap it asked for.
@@ -603,12 +674,18 @@ function kitContext(
       log: kitLogger(run.logLines),
     });
   } catch (error) {
-    return run.stop(`the scenario's config does not pass configSchema: ${describe(error)}`);
+    return run.stop(
+      `the scenario's config does not pass configSchema: ${describe(error)}`
+    );
   }
 }
 
 /** Check the config schema renders as an object schema; collect its writeOnly values. */
-function configSecrets(method: AuthMethod, config: unknown, run: KitRun): readonly string[] {
+function configSecrets(
+  method: AuthMethod,
+  config: unknown,
+  run: KitRun
+): readonly string[] {
   let schema: unknown;
   try {
     schema = toJSONSchema(method.configSchema);
@@ -638,11 +715,14 @@ export function manifestProblems(
     ({ configSchema } = authMethodPluginManifest(plugin));
   } catch (error) {
     if (!(error instanceof AuthMethodContractError)) throw error;
-    return error.problems.map((problem) => `the package has no manifest: ${problem}`);
+    return error.problems.map(
+      (problem) => `the package has no manifest: ${problem}`
+    );
   }
   return configs.flatMap((config, index) =>
     configJsonSchemaIssues(configSchema, config).map(
-      (issue) => `config ${index} does not pass the JSON Schema of configSchema at ${issue}`
+      (issue) =>
+        `config ${index} does not pass the JSON Schema of configSchema at ${issue}`
     )
   );
 }
@@ -655,7 +735,10 @@ export function manifestProblems(
  *
  * @experimental
  */
-export function configWriteOnlyValues(schema: unknown, config: unknown): string[] | undefined {
+export function configWriteOnlyValues(
+  schema: unknown,
+  config: unknown
+): string[] | undefined {
   let rendered: unknown;
   try {
     rendered = toJSONSchema(schema as Parameters<typeof toJSONSchema>[0]);
@@ -671,12 +754,22 @@ export function configWriteOnlyValues(schema: unknown, config: unknown): string[
  * walk follows `properties`, `additionalProperties`, `items`, the members of
  * `anyOf`, `oneOf` and `allOf`, and local `$ref`s into `$defs`.
  */
-function writeOnlyValues(root: unknown, schema: unknown, config: unknown, depth: number): string[] {
+function writeOnlyValues(
+  root: unknown,
+  schema: unknown,
+  config: unknown,
+  depth: number
+): string[] {
   if (typeof schema !== 'object' || schema === null || depth > 32) return [];
   const node = schema as Record<string, unknown>;
   const reference = node['$ref'];
   if (typeof reference === 'string') {
-    return writeOnlyValues(root, resolveLocalRef(root, reference), config, depth + 1);
+    return writeOnlyValues(
+      root,
+      resolveLocalRef(root, reference),
+      config,
+      depth + 1
+    );
   }
   if (node['writeOnly'] === true) {
     // Every one, however short: a short secret is still a secret. A scenario
@@ -687,19 +780,28 @@ function writeOnlyValues(root: unknown, schema: unknown, config: unknown, depth:
   for (const keyword of ['anyOf', 'oneOf', 'allOf']) {
     const members = node[keyword];
     if (Array.isArray(members)) {
-      for (const member of members) found.push(...writeOnlyValues(root, member, config, depth + 1));
+      for (const member of members)
+        found.push(...writeOnlyValues(root, member, config, depth + 1));
     }
   }
   if (Array.isArray(config)) {
-    found.push(...config.flatMap((item) => writeOnlyValues(root, node['items'], item, depth + 1)));
+    found.push(
+      ...config.flatMap((item) =>
+        writeOnlyValues(root, node['items'], item, depth + 1)
+      )
+    );
     return found;
   }
   if (typeof config !== 'object' || config === null) return found;
   const properties = (
-    typeof node['properties'] === 'object' && node['properties'] !== null ? node['properties'] : {}
+    typeof node['properties'] === 'object' && node['properties'] !== null
+      ? node['properties']
+      : {}
   ) as Record<string, unknown>;
   for (const [key, value] of Object.entries(config)) {
-    const child = Object.hasOwn(properties, key) ? properties[key] : node['additionalProperties'];
+    const child = Object.hasOwn(properties, key)
+      ? properties[key]
+      : node['additionalProperties'];
     found.push(...writeOnlyValues(root, child, value, depth + 1));
   }
   return found;
@@ -711,7 +813,9 @@ function resolveLocalRef(root: unknown, reference: string): unknown {
   let node: unknown = root;
   for (const segment of reference.slice(2).split('/')) {
     if (typeof node !== 'object' || node === null) return undefined;
-    node = (node as Record<string, unknown>)[segment.replace(/~1/g, '/').replace(/~0/g, '~')];
+    node = (node as Record<string, unknown>)[
+      segment.replace(/~1/g, '/').replace(/~0/g, '~')
+    ];
   }
   return node;
 }
@@ -733,9 +837,13 @@ function configStrings(config: unknown): string[] {
  * percent-encoded, and the HTTP Basic credentials it makes with any other
  * string of the config (`client_secret_basic`, RFC 6749 §2.3.1).
  */
-function secretForms(secrets: readonly string[], strings: readonly string[]): string[] {
+function secretForms(
+  secrets: readonly string[],
+  strings: readonly string[]
+): string[] {
   const base64 = (text: string) => Buffer.from(text, 'utf8').toString('base64');
-  const base64url = (text: string) => Buffer.from(text, 'utf8').toString('base64url');
+  const base64url = (text: string) =>
+    Buffer.from(text, 'utf8').toString('base64url');
   const forms = new Set<string>();
   for (const secret of secrets) {
     forms.add(secret);
@@ -745,7 +853,9 @@ function secretForms(secrets: readonly string[], strings: readonly string[]): st
     for (const other of strings) {
       if (other === secret) continue;
       forms.add(base64(`${other}:${secret}`));
-      forms.add(base64(`${encodeURIComponent(other)}:${encodeURIComponent(secret)}`));
+      forms.add(
+        base64(`${encodeURIComponent(other)}:${encodeURIComponent(secret)}`)
+      );
     }
   }
   // Only the empty string is left out: it is inside every line.

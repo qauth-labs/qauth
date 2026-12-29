@@ -35,7 +35,10 @@ const CREATE_OPTIONS = {
     { type: 'public-key', alg: -7 },
   ],
   timeout: 300000,
-  authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  authenticatorSelection: {
+    residentKey: 'required',
+    userVerification: 'required',
+  },
   attestation: 'none',
 };
 
@@ -62,7 +65,11 @@ function getRead(alternatives: string[], extra: Record<string, unknown> = {}) {
 }
 
 /** A `webauthn_create` read, offered or required, with `alternatives` beside it. */
-function createRead(optional: boolean, alternatives: string[] = [], extra = {}) {
+function createRead(
+  optional: boolean,
+  alternatives: string[] = [],
+  extra = {}
+) {
   return read('webauthn_create', {
     alternatives: alternatives.map(urn),
     params: { [urn('webauthn_create')]: { optional, options: CREATE_OPTIONS } },
@@ -71,7 +78,13 @@ function createRead(optional: boolean, alternatives: string[] = [], extra = {}) 
 }
 
 /** The passkey-first offer: no identifier yet, the password and the identifier beside it. */
-const PASSKEY_FIRST = ['password', 'identifier', 'recovery_code', 'register', 'password_reset'];
+const PASSKEY_FIRST = [
+  'password',
+  'identifier',
+  'recovery_code',
+  'register',
+  'password_reset',
+];
 
 async function page(body: unknown): Promise<string> {
   const app = createTestApp(() => json(200, body));
@@ -90,14 +103,15 @@ function formsAnswering(html: string, step: string): string[] {
 
 /** The step each `<form>` of `html` answers, in the page's order. */
 function answeredSteps(html: string): string[] {
-  return [...html.matchAll(/name="type" value="urn:qauth:ia:([a-z_]+):v1-rc\.0"/g)].map(
-    ([, step]) => step as string
-  );
+  return [
+    ...html.matchAll(/name="type" value="urn:qauth:ia:([a-z_]+):v1-rc\.0"/g),
+  ].map(([, step]) => step as string);
 }
 
 /** The one element of `html` that `pattern` matches. */
 function only(html: string, pattern: RegExp): string {
-  const found = html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
+  const found =
+    html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
   expect(found).toHaveLength(1);
   return found[0] as string;
 }
@@ -130,7 +144,9 @@ describe('the passkey-first sign-in page', () => {
     expect(form).toContain('data-answer=""');
     expect(form).toContain('data-passkey="get"');
     expect(form).toContain('name="webauthn_response"');
-    expect(form).toMatch(/<button type="button"[^>]*data-passkey-start=""[^>]*>Use a passkey</);
+    expect(form).toMatch(
+      /<button type="button"[^>]*data-passkey-start=""[^>]*>Use a passkey</
+    );
     // The options are the engine's params, as they are: the page decides nothing.
     expect(optionsOf(form as string)).toEqual(GET_PARAMS);
     // The address form, whose field lists the browser's passkeys in its autofill.
@@ -146,8 +162,12 @@ describe('the passkey-first sign-in page', () => {
     const html = await page(getRead(PASSKEY_FIRST));
     const control = only(html, /<div[^>]*data-passkey-control=""[^>]*>/);
     expect(control).toContain('hidden=""');
-    expect(html.indexOf('>or<')).toBeGreaterThan(html.indexOf('data-passkey-control'));
-    expect(html.indexOf('>or<')).toBeLessThan(html.indexOf('name="login_hint"'));
+    expect(html.indexOf('>or<')).toBeGreaterThan(
+      html.indexOf('data-passkey-control')
+    );
+    expect(html.indexOf('>or<')).toBeLessThan(
+      html.indexOf('name="login_hint"')
+    );
     // Without JavaScript the page is the identifier page: no note says what is missing.
     expect(html).not.toContain('data-passkey-unsupported');
   });
@@ -170,7 +190,11 @@ describe('the passkey-first sign-in page', () => {
     const html = await page(getRead(PASSKEY_FIRST));
     const [form] = formsAnswering(html, 'webauthn_get');
     for (const [state, role, text] of [
-      ['waiting', 'status', 'Waiting for your passkey. Follow the steps on your device.'],
+      [
+        'waiting',
+        'status',
+        'Waiting for your passkey. Follow the steps on your device.',
+      ],
       ['cancelled', 'status', 'The passkey request was cancelled'],
       ['timeout', 'alert', 'The passkey request timed out'],
       ['failed', 'alert', 'Your passkey could not be used'],
@@ -189,22 +213,33 @@ describe('the passkey-first sign-in page', () => {
 
   it('says a refused passkey in its own words, naming no account', async () => {
     const html = await page(
-      getRead(PASSKEY_FIRST, { error: 'invalid_credentials', trace_id: 'trace-7' })
+      getRead(PASSKEY_FIRST, {
+        error: 'invalid_credentials',
+        trace_id: 'trace-7',
+      })
     );
-    const alert = only(html, /<div role="alert"[^>]*id="passkey-error"[^>]*>.*?<\/div>/s);
-    expect(alert).toContain('That passkey did not work. Try again, or try another way.');
+    const alert = only(
+      html,
+      /<div role="alert"[^>]*id="passkey-error"[^>]*>.*?<\/div>/s
+    );
+    expect(alert).toContain(
+      'That passkey did not work. Try again, or try another way.'
+    );
     expect(alert).toContain('trace-7');
   });
 
   it('draws the same markup for every account', async () => {
-    const strip = (html: string) => html.replace(/name="csrf" value="[^"]*"/g, 'csrf');
+    const strip = (html: string) =>
+      html.replace(/name="csrf" value="[^"]*"/g, 'csrf');
     const first = await page(getRead(PASSKEY_FIRST, { csrf: 'a'.repeat(43) }));
     const second = await page(getRead(PASSKEY_FIRST, { csrf: 'b'.repeat(43) }));
     expect(strip(first)).toBe(strip(second));
   });
 
   it('keeps the address form when the read holds no params for the passkey', async () => {
-    const html = await page(read('webauthn_get', { alternatives: PASSKEY_FIRST.map(urn) }));
+    const html = await page(
+      read('webauthn_get', { alternatives: PASSKEY_FIRST.map(urn) })
+    );
     expect(formsAnswering(html, 'webauthn_get')).toEqual([]);
     expect(formsAnswering(html, 'identifier')).toHaveLength(1);
   });
@@ -214,12 +249,19 @@ describe('the first page of a realm that allows no password (#1504)', () => {
   it('asks for the passkey with no address form, and says what to do without one', async () => {
     const html = await page(getRead(['recovery_code', 'register']));
     expect(html).toContain('>Sign in</h1>');
-    expect(answeredSteps(html)).toEqual(['webauthn_get', 'recovery_code', 'register']);
+    expect(answeredSteps(html)).toEqual([
+      'webauthn_get',
+      'recovery_code',
+      'register',
+    ]);
     expect(html).not.toContain('name="login_hint"');
     // No address form follows, so there is no "or", and the page is not left empty without the
     // script: the note says so.
     expect(html).not.toContain('>or<');
-    const note = only(html, /<div role="status"[^>]*data-passkey-unsupported=""[^>]*>.*?<\/div>/s);
+    const note = only(
+      html,
+      /<div role="status"[^>]*data-passkey-unsupported=""[^>]*>.*?<\/div>/s
+    );
     expect(note).toContain('Try another way.');
   });
 
@@ -230,7 +272,9 @@ describe('the first page of a realm that allows no password (#1504)', () => {
         getRead(['recovery_code', way], {
           params: {
             [urn('webauthn_get')]: GET_PARAMS,
-            [urn('upstream')]: { providers: [{ provider: 'example-corp', name: 'Example Corp' }] },
+            [urn('upstream')]: {
+              providers: [{ provider: 'example-corp', name: 'Example Corp' }],
+            },
           },
         })
       );
@@ -241,12 +285,18 @@ describe('the first page of a realm that allows no password (#1504)', () => {
   );
 
   it('shares the factor page when nothing else is offered, which claims nothing of an account', async () => {
-    const html = await page(getRead(['recovery_code', 'add_account'], { notice: 'expired' }));
+    const html = await page(
+      getRead(['recovery_code', 'add_account'], { notice: 'expired' })
+    );
     expect(html).toContain('>Use your passkey</h1>');
     expect(html).toContain('Confirm it’s you to go on.');
     expect(html).not.toContain('protected by more than its password');
     expect(html).toContain('data-passkey="get"');
-    expect(answeredSteps(html)).toEqual(['webauthn_get', 'recovery_code', 'add_account']);
+    expect(answeredSteps(html)).toEqual([
+      'webauthn_get',
+      'recovery_code',
+      'add_account',
+    ]);
     // The notice of a sign-in that started again is the first page's to show.
     expect(html).toMatch(/<div role="status"[^>]*>(?:(?!hidden).)*?start/s);
   });
@@ -256,12 +306,25 @@ describe("the account's passkey page", () => {
   it('asks a passkey-bound account for its passkey after its password, with the switch', async () => {
     const html = await page(getRead(['identifier', 'recovery_code']));
     expect(html).toContain('>Use your passkey</h1>');
-    expect(html).toContain('This account signs in with a passkey. Use it to continue.');
-    expect(html).toMatch(/<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>Signing in as <strong/);
-    expect(formsAnswering(html, 'identifier')[0]).toContain('>Not you? Sign out</button>');
-    expect(answeredSteps(html)).toEqual(['identifier', 'webauthn_get', 'recovery_code']);
+    expect(html).toContain(
+      'This account signs in with a passkey. Use it to continue.'
+    );
+    expect(html).toMatch(
+      /<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>Signing in as <strong/
+    );
+    expect(formsAnswering(html, 'identifier')[0]).toContain(
+      '>Not you? Sign out</button>'
+    );
+    expect(answeredSteps(html)).toEqual([
+      'identifier',
+      'webauthn_get',
+      'recovery_code',
+    ]);
     // Without the script, a note says so and points at the other ways.
-    const note = only(html, /<div role="status"[^>]*data-passkey-unsupported=""[^>]*>.*?<\/div>/s);
+    const note = only(
+      html,
+      /<div role="status"[^>]*data-passkey-unsupported=""[^>]*>.*?<\/div>/s
+    );
     expect(note).not.toContain('hidden');
     expect(note).toContain('Passkeys are not available here');
     expect(note).toContain('Try another way.');
@@ -269,7 +332,9 @@ describe("the account's passkey page", () => {
   });
 
   it('offers "Use another account" beside "Not you?" on a sign-in asked for again (#658)', async () => {
-    const html = await page(getRead(['identifier', 'recovery_code', 'add_account']));
+    const html = await page(
+      getRead(['identifier', 'recovery_code', 'add_account'])
+    );
     expect(html).toContain('>Confirm it’s you</h1>');
     expect(answeredSteps(html)).toEqual([
       'identifier',
@@ -277,14 +342,19 @@ describe("the account's passkey page", () => {
       'webauthn_get',
       'recovery_code',
     ]);
-    expect(formsAnswering(html, 'add_account')[0]).toContain('>Use another account</button>');
+    expect(formsAnswering(html, 'add_account')[0]).toContain(
+      '>Use another account</button>'
+    );
   });
 
   it('offers "Cancel sign-in" where the read offers no other way', async () => {
     // After a recovery code bound a new passkey (#655): the assertion alone completes the sign-in.
     const html = await page(getRead([]));
     expect(answeredSteps(html)).toEqual(['webauthn_get']);
-    const cancel = only(html, /<form[^>]*action="[^"]*\/cancel"[^>]*>.*?<\/form>/s);
+    const cancel = only(
+      html,
+      /<form[^>]*action="[^"]*\/cancel"[^>]*>.*?<\/form>/s
+    );
     expect(cancel).toContain('>Cancel sign-in</button>');
     expect(cancel).toContain('name="csrf"');
     expect(html).toContain(
@@ -309,7 +379,11 @@ describe('the password page', () => {
     const section = only(html, /<section aria-labelledby="another-way"[^>]*>/);
     expect(section).toContain('data-passkey-control=""');
     expect(section).toContain('hidden=""');
-    expect(answeredSteps(html)).toEqual(['identifier', 'password', 'webauthn_get']);
+    expect(answeredSteps(html)).toEqual([
+      'identifier',
+      'password',
+      'webauthn_get',
+    ]);
     expect(scripts(html)).toEqual([
       '/ui/assets/sign-in-S1gN1nHa.js',
       '/ui/assets/passkey-P4ssK3yS.js',
@@ -317,14 +391,24 @@ describe('the password page', () => {
     // Another way beside it: the section stays shown, and only the passkey waits.
     const both = await page(
       read('password', {
-        alternatives: [urn('webauthn_get'), urn('recovery_code'), urn('identifier')],
+        alternatives: [
+          urn('webauthn_get'),
+          urn('recovery_code'),
+          urn('identifier'),
+        ],
         params: { [urn('webauthn_get')]: GET_PARAMS },
       })
     );
-    expect(only(both, /<section aria-labelledby="another-way"[^>]*>/)).not.toContain('hidden');
-    expect(only(both, /<li data-method="webauthn_get"[^>]*>/)).toContain('hidden=""');
+    expect(
+      only(both, /<section aria-labelledby="another-way"[^>]*>/)
+    ).not.toContain('hidden');
+    expect(only(both, /<li data-method="webauthn_get"[^>]*>/)).toContain(
+      'hidden=""'
+    );
     // No passkey offered: no passkey script.
-    const plain = await page(read('password', { alternatives: [urn('identifier')] }));
+    const plain = await page(
+      read('password', { alternatives: [urn('identifier')] })
+    );
     expect(scripts(plain)).toEqual(['/ui/assets/sign-in-S1gN1nHa.js']);
   });
 });
@@ -343,9 +427,15 @@ describe('the passkey enrolment page', () => {
     const name = only(create as string, /<input[^>]*name="nickname"[^>]*>/);
     expect(name).toMatch(/maxLength="64"/i);
     expect(name).toContain('aria-describedby="passkey-nickname-hint"');
-    expect(create).toMatch(/<label[^>]*for="passkey-nickname"[^>]*>Passkey name \(optional\)</);
-    expect(create).toMatch(/<button type="button"[^>]*data-passkey-start=""[^>]*>Add a passkey</);
-    expect(create).toContain('Try again, or choose Not now to continue without one.');
+    expect(create).toMatch(
+      /<label[^>]*for="passkey-nickname"[^>]*>Passkey name \(optional\)</
+    );
+    expect(create).toMatch(
+      /<button type="button"[^>]*data-passkey-start=""[^>]*>Add a passkey</
+    );
+    expect(create).toContain(
+      'Try again, or choose Not now to continue without one.'
+    );
     // "Not now" declines with no response, as a plain form that works without JavaScript.
     expect(notNow).toContain(`action="${ANSWER}"`);
     expect(notNow).toContain('>Not now</button>');
@@ -363,13 +453,15 @@ describe('the passkey enrolment page', () => {
     const [create, ...others] = formsAnswering(html, 'webauthn_create');
     expect(others).toEqual([]);
     expect(create).toContain('data-passkey="create"');
-    expect(only(html, /<form[^>]*action="[^"]*\/cancel"[^>]*>.*?<\/form>/s)).toContain(
-      '>Cancel sign-in</button>'
-    );
+    expect(
+      only(html, /<form[^>]*action="[^"]*\/cancel"[^>]*>.*?<\/form>/s)
+    ).toContain('>Cancel sign-in</button>');
   });
 
   it('says a refused passkey in its own words', async () => {
-    const html = await page(createRead(true, [], { error: 'invalid_credentials' }));
+    const html = await page(
+      createRead(true, [], { error: 'invalid_credentials' })
+    );
     expect(html).toContain('The passkey could not be saved. Try again.');
   });
 });
@@ -383,16 +475,27 @@ describe('the passkey-first sign-up page', () => {
       /<button type="button"[^>]*data-passkey-start=""[^>]*>Create account with a passkey</
     );
     expect(create).not.toContain('nickname');
-    expect(html.indexOf('data-passkey="create"')).toBeLessThan(html.indexOf('name="login_hint"'));
+    expect(html.indexOf('data-passkey="create"')).toBeLessThan(
+      html.indexOf('name="login_hint"')
+    );
     expect(html).toContain('Continue with your email address.');
-    expect(answeredSteps(html)).toEqual(['webauthn_create', 'identifier', 'sign_in']);
+    expect(answeredSteps(html)).toEqual([
+      'webauthn_create',
+      'identifier',
+      'sign_in',
+    ]);
   });
 
   it('says a refused passkey could not be saved, never that an address or password is wrong', async () => {
     const html = await page(
-      createRead(false, ['identifier', 'sign_in'], { error: 'invalid_credentials' })
+      createRead(false, ['identifier', 'sign_in'], {
+        error: 'invalid_credentials',
+      })
     );
-    const alert = only(html, /<div[^>]*id="passkey-error"[^>]*>[\s\S]*?<\/div>/);
+    const alert = only(
+      html,
+      /<div[^>]*id="passkey-error"[^>]*>[\s\S]*?<\/div>/
+    );
     expect(alert).toContain('The passkey could not be saved. Try again.');
     expect(alert).not.toContain('password');
   });

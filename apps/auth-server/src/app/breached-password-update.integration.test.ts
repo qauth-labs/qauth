@@ -12,7 +12,15 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -75,7 +83,10 @@ const LISTED_NEW_PASSWORD = 'Marble-Copper-Harbour-Violin-73?';
 const GOOD_NEW_PASSWORD = 'Willow-Anvil-Meadow-Sextant-26#';
 
 /** The variables this suite sets beyond the harness's, removed when it ends. */
-const SUITE_KEYS = ['BREACHED_PASSWORD_LIST_PATH', 'BREACHED_PASSWORD_RANGE_URL'];
+const SUITE_KEYS = [
+  'BREACHED_PASSWORD_LIST_PATH',
+  'BREACHED_PASSWORD_RANGE_URL',
+];
 
 const AUTHORIZE_REQUEST = {
   response_type: 'code' as const,
@@ -101,16 +112,20 @@ const LISTED_DIGESTS = {
 
 /** Start an interaction at the identifier step, as the authorization endpoint does (#628). */
 async function startRoute(app: FastifyInstance): Promise<void> {
-  app.post('/test/interactions', { config: { surface: 'browser' } }, async (request, reply) => {
-    // Imported here, after the boot reset the module registry, so this is the
-    // instance the app loaded.
-    const { startInteraction } = await import('./helpers/interaction');
-    const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
-    return startInteraction(request, reply, {
-      request: AUTHORIZE_REQUEST,
-      step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
-    });
-  });
+  app.post(
+    '/test/interactions',
+    { config: { surface: 'browser' } },
+    async (request, reply) => {
+      // Imported here, after the boot reset the module registry, so this is the
+      // instance the app loaded.
+      const { startInteraction } = await import('./helpers/interaction');
+      const { IDENTIFIER_STEP } = await import('./helpers/interaction-record');
+      return startInteraction(request, reply, {
+        request: AUTHORIZE_REQUEST,
+        step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
+      });
+    }
+  );
 }
 
 /** An HTTP response, as the browser sees it. */
@@ -138,7 +153,11 @@ class Browser {
   }
 
   absorb(header: string | string[] | undefined): void {
-    for (const line of header === undefined ? [] : Array.isArray(header) ? header : [header]) {
+    for (const line of header === undefined
+      ? []
+      : Array.isArray(header)
+        ? header
+        : [header]) {
       const [pair] = line.split(';');
       assert.isDefined(pair);
       const eq = pair.indexOf('=');
@@ -152,7 +171,9 @@ class Browser {
     path: string,
     options: { body?: string; headers?: Record<string, string> } = {}
   ): Promise<Answer> {
-    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
+    const cookie = [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join('; ');
     return new Promise((resolve, reject) => {
       const req = httpRequest(
         {
@@ -199,13 +220,20 @@ class Browser {
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async read(id: string): Promise<StepRead> {
-    const read = await new Browser(this.port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    const read = await new Browser(this.port).send(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${id}`
+    );
     expect(read.status, read.body).toBe(200);
     return JSON.parse(read.body) as StepRead;
   }
 
   /** Answer the current step with a form post from a page of the realm origin. */
-  async answer(id: string, type: string, fields: Record<string, string>): Promise<Answer> {
+  async answer(
+    id: string,
+    type: string,
+    fields: Record<string, string>
+  ): Promise<Answer> {
     const { csrf } = await this.read(id);
     return this.send('POST', `${INTERACTION_API_PREFIX}/${id}/answer`, {
       body: new URLSearchParams({ type, csrf, ...fields }).toString(),
@@ -226,7 +254,9 @@ function locationOf(answer: Answer): URL {
  */
 function expectCompleted(answer: Answer): void {
   const location = new URL(leavePageTarget(answer));
-  expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
+  expect(`${location.origin}${location.pathname}`).toBe(
+    AUTHORIZE_REQUEST.redirect_uri
+  );
   expect(location.searchParams.get('code')).toMatch(/.+/);
 }
 
@@ -282,8 +312,14 @@ describe('the breach list and the forced password update (#635, real containers)
     );
     const { emailService } = server.app;
     const original = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      if (mail.template === 'code') codes.set(to, [...(codes.get(to) ?? []), mail.code]);
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      if (mail.template === 'code')
+        codes.set(to, [...(codes.get(to) ?? []), mail.code]);
       else notices.set(to, [...(notices.get(to) ?? []), mail.template]);
       return original(realm, to, mail, context);
     };
@@ -294,7 +330,8 @@ describe('the breach list and the forced password update (#635, real containers)
   afterAll(async () => {
     await server?.close();
     await infra?.teardown();
-    if (listDirectory !== undefined) await rm(listDirectory, { recursive: true, force: true });
+    if (listDirectory !== undefined)
+      await rm(listDirectory, { recursive: true, force: true });
     for (const key of SUITE_KEYS) delete process.env[key];
   });
 
@@ -325,8 +362,11 @@ describe('the breach list and the forced password update (#635, real containers)
   async function updatePolicies(patch: Record<string, unknown>): Promise<void> {
     const id = await realmId();
     const current = await app().policyStore.get(id);
-    if (current === undefined) throw new Error('no policies for the default realm');
-    await app().policyStore.update(id, patch, { expectedVersion: current.version });
+    if (current === undefined)
+      throw new Error('no policies for the default realm');
+    await app().policyStore.update(id, patch, {
+      expectedVersion: current.version,
+    });
     app().realmHostCache.clear();
   }
 
@@ -334,22 +374,35 @@ describe('the breach list and the forced password update (#635, real containers)
    * Assert that the account's password changed once, by its own person: one
    * event, and one notice to its address (#693).
    */
-  async function expectToldOfChange(userId: string, email: string): Promise<void> {
+  async function expectToldOfChange(
+    userId: string,
+    email: string
+  ): Promise<void> {
     const { rows } = await app().dbPool.query(
       `SELECT actor_id::text AS actor, client_id AS client FROM events
         WHERE type = 'urn:qauth:event:user.password_changed:v1-rc.0' AND subject_id = $1`,
       [userId]
     );
-    expect(rows).toEqual([{ actor: userId, client: AUTHORIZE_REQUEST.client_id }]);
+    expect(rows).toEqual([
+      { actor: userId, client: AUTHORIZE_REQUEST.client_id },
+    ]);
     await expect
-      .poll(() => (notices.get(email) ?? []).filter((name) => name === 'password_changed'), {
-        timeout: 5_000,
-      })
+      .poll(
+        () =>
+          (notices.get(email) ?? []).filter(
+            (name) => name === 'password_changed'
+          ),
+        {
+          timeout: 5_000,
+        }
+      )
       .toEqual(['password_changed']);
   }
 
   /** Set the realm's `password.breachListSource`. */
-  function setBreachListSource(source: 'off' | 'local' | 'k_anonymity'): Promise<void> {
+  function setBreachListSource(
+    source: 'off' | 'local' | 'k_anonymity'
+  ): Promise<void> {
     return updatePolicies({ password: { breachListSource: source } });
   }
 
@@ -377,7 +430,10 @@ describe('the breach list and the forced password update (#635, real containers)
    *
    * @returns the account's `users.id`
    */
-  async function accountWithConsent(email: string, password: string): Promise<string> {
+  async function accountWithConsent(
+    email: string,
+    password: string
+  ): Promise<string> {
     const userId = await registerPasswordAccount(app(), email, password);
     await app().repositories.oauthConsents.upsertGrant(
       await realmId(),
@@ -394,7 +450,10 @@ describe('the breach list and the forced password update (#635, real containers)
    */
   async function mailedCode(to: string, count: number): Promise<string> {
     const deadline = performance.now() + 5_000;
-    while ((codes.get(to)?.length ?? 0) < count && performance.now() < deadline) {
+    while (
+      (codes.get(to)?.length ?? 0) < count &&
+      performance.now() < deadline
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     const mailed = codes.get(to) ?? [];
@@ -409,7 +468,9 @@ describe('the breach list and the forced password update (#635, real containers)
     password: string
   ): Promise<{ id: string; answer: Answer }> {
     const id = await browser.start();
-    const identified = await browser.answer(id, IDENTIFIER, { login_hint: email });
+    const identified = await browser.answer(id, IDENTIFIER, {
+      login_hint: email,
+    });
     expect(identified.status, identified.body).toBe(303);
     return { id, answer: await browser.answer(id, PASSWORD, { password }) };
   }
@@ -430,14 +491,21 @@ describe('the breach list and the forced password update (#635, real containers)
     expectNotCompleted(answer, id);
     const read = await browser.read(id);
     expect(read.step).toBe(EMAIL_CODE);
-    expect(read.params?.[EMAIL_CODE]).toMatchObject({ purpose: 'recovery', length: 8 });
+    expect(read.params?.[EMAIL_CODE]).toMatchObject({
+      purpose: 'recovery',
+      length: 8,
+    });
     const code = await mailedCode(email, 1);
     expect(code).toMatch(/^[0-9]{8}$/);
 
     // A new password before the mailbox is proved is not read: the code step
     // is offered again, and nothing is written.
-    const eager = await browser.answer(id, NEW_PASSWORD, { new_password: GOOD_NEW_PASSWORD });
-    expect(eager.headers['location'] ?? '').not.toContain(AUTHORIZE_REQUEST.redirect_uri);
+    const eager = await browser.answer(id, NEW_PASSWORD, {
+      new_password: GOOD_NEW_PASSWORD,
+    });
+    expect(eager.headers['location'] ?? '').not.toContain(
+      AUTHORIZE_REQUEST.redirect_uri
+    );
     expect((await browser.read(id)).step).toBe(EMAIL_CODE);
 
     const proved = await browser.answer(id, EMAIL_CODE, { otp: code });
@@ -463,10 +531,10 @@ describe('the breach list and the forced password update (#635, real containers)
       const { rows } = await app().dbPool.query<{
         subject_id: string | null;
         data: Record<string, unknown>;
-      }>(`SELECT subject_id, data FROM events WHERE type = $1 AND subject_id = $2`, [
-        'urn:qauth:event:user.password_breach_check_failed:v1-rc.0',
-        userId,
-      ]);
+      }>(
+        `SELECT subject_id, data FROM events WHERE type = $1 AND subject_id = $2`,
+        ['urn:qauth:event:user.password_breach_check_failed:v1-rc.0', userId]
+      );
       if (rows.length > 0 || performance.now() >= deadline) return rows;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -476,7 +544,11 @@ describe('the breach list and the forced password update (#635, real containers)
     const email = 'listed-off@example.com';
     await accountWithConsent(email, LISTED_PASSWORD);
 
-    const { answer } = await signInWithPassword(new Browser(port), email, LISTED_PASSWORD);
+    const { answer } = await signInWithPassword(
+      new Browser(port),
+      email,
+      LISTED_PASSWORD
+    );
 
     expectCompleted(answer);
     expect(codes.size).toBe(0);
@@ -488,23 +560,38 @@ describe('the breach list and the forced password update (#635, real containers)
     await setBreachListSource('local');
 
     const browser = new Browser(port);
-    const id = await toNewPasswordStep(browser, email, LISTED_PASSWORD, 'breached');
+    const id = await toNewPasswordStep(
+      browser,
+      email,
+      LISTED_PASSWORD,
+      'breached'
+    );
 
     // A new password on the list is asked for again, with its reason.
-    const refused = await browser.answer(id, NEW_PASSWORD, { new_password: LISTED_NEW_PASSWORD });
+    const refused = await browser.answer(id, NEW_PASSWORD, {
+      new_password: LISTED_NEW_PASSWORD,
+    });
     expectNotCompleted(refused, id);
     const again = await browser.read(id);
     expect(again.step).toBe(NEW_PASSWORD);
     expect(again.error).toBe('password_rejected');
-    expect(again.params?.[NEW_PASSWORD]).toMatchObject({ reasons: ['blocklisted'] });
+    expect(again.params?.[NEW_PASSWORD]).toMatchObject({
+      reasons: ['blocklisted'],
+    });
 
     // A good one is written, and the sign-in completes.
-    const done = await browser.answer(id, NEW_PASSWORD, { new_password: GOOD_NEW_PASSWORD });
+    const done = await browser.answer(id, NEW_PASSWORD, {
+      new_password: GOOD_NEW_PASSWORD,
+    });
     expectCompleted(done);
     await expectToldOfChange(userId, email);
 
     // The next sign-in, with the new password, asks for nothing more.
-    const next = await signInWithPassword(new Browser(port), email, GOOD_NEW_PASSWORD);
+    const next = await signInWithPassword(
+      new Browser(port),
+      email,
+      GOOD_NEW_PASSWORD
+    );
     expectCompleted(next.answer);
     expect(codes.get(email)).toHaveLength(1);
   });
@@ -522,15 +609,26 @@ describe('the breach list and the forced password update (#635, real containers)
     });
 
     const browser = new Browser(port);
-    const interaction = await toNewPasswordStep(browser, email, E2E_PASSWORD, 'admin');
+    const interaction = await toNewPasswordStep(
+      browser,
+      email,
+      E2E_PASSWORD,
+      'admin'
+    );
     const done = await browser.answer(interaction, NEW_PASSWORD, {
       new_password: GOOD_NEW_PASSWORD,
     });
     expectCompleted(done);
-    expect(await app().repositories.userRequiredActions.listForUser(id, userId)).toEqual([]);
+    expect(
+      await app().repositories.userRequiredActions.listForUser(id, userId)
+    ).toEqual([]);
     await expectToldOfChange(userId, email);
 
-    const next = await signInWithPassword(new Browser(port), email, GOOD_NEW_PASSWORD);
+    const next = await signInWithPassword(
+      new Browser(port),
+      email,
+      GOOD_NEW_PASSWORD
+    );
     expectCompleted(next.answer);
     expect(codes.get(email)).toHaveLength(1);
   });
@@ -548,14 +646,25 @@ describe('the breach list and the forced password update (#635, real containers)
     });
 
     const browser = new Browser(port);
-    const interaction = await toNewPasswordStep(browser, email, E2E_PASSWORD, 'admin');
-    const same = await browser.answer(interaction, NEW_PASSWORD, { new_password: E2E_PASSWORD });
+    const interaction = await toNewPasswordStep(
+      browser,
+      email,
+      E2E_PASSWORD,
+      'admin'
+    );
+    const same = await browser.answer(interaction, NEW_PASSWORD, {
+      new_password: E2E_PASSWORD,
+    });
 
     expectNotCompleted(same, interaction);
     const read = await browser.read(interaction);
     expect(read.step).toBe(NEW_PASSWORD);
-    expect(read.params?.[NEW_PASSWORD]).toMatchObject({ reasons: ['blocklisted'] });
-    expect(await app().repositories.userRequiredActions.listForUser(id, userId)).toHaveLength(1);
+    expect(read.params?.[NEW_PASSWORD]).toMatchObject({
+      reasons: ['blocklisted'],
+    });
+    expect(
+      await app().repositories.userRequiredActions.listForUser(id, userId)
+    ).toHaveLength(1);
   });
 
   /** A form post to the token endpoint, as the suite's public client. */
@@ -596,10 +705,16 @@ describe('the breach list and the forced password update (#635, real containers)
     );
     // Two other browsers signed in with the old password: one app redeemed
     // its code, the other has not yet.
-    const other = await signInWithPassword(new Browser(port), email, E2E_PASSWORD);
+    const other = await signInWithPassword(
+      new Browser(port),
+      email,
+      E2E_PASSWORD
+    );
     const opened = await redeem(codeOf(other.answer));
     expect(opened.statusCode, opened.body).toBe(200);
-    const held = codeOf((await signInWithPassword(new Browser(port), email, E2E_PASSWORD)).answer);
+    const held = codeOf(
+      (await signInWithPassword(new Browser(port), email, E2E_PASSWORD)).answer
+    );
     await app().repositories.userRequiredActions.add({
       realmId: await realmId(),
       userId,
@@ -613,7 +728,9 @@ describe('the breach list and the forced password update (#635, real containers)
     const late = new Browser(port);
     const lateSignIn = await signInWithPassword(late, email, E2E_PASSWORD);
     const lateCode = await mailedCode(email, 2);
-    const done = await browser.answer(id, NEW_PASSWORD, { new_password: GOOD_NEW_PASSWORD });
+    const done = await browser.answer(id, NEW_PASSWORD, {
+      new_password: GOOD_NEW_PASSWORD,
+    });
 
     const refreshed = await tokenRequest({
       grant_type: 'refresh_token',
@@ -646,10 +763,10 @@ describe('the breach list and the forced password update (#635, real containers)
       botChallenge: { requiredAtSignUp: false },
     });
     // The operator lets this client register accounts (#640).
-    await app().dbPool.query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
-      await createClient(),
-      JSON.stringify(['register']),
-    ]);
+    await app().dbPool.query(
+      'UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1',
+      [await createClient(), JSON.stringify(['register'])]
+    );
 
     // The registration: the address, its mailed code, then the new password.
     const browser = new Browser(port);
@@ -667,28 +784,39 @@ describe('the breach list and the forced password update (#635, real containers)
       }).toString()}`
     );
     expect(authorized.status, authorized.body).toBe(302);
-    const { pathname } = new URL(String(authorized.headers['location']), ORIGIN);
+    const { pathname } = new URL(
+      String(authorized.headers['location']),
+      ORIGIN
+    );
     expect(pathname.startsWith(CEREMONY_PAGE_PREFIX), pathname).toBe(true);
     const id = pathname.slice(CEREMONY_PAGE_PREFIX.length);
-    expectNotCompleted(await browser.answer(id, IDENTIFIER, { login_hint: email }), id);
+    expectNotCompleted(
+      await browser.answer(id, IDENTIFIER, { login_hint: email }),
+      id
+    );
     const code = await mailedCode(email, 1);
     expectNotCompleted(await browser.answer(id, EMAIL_CODE, { otp: code }), id);
     const asked = await browser.read(id);
     expect(asked.step).toBe(NEW_PASSWORD);
     expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
 
-    const refused = await browser.answer(id, NEW_PASSWORD, { new_password: LISTED_PASSWORD });
+    const refused = await browser.answer(id, NEW_PASSWORD, {
+      new_password: LISTED_PASSWORD,
+    });
 
     expectNotCompleted(refused, id);
     const again = await browser.read(id);
     expect(again.step).toBe(NEW_PASSWORD);
     expect(again.error).toBe('password_rejected');
-    expect(again.params?.[NEW_PASSWORD]).toMatchObject({ reasons: ['blocklisted'] });
-    const credential = await app().repositories.userCredentials.findByRealmProviderSub(
-      await realmId(),
-      'password',
-      email
-    );
+    expect(again.params?.[NEW_PASSWORD]).toMatchObject({
+      reasons: ['blocklisted'],
+    });
+    const credential =
+      await app().repositories.userCredentials.findByRealmProviderSub(
+        await realmId(),
+        'password',
+        email
+      );
     expect(credential).toBeUndefined();
   });
 
@@ -697,7 +825,11 @@ describe('the breach list and the forced password update (#635, real containers)
     const userId = await accountWithConsent(email, E2E_PASSWORD);
     await setBreachListSource('k_anonymity');
 
-    const { answer } = await signInWithPassword(new Browser(port), email, E2E_PASSWORD);
+    const { answer } = await signInWithPassword(
+      new Browser(port),
+      email,
+      E2E_PASSWORD
+    );
 
     expectCompleted(answer);
     expect(codes.size).toBe(0);

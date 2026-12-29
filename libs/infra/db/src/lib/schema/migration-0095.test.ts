@@ -50,16 +50,22 @@ function statementsOf(tag: string): string[] {
 }
 
 function columnOf(table: Parameters<typeof getTableConfig>[0], name: string) {
-  return getTableConfig(table).columns.find((candidate) => candidate.name === name);
+  return getTableConfig(table).columns.find(
+    (candidate) => candidate.name === name
+  );
 }
 
 describe('migration 0095 (consent_basis on codes and refresh tokens)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0094', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0094_event_delivery_attempts');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0094_event_delivery_attempts'
+    );
   });
 
   it('locks the code table before the refresh-token table, the order every redemption takes', () => {
@@ -83,23 +89,32 @@ describe('migration 0095 (consent_basis on codes and refresh tokens)', () => {
       'CREATE INDEX "idx_session_refresh_families_family_id" ON "session_refresh_families" USING btree ("family_id");'
     );
     const index = getTableConfig(sessionRefreshFamilies).indexes.find(
-      (candidate) => candidate.config.name === 'idx_session_refresh_families_family_id'
+      (candidate) =>
+        candidate.config.name === 'idx_session_refresh_families_family_id'
     );
-    expect(index?.config.columns.map((column) => ('name' in column ? column.name : ''))).toEqual([
-      'family_id',
-    ]);
+    expect(
+      index?.config.columns.map((column) =>
+        'name' in column ? column.name : ''
+      )
+    ).toEqual(['family_id']);
   });
 
   it('fills a refresh token inserted without a basis from its family, and refuses one for an administrative family', () => {
     const fill = statements.find((statement) =>
-      statement.startsWith('CREATE FUNCTION "refresh_tokens_consent_basis_fill"()')
+      statement.startsWith(
+        'CREATE FUNCTION "refresh_tokens_consent_basis_fill"()'
+      )
     );
     expect(fill).toContain('SET search_path = pg_catalog, pg_temp');
-    expect(fill).toContain('FROM public."refresh_tokens" t WHERE t."family_id" = NEW."family_id"');
+    expect(fill).toContain(
+      'FROM public."refresh_tokens" t WHERE t."family_id" = NEW."family_id"'
+    );
     expect(fill).toContain(
       `IF NEW."consent_basis" = 'administrative'::public."consent_basis" THEN RAISE EXCEPTION`
     );
-    expect(fill).toContain("USING ERRCODE = 'object_not_in_prerequisite_state'");
+    expect(fill).toContain(
+      "USING ERRCODE = 'object_not_in_prerequisite_state'"
+    );
     expect(fill).toContain('cannot rotate it (#958)');
     expect(fill).toContain(
       `IF NEW."consent_basis" IS NULL AND NEW."authorization_code_id" IS NOT NULL THEN SELECT c."consent_basis" INTO NEW."consent_basis" FROM public."authorization_codes" c WHERE c."id" = NEW."authorization_code_id";`

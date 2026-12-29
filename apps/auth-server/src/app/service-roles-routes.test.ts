@@ -22,9 +22,16 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 
-import Fastify, { type FastifyInstance, type FastifyPluginAsync, type RouteOptions } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyPluginAsync,
+  type RouteOptions,
+} from 'fastify';
 import fp from 'fastify-plugin';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -32,7 +39,11 @@ import {
   type InstalledFixturePlugin,
   installFixturePluginPackage,
 } from '../testing/installed-auth-method-plugin';
-import { routeRolesProblem, SERVICE_ROLE_NAMES, type ServiceRole } from './service-roles';
+import {
+  routeRolesProblem,
+  SERVICE_ROLE_NAMES,
+  type ServiceRole,
+} from './service-roles';
 
 /**
  * The routes the app registered with every route-registering switch on, as
@@ -288,7 +299,9 @@ const ROUTES_REMOVED_SINCE: ReadonlySet<string> = new Set([
  * The `GET` routes with no `HEAD` beside them: an AuthMethod's routes, which
  * mount exactly the methods the AuthMethod declares (#600, #639).
  */
-const GET_ROUTES_WITHOUT_HEAD: ReadonlySet<string> = new Set(['GET /upstream/:type/callback']);
+const GET_ROUTES_WITHOUT_HEAD: ReadonlySet<string> = new Set([
+  'GET /upstream/:type/callback',
+]);
 
 /** Every operation of both lists, less the removed ones, with Fastify's `HEAD` routes. */
 const PINNED_OPERATIONS: ReadonlySet<string> = new Set(
@@ -308,15 +321,20 @@ const BOOT_KEYS =
 /** The environment of a deployment with every route-registering switch on. */
 function maximalEnvironment(serviceRoles: string): Record<string, string> {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const holdsSigner = serviceRoles === 'all' || serviceRoles.split(',').includes('signer');
+  const holdsSigner =
+    serviceRoles === 'all' || serviceRoles.split(',').includes('signer');
   return {
     NODE_ENV: 'test',
     SERVICE_ROLES: serviceRoles,
     JWT_ISSUER: 'https://auth.example.com',
-    JWT_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+    JWT_PUBLIC_KEY: publicKey
+      .export({ type: 'spki', format: 'pem' })
+      .toString(),
     ...(holdsSigner
       ? {
-          JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+          JWT_PRIVATE_KEY: privateKey
+            .export({ type: 'pkcs8', format: 'pem' })
+            .toString(),
           // A split process holding the signer serves it on the internal
           // listener (#496), over mutual TLS: never read, as this boot passes
           // the app no internal listener.
@@ -339,9 +357,12 @@ function maximalEnvironment(serviceRoles: string): Record<string, string> {
           INTERNAL_TLS_KEY_PATH: '/run/secrets/internal.key',
           INTERNAL_TLS_CA_PATH: '/run/secrets/internal-ca.crt',
           // The metrics are served to a scraper on the internal listener (#500).
-          INTERNAL_PEER_ROLES: JSON.stringify({ 'spiffe://qauth.test/prometheus': 'metrics' }),
+          INTERNAL_PEER_ROLES: JSON.stringify({
+            'spiffe://qauth.test/prometheus': 'metrics',
+          }),
         }),
-    SESSION_COOKIE_SECRET: 'service-roles-session-secret-of-at-least-32-characters',
+    SESSION_COOKIE_SECRET:
+      'service-roles-session-secret-of-at-least-32-characters',
     EMAIL_PROVIDER: 'mock',
     EMAIL_FROM_ADDRESS: 'no-reply@auth.example.com',
     EMAIL_BASE_URL: 'https://auth.example.com',
@@ -404,7 +425,10 @@ async function bootRoles(
   vi.resetModules();
   const { app } = await import('./app');
   const routes = collected;
-  const server = Fastify({ logger: false, routerOptions: { ignoreTrailingSlash: true } });
+  const server = Fastify({
+    logger: false,
+    routerOptions: { ignoreTrailingSlash: true },
+  });
   server.setValidatorCompiler(validatorCompiler);
   server.setSerializerCompiler(serializerCompiler);
   try {
@@ -412,7 +436,10 @@ async function bootRoles(
       scope.addHook('onRoute', (route) => {
         routes.push(route);
       });
-      await app(scope, { defaultRealmBoot: false, realmLookup: async () => undefined });
+      await app(scope, {
+        defaultRealmBoot: false,
+        realmLookup: async () => undefined,
+      });
     });
     await server.ready();
   } catch (error) {
@@ -426,7 +453,9 @@ async function bootRoles(
 /** `METHOD /url` for each method of each route. */
 function operations(routes: readonly RouteOptions[]): Set<string> {
   return new Set(
-    routes.flatMap((route) => [route.method].flat().map((method) => `${method} ${route.url}`))
+    routes.flatMap((route) =>
+      [route.method].flat().map((method) => `${method} ${route.url}`)
+    )
   );
 }
 
@@ -466,7 +495,9 @@ function listRouteRoles(routes: readonly RouteOptions[]): {
     const problem = routeRolesProblem(route, SERVICE_ROLE_NAMES);
     if (problem !== undefined) problems.push(problem);
     for (const method of [route.method].flat()) {
-      listing.push(`${method} ${route.url} → ${(route.config?.serviceRoles ?? []).join(',')}`);
+      listing.push(
+        `${method} ${route.url} → ${(route.config?.serviceRoles ?? []).join(',')}`
+      );
     }
   }
   return { listing: listing.sort(), problems };
@@ -502,12 +533,18 @@ describe('the routes of a single process (SERVICE_ROLES=all)', () => {
   });
 
   it('would fail the listing for a route that has no role', () => {
-    const unassigned = { method: 'GET', url: '/unlisted', config: { surface: 'api' } };
+    const unassigned = {
+      method: 'GET',
+      url: '/unlisted',
+      config: { surface: 'api' },
+    };
     const { problems } = listRouteRoles([
       ...bootOf('all').routes,
       unassigned as unknown as RouteOptions,
     ]);
-    expect(problems).toEqual([expect.stringContaining('GET /unlisted has no service role')]);
+    expect(problems).toEqual([
+      expect.stringContaining('GET /unlisted has no service role'),
+    ]);
   });
 
   it('registers exactly the routes the folder autoload registered', () => {
@@ -516,9 +553,10 @@ describe('the routes of a single process (SERVICE_ROLES=all)', () => {
 
   it('gives every route the roles of its surface', () => {
     for (const route of bootOf('all').routes) {
-      expect(route.config?.serviceRoles, `${String(route.method)} ${route.url}`).toEqual(
-        expectedRoles(route)
-      );
+      expect(
+        route.config?.serviceRoles,
+        `${String(route.method)} ${route.url}`
+      ).toEqual(expectedRoles(route));
     }
   });
 });
@@ -527,7 +565,9 @@ describe.each(SERVICE_ROLE_NAMES.map((role) => [role] as const))(
   'the routes of SERVICE_ROLES=%s',
   (role) => {
     it('registers exactly the routes of its role', () => {
-      const expected = bootOf('all').routes.filter((route) => expectedRoles(route).includes(role));
+      const expected = bootOf('all').routes.filter((route) =>
+        expectedRoles(route).includes(role)
+      );
       expect(operations(bootOf(role).routes)).toEqual(operations(expected));
     });
 
@@ -551,20 +591,28 @@ describe("the issue's route criteria (#495)", () => {
   it('serves /oauth/token and not /oauth/authorize with SERVICE_ROLES=api', () => {
     const server = bootOf('api').server;
     expect(server.hasRoute({ method: 'POST', url: '/oauth/token' })).toBe(true);
-    expect(server.hasRoute({ method: 'GET', url: '/oauth/authorize' })).toBe(false);
+    expect(server.hasRoute({ method: 'GET', url: '/oauth/authorize' })).toBe(
+      false
+    );
   });
 
   it('serves /oauth/authorize and not /oauth/token with SERVICE_ROLES=web', () => {
     const server = bootOf('web').server;
-    expect(server.hasRoute({ method: 'POST', url: '/oauth/token' })).toBe(false);
-    expect(server.hasRoute({ method: 'GET', url: '/oauth/authorize' })).toBe(true);
+    expect(server.hasRoute({ method: 'POST', url: '/oauth/token' })).toBe(
+      false
+    );
+    expect(server.hasRoute({ method: 'GET', url: '/oauth/authorize' })).toBe(
+      true
+    );
   });
 });
 
 describe('an internal route on the public listener (#496)', () => {
   it('refuses to boot when a plugin of the app registers one, whatever roles it names', async () => {
     vi.doMock('./plugins/security-headers', async (importOriginal) => {
-      const original = await importOriginal<{ securityHeadersPlugin: FastifyPluginAsync }>();
+      const original = await importOriginal<{
+        securityHeadersPlugin: FastifyPluginAsync;
+      }>();
       const withInternalRoute = fp(
         async (fastify: FastifyInstance) => {
           await fastify.register(original.securityHeadersPlugin);
@@ -576,7 +624,11 @@ describe('an internal route on the public listener (#496)', () => {
         },
         { name: 'internal-route-fixture' }
       );
-      return { ...original, securityHeadersPlugin: withInternalRoute, default: withInternalRoute };
+      return {
+        ...original,
+        securityHeadersPlugin: withInternalRoute,
+        default: withInternalRoute,
+      };
     });
     try {
       await expect(bootRoles('api')).rejects.toThrow(
@@ -623,7 +675,9 @@ describe('an admin route on the public listener (#511)', () => {
     // The security headers plugin, registered in the app's own scope, with a
     // route under /admin beside it that names its roles itself.
     vi.doMock('./plugins/security-headers', async (importOriginal) => {
-      const original = await importOriginal<{ securityHeadersPlugin: FastifyPluginAsync }>();
+      const original = await importOriginal<{
+        securityHeadersPlugin: FastifyPluginAsync;
+      }>();
       const withAdminRoute = fp(
         async (fastify: FastifyInstance) => {
           await fastify.register(original.securityHeadersPlugin);
@@ -635,7 +689,11 @@ describe('an admin route on the public listener (#511)', () => {
         },
         { name: 'admin-route-fixture' }
       );
-      return { ...original, securityHeadersPlugin: withAdminRoute, default: withAdminRoute };
+      return {
+        ...original,
+        securityHeadersPlugin: withAdminRoute,
+        default: withAdminRoute,
+      };
     });
     try {
       await expect(bootRoles('api')).rejects.toThrow(
@@ -665,7 +723,10 @@ describe('an AuthMethod plugin whose code throws as it is imported (#950)', () =
   // Each test boots the app, which takes seconds on a busy runner.
   const BOOT_TIMEOUT_MS = 120_000;
   const bootWith = (roles: string, packages: string) =>
-    bootRoles(roles, { AUTH_METHOD_PLUGINS: packages, PLUGIN_API_ENABLED: 'true' });
+    bootRoles(roles, {
+      AUTH_METHOD_PLUGINS: packages,
+      PLUGIN_API_ENABLED: 'true',
+    });
 
   it.each(['admin', 'admin,signer'])(
     'boots with SERVICE_ROLES=%s',
@@ -691,7 +752,9 @@ describe('an AuthMethod plugin whose code throws as it is imported (#950)', () =
   it(
     'stops the boot of an admin process for a package that is not installed',
     async () => {
-      await expect(bootWith('admin', '@example/not-installed-950')).rejects.toThrow(
+      await expect(
+        bootWith('admin', '@example/not-installed-950')
+      ).rejects.toThrow(
         '@example/not-installed-950 cannot be loaded:\n- it is not installed'
       );
     },

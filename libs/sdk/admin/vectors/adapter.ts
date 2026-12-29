@@ -15,7 +15,12 @@
  * node:crypto, not with jose, which signed them. Test code: nothing here
  * ships.
  */
-import { createHash, createPublicKey, verify, type webcrypto } from 'node:crypto';
+import {
+  createHash,
+  createPublicKey,
+  verify,
+  type webcrypto,
+} from 'node:crypto';
 
 import type { JWK } from 'jose';
 import { vi } from 'vitest';
@@ -52,7 +57,11 @@ const decodeSegment = (segment: string): JsonObject =>
   JSON.parse(Buffer.from(segment, 'base64url').toString('utf8')) as JsonObject;
 
 /** Run `body` at `seconds` (Unix time), with `jti` as the platform's random UUID, then restore both. */
-async function at<T>(seconds: number, jti: string, body: () => Promise<T>): Promise<T> {
+async function at<T>(
+  seconds: number,
+  jti: string,
+  body: () => Promise<T>
+): Promise<T> {
   const uuid = vi
     .spyOn(crypto, 'randomUUID')
     .mockReturnValue(jti as ReturnType<Crypto['randomUUID']>);
@@ -89,8 +98,11 @@ function signatureOf(token: string, jwk: PrivateJwk): 'valid' | 'invalid' {
 
 /** The RFC 7638 SHA-256 thumbprint of a public JWK, base64url, computed here rather than by jose. */
 function thumbprintOf(jwk: JsonObject): string {
-  const members = jwk['kty'] === 'EC' ? ['crv', 'kty', 'x', 'y'] : ['crv', 'kty', 'x'];
-  const canonical = JSON.stringify(Object.fromEntries(members.map((m) => [m, jwk[m]])));
+  const members =
+    jwk['kty'] === 'EC' ? ['crv', 'kty', 'x', 'y'] : ['crv', 'kty', 'x'];
+  const canonical = JSON.stringify(
+    Object.fromEntries(members.map((m) => [m, jwk[m]]))
+  );
   return createHash('sha256').update(canonical).digest('base64url');
 }
 
@@ -108,14 +120,17 @@ async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
       return Response.json({ issuer, token_endpoint: tokenEndpoint });
     }
     if (url === tokenEndpoint && init.method === 'POST') {
-      assertion = new URLSearchParams(String(init.body)).get('client_assertion');
+      assertion = new URLSearchParams(String(init.body)).get(
+        'client_assertion'
+      );
       return Response.json({
         access_token: 'vector-access-token',
         token_type: 'DPoP',
         expires_in: 900,
       });
     }
-    if (url.startsWith(`${ADMIN_URL}/`)) return Response.json({ items: [], nextCursor: null });
+    if (url.startsWith(`${ADMIN_URL}/`))
+      return Response.json({ items: [], nextCursor: null });
     throw new Error(`the vector server has no ${url}`);
   };
   return at(input['now'] as number, input['jti'] as string, async () => {
@@ -134,12 +149,16 @@ async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
       });
       await client.realms.list({ path: { realmId: REALM_ID } });
     } catch (error) {
-      if (error instanceof AdminConfigurationError && error.code === 'unsupported_alg') {
+      if (
+        error instanceof AdminConfigurationError &&
+        error.code === 'unsupported_alg'
+      ) {
         return { error: 'unsupported_alg' };
       }
       throw error;
     }
-    if (assertion === null || key.jwk === undefined) throw new Error('no assertion was sent');
+    if (assertion === null || key.jwk === undefined)
+      throw new Error('no assertion was sent');
     const [header, claims] = (assertion as string).split('.');
     return {
       header: decodeSegment(header ?? ''),
@@ -154,9 +173,15 @@ async function clientDpopProof(input: JsonObject): Promise<JsonObject> {
   const key = input['key'] as { alg: string; jwk?: PrivateJwk };
   let dpopKey;
   try {
-    dpopKey = await importDpopKey((key.jwk ?? {}) as JWK, key.alg as DpopAlgorithm);
+    dpopKey = await importDpopKey(
+      (key.jwk ?? {}) as JWK,
+      key.alg as DpopAlgorithm
+    );
   } catch (error) {
-    if (error instanceof AdminConfigurationError && error.code === 'unsupported_alg') {
+    if (
+      error instanceof AdminConfigurationError &&
+      error.code === 'unsupported_alg'
+    ) {
       return { error: 'unsupported_alg' };
     }
     throw error;

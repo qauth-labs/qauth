@@ -15,11 +15,15 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The texts for `locale` in the account API's answer, whose tags compare without regard to case. */
-function textsFor(answer: unknown, locale: string): MessageOverrides | undefined {
+function textsFor(
+  answer: unknown,
+  locale: string
+): MessageOverrides | undefined {
   const overrides = isObject(answer) ? answer['overrides'] : undefined;
   if (!isObject(overrides)) return undefined;
   for (const [tag, texts] of Object.entries(overrides)) {
-    if (tag.toLowerCase() === locale.toLowerCase() && isObject(texts)) return texts;
+    if (tag.toLowerCase() === locale.toLowerCase() && isObject(texts))
+      return texts;
   }
   return undefined;
 }
@@ -34,29 +38,40 @@ function textsFor(answer: unknown, locale: string): MessageOverrides | undefined
  * logged here, since the page's own loader sends the browser to the
  * signed-out page for it; any other failure is.
  */
-export async function loadTextOverrides(): Promise<MessageOverrides | undefined> {
+export async function loadTextOverrides(): Promise<
+  MessageOverrides | undefined
+> {
   const { signedIn, settings, locale, log, traceId } = currentRequest();
   if (signedIn === undefined || settings === undefined) return undefined;
   try {
     const person = await signedIn();
     if (person === undefined) return undefined;
-    const { data } = await accountApiOf(person.session, settings.accountApiUrl).call(
-      'GET',
-      '/text-overrides'
-    );
+    const { data } = await accountApiOf(
+      person.session,
+      settings.accountApiUrl
+    ).call('GET', '/text-overrides');
     return textsFor(data, locale);
   } catch (error) {
     if (error instanceof SessionError) return undefined;
-    if (error instanceof AccountApiError && error.status === 401) return undefined;
-    log('warn', 'the realm’s texts could not be read, so the page shows QAuth’s own', {
-      traceId,
-      ...(error instanceof AccountApiError
-        ? {
-            status: error.status,
-            ...(error.traceId === undefined ? {} : { upstreamTraceId: error.traceId }),
-          }
-        : { error: error instanceof Error ? error.name : 'a non-error value' }),
-    });
+    if (error instanceof AccountApiError && error.status === 401)
+      return undefined;
+    log(
+      'warn',
+      'the realm’s texts could not be read, so the page shows QAuth’s own',
+      {
+        traceId,
+        ...(error instanceof AccountApiError
+          ? {
+              status: error.status,
+              ...(error.traceId === undefined
+                ? {}
+                : { upstreamTraceId: error.traceId }),
+            }
+          : {
+              error: error instanceof Error ? error.name : 'a non-error value',
+            }),
+      }
+    );
     return undefined;
   }
 }

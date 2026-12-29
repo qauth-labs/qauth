@@ -46,7 +46,10 @@ export const cachePlugin = fp<CachePluginOptions>(
     // Create Redis instance using factory. Inject the Fastify logger so cache
     // diagnostics flow through pino (levels + request-id correlation) instead
     // of bare `console`.
-    const redis = createRedisConnection({ ...options.config, logger: fastify.log });
+    const redis = createRedisConnection({
+      ...options.config,
+      logger: fastify.log,
+    });
 
     // Create session utilities (same injected logger for validation warnings)
     const sessionUtils = createSessionUtils(redis, fastify.log);

@@ -90,7 +90,8 @@ export function profileValueProblem(
   if (length > PROFILE_VALUE_MAX_LENGTH) return 'too_long';
   if (!isDisplayText(value, PROFILE_VALUE_MAX_LENGTH)) return 'invalid_format';
   if (field.type === 'date' && !isFullDate(value)) return 'invalid_format';
-  if (field.name === DISPLAY_NAME_FIELD && !showsSomething(value)) return 'invalid_format';
+  if (field.name === DISPLAY_NAME_FIELD && !showsSomething(value))
+    return 'invalid_format';
   for (const validator of field.validators) {
     switch (validator.kind) {
       case 'length':
@@ -104,16 +105,22 @@ export function profileValueProblem(
         if (!isWebUrl(value)) return 'invalid_format';
         break;
       case 'dateRange':
-        if (validator.min !== null && value < validator.min) return 'not_allowed';
-        if (validator.max !== null && value > validator.max) return 'not_allowed';
+        if (validator.min !== null && value < validator.min)
+          return 'not_allowed';
+        if (validator.max !== null && value > validator.max)
+          return 'not_allowed';
         break;
       case 'options':
-        if (!validator.options.some((option) => option.value === value)) return 'not_allowed';
+        if (!validator.options.some((option) => option.value === value))
+          return 'not_allowed';
         break;
     }
   }
   // A choice field with no options accepts nothing: the schema's own check refuses one.
-  if (field.type === 'choice' && !field.validators.some((v) => v.kind === 'options')) {
+  if (
+    field.type === 'choice' &&
+    !field.validators.some((v) => v.kind === 'options')
+  ) {
     return 'not_allowed';
   }
   return undefined;
@@ -125,7 +132,10 @@ export function profileValueProblem(
  * in every token; any other field's text as it came. A value is checked in the
  * form it is stored in, so its length counts the characters a person sees.
  */
-export function storedProfileText(field: Pick<ProfileField, 'name'>, text: string): string {
+export function storedProfileText(
+  field: Pick<ProfileField, 'name'>,
+  text: string
+): string {
   return field.name === DISPLAY_NAME_FIELD ? text.normalize('NFC') : text;
 }
 
@@ -163,7 +173,9 @@ export function validateProfileChange(
   const values: Record<string, string | null> = {};
   const errors: ProfileChangeError[] = [];
   for (const name of Object.keys(change)) {
-    const field = PROFILE_FIELD_NAME_PATTERN.test(name) ? byName.get(name) : undefined;
+    const field = PROFILE_FIELD_NAME_PATTERN.test(name)
+      ? byName.get(name)
+      : undefined;
     if (field === undefined) {
       errors.push({ field: name, reason: 'unknown' });
       continue;
@@ -177,7 +189,8 @@ export function validateProfileChange(
       errors.push({ field: name, reason: 'invalid_format' });
       continue;
     }
-    const value = raw === null || raw === '' ? null : storedProfileText(field, raw);
+    const value =
+      raw === null || raw === '' ? null : storedProfileText(field, raw);
     const reason = profileValueProblem(field, value);
     if (reason === undefined) values[name] = value;
     else errors.push({ field: name, reason });
@@ -233,7 +246,8 @@ export function profileValueOf(
   for (const row of rows) {
     if (row.key !== field.name || !isProfileSource(row.source)) continue;
     if (row.source === own) return { value: row.value, source: own };
-    if (other === undefined || other.source === IMPORTED_PROFILE_SOURCE) other = row;
+    if (other === undefined || other.source === IMPORTED_PROFILE_SOURCE)
+      other = row;
   }
   return other === undefined
     ? { value: null, source: null }
@@ -255,7 +269,9 @@ export function assertedProfileValue(
 ): string | undefined {
   const rowOf = (source: ProfileSource) =>
     rows.find((row) => row.key === field.name && row.source === source);
-  return (rowOf(profileSourceOf(field.editor)) ?? rowOf(IMPORTED_PROFILE_SOURCE))?.value;
+  return (
+    rowOf(profileSourceOf(field.editor)) ?? rowOf(IMPORTED_PROFILE_SOURCE)
+  )?.value;
 }
 
 /**
@@ -300,7 +316,10 @@ export function validateProfileForm(
   const { values, errors } = validateProfileChange(fields, change, editor);
   const leftOut = missingRequiredFields(fields, current, editor)
     .filter((field) => !Object.hasOwn(change, field.name))
-    .map((field): ProfileChangeError => ({ field: field.name, reason: 'required' }));
+    .map((field): ProfileChangeError => ({
+      field: field.name,
+      reason: 'required',
+    }));
   return leftOut.length === 0
     ? { values, errors }
     : { values: {}, errors: [...errors, ...leftOut] };

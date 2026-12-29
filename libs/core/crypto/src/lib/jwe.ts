@@ -47,7 +47,13 @@ import { CryptoDecryptionError } from './errors';
  *   incoming direction is refused separately by {@link decryptJwe}, and that is
  *   the one that matters against an adversary.
  */
-export const RESERVED_JWE_PROTECTED_HEADER_MEMBERS = ['alg', 'enc', 'epk', 'crit', 'zip'] as const;
+export const RESERVED_JWE_PROTECTED_HEADER_MEMBERS = [
+  'alg',
+  'enc',
+  'epk',
+  'crit',
+  'zip',
+] as const;
 
 /**
  * The longest encoded protected header {@link decryptJwe} reads, in characters.
@@ -120,7 +126,9 @@ export interface DecryptedJwe {
  *
  * @throws Error naming the offending member.
  */
-function assertNoReservedJweHeaderMembers(header: Record<string, unknown>): void {
+function assertNoReservedJweHeaderMembers(
+  header: Record<string, unknown>
+): void {
   for (const member of RESERVED_JWE_PROTECTED_HEADER_MEMBERS) {
     if (Object.hasOwn(header, member)) {
       throw new Error(
@@ -191,7 +199,9 @@ function assertP256EphemeralKey(epk: unknown): void {
     !P256_COORDINATE.test(x) ||
     !P256_COORDINATE.test(y)
   ) {
-    throw new Error("JWE protected-header member 'epk' is not a P-256 public key.");
+    throw new Error(
+      "JWE protected-header member 'epk' is not a P-256 public key."
+    );
   }
 }
 
@@ -295,7 +305,10 @@ export async function decryptJwe(
   let protectedHeader: Record<string, unknown>;
   try {
     assertProtectedHeaderLength(jwe);
-    const unverifiedHeader = decodeProtectedHeader(jwe) as Record<string, unknown>;
+    const unverifiedHeader = decodeProtectedHeader(jwe) as Record<
+      string,
+      unknown
+    >;
     // `zip` is refused on the way IN as well as on the way out. `encryptJwe`
     // rejecting it as a reserved header member only governs what THIS library
     // emits; decrypt is the attacker-controlled direction, and the recipient's
@@ -315,7 +328,8 @@ export async function decryptJwe(
       );
     }
     // Another `alg` is the pin's to refuse, by name.
-    if (unverifiedHeader['alg'] === 'ECDH-ES') assertP256EphemeralKey(unverifiedHeader['epk']);
+    if (unverifiedHeader['alg'] === 'ECDH-ES')
+      assertP256EphemeralKey(unverifiedHeader['epk']);
 
     const result = await compactDecrypt(jwe, recipientPrivateKey, {
       keyManagementAlgorithms: [...options.keyManagementAlgorithms],
@@ -338,7 +352,10 @@ export async function decryptJwe(
   try {
     parsed = JSON.parse(new TextDecoder().decode(plaintext));
   } catch (error) {
-    throw new CryptoDecryptionError({ detail: 'payload is not valid JSON', cause: error });
+    throw new CryptoDecryptionError({
+      detail: 'payload is not valid JSON',
+      cause: error,
+    });
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new CryptoDecryptionError({ detail: 'payload is not a JSON object' });

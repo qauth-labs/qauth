@@ -145,7 +145,16 @@ effects:
 failures:
   sending:
     from: stepUpFunction
-    notRun: [forbidden, not_found, bad_request, conflict, server_error, bad_response, session_ended]
+    notRun:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        session_ended,
+      ]
 
 # The main story: an admin opens a group's page, requires every member to set up an authenticator app, confirms it,
 # saves it, and the page loads again on the job.
@@ -162,15 +171,15 @@ states:
     description: >-
       On the account's page, users.get, then users.requiredActions.list, a page of 200, oldest first. On the group's
       page, groups.get with its members, and, when ?job= names a job, groups.requiredActionJobs.get once.
-    source: apps/admin-console/src/server/users.ts:493
+    source: apps/admin-console/src/server/users.ts:533
     always:
       - guard: onAccount
         target: tabShown
         say: 'the account page is opened with ?tab=required-actions'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:464
       - target: groupShown
         say: "the group's page is opened, with ?job= or without"
-        source: apps/admin-console/src/server/roles-groups.ts:517
+        source: apps/admin-console/src/server/roles-groups.ts:560
 
   tabShown:
     title: Show the account's Required actions tab
@@ -180,24 +189,24 @@ states:
       or an admin a release before #700 did not record. An action an admin asked for has Clear; one the person
       reported says only a new password clears it. Then Require an action: what each action asks, and a select of the
       ones the account does not owe yet. A service account's account shows the list and no change.
-    source: apps/admin-console/src/components/required-actions.tsx:150
+    source: apps/admin-console/src/components/required-actions.tsx:160
     on:
       ADD:
         target: reviewing
         guard: canAdd
         effect: [askAdd]
         say: 'the admin picks an action and presses Review'
-        source: apps/admin-console/src/components/required-actions.tsx:327
+        source: apps/admin-console/src/components/required-actions.tsx:357
       CLEAR:
         target: confirming
         guard: canClear
         effect: [askClear]
         say: "the admin presses Clear on an action's row"
-        source: apps/admin-console/src/components/required-actions.tsx:290
+        source: apps/admin-console/src/components/required-actions.tsx:314
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by another tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
 
   groupShown:
     title: Show the group's page, with its job
@@ -206,22 +215,22 @@ states:
       total, and its action, state, members, read so far, asked, owed it already, skipped, who started it and when,
       when it last moved and when it finished, and its ID; or that the group has no such job. Then the group's
       sections, and Require an action of every member: what each action asks, and a select of the three.
-    source: apps/admin-console/src/components/required-actions.tsx:486
+    source: apps/admin-console/src/components/required-actions.tsx:524
     on:
       REQUIRE:
         target: confirming
         effect: [askRequire]
         say: 'the admin picks an action and presses Review'
-        source: apps/admin-console/src/components/required-actions.tsx:430
+        source: apps/admin-console/src/components/required-actions.tsx:466
       READ_AGAIN:
         target: opening
         guard: jobShown
         say: 'the admin follows Read the job again: the page reads the job as it now stands'
-        source: apps/admin-console/src/components/required-actions.tsx:575
+        source: apps/admin-console/src/components/required-actions.tsx:637
       NAVIGATE:
         target: left
         say: 'the admin leaves the page, by Back to the groups or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:88
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:117
 
   confirming:
     title: Ask the admin to confirm the change
@@ -230,23 +239,23 @@ states:
       which says what it does: the person's next sign-in no longer asks for the action, and nothing else changes; or
       every member is asked for it at their next sign-in, a member who owes it already keeps the first request, and
       service accounts' and admins' accounts are skipped. Cancel, and the change.
-    source: apps/admin-console/src/components/required-actions.tsx:333
+    source: apps/admin-console/src/components/required-actions.tsx:363
     on:
       CONFIRM:
         target: reviewing
         effect: [confirm]
         say: 'the admin presses the change in the dialog: it closes, and nothing is sent yet'
-        source: apps/admin-console/src/components/required-actions.tsx:337
+        source: apps/admin-console/src/components/required-actions.tsx:367
       CANCEL:
         - guard: onAccount
           target: tabShown
           effect: [drop]
           say: 'Cancel or Escape close the dialog: nothing is sent'
-          source: apps/admin-console/src/components/required-actions.tsx:336
+          source: apps/admin-console/src/components/required-actions.tsx:366
         - target: groupShown
           effect: [drop]
           say: 'Cancel or Escape close the dialog: nothing is sent'
-          source: apps/admin-console/src/components/required-actions.tsx:439
+          source: apps/admin-console/src/components/required-actions.tsx:475
 
   reviewing:
     title: Review the change before saving it
@@ -255,22 +264,22 @@ states:
       tightening for an action required and loosening for one cleared; or the action required of every member, with
       how many members the group has when the page read them all. Each is a write, so no step-up is asked for. The
       page's other changes are disabled while the review is open.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:367
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:421
     on:
       SAVE:
         target: sending
         say: 'the admin presses Save changes: no step-up dialog opens, and the change runs at once'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         - guard: onAccount
           target: tabShown
           effect: [drop]
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:425
         - target: groupShown
           effect: [drop]
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:314
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:373
 
   sending:
     title: Run the write through the step-up function
@@ -278,61 +287,61 @@ states:
       The page posts the operation to the console's step-up function, which sends it to the admin API as the admin. A
       write files no approval: the action is required or cleared, or the job is started (or the one that runs for the
       same group and action is answered), in the call.
-    source: apps/admin-console/src/components/administration.tsx:140
+    source: apps/admin-console/src/components/administration.tsx:142
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: "adding and answer == 'changed'"
           target: actionRequired
           say: 'the action was required: the console loads the tab again with ?done=required-action-added'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:204
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
         - guard: adding
           target: actionOwed
           say: >-
             the admin API answered changed false: the console loads the tab again with ?done=required-action-owed
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:201
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:251
         - guard: clearing
           target: actionCleared
           say: 'the action was cleared: the console loads the tab again with ?done=required-action-cleared'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:204
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
         - target: jobStarted
           say: "the job was started: the console loads the group's page on it with ?job= and ?done=job-started"
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:148
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:196
       FAIL.notRun:
         target: notMade
         say: >-
           the admin API refuses it, such as for an admin's account (409), an action the person reported (409), or
           one no longer owed (404); it fails, or its answer cannot be read; or the session ended
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
 
   notMade:
     title: Say the write was not made
     description: >-
       Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
       ended. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: sending
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:155
+        source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
         - guard: onAccount
           target: tabShown
           effect: [drop]
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:425
         - target: groupShown
           effect: [drop]
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:314
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:373
 
   # The outcomes.
 
   actionRequired:
     type: final
     title: Say the action was required, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:574
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:671
     response:
       body:
         outcome: >-
@@ -342,7 +351,7 @@ states:
   actionOwed:
     type: final
     title: Say the account owed the action already, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:576
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:677
     response:
       body:
         outcome: >-
@@ -352,7 +361,7 @@ states:
   actionCleared:
     type: final
     title: Say the action was cleared, on the tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:578
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:683
     response:
       body:
         outcome: >-
@@ -362,7 +371,7 @@ states:
   jobStarted:
     type: final
     title: Show the job that was started, on the group's page loaded again
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:670
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:793
     response:
       body:
         outcome: >-

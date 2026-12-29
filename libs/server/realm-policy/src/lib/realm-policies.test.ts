@@ -56,8 +56,18 @@ const TABLE_DEFAULTS: RealmPolicies = {
   resourceServers: { approvalRequired: true },
   registration: {
     dynamicRegistrationEnabled: true,
-    dynamicRegistrationAllowedScopes: ['openid', 'profile', 'email', 'offline_access'],
-    cimd: { enabled: true, trustPolicy: 'accept-any-https', trustedDomains: [], deniedDomains: [] },
+    dynamicRegistrationAllowedScopes: [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+    ],
+    cimd: {
+      enabled: true,
+      trustPolicy: 'accept-any-https',
+      trustedDomains: [],
+      deniedDomains: [],
+    },
   },
   mail: {
     provider: 'mock',
@@ -97,7 +107,9 @@ const TABLE_DEFAULTS: RealmPolicies = {
 };
 
 /** The default policies with `patch` merged in, one group deep. */
-function withPolicies(patch: Record<string, Record<string, unknown>>): Record<string, unknown> {
+function withPolicies(
+  patch: Record<string, Record<string, unknown>>
+): Record<string, unknown> {
   const document: Record<string, unknown> = structuredClone(TABLE_DEFAULTS);
   for (const [group, members] of Object.entries(patch)) {
     document[group] = { ...(document[group] as object), ...members };
@@ -160,14 +172,19 @@ describe('the schema version', () => {
   it('is a release candidate of version 1 until QAuth 1.0.0 (ADR-018 §5)', () => {
     expect(REALM_POLICY_SCHEMA_VERSION).toMatch(/^1-rc\.\d+$/);
     expect(REALM_POLICY_REGISTRY.version).toBe(REALM_POLICY_SCHEMA_VERSION);
-    expect(toJsonSchema()['x-qauth-schema-version']).toBe(REALM_POLICY_SCHEMA_VERSION);
+    expect(toJsonSchema()['x-qauth-schema-version']).toBe(
+      REALM_POLICY_SCHEMA_VERSION
+    );
   });
 });
 
 describe('diffPolicies', () => {
   // Acceptance criterion of #514.
   it('marks lowering password.minScore as a loosening security change', () => {
-    const diff = diffPolicies(TABLE_DEFAULTS, withPolicies({ password: { minScore: 1 } }));
+    const diff = diffPolicies(
+      TABLE_DEFAULTS,
+      withPolicies({ password: { minScore: 1 } })
+    );
     expect(diff.changes).toEqual([
       {
         path: 'password.minScore',
@@ -186,7 +203,10 @@ describe('diffPolicies', () => {
 
   // Acceptance criterion of #514.
   it('marks raising password.minScore as a tightening write change', () => {
-    const diff = diffPolicies(TABLE_DEFAULTS, withPolicies({ password: { minScore: 4 } }));
+    const diff = diffPolicies(
+      TABLE_DEFAULTS,
+      withPolicies({ password: { minScore: 4 } })
+    );
     expect(diff.changes).toEqual([
       expect.objectContaining({
         path: 'password.minScore',
@@ -224,17 +244,28 @@ describe('diffPolicies', () => {
   });
 
   it('lists no change for equal documents, and reads a missing member as its default', () => {
-    expect(diffPolicies(TABLE_DEFAULTS, structuredClone(TABLE_DEFAULTS)).changes).toEqual([]);
+    expect(
+      diffPolicies(TABLE_DEFAULTS, structuredClone(TABLE_DEFAULTS)).changes
+    ).toEqual([]);
     expect(diffPolicies({}, TABLE_DEFAULTS).changes).toEqual([]);
     expect(diffPolicies({}, { password: { minScore: 1 } }).changes).toEqual([
-      expect.objectContaining({ path: 'password.minScore', before: 2, after: 1 }),
+      expect.objectContaining({
+        path: 'password.minScore',
+        before: 2,
+        after: 1,
+      }),
     ]);
   });
 
   it('compares a set as a set: another order of the same entries is no change', () => {
     const reordered = withPolicies({
       registration: {
-        dynamicRegistrationAllowedScopes: ['offline_access', 'email', 'profile', 'openid'],
+        dynamicRegistrationAllowedScopes: [
+          'offline_access',
+          'email',
+          'profile',
+          'openid',
+        ],
         cimd: TABLE_DEFAULTS.registration.cimd,
       },
     });
@@ -259,13 +290,19 @@ describe('diffPolicies', () => {
       effects: ['token-content'],
     });
     const removed = diffPolicies(TABLE_DEFAULTS, scopes(['openid']));
-    expect(removed.changes[0]).toMatchObject({ direction: 'tightening', class: 'write' });
+    expect(removed.changes[0]).toMatchObject({
+      direction: 'tightening',
+      class: 'write',
+    });
     // One added and one removed: an added scope can reach a token, so it loosens.
     const swapped = diffPolicies(
       TABLE_DEFAULTS,
       scopes(['openid', 'profile', 'email', 'notes:read'])
     );
-    expect(swapped.changes[0]).toMatchObject({ direction: 'loosening', class: 'security' });
+    expect(swapped.changes[0]).toMatchObject({
+      direction: 'loosening',
+      class: 'security',
+    });
   });
 
   // #508's rule for realms.policies.update: lengthening a token lifetime is
@@ -295,14 +332,22 @@ describe('diffPolicies', () => {
         withPolicies({ tokens: { [field]: current - 60 } })
       );
       expect(shorter.changes).toEqual([
-        expect.objectContaining({ direction: 'tightening', class: 'write', effects: [] }),
+        expect.objectContaining({
+          direction: 'tightening',
+          class: 'write',
+          effects: [],
+        }),
       ]);
     }
   });
 
   it('counts loosening the environment posture as posture-loosening, and tightening it as a write', () => {
-    const staging = withPolicies({ posture: { maxEnvironmentLaxity: 'staging' } });
-    const development = withPolicies({ posture: { maxEnvironmentLaxity: 'development' } });
+    const staging = withPolicies({
+      posture: { maxEnvironmentLaxity: 'staging' },
+    });
+    const development = withPolicies({
+      posture: { maxEnvironmentLaxity: 'development' },
+    });
     expect(diffPolicies(TABLE_DEFAULTS, staging).changes[0]).toMatchObject({
       direction: 'loosening',
       class: 'security',
@@ -315,7 +360,9 @@ describe('diffPolicies', () => {
   });
 
   it('counts every change of the two-admin set as a security change, an added entry included', () => {
-    const one = withPolicies({ admin: { twoAdminMandatoryOperations: ['users.passkeys.delete'] } });
+    const one = withPolicies({
+      admin: { twoAdminMandatoryOperations: ['users.passkeys.delete'] },
+    });
     expect(diffPolicies(TABLE_DEFAULTS, one).changes[0]).toMatchObject({
       direction: 'tightening',
       class: 'security',
@@ -335,22 +382,39 @@ describe('diffPolicies', () => {
         cimd: { ...TABLE_DEFAULTS.registration.cimd, ...changes },
       },
     });
-    const cases: Array<[Record<string, Record<string, unknown>>, string, string, string]> = [
+    const cases: Array<
+      [Record<string, Record<string, unknown>>, string, string, string]
+    > = [
       [
         { accounts: { requireVerifiedAccount: false } },
         'accounts.requireVerifiedAccount',
         'loosening',
         'security',
       ],
-      [{ bruteForce: { maxAttempts: 3 } }, 'bruteForce.maxAttempts', 'tightening', 'write'],
+      [
+        { bruteForce: { maxAttempts: 3 } },
+        'bruteForce.maxAttempts',
+        'tightening',
+        'write',
+      ],
       [
         { bruteForce: { lockoutSeconds: 3600 } },
         'bruteForce.lockoutSeconds',
         'tightening',
         'write',
       ],
-      [cimd({ trustPolicy: 'allowlist' }), 'registration.cimd.trustPolicy', 'tightening', 'write'],
-      [cimd({ enabled: false }), 'registration.cimd.enabled', 'tightening', 'write'],
+      [
+        cimd({ trustPolicy: 'allowlist' }),
+        'registration.cimd.trustPolicy',
+        'tightening',
+        'write',
+      ],
+      [
+        cimd({ enabled: false }),
+        'registration.cimd.enabled',
+        'tightening',
+        'write',
+      ],
       [
         cimd({ trustedDomains: ['*.example.com'] }),
         'registration.cimd.trustedDomains',
@@ -384,7 +448,9 @@ describe('diffPolicies', () => {
       ).toEqual([[path, direction, changeClass]]);
     }
     // And back again: each change reversed moves the other way.
-    const allowlist = withPolicies(cimd({ trustPolicy: 'allowlist', enabled: false }));
+    const allowlist = withPolicies(
+      cimd({ trustPolicy: 'allowlist', enabled: false })
+    );
     expect(
       diffPolicies(allowlist, TABLE_DEFAULTS).changes.map((change) => [
         change.path,
@@ -399,7 +465,9 @@ describe('diffPolicies', () => {
 
   it('reads -0 as 0, as JSON does', () => {
     const zero = withPolicies({ password: { minScore: 0 } });
-    expect(diffPolicies(zero, withPolicies({ password: { minScore: -0 } })).changes).toEqual([]);
+    expect(
+      diffPolicies(zero, withPolicies({ password: { minScore: -0 } })).changes
+    ).toEqual([]);
   });
 
   it('gives a mixed change the strictest class and every effect, in the list order', () => {
@@ -441,7 +509,9 @@ describe('diffPolicies', () => {
     expect(JSON.stringify(diff)).not.toContain(secret);
     // A write that leaves the secret out leaves it as it is.
     expect(
-      diffPolicies(TABLE_DEFAULTS, TABLE_DEFAULTS, { setSecrets: ['mail.smtp.password'] }).changes
+      diffPolicies(TABLE_DEFAULTS, TABLE_DEFAULTS, {
+        setSecrets: ['mail.smtp.password'],
+      }).changes
     ).toEqual([]);
   });
 
@@ -450,9 +520,18 @@ describe('diffPolicies', () => {
       mail: { smtp: { ...TABLE_DEFAULTS.mail.smtp, password: 'p4ss' } },
     });
     expect(
-      diffPolicies(TABLE_DEFAULTS, after, { setSecrets: ['mail.smtp.password'] })
+      diffPolicies(TABLE_DEFAULTS, after, {
+        setSecrets: ['mail.smtp.password'],
+      })
     ).toMatchObject({
-      changes: [{ path: 'mail.smtp.password', before: true, after: true, class: 'security' }],
+      changes: [
+        {
+          path: 'mail.smtp.password',
+          before: true,
+          after: true,
+          class: 'security',
+        },
+      ],
       class: 'security',
     });
     // The stored document holds no secret, so `before` cannot carry one to
@@ -464,15 +543,21 @@ describe('diffPolicies', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(PolicyValidationError);
-    expect(JSON.stringify((caught as PolicyValidationError).issues)).not.toContain('p4ss');
+    expect(
+      JSON.stringify((caught as PolicyValidationError).issues)
+    ).not.toContain('p4ss');
   });
 
   it('records a replaced and a cleared secret with what the secret store says was set', () => {
     const after = withPolicies({
-      mail: { smtp: { ...TABLE_DEFAULTS.mail.smtp, password: 'new-password-value' } },
+      mail: {
+        smtp: { ...TABLE_DEFAULTS.mail.smtp, password: 'new-password-value' },
+      },
     });
     expect(
-      diffPolicies(TABLE_DEFAULTS, after, { setSecrets: ['mail.smtp.password'] }).changes
+      diffPolicies(TABLE_DEFAULTS, after, {
+        setSecrets: ['mail.smtp.password'],
+      }).changes
     ).toEqual([
       expect.objectContaining({
         path: 'mail.smtp.password',
@@ -505,20 +590,33 @@ describe('diffPolicies', () => {
     // Clearing counts even when the caller does not say the secret was set.
     const unset = diffPolicies(
       TABLE_DEFAULTS,
-      withPolicies({ mail: { smtp: { ...TABLE_DEFAULTS.mail.smtp, password: null } } })
+      withPolicies({
+        mail: { smtp: { ...TABLE_DEFAULTS.mail.smtp, password: null } },
+      })
     );
     expect(unset.changes).toEqual([
-      expect.objectContaining({ path: 'mail.smtp.password', before: false, after: false }),
+      expect.objectContaining({
+        path: 'mail.smtp.password',
+        before: false,
+        after: false,
+      }),
     ]);
     expect(unset.class).toBe('security');
   });
 
   it('keeps a secret the write leaves out, and changes nothing when a representation is sent back', () => {
     const setSecrets = ['mail.smtp.password'];
-    expect(diffPolicies(TABLE_DEFAULTS, TABLE_DEFAULTS, { setSecrets }).changes).toEqual([]);
-    const representation = toRealmPoliciesRepresentation(TABLE_DEFAULTS, setSecrets);
+    expect(
+      diffPolicies(TABLE_DEFAULTS, TABLE_DEFAULTS, { setSecrets }).changes
+    ).toEqual([]);
+    const representation = toRealmPoliciesRepresentation(
+      TABLE_DEFAULTS,
+      setSecrets
+    );
     expect(representation.mail.smtp.passwordSet).toBe(true);
-    expect(diffPolicies(TABLE_DEFAULTS, representation, { setSecrets }).changes).toEqual([]);
+    expect(
+      diffPolicies(TABLE_DEFAULTS, representation, { setSecrets }).changes
+    ).toEqual([]);
     // A flag that says otherwise sets and clears nothing either.
     const flipped = {
       ...representation,
@@ -528,7 +626,9 @@ describe('diffPolicies', () => {
         resend: { apiKeySet: true },
       },
     };
-    expect(diffPolicies(TABLE_DEFAULTS, flipped, { setSecrets }).changes).toEqual([]);
+    expect(
+      diffPolicies(TABLE_DEFAULTS, flipped, { setSecrets }).changes
+    ).toEqual([]);
     // The write drops the flag, so what it parses to holds none.
     expect(REALM_POLICY_REGISTRY.parse(flipped, 'input')).toEqual(
       REALM_POLICY_REGISTRY.parse(TABLE_DEFAULTS, 'input')
@@ -581,48 +681,64 @@ describe('the bounds of the password failure ladder (#517, #1603)', () => {
     ['maxAttempts', 0, 1],
     ['lockoutSeconds', 899, 900],
     ['lockoutSeconds', 86_401, 86_400],
-  ])('refuses a %s of %i, naming the path, and takes %i', (name, past, bound) => {
-    const refused = (() => {
-      try {
-        diffPolicyPatch(TABLE_DEFAULTS, { bruteForce: { [name]: past } });
-      } catch (error) {
-        return error;
-      }
-      return undefined;
-    })();
-    expect(refused).toBeInstanceOf(PolicyValidationError);
-    expect((refused as PolicyValidationError).issues.map((issue) => issue.path)).toEqual([
-      `bruteForce.${name}`,
-    ]);
-    expect(() => parseRealmPolicies(withPolicies({ bruteForce: { [name]: past } }))).toThrow(
-      PolicyValidationError
-    );
-    expect(
-      parseRealmPolicies(withPolicies({ bruteForce: { [name]: bound } })).bruteForce
-    ).toMatchObject({ [name]: bound });
-  });
+  ])(
+    'refuses a %s of %i, naming the path, and takes %i',
+    (name, past, bound) => {
+      const refused = (() => {
+        try {
+          diffPolicyPatch(TABLE_DEFAULTS, { bruteForce: { [name]: past } });
+        } catch (error) {
+          return error;
+        }
+        return undefined;
+      })();
+      expect(refused).toBeInstanceOf(PolicyValidationError);
+      expect(
+        (refused as PolicyValidationError).issues.map((issue) => issue.path)
+      ).toEqual([`bruteForce.${name}`]);
+      expect(() =>
+        parseRealmPolicies(withPolicies({ bruteForce: { [name]: past } }))
+      ).toThrow(PolicyValidationError);
+      expect(
+        parseRealmPolicies(withPolicies({ bruteForce: { [name]: bound } }))
+          .bruteForce
+      ).toMatchObject({ [name]: bound });
+    }
+  );
 
   it('counts a move back toward the floor as a loosening, which needs a passkey', () => {
-    const strict = withPolicies({ bruteForce: { maxAttempts: 3, lockoutSeconds: 3600 } });
+    const strict = withPolicies({
+      bruteForce: { maxAttempts: 3, lockoutSeconds: 3600 },
+    });
     for (const [name, value] of [
       ['maxAttempts', 5],
       ['lockoutSeconds', 900],
     ] as const) {
-      expect(diffPolicyPatch(strict, { bruteForce: { [name]: value } }).changes).toMatchObject([
-        { path: `bruteForce.${name}`, direction: 'loosening', class: 'security' },
+      expect(
+        diffPolicyPatch(strict, { bruteForce: { [name]: value } }).changes
+      ).toMatchObject([
+        {
+          path: `bruteForce.${name}`,
+          direction: 'loosening',
+          class: 'security',
+        },
       ]);
     }
   });
 
   it('refuses to seed a realm from an environment that is out of the bounds', () => {
-    expect(() => defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '899' })).toThrow(
+    expect(() =>
+      defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '899' })
+    ).toThrow(PolicySeedError);
+    expect(() => defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '6' })).toThrow(
       PolicySeedError
     );
-    expect(() => defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '6' })).toThrow(PolicySeedError);
-    expect(() => defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '86401' })).toThrow(
-      PolicySeedError
-    );
-    expect(defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '86400' }).bruteForce).toMatchObject({
+    expect(() =>
+      defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '86401' })
+    ).toThrow(PolicySeedError);
+    expect(
+      defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '86400' }).bruteForce
+    ).toMatchObject({
       lockoutSeconds: 86_400,
     });
   });
@@ -640,9 +756,13 @@ describe('diffPolicyPatch (#517)', () => {
   });
 
   it('judges a null by the default it gives, which may be a loosening', () => {
-    const strict = withPolicies({ registration: { cimd: { trustPolicy: 'allowlist' } } });
+    const strict = withPolicies({
+      registration: { cimd: { trustPolicy: 'allowlist' } },
+    });
 
-    const diff = diffPolicyPatch(strict, { registration: { cimd: { trustPolicy: null } } });
+    const diff = diffPolicyPatch(strict, {
+      registration: { cimd: { trustPolicy: null } },
+    });
 
     expect(diff.changes).toEqual([
       expect.objectContaining({
@@ -666,8 +786,16 @@ describe('diffPolicyPatch (#517)', () => {
     );
 
     expect(diff.changes).toEqual([
-      expect.objectContaining({ path: 'mail.smtp.password', before: false, after: true }),
-      expect.objectContaining({ path: 'mail.resend.apiKey', before: true, after: false }),
+      expect.objectContaining({
+        path: 'mail.smtp.password',
+        before: false,
+        after: true,
+      }),
+      expect.objectContaining({
+        path: 'mail.resend.apiKey',
+        before: true,
+        after: false,
+      }),
     ]);
     expect(diff.class).toBe('security');
     expect(JSON.stringify(diff)).not.toContain('opaque');
@@ -675,7 +803,9 @@ describe('diffPolicyPatch (#517)', () => {
   });
 
   it('takes the representation back unchanged: its <name>Set flags change nothing', () => {
-    const representation = toRealmPoliciesRepresentation(TABLE_DEFAULTS, ['mail.smtp.password']);
+    const representation = toRealmPoliciesRepresentation(TABLE_DEFAULTS, [
+      'mail.smtp.password',
+    ]);
 
     const diff = diffPolicyPatch(TABLE_DEFAULTS, representation, {
       setSecrets: ['mail.smtp.password'],
@@ -686,13 +816,18 @@ describe('diffPolicyPatch (#517)', () => {
   });
 
   it('refuses a member the policies do not have, __proto__ and a patch that is no object', () => {
-    expect(() => diffPolicyPatch(TABLE_DEFAULTS, { password: { maxAgeDays: 30 } })).toThrow(
+    expect(() =>
+      diffPolicyPatch(TABLE_DEFAULTS, { password: { maxAgeDays: 30 } })
+    ).toThrow(PolicyValidationError);
+    expect(() =>
+      diffPolicyPatch(
+        TABLE_DEFAULTS,
+        JSON.parse('{"password":{"__proto__":{"minScore":0}}}')
+      )
+    ).toThrow(PolicyValidationError);
+    expect(() => diffPolicyPatch(TABLE_DEFAULTS, [])).toThrow(
       PolicyValidationError
     );
-    expect(() =>
-      diffPolicyPatch(TABLE_DEFAULTS, JSON.parse('{"password":{"__proto__":{"minScore":0}}}'))
-    ).toThrow(PolicyValidationError);
-    expect(() => diffPolicyPatch(TABLE_DEFAULTS, [])).toThrow(PolicyValidationError);
   });
 });
 
@@ -743,8 +878,14 @@ describe('defaultsFromEnv', () => {
     expect(policies.tokens.accessTokenLifespanSeconds).toBe(1000);
     expect(policies.tokens.refreshTokenLifespanSeconds).toBe(16);
     expect(policies.bruteForce.maxAttempts).toBe(5);
-    expect(policies.registration.dynamicRegistrationAllowedScopes).toEqual(['openid', 'profile']);
-    expect(policies.registration.cimd.trustedDomains).toEqual(['example.com', '*.example.org']);
+    expect(policies.registration.dynamicRegistrationAllowedScopes).toEqual([
+      'openid',
+      'profile',
+    ]);
+    expect(policies.registration.cimd.trustedDomains).toEqual([
+      'example.com',
+      '*.example.org',
+    ]);
   });
 
   it('takes values the env schema already parsed as they are', () => {
@@ -756,20 +897,29 @@ describe('defaultsFromEnv', () => {
     });
     expect(policies.tokens.accessTokenLifespanSeconds).toBe(300);
     expect(policies.accounts.requireVerifiedAccount).toBe(false);
-    expect(policies.registration.cimd.trustedDomains).toEqual(['example.com', '*.example.org']);
+    expect(policies.registration.cimd.trustedDomains).toEqual([
+      'example.com',
+      '*.example.org',
+    ]);
     expect(policies.mail.smtp.port).toBeNull();
   });
 
   it('reads a deprecated key name as its current one, as the server does', () => {
     expect(
-      defaultsFromEnv({ REQUIRE_EMAIL_VERIFIED: 'false' }).accounts.requireVerifiedAccount
+      defaultsFromEnv({ REQUIRE_EMAIL_VERIFIED: 'false' }).accounts
+        .requireVerifiedAccount
     ).toBe(false);
     expect(
-      defaultsFromEnv({ REQUIRE_EMAIL_VERIFIED: 'false', REQUIRE_VERIFIED_ACCOUNT: 'false' })
-        .accounts.requireVerifiedAccount
+      defaultsFromEnv({
+        REQUIRE_EMAIL_VERIFIED: 'false',
+        REQUIRE_VERIFIED_ACCOUNT: 'false',
+      }).accounts.requireVerifiedAccount
     ).toBe(false);
     expect(() =>
-      defaultsFromEnv({ REQUIRE_EMAIL_VERIFIED: 'false', REQUIRE_VERIFIED_ACCOUNT: 'true' })
+      defaultsFromEnv({
+        REQUIRE_EMAIL_VERIFIED: 'false',
+        REQUIRE_VERIFIED_ACCOUNT: 'true',
+      })
     ).toThrow(/REQUIRE_EMAIL_VERIFIED/);
   });
 
@@ -781,20 +931,31 @@ describe('defaultsFromEnv', () => {
       { ACCESS_TOKEN_LIFESPAN: '' },
       { CIMD_TRUST_POLICY: ' ' },
     ]) {
-      expect(() => defaultsFromEnv(env), JSON.stringify(env)).toThrow(PolicySeedError);
+      expect(() => defaultsFromEnv(env), JSON.stringify(env)).toThrow(
+        PolicySeedError
+      );
     }
     // Blank is unset where the server reads it so, never the weakest score.
-    expect(defaultsFromEnv({ PASSWORD_MIN_SCORE: '' }).password.minScore).toBe(2);
-    expect(defaultsFromEnv({ REQUIRE_VERIFIED_ACCOUNT: ' ' }).accounts.requireVerifiedAccount).toBe(
-      true
+    expect(defaultsFromEnv({ PASSWORD_MIN_SCORE: '' }).password.minScore).toBe(
+      2
     );
+    expect(
+      defaultsFromEnv({ REQUIRE_VERIFIED_ACCOUNT: ' ' }).accounts
+        .requireVerifiedAccount
+    ).toBe(true);
   });
 
   it('never seeds a secret into the document', () => {
-    const policies = defaultsFromEnv({ SMTP_PASSWORD: 'p4ss', RESEND_API_KEY: 're_key' });
+    const policies = defaultsFromEnv({
+      SMTP_PASSWORD: 'p4ss',
+      RESEND_API_KEY: 're_key',
+    });
     expect(JSON.stringify(policies)).not.toMatch(/p4ss|re_key/);
     expect(
-      REALM_POLICY_REGISTRY.secretSeedsFromEnv({ SMTP_PASSWORD: 'p4ss', RESEND_API_KEY: ' ' })
+      REALM_POLICY_REGISTRY.secretSeedsFromEnv({
+        SMTP_PASSWORD: 'p4ss',
+        RESEND_API_KEY: ' ',
+      })
     ).toEqual(new Map([['mail.smtp.password', 'p4ss']]));
   });
 
@@ -848,7 +1009,8 @@ describe('CEREMONY_APP_ERROR_PAGE (#1118)', () => {
     const env = raw === undefined ? {} : { [KEY]: raw };
     return [
       defaultsFromEnv(env).ceremonyApp.errorPage,
-      defaultsFromEnv({ [KEY]: serverParser?.parse(raw) }).ceremonyApp.errorPage,
+      defaultsFromEnv({ [KEY]: serverParser?.parse(raw) }).ceremonyApp
+        .errorPage,
     ];
   }
 
@@ -891,7 +1053,9 @@ describe('CEREMONY_APP_ERROR_PAGE (#1118)', () => {
         }
         expect(caught, value).toBeInstanceOf(PolicySeedError);
         expect((caught as PolicySeedError).key, value).toBe(KEY);
-        expect((caught as PolicySeedError).path, value).toBe('ceremonyApp.errorPage');
+        expect((caught as PolicySeedError).path, value).toBe(
+          'ceremonyApp.errorPage'
+        );
         expect((caught as Error).message, value).toContain(KEY);
         expect((caught as Error).message, value).not.toContain(value.trim());
       }
@@ -901,8 +1065,13 @@ describe('CEREMONY_APP_ERROR_PAGE (#1118)', () => {
 
 describe('the notices a realm may switch off (#693)', () => {
   it('are the new-device and the recovery-codes-failed notices, both on by default', () => {
-    expect(parseRealmPolicies({}).notices).toEqual({ newDevice: true, recoveryCodesFailed: true });
-    expect(parseRealmPolicies({ notices: { newDevice: false } }).notices).toEqual({
+    expect(parseRealmPolicies({}).notices).toEqual({
+      newDevice: true,
+      recoveryCodesFailed: true,
+    });
+    expect(
+      parseRealmPolicies({ notices: { newDevice: false } }).notices
+    ).toEqual({
       newDevice: false,
       recoveryCodesFailed: true,
     });
@@ -922,15 +1091,17 @@ describe('the notices a realm may switch off (#693)', () => {
       'identifierChanged',
       'accountDeleted',
     ]) {
-      expect(() => parseRealmPolicies({ notices: { [name]: false } }), name).toThrow(
-        PolicyValidationError
-      );
+      expect(
+        () => parseRealmPolicies({ notices: { [name]: false } }),
+        name
+      ).toThrow(PolicyValidationError);
     }
   });
 });
 
 describe('accounts.consoleUrl (#693)', () => {
-  const read = (consoleUrl: unknown) => parseRealmPolicies({ accounts: { consoleUrl } }).accounts;
+  const read = (consoleUrl: unknown) =>
+    parseRealmPolicies({ accounts: { consoleUrl } }).accounts;
 
   it('takes an https origin, an http origin on a loopback address, or none', () => {
     for (const value of [
@@ -971,29 +1142,35 @@ describe('accounts.consoleUrl (#693)', () => {
 describe('parseRealmPolicies', () => {
   it('fills a stored document that predates a field with its default', () => {
     expect(parseRealmPolicies({})).toEqual(TABLE_DEFAULTS);
-    expect(parseRealmPolicies({ tokens: { accessTokenLifespanSeconds: 300 } }).tokens).toEqual({
+    expect(
+      parseRealmPolicies({ tokens: { accessTokenLifespanSeconds: 300 } }).tokens
+    ).toEqual({
       ...TABLE_DEFAULTS.tokens,
       accessTokenLifespanSeconds: 300,
     });
   });
 
   it('refuses a secret value, which the document never holds', () => {
-    expect(() => parseRealmPolicies({ mail: { smtp: { password: 'p4ss' } } })).toThrow(
-      PolicyValidationError
-    );
+    expect(() =>
+      parseRealmPolicies({ mail: { smtp: { password: 'p4ss' } } })
+    ).toThrow(PolicyValidationError);
   });
 
   it('accepts a trusted domain of two labels or more, stored in lower case', () => {
     expect(
-      parseRealmPolicies({ registration: { cimd: { trustedDomains: DOMAINS.accepted } } })
-        .registration.cimd.trustedDomains
+      parseRealmPolicies({
+        registration: { cimd: { trustedDomains: DOMAINS.accepted } },
+      }).registration.cimd.trustedDomains
     ).toEqual(DOMAINS.accepted.map((domain) => domain.toLowerCase()));
   });
 
   it('refuses a trusted domain that is a bare top-level domain, an IP literal or not a host', () => {
     for (const domain of DOMAINS.refused) {
       expect(
-        () => parseRealmPolicies({ registration: { cimd: { trustedDomains: [domain] } } }),
+        () =>
+          parseRealmPolicies({
+            registration: { cimd: { trustedDomains: [domain] } },
+          }),
         domain
       ).toThrow(PolicyValidationError);
     }
@@ -1002,11 +1179,17 @@ describe('parseRealmPolicies', () => {
   it('accepts a workload issuer entry with an https issuer, a path, an exact or prefix subject', () => {
     const issuers = [
       workloadIssuer({ issuer: 'https://ci.example.com' }),
-      workloadIssuer({ issuer: 'https://ci.example.com/oidc/realm-1', subject: 'repo:acme/*' }),
-      workloadIssuer({ subject: 'project_path:acme/infra:ref_type:branch:ref:main' }),
+      workloadIssuer({
+        issuer: 'https://ci.example.com/oidc/realm-1',
+        subject: 'repo:acme/*',
+      }),
+      workloadIssuer({
+        subject: 'project_path:acme/infra:ref_type:branch:ref:main',
+      }),
     ];
     expect(
-      parseRealmPolicies({ admin: { workloadIssuers: issuers } }).admin.workloadIssuers
+      parseRealmPolicies({ admin: { workloadIssuers: issuers } }).admin
+        .workloadIssuers
     ).toEqual(issuers);
   });
 
@@ -1027,7 +1210,10 @@ describe('parseRealmPolicies', () => {
       ':acme/*',
     ]) {
       expect(
-        () => parseRealmPolicies({ admin: { workloadIssuers: [workloadIssuer({ subject })] } }),
+        () =>
+          parseRealmPolicies({
+            admin: { workloadIssuers: [workloadIssuer({ subject })] },
+          }),
         subject
       ).toThrow(PolicyValidationError);
     }
@@ -1059,14 +1245,20 @@ describe('parseRealmPolicies', () => {
     expect(() =>
       parseRealmPolicies({
         admin: {
-          workloadIssuers: [workloadIssuer(), workloadIssuer({ serviceAccount: 'another-robot' })],
+          workloadIssuers: [
+            workloadIssuer(),
+            workloadIssuer({ serviceAccount: 'another-robot' }),
+          ],
         },
       })
     ).toThrow(PolicyValidationError);
     expect(
       parseRealmPolicies({
         admin: {
-          workloadIssuers: [workloadIssuer(), workloadIssuer({ subject: 'repo:acme/other:*' })],
+          workloadIssuers: [
+            workloadIssuer(),
+            workloadIssuer({ subject: 'repo:acme/other:*' }),
+          ],
         },
       }).admin.workloadIssuers
     ).toHaveLength(2);
@@ -1093,9 +1285,10 @@ describe('parseRealmPolicies', () => {
       { developmentAccessTokenLifespanSeconds: 86_401 },
       { refreshTokenLifespanSeconds: 7_776_001 },
     ]) {
-      expect(() => parseRealmPolicies({ tokens }), JSON.stringify(tokens)).toThrow(
-        PolicyValidationError
-      );
+      expect(
+        () => parseRealmPolicies({ tokens }),
+        JSON.stringify(tokens)
+      ).toThrow(PolicyValidationError);
     }
   });
 
@@ -1112,13 +1305,20 @@ describe('parseRealmPolicies', () => {
         'https://ci.example.com?audience=x',
         'https://ci.example.com#f',
         ...ISSUERS.refused,
-      ].map((issuer) => ({ admin: { workloadIssuers: [workloadIssuer({ issuer })] } })),
+      ].map((issuer) => ({
+        admin: { workloadIssuers: [workloadIssuer({ issuer })] },
+      })),
       { admin: { twoAdminMandatoryOperations: ['users'] } },
-      { registration: { dynamicRegistrationAllowedScopes: ['openid', 'openid'] } },
+      {
+        registration: {
+          dynamicRegistrationAllowedScopes: ['openid', 'openid'],
+        },
+      },
     ]) {
-      expect(() => parseRealmPolicies(document), JSON.stringify(document)).toThrow(
-        PolicyValidationError
-      );
+      expect(
+        () => parseRealmPolicies(document),
+        JSON.stringify(document)
+      ).toThrow(PolicyValidationError);
     }
   });
 });
@@ -1128,7 +1328,9 @@ describe('the representation', () => {
     const document = withPolicies({
       mail: { smtp: { ...TABLE_DEFAULTS.mail.smtp, password: 'p4ss' } },
     });
-    const representation = toRealmPoliciesRepresentation(document, ['mail.smtp.password']);
+    const representation = toRealmPoliciesRepresentation(document, [
+      'mail.smtp.password',
+    ]);
     expect(representation.mail.smtp).toEqual({
       host: null,
       port: null,
@@ -1159,16 +1361,19 @@ describe('the representation', () => {
   });
 
   it('refuses to flag a path that is not a secret field', () => {
-    expect(() => toRealmPoliciesRepresentation(TABLE_DEFAULTS, ['mail.fromAddress'])).toThrow(
-      /not a secret field/
-    );
+    expect(() =>
+      toRealmPoliciesRepresentation(TABLE_DEFAULTS, ['mail.fromAddress'])
+    ).toThrow(/not a secret field/);
   });
 
   it('strips a member it does not name when it serialises', () => {
     const representation = toRealmPoliciesRepresentation(TABLE_DEFAULTS);
     const parsed = REALM_POLICY_REGISTRY.schema('representation').parse({
       ...representation,
-      mail: { ...representation.mail, smtp: { ...representation.mail.smtp, password: 'p4ss' } },
+      mail: {
+        ...representation.mail,
+        smtp: { ...representation.mail.smtp, password: 'p4ss' },
+      },
     });
     expect(JSON.stringify(parsed)).not.toContain('p4ss');
   });
@@ -1178,7 +1383,10 @@ describe('toJsonSchema', () => {
   const properties = (schema: Record<string, unknown>, ...path: string[]) => {
     let node = schema;
     for (const segment of path) {
-      node = (node['properties'] as Record<string, Record<string, unknown>>)[segment] ?? {};
+      node =
+        (node['properties'] as Record<string, Record<string, unknown>>)[
+          segment
+        ] ?? {};
     }
     return node['properties'] as Record<string, Record<string, unknown>>;
   };
@@ -1188,11 +1396,19 @@ describe('toJsonSchema', () => {
     const representation = toJsonSchema('representation');
     const smtp = properties(representation, 'mail', 'smtp');
     expect(smtp).not.toHaveProperty('password');
-    expect(smtp['passwordSet']).toMatchObject({ type: 'boolean', readOnly: true });
+    expect(smtp['passwordSet']).toMatchObject({
+      type: 'boolean',
+      readOnly: true,
+    });
     const resend = properties(representation, 'mail', 'resend');
     expect(resend).not.toHaveProperty('apiKey');
-    expect(resend['apiKeySet']).toMatchObject({ type: 'boolean', readOnly: true });
-    const mail = (representation['properties'] as Record<string, unknown>)['mail'];
+    expect(resend['apiKeySet']).toMatchObject({
+      type: 'boolean',
+      readOnly: true,
+    });
+    const mail = (representation['properties'] as Record<string, unknown>)[
+      'mail'
+    ];
     expect(JSON.stringify(mail)).not.toMatch(/"(password|apiKey)"/);
   });
 
@@ -1204,14 +1420,21 @@ describe('toJsonSchema', () => {
       description: expect.stringContaining('null clears it'),
     });
     // The representation's flag is accepted in a write, read-only.
-    expect(smtp['passwordSet']).toMatchObject({ type: 'boolean', readOnly: true });
+    expect(smtp['passwordSet']).toMatchObject({
+      type: 'boolean',
+      readOnly: true,
+    });
     const document = toJsonSchema('document');
     expect(properties(document, 'mail', 'smtp')).not.toHaveProperty('password');
-    expect(properties(document, 'mail', 'smtp')).not.toHaveProperty('passwordSet');
+    expect(properties(document, 'mail', 'smtp')).not.toHaveProperty(
+      'passwordSet'
+    );
   });
 
   it("carries each field's sentence, default and annotations", () => {
-    const minScore = properties(toJsonSchema('document'), 'password')['minScore'];
+    const minScore = properties(toJsonSchema('document'), 'password')[
+      'minScore'
+    ];
     expect(minScore).toMatchObject({
       type: 'integer',
       minimum: 0,
@@ -1228,7 +1451,9 @@ describe('toJsonSchema', () => {
         environmentBound: false,
       },
     });
-    const laxity = properties(toJsonSchema('document'), 'posture')['maxEnvironmentLaxity'];
+    const laxity = properties(toJsonSchema('document'), 'posture')[
+      'maxEnvironmentLaxity'
+    ];
     assert.isDefined(laxity);
     expect(laxity['x-qauth-policy']).toMatchObject({
       direction: 'ordered',
@@ -1245,11 +1470,16 @@ describe('toJsonSchema', () => {
     expect(toJsonSchema('document')['additionalProperties']).toBe(false);
     expect(properties(toJsonSchema('input'), 'mail')).toBeDefined();
     expect(
-      (toJsonSchema('input')['properties'] as Record<string, Record<string, unknown>>)['mail']?.[
-        'additionalProperties'
-      ]
+      (
+        toJsonSchema('input')['properties'] as Record<
+          string,
+          Record<string, unknown>
+        >
+      )['mail']?.['additionalProperties']
     ).toBe(false);
-    expect(toJsonSchema('representation')).not.toHaveProperty('additionalProperties');
+    expect(toJsonSchema('representation')).not.toHaveProperty(
+      'additionalProperties'
+    );
     expect(JSON.stringify(toJsonSchema('representation'))).not.toContain(
       '"additionalProperties":false'
     );
@@ -1268,21 +1498,23 @@ describe('toJsonSchema', () => {
       [
         {
           items: properties(
-            (properties(input, 'admin')['workloadIssuers']?.['items'] ?? {}) as Record<
-              string,
-              unknown
-            >
+            (properties(input, 'admin')['workloadIssuers']?.['items'] ??
+              {}) as Record<string, unknown>
           )['issuer'],
         },
         ISSUERS,
         (value: string[]) => ({
-          admin: { workloadIssuers: value.map((issuer) => workloadIssuer({ issuer })) },
+          admin: {
+            workloadIssuers: value.map((issuer) => workloadIssuer({ issuer })),
+          },
         }),
       ],
     ] as const;
     for (const [property, samples, document] of cases) {
       assert.isDefined(property);
-      const pattern = new RegExp((property['items'] as { pattern: string }).pattern);
+      const pattern = new RegExp(
+        (property['items'] as { pattern: string }).pattern
+      );
       for (const sample of [...samples.accepted, ...samples.refused]) {
         const accepted = REALM_POLICY_REGISTRY.schema('input').safeParse(
           document([sample])
@@ -1296,29 +1528,35 @@ describe('toJsonSchema', () => {
     for (const view of ['document', 'input', 'representation'] as const) {
       const schema = toJsonSchema(view);
       expect(JSON.parse(JSON.stringify(schema))).toEqual(schema);
-      expect(schema['$schema']).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(schema['$schema']).toBe(
+        'https://json-schema.org/draft/2020-12/schema'
+      );
     }
   });
 });
 
 describe('the TypeScript types', () => {
   it('leave a secret out of the document and show it as <name>Set in the representation', () => {
-    expectTypeOf<RealmPolicies['mail']['smtp']>().not.toHaveProperty('password');
+    expectTypeOf<RealmPolicies['mail']['smtp']>().not.toHaveProperty(
+      'password'
+    );
     expectTypeOf<RealmPolicies['mail']['smtp']>()
       .toHaveProperty('port')
       .toEqualTypeOf<number | null>();
     expectTypeOf<RealmPoliciesRepresentation['mail']['smtp']>()
       .toHaveProperty('passwordSet')
       .toEqualTypeOf<boolean>();
-    expectTypeOf<RealmPoliciesRepresentation['mail']['resend']>().toEqualTypeOf<{
+    expectTypeOf<
+      RealmPoliciesRepresentation['mail']['resend']
+    >().toEqualTypeOf<{
       apiKeySet: boolean;
     }>();
-    expectTypeOf<RealmPolicies['registration']['dynamicRegistrationAllowedScopes']>().toEqualTypeOf<
-      string[]
-    >();
-    expectTypeOf<RealmPolicies['posture']['maxEnvironmentLaxity']>().toEqualTypeOf<
-      'development' | 'staging' | 'production'
-    >();
+    expectTypeOf<
+      RealmPolicies['registration']['dynamicRegistrationAllowedScopes']
+    >().toEqualTypeOf<string[]>();
+    expectTypeOf<
+      RealmPolicies['posture']['maxEnvironmentLaxity']
+    >().toEqualTypeOf<'development' | 'staging' | 'production'>();
   });
 });
 
@@ -1332,17 +1570,22 @@ describe('registerPolicyGroup on the shared registry', () => {
       effects: ['posture-loosening'],
       secret: false,
       environmentBound: false,
-      doc: { summary: 'A setting for this test.', link: 'https://docs.qauth.dev/reference/' },
+      doc: {
+        summary: 'A setting for this test.',
+        link: 'https://docs.qauth.dev/reference/',
+      },
     });
 
   it('refuses a group that clashes with a built-in one in the shared registry', () => {
-    expect(() => registerPolicyGroup('tokens', { idTokenLifespanSeconds: lifetime() })).toThrow(
-      /already registered/
-    );
-    expect(() => registerPolicyGroup('bruteforce', { delaySeconds: lifetime() })).toThrow(
-      /differs only in case from the registered group "bruteForce"/
-    );
-    expect(REALM_POLICY_REGISTRY.field('tokens.idTokenLifespanSeconds')).toBeUndefined();
+    expect(() =>
+      registerPolicyGroup('tokens', { idTokenLifespanSeconds: lifetime() })
+    ).toThrow(/already registered/);
+    expect(() =>
+      registerPolicyGroup('bruteforce', { delaySeconds: lifetime() })
+    ).toThrow(/differs only in case from the registered group "bruteForce"/);
+    expect(
+      REALM_POLICY_REGISTRY.field('tokens.idTokenLifespanSeconds')
+    ).toBeUndefined();
   });
 
   it('adds a valid group, which the other wrappers then read', async () => {
@@ -1351,7 +1594,10 @@ describe('registerPolicyGroup on the shared registry', () => {
     vi.resetModules();
     const fresh = await import('./realm-policies');
     fresh.registerPolicyGroup('testOnlyGroup', { delaySeconds: lifetime() });
-    expect(fresh.REALM_POLICY_REGISTRY.field('testOnlyGroup.delaySeconds')?.field.default).toBe(60);
+    expect(
+      fresh.REALM_POLICY_REGISTRY.field('testOnlyGroup.delaySeconds')?.field
+        .default
+    ).toBe(60);
     expect(fresh.parseRealmPolicies({})).toEqual({
       ...TABLE_DEFAULTS,
       testOnlyGroup: { delaySeconds: 60 },
@@ -1361,19 +1607,27 @@ describe('registerPolicyGroup on the shared registry', () => {
         .diffPolicies({}, { testOnlyGroup: { delaySeconds: 120 } })
         .changes.map((change) => [change.path, change.class])
     ).toEqual([['testOnlyGroup.delaySeconds', 'security']]);
-    expect(REALM_POLICY_REGISTRY.field('testOnlyGroup.delaySeconds')).toBeUndefined();
+    expect(
+      REALM_POLICY_REGISTRY.field('testOnlyGroup.delaySeconds')
+    ).toBeUndefined();
   });
 });
 
 describe('the sign-in policy, the self-registration fields and the password minimum (#696)', () => {
-  const change = (before: Record<string, unknown>, after: Record<string, unknown>) =>
-    diffPolicies(withPolicies(before as never), withPolicies(after as never)).changes;
+  const change = (
+    before: Record<string, unknown>,
+    after: Record<string, unknown>
+  ) =>
+    diffPolicies(withPolicies(before as never), withPolicies(after as never))
+      .changes;
   const signIn = (members: Record<string, unknown>) => ({
     signIn: { ...TABLE_DEFAULTS.signIn, ...members },
   });
 
   it('counts lowering the MFA policy as a loosening security change, and raising it as a write', () => {
-    expect(change(signIn({ mfa: 'required' }), signIn({ mfa: 'optional' }))).toEqual([
+    expect(
+      change(signIn({ mfa: 'required' }), signIn({ mfa: 'optional' }))
+    ).toEqual([
       expect.objectContaining({
         path: 'signIn.mfa',
         before: 'required',
@@ -1383,17 +1637,31 @@ describe('the sign-in policy, the self-registration fields and the password mini
         effects: ['credential-path'],
       }),
     ]);
-    expect(change(signIn({ mfa: 'required' }), signIn({ mfa: 'required_for_admins' }))).toEqual([
+    expect(
+      change(
+        signIn({ mfa: 'required' }),
+        signIn({ mfa: 'required_for_admins' })
+      )
+    ).toEqual([
       expect.objectContaining({ direction: 'loosening', class: 'security' }),
     ]);
-    expect(change(signIn({ mfa: 'off' }), signIn({ mfa: 'required_for_admins' }))).toEqual([
-      expect.objectContaining({ direction: 'tightening', class: 'write', effects: [] }),
+    expect(
+      change(signIn({ mfa: 'off' }), signIn({ mfa: 'required_for_admins' }))
+    ).toEqual([
+      expect.objectContaining({
+        direction: 'tightening',
+        class: 'write',
+        effects: [],
+      }),
     ]);
   });
 
   it('counts allowing another method, passkey-first off and a longer step-up window as loosenings', () => {
     for (const [before, after] of [
-      [signIn({ methods: ['passkey'] }), signIn({ methods: ['passkey', 'password'] })],
+      [
+        signIn({ methods: ['passkey'] }),
+        signIn({ methods: ['passkey', 'password'] }),
+      ],
       [signIn({ passkeyFirst: true }), signIn({ passkeyFirst: false })],
       [
         signIn({ stepUp: { freshSignInSeconds: 60 } }),
@@ -1404,7 +1672,9 @@ describe('the sign-in policy, the self-registration fields and the password mini
         expect.objectContaining({ direction: 'loosening', class: 'security' }),
       ]);
     }
-    expect(change(signIn({}), signIn({ methods: ['passkey', 'password'] }))).toEqual([
+    expect(
+      change(signIn({}), signIn({ methods: ['passkey', 'password'] }))
+    ).toEqual([
       expect.objectContaining({ direction: 'tightening', class: 'write' }),
     ]);
   });
@@ -1419,9 +1689,10 @@ describe('the sign-in policy, the self-registration fields and the password mini
       { stepUp: { freshSignInSeconds: 59 } },
       { stepUp: { freshSignInSeconds: 0 } },
     ]) {
-      expect(() => parseRealmPolicies({ signIn: members }), JSON.stringify(members)).toThrow(
-        PolicyValidationError
-      );
+      expect(
+        () => parseRealmPolicies({ signIn: members }),
+        JSON.stringify(members)
+      ).toThrow(PolicyValidationError);
     }
   });
 
@@ -1430,7 +1701,10 @@ describe('the sign-in policy, the self-registration fields and the password mini
       registration: {
         ...TABLE_DEFAULTS.registration,
         ...members,
-        cimd: { ...TABLE_DEFAULTS.registration.cimd, ...((members['cimd'] as object) ?? {}) },
+        cimd: {
+          ...TABLE_DEFAULTS.registration.cimd,
+          ...((members['cimd'] as object) ?? {}),
+        },
       },
     });
     expect(
@@ -1448,7 +1722,9 @@ describe('the sign-in policy, the self-registration fields and the password mini
     ]);
     expect(
       change(
-        registration({ cimd: { deniedDomains: ['bad.example', '*.evil.example'] } }),
+        registration({
+          cimd: { deniedDomains: ['bad.example', '*.evil.example'] },
+        }),
         registration({ cimd: { deniedDomains: ['bad.example'] } })
       )
     ).toEqual([
@@ -1459,26 +1735,39 @@ describe('the sign-in policy, the self-registration fields and the password mini
       }),
     ]);
     expect(
-      change(registration({}), registration({ cimd: { deniedDomains: ['bad.example'] } }))
-    ).toEqual([expect.objectContaining({ direction: 'tightening', class: 'write' })]);
+      change(
+        registration({}),
+        registration({ cimd: { deniedDomains: ['bad.example'] } })
+      )
+    ).toEqual([
+      expect.objectContaining({ direction: 'tightening', class: 'write' }),
+    ]);
   });
 
   it('stores a denied domain in lower case and refuses a bare top-level domain or an address', () => {
     expect(
-      parseRealmPolicies({ registration: { cimd: { deniedDomains: ['Bad.Example'] } } })
-        .registration.cimd.deniedDomains
+      parseRealmPolicies({
+        registration: { cimd: { deniedDomains: ['Bad.Example'] } },
+      }).registration.cimd.deniedDomains
     ).toEqual(['bad.example']);
     for (const domain of ['com', '*.com', '10.0.0.1']) {
       expect(
-        () => parseRealmPolicies({ registration: { cimd: { deniedDomains: [domain] } } }),
+        () =>
+          parseRealmPolicies({
+            registration: { cimd: { deniedDomains: [domain] } },
+          }),
         domain
       ).toThrow(PolicyValidationError);
     }
   });
 
   it('refuses a password minimum below 8', () => {
-    expect(() => parseRealmPolicies({ password: { minLength: 7 } })).toThrow(PolicyValidationError);
-    expect(parseRealmPolicies({ password: { minLength: 8 } }).password.minLength).toBe(8);
+    expect(() => parseRealmPolicies({ password: { minLength: 7 } })).toThrow(
+      PolicyValidationError
+    );
+    expect(
+      parseRealmPolicies({ password: { minLength: 8 } }).password.minLength
+    ).toBe(8);
   });
 });
 
@@ -1511,14 +1800,22 @@ describe('the user profile schema (#697)', () => {
   };
 
   it('stores its fields, and reads them back as written', () => {
-    const policies = parseRealmPolicies({ userProfile: { fields: [department, nickname] } });
+    const policies = parseRealmPolicies({
+      userProfile: { fields: [department, nickname] },
+    });
     expect(policies.userProfile.fields).toEqual([department, nickname]);
   });
 
   it('counts every change, an added field, a removed one or a new editor, as an opaque write', () => {
     const before = withPolicies({ userProfile: { fields: [department] } });
-    for (const fields of [[department, nickname], [], [{ ...department, editor: 'user' }]]) {
-      expect(diffPolicies(before, withPolicies({ userProfile: { fields } })).changes).toEqual([
+    for (const fields of [
+      [department, nickname],
+      [],
+      [{ ...department, editor: 'user' }],
+    ]) {
+      expect(
+        diffPolicies(before, withPolicies({ userProfile: { fields } })).changes
+      ).toEqual([
         expect.objectContaining({
           path: 'userProfile.fields',
           direction: 'neutral',
@@ -1532,7 +1829,10 @@ describe('the user profile schema (#697)', () => {
   it('refuses a field named after a claim the server sets, in any spelling', () => {
     for (const name of ['email', 'sub', 'emailVerified', 'authTime']) {
       expect(
-        () => parseRealmPolicies({ userProfile: { fields: [{ ...nickname, name }] } }),
+        () =>
+          parseRealmPolicies({
+            userProfile: { fields: [{ ...nickname, name }] },
+          }),
         name
       ).toThrow(PolicyValidationError);
     }
@@ -1541,14 +1841,20 @@ describe('the user profile schema (#697)', () => {
   it('refuses a repeated name, a validator the type does not take and a pattern validator', () => {
     for (const fields of [
       [nickname, { ...nickname, label: 'Again' }],
-      [{ ...nickname, validators: [{ kind: 'dateRange', min: null, max: null }] }],
+      [
+        {
+          ...nickname,
+          validators: [{ kind: 'dateRange', min: null, max: null }],
+        },
+      ],
       [{ ...nickname, validators: [{ kind: 'pattern', pattern: '(a+)+$' }] }],
       [{ ...department, validators: [] }],
       [{ ...nickname, editor: 'anyone' }],
     ]) {
-      expect(() => parseRealmPolicies({ userProfile: { fields } }), JSON.stringify(fields)).toThrow(
-        PolicyValidationError
-      );
+      expect(
+        () => parseRealmPolicies({ userProfile: { fields } }),
+        JSON.stringify(fields)
+      ).toThrow(PolicyValidationError);
     }
   });
 });

@@ -66,14 +66,25 @@ export const LOCAL_IMAGES = {
  *
  * @throws when some of the three variables are set and not all
  */
-export function imagesFromEnv(env: Readonly<Record<string, string | undefined>>): E2eImages {
+export function imagesFromEnv(
+  env: Readonly<Record<string, string | undefined>>
+): E2eImages {
   const authServer = env['QAUTH_E2E_AUTH_SERVER_IMAGE']?.trim() || undefined;
   const ceremonyApp = env['QAUTH_E2E_CEREMONY_APP_IMAGE']?.trim() || undefined;
-  const migrationRunner = env['QAUTH_E2E_MIGRATION_RUNNER_IMAGE']?.trim() || undefined;
-  if (authServer === undefined && ceremonyApp === undefined && migrationRunner === undefined) {
+  const migrationRunner =
+    env['QAUTH_E2E_MIGRATION_RUNNER_IMAGE']?.trim() || undefined;
+  if (
+    authServer === undefined &&
+    ceremonyApp === undefined &&
+    migrationRunner === undefined
+  ) {
     return { ...LOCAL_IMAGES, build: true };
   }
-  if (authServer === undefined || ceremonyApp === undefined || migrationRunner === undefined) {
+  if (
+    authServer === undefined ||
+    ceremonyApp === undefined ||
+    migrationRunner === undefined
+  ) {
     throw new Error(
       'Set QAUTH_E2E_AUTH_SERVER_IMAGE, QAUTH_E2E_CEREMONY_APP_IMAGE and QAUTH_E2E_MIGRATION_RUNNER_IMAGE together, or none to build them from the checkout'
     );
@@ -82,9 +93,13 @@ export function imagesFromEnv(env: Readonly<Record<string, string | undefined>>)
 }
 
 /** True on a CI runner: `CI` set, and not to `0` or `false`, as the integration config reads it. */
-export function onCi(env: Readonly<Record<string, string | undefined>>): boolean {
+export function onCi(
+  env: Readonly<Record<string, string | undefined>>
+): boolean {
   const ci = env['CI'];
-  return ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false';
+  return (
+    ci !== undefined && ci !== '' && ci !== '0' && ci.toLowerCase() !== 'false'
+  );
 }
 
 /** What the global setup hands every suite. */

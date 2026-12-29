@@ -40,7 +40,12 @@ const SCOPE_MAX_LENGTH = 255;
 /** A code point that is no part of one line of text: a control, or a line or paragraph separator. */
 const isLineBreaking = (character: string): boolean => {
   const code = character.codePointAt(0) ?? 0;
-  return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+  return (
+    code < 0x20 ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x2028 ||
+    code === 0x2029
+  );
 };
 
 /**
@@ -52,9 +57,12 @@ export const mapperNameSchema = z
   .string()
   .min(1)
   .max(MAPPER_NAME_MAX_LENGTH)
-  .refine((name) => name.trim() === name && !Array.from(name).some(isLineBreaking), {
-    message: 'is one line of text, with no white space around it',
-  })
+  .refine(
+    (name) => name.trim() === name && !Array.from(name).some(isLineBreaking),
+    {
+      message: 'is one line of text, with no white space around it',
+    }
+  )
   .meta({
     description: `What an admin calls the mapper: 1 to ${MAPPER_NAME_MAX_LENGTH} characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token.`,
   });
@@ -73,10 +81,14 @@ const claimSchema = z
     description: `Where the value goes: a list of 1 to ${MAX_CLAIM_PATH_DEPTH} member names, each 1 to ${MAX_CLAIM_NAME_LENGTH} printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "orders-app", "roles"] the member roles of the member orders-app of the claim resource_access. Its first name is never a claim the server sets itself (the reserved claims of the token mappers reference page), compared without case, _ or -.`,
   });
 
-const tokensSchema = z.array(z.enum(TOKEN_TARGETS)).min(1).max(TOKEN_TARGETS.length).meta({
-  description:
-    'The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response).',
-});
+const tokensSchema = z
+  .array(z.enum(TOKEN_TARGETS))
+  .min(1)
+  .max(TOKEN_TARGETS.length)
+  .meta({
+    description:
+      'The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response).',
+  });
 
 const attributeMapperSchema = z
   .strictObject({
@@ -107,7 +119,8 @@ const roleMapperSchema = z
     claim: claimSchema,
     tokens: tokensSchema,
     client: z.string().min(1).max(MAX_IDENTIFIER_LENGTH).optional().meta({
-      description: 'The client_id whose client roles are written. Left out: the realm roles.',
+      description:
+        'The client_id whose client roles are written. Left out: the realm roles.',
     }),
   })
   .meta({
@@ -152,7 +165,8 @@ const audienceMapperSchema = z
   })
   .meta({
     id: 'AdminTokenMapperAudience',
-    description: "A resource the realm registered and approved, added to the access token's aud.",
+    description:
+      "A resource the realm registered and approved, added to the access token's aud.",
   });
 
 /**
@@ -177,12 +191,16 @@ export const tokenMapperDefinitionSchema = z
   });
 
 /** A mapper's document, as the schema reads it. */
-export type AdminTokenMapperDefinition = z.infer<typeof tokenMapperDefinitionSchema>;
+export type AdminTokenMapperDefinition = z.infer<
+  typeof tokenMapperDefinitionSchema
+>;
 
 /** The token mapper representation. */
 export const adminTokenMapperSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the admin API names the mapper by.' }),
+    id: z
+      .uuid()
+      .meta({ description: 'The id the admin API names the mapper by.' }),
     client_id: z.string().nullable().meta({
       description:
         "The client_id of the client the mapper is attached to: it applies to every token of the client that names an account. null for a scope's mapper.",
@@ -209,7 +227,9 @@ export type AdminTokenMapper = z.infer<typeof adminTokenMapperSchema>;
 
 /** One `token_mappers` row, as the repository returns it. */
 export type TokenMapperRecord = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['tokenMappers']['findById']>>
+  Awaited<
+    ReturnType<FastifyInstance['repositories']['tokenMappers']['findById']>
+  >
 >;
 
 /** What a mapper is attached to, by its natural key: a client's `client_id`, or a scope's value. */
@@ -242,7 +262,9 @@ export function adminTokenMapperOf(
  * as the opaque value of its `ETag`. An approval approves a request against
  * that version only.
  */
-export function adminTokenMapperVersion(mapper: Pick<AdminTokenMapper, 'version'>): string {
+export function adminTokenMapperVersion(
+  mapper: Pick<AdminTokenMapper, 'version'>
+): string {
   return String(mapper.version);
 }
 
@@ -259,8 +281,12 @@ export const mapperDryRunSchema = z
     accessToken: claimsSchema(
       "The claims the mapper adds to the account's access tokens: empty when it writes none there, or the account has no value for it."
     ),
-    idToken: claimsSchema("The claims the mapper adds to the account's ID tokens."),
-    userinfo: claimsSchema('The claims the mapper adds to the userinfo response.'),
+    idToken: claimsSchema(
+      "The claims the mapper adds to the account's ID tokens."
+    ),
+    userinfo: claimsSchema(
+      'The claims the mapper adds to the userinfo response.'
+    ),
     audiences: z.array(z.string()).meta({
       description:
         'The resource an audience mapper names, when the realm registered and approved it. Empty for any other mapper. An access token gets it in its aud only when its request named no resource, the resource is open to the client, signs with the realm’s algorithm and defines none of the token’s scopes: the dry run names no client, so it does not apply that fit.',

@@ -1,9 +1,22 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { CookieJar, formBody, type HtmlForm, parseForms, refreshTarget } from './browser';
+import {
+  CookieJar,
+  formBody,
+  type HtmlForm,
+  parseForms,
+  refreshTarget,
+} from './browser';
 import { ISSUER } from './compose';
-import { call, type Endpoint, excerpt, header, jsonObject, type Reply } from './http';
+import {
+  call,
+  type Endpoint,
+  excerpt,
+  header,
+  jsonObject,
+  type Reply,
+} from './http';
 import { waitForMailedCode } from './mail';
 
 /**
@@ -42,16 +55,25 @@ export interface Pkce {
 
 export function newPkce(): Pkce {
   const verifier = randomBytes(32).toString('base64url');
-  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+  return {
+    verifier,
+    challenge: createHash('sha256').update(verifier).digest('base64url'),
+  };
 }
 
 function expectStatus(label: string, reply: Reply, expected: number): void {
   if (reply.status !== expected) {
-    throw new Error(`${label} answered ${reply.status}, not ${expected}: ${excerpt(reply.text)}`);
+    throw new Error(
+      `${label} answered ${reply.status}, not ${expected}: ${excerpt(reply.text)}`
+    );
   }
 }
 
-function stringField(label: string, body: Record<string, unknown>, name: string): string {
+function stringField(
+  label: string,
+  body: Record<string, unknown>,
+  name: string
+): string {
   const value = body[name];
   if (typeof value !== 'string') {
     throw new Error(`${label}: no string "${name}" in ${JSON.stringify(body)}`);
@@ -59,7 +81,12 @@ function stringField(label: string, body: Record<string, unknown>, name: string)
   return value;
 }
 
-function postJson(endpoint: Endpoint, path: string, body: unknown, token?: string): Promise<Reply> {
+function postJson(
+  endpoint: Endpoint,
+  path: string,
+  body: unknown,
+  token?: string
+): Promise<Reply> {
   return call(endpoint, path, {
     method: 'POST',
     headers: {
@@ -88,7 +115,10 @@ const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
  * The server mails at most ten codes an hour for one address the browser
  * comes from, so a suite makes one account and shares it.
  */
-export async function newVerifiedAccount(proxy: Endpoint, mailUrl: string): Promise<Account> {
+export async function newVerifiedAccount(
+  proxy: Endpoint,
+  mailUrl: string
+): Promise<Account> {
   const account = {
     email: `distributed-e2e-${randomUUID()}@example.com`,
     password: `Distributed-${randomBytes(12).toString('base64url')}-7`,
@@ -109,7 +139,10 @@ export async function newVerifiedAccount(proxy: Endpoint, mailUrl: string): Prom
  * The developer's management token: the code flow of the seeded client, with
  * the developer API as the `resource` (RFC 8707), through `proxy`.
  */
-export async function managementToken(proxy: Endpoint, account: Account): Promise<string> {
+export async function managementToken(
+  proxy: Endpoint,
+  account: Account
+): Promise<string> {
   const authorization = await authorize({
     web: proxy,
     proxy,
@@ -178,7 +211,9 @@ export async function registerClient(
     token
   );
   expectStatus(label, reply, 201);
-  return { clientId: stringField(label, jsonObject(label, reply), 'client_id') };
+  return {
+    clientId: stringField(label, jsonObject(label, reply), 'client_id'),
+  };
 }
 
 /** A ceremony page the browser was shown, by the step it asks for. */
@@ -243,8 +278,9 @@ function stepForm(
   // A path form ("Not you?", "Forgot password?") names a step too, without its field.
   return forms.find(
     (form) =>
-      form.inputs.some((input) => input.name === 'type' && input.value === stepUrn(step)) &&
-      has(form)
+      form.inputs.some(
+        (input) => input.name === 'type' && input.value === stepUrn(step)
+      ) && has(form)
   );
 }
 
@@ -252,7 +288,9 @@ const hasField = (name: string) => (form: HtmlForm) =>
   form.inputs.some((input) => input.name === name);
 
 /** The page a person sees, and the form that answers it. */
-function pageOf(html: string): { readonly page: Page; readonly form: HtmlForm } | undefined {
+function pageOf(
+  html: string
+): { readonly page: Page; readonly form: HtmlForm } | undefined {
   const forms = parseForms(html).filter((form) => form.method === 'post');
   const identifier = stepForm(forms, 'identifier', hasField('login_hint'));
   if (identifier) return { page: 'identifier', form: identifier };
@@ -268,7 +306,9 @@ function pageOf(html: string): { readonly page: Page; readonly form: HtmlForm } 
   );
   if (profile) return { page: 'profile', form: profile };
   const consent = stepForm(forms, 'consent', (form) =>
-    form.buttons.some((button) => button.name === 'decision' && button.value === 'allow')
+    form.buttons.some(
+      (button) => button.name === 'decision' && button.value === 'allow'
+    )
   );
   return consent && { page: 'consent', form: consent };
 }
@@ -288,10 +328,13 @@ async function answerOf(
 ): Promise<Record<string, string>> {
   if (page === 'identifier') return { login_hint: account.email };
   if (page === 'password') return { password: account.password };
-  if (mailedCode === undefined) throw new Error(`A sign-in was asked for the ${page} page`);
+  if (mailedCode === undefined)
+    throw new Error(`A sign-in was asked for the ${page} page`);
   // A new realm asks for a display name, which may stay empty.
   if (page === 'profile') return {};
-  return page === 'email_code' ? { otp: await mailedCode() } : { new_password: account.password };
+  return page === 'email_code'
+    ? { otp: await mailedCode() }
+    : { new_password: account.password };
 }
 
 /**
@@ -305,7 +348,9 @@ async function answerOf(
  * post to, go to `web`, as the proxy would send them to a web node. Without
  * `account`, a sign-in page fails the flow: the browser's session must carry it.
  */
-export async function authorize(options: AuthorizeOptions): Promise<Authorization> {
+export async function authorize(
+  options: AuthorizeOptions
+): Promise<Authorization> {
   const { web, proxy, jar } = options;
   const pkce = newPkce();
   const state = randomBytes(16).toString('base64url');
@@ -344,7 +389,10 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
         ...(cookie === undefined ? {} : { cookie }),
         ...(body === undefined
           ? {}
-          : { origin: ISSUER, 'content-type': 'application/x-www-form-urlencoded' }),
+          : {
+              origin: ISSUER,
+              'content-type': 'application/x-www-form-urlencoded',
+            }),
       },
       ...(body === undefined ? {} : { body: body.toString() }),
     });
@@ -358,11 +406,15 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
     }
 
     const redirect =
-      reply.status >= 300 && reply.status < 400 ? header(reply, 'location') : undefined;
+      reply.status >= 300 && reply.status < 400
+        ? header(reply, 'location')
+        : undefined;
     if (reply.status >= 300 && reply.status < 400 && redirect === undefined) {
       throw new Error(`${label} redirected with no Location`);
     }
-    const target = redirect ?? (reply.status === 200 ? refreshTarget(reply.text) : undefined);
+    const target =
+      redirect ??
+      (reply.status === 200 ? refreshTarget(reply.text) : undefined);
     if (target !== undefined) {
       const next = new URL(target, url);
       body = undefined;
@@ -374,10 +426,13 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
           );
         }
         if (next.searchParams.get('state') !== state) {
-          throw new Error(`The redirect did not return the state: ${next.href}`);
+          throw new Error(
+            `The redirect did not return the state: ${next.href}`
+          );
         }
         const code = next.searchParams.get('code');
-        if (code === null) throw new Error(`The redirect carries no code: ${next.href}`);
+        if (code === null)
+          throw new Error(`The redirect carries no code: ${next.href}`);
         return {
           code,
           pkce,
@@ -397,7 +452,9 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
     }
 
     if (reply.status !== 200) {
-      throw new Error(`${label} answered ${reply.status} after ${seen()}: ${excerpt(reply.text)}`);
+      throw new Error(
+        `${label} answered ${reply.status} after ${seen()}: ${excerpt(reply.text)}`
+      );
     }
     const shown = pageOf(reply.text);
     if (shown === undefined) {
@@ -408,14 +465,19 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
     const { page, form } = shown;
     // A page shown twice means its first answer was refused.
     if (pages.includes(page) || pages.length >= MAX_PAGES) {
-      throw new Error(`The ${page} page came back after ${seen()}: ${excerpt(reply.text)}`);
+      throw new Error(
+        `The ${page} page came back after ${seen()}: ${excerpt(reply.text)}`
+      );
     }
     pages.push(page);
     if (page === 'consent') {
       consentPage = reply.text;
       const kept =
         options.remember === false
-          ? { ...form, inputs: form.inputs.filter((input) => input.name !== 'remember') }
+          ? {
+              ...form,
+              inputs: form.inputs.filter((input) => input.name !== 'remember'),
+            }
           : form;
       body = formBody(kept, {}, { name: 'decision', value: 'allow' });
     } else {
@@ -424,11 +486,16 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
           `The browser was asked to sign in, though its session at ${web.name} should carry it, after ${seen()}`
         );
       }
-      body = formBody(form, await answerOf(page, options.account, options.mailedCode));
+      body = formBody(
+        form,
+        await answerOf(page, options.account, options.mailedCode)
+      );
     }
     url = new URL(form.action || url.href, url);
     if (url.origin !== ISSUER) {
-      throw new Error(`A form at ${endpoint.name} posts off the realm's origin, to ${url.href}`);
+      throw new Error(
+        `A form at ${endpoint.name} posts off the realm's origin, to ${url.href}`
+      );
     }
   }
   throw new Error(`The authorization flow did not reach the client: ${seen()}`);
@@ -436,7 +503,8 @@ export async function authorize(options: AuthorizeOptions): Promise<Authorizatio
 
 function basicAuthorization(clientId: string, clientSecret: string): string {
   // RFC 6749 §2.3.1: each part is form-urlencoded before it is joined.
-  const encode = (value: string) => encodeURIComponent(value).replace(/%20/g, '+');
+  const encode = (value: string) =>
+    encodeURIComponent(value).replace(/%20/g, '+');
   return `Basic ${Buffer.from(`${encode(clientId)}:${encode(clientSecret)}`).toString('base64')}`;
 }
 
@@ -508,10 +576,15 @@ export async function discovery(endpoint: Endpoint): Promise<{
 }
 
 /** The path of an endpoint discovery names, which is a URL under the issuer. */
-export function pathOf(document: Record<string, unknown>, member: string): string {
+export function pathOf(
+  document: Record<string, unknown>,
+  member: string
+): string {
   const value = document[member];
   if (typeof value !== 'string' || !value.startsWith(`${ISSUER}/`)) {
-    throw new Error(`Discovery's ${member} is not a URL under ${ISSUER}: ${String(value)}`);
+    throw new Error(
+      `Discovery's ${member} is not a URL under ${ISSUER}: ${String(value)}`
+    );
   }
   const url = new URL(value);
   return `${url.pathname}${url.search}`;

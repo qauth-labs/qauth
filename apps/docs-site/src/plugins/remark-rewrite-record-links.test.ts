@@ -21,7 +21,10 @@ import {
 
 const REPO_ROOT = resolveRepoRoot();
 const GITHUB_BLOB_BASE_URL = GITHUB_REPO_BLOB_BASE;
-const OPTIONS = { repoRoot: REPO_ROOT, githubBlobBaseUrl: GITHUB_BLOB_BASE_URL };
+const OPTIONS = {
+  repoRoot: REPO_ROOT,
+  githubBlobBaseUrl: GITHUB_BLOB_BASE_URL,
+};
 
 function link(url: string): MinimalTreeNode {
   return { type: 'link', url, children: [{ type: 'text' }] };
@@ -33,55 +36,101 @@ function sourcePath(...segments: string[]): string {
 
 /** A page of the site's own `docs` content collection — the bucket 2b family. */
 function contentDocsPath(...segments: string[]): string {
-  return join(REPO_ROOT, 'apps', 'docs-site', 'src', 'content', 'docs', ...segments);
+  return join(
+    REPO_ROOT,
+    'apps',
+    'docs-site',
+    'src',
+    'content',
+    'docs',
+    ...segments
+  );
 }
 
 describe('rewriteRecordLink — the six buckets', () => {
   it('leaves an external https:// link untouched', () => {
     const node = link('https://openid.net/specs/openid-connect-core-1_0.html');
-    rewriteRecordLink(node, sourcePath('adr', '002-identifier-abstraction.md'), OPTIONS);
-    expect(node.url).toBe('https://openid.net/specs/openid-connect-core-1_0.html');
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '002-identifier-abstraction.md'),
+      OPTIONS
+    );
+    expect(node.url).toBe(
+      'https://openid.net/specs/openid-connect-core-1_0.html'
+    );
   });
 
   it('leaves a mailto: link untouched', () => {
     const node = link('mailto:security@qauth.dev');
-    rewriteRecordLink(node, sourcePath('adr', '001-jwt-key-management.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '001-jwt-key-management.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('mailto:security@qauth.dev');
   });
 
   it('leaves a bare #anchor untouched', () => {
     const node = link('#spec-status-2026-07-19');
-    rewriteRecordLink(node, sourcePath('adr', '004-wallet-agnostic-federation.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '004-wallet-agnostic-federation.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('#spec-status-2026-07-19');
   });
 
   it('rewrites an in-tree .md link (no anchor) to the target record’s site route', () => {
     const node = link('./007-mcp-first-positioning.md');
-    rewriteRecordLink(node, sourcePath('adr', '003-credential-provider-interface.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '003-credential-provider-interface.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('/reference/records/adr/007-mcp-first-positioning/');
   });
 
   it('rewrites an in-tree .md link WITH an anchor to the site route, keeping the anchor', () => {
     const node = link('./004-wallet-agnostic-federation.md#decision');
-    rewriteRecordLink(node, sourcePath('adr', '009-wallet-account-resolution.md'), OPTIONS);
-    expect(node.url).toBe('/reference/records/adr/004-wallet-agnostic-federation/#decision');
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '009-wallet-account-resolution.md'),
+      OPTIONS
+    );
+    expect(node.url).toBe(
+      '/reference/records/adr/004-wallet-agnostic-federation/#decision'
+    );
   });
 
   it('resolves a cross-directory link from an ADR into docs/security', () => {
     const node = link('../security/005-pqc-hybrid-signing-review.md');
-    rewriteRecordLink(node, sourcePath('adr', '005-pqc-hybrid-signing.md'), OPTIONS);
-    expect(node.url).toBe('/reference/records/security/005-pqc-hybrid-signing-review/');
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '005-pqc-hybrid-signing.md'),
+      OPTIONS
+    );
+    expect(node.url).toBe(
+      '/reference/records/security/005-pqc-hybrid-signing-review/'
+    );
   });
 
   it('resolves a cross-directory link from the security review back into docs/adr', () => {
     const node = link('../adr/005-pqc-hybrid-signing.md');
-    rewriteRecordLink(node, sourcePath('security', '005-pqc-hybrid-signing-review.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('security', '005-pqc-hybrid-signing-review.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('/reference/records/adr/005-pqc-hybrid-signing/');
   });
 
   it('resolves ./README.md within docs/adr to the records README route', () => {
     const node = link('./README.md');
-    rewriteRecordLink(node, sourcePath('adr', '004-wallet-agnostic-federation.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '004-wallet-agnostic-federation.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('/reference/records/adr/README/');
   });
 
@@ -93,7 +142,11 @@ describe('rewriteRecordLink — the six buckets', () => {
     // same decision.
     expect(existsSync(join(REPO_ROOT, 'CHANGELOG.md'))).toBe(true);
     const node = link('../../CHANGELOG.md');
-    rewriteRecordLink(node, sourcePath('adr', '007-mcp-first-positioning.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '007-mcp-first-positioning.md'),
+      OPTIONS
+    );
     expect(node.url).toBe(`${GITHUB_BLOB_BASE_URL}/CHANGELOG.md`);
   });
 
@@ -101,7 +154,11 @@ describe('rewriteRecordLink — the six buckets', () => {
     const node = link(
       '../eudi-regulatory-drift-log.md#3-cir-eu-20242979-article-14-and-annex-v--pseudonyms--superseded'
     );
-    rewriteRecordLink(node, sourcePath('adr', '009-wallet-account-resolution.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '009-wallet-account-resolution.md'),
+      OPTIONS
+    );
     expect(node.url).toBe(
       `${GITHUB_BLOB_BASE_URL}/docs/eudi-regulatory-drift-log.md#3-cir-eu-20242979-article-14-and-annex-v--pseudonyms--superseded`
     );
@@ -117,7 +174,11 @@ describe('rewriteRecordLink — the six buckets', () => {
     // the relative target exists next to the page, which it does.
     expect(existsSync(contentDocsPath('extend', 'frontmatter.md'))).toBe(true);
     const node = link('./frontmatter.md');
-    rewriteRecordLink(node, contentDocsPath('extend', 'architecture.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      contentDocsPath('extend', 'architecture.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('/extend/frontmatter/');
   });
 
@@ -125,14 +186,22 @@ describe('rewriteRecordLink — the six buckets', () => {
     // `## Fields` in extend/frontmatter.md — a real heading, so the rewritten
     // link is one a reader can actually follow, not just a string match.
     const node = link('./frontmatter.md#fields');
-    rewriteRecordLink(node, contentDocsPath('extend', 'architecture.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      contentDocsPath('extend', 'architecture.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('/extend/frontmatter/#fields');
   });
 
   it('collapses an index page to its lane route, the way Starlight serves it (bucket 2b)', () => {
     expect(existsSync(contentDocsPath('integrate', 'index.md'))).toBe(true);
     const node = link('../integrate/index.md');
-    rewriteRecordLink(node, contentDocsPath('extend', 'architecture.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      contentDocsPath('extend', 'architecture.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('/integrate/');
   });
 
@@ -149,34 +218,60 @@ describe('rewriteRecordLink — the six buckets', () => {
     // plugin states, and would diverge silently from `link-resolution.ts`,
     // which DOES treat a leading `/` as repo-root-relative
     // (`join(repoRoot, pathPart)`) and would find this exact file.
-    expect(existsSync(join(REPO_ROOT, 'docs', 'agent-authorization.md'))).toBe(true);
+    expect(existsSync(join(REPO_ROOT, 'docs', 'agent-authorization.md'))).toBe(
+      true
+    );
     const node = link('/docs/agent-authorization.md');
-    rewriteRecordLink(node, sourcePath('adr', '007-mcp-first-positioning.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '007-mcp-first-positioning.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('/docs/agent-authorization.md');
   });
 
   it('leaves a repo-root-ABSOLUTE /docs/... link with an anchor untouched too (bucket 0)', () => {
-    const node = link('/docs/agent-authorization.md#1-agent-client-type-is_agent');
-    rewriteRecordLink(node, sourcePath('adr', '007-mcp-first-positioning.md'), OPTIONS);
-    expect(node.url).toBe('/docs/agent-authorization.md#1-agent-client-type-is_agent');
+    const node = link(
+      '/docs/agent-authorization.md#1-agent-client-type-is_agent'
+    );
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '007-mcp-first-positioning.md'),
+      OPTIONS
+    );
+    expect(node.url).toBe(
+      '/docs/agent-authorization.md#1-agent-client-type-is_agent'
+    );
   });
 
   it('MUTATION: leaves a .md link untouched when it resolves to nothing on disk', () => {
     const node = link('./999-does-not-exist.md');
-    rewriteRecordLink(node, sourcePath('adr', '001-jwt-key-management.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '001-jwt-key-management.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('./999-does-not-exist.md');
   });
 
   it('MUTATION: does not touch a relative link that is not markdown (e.g. an image)', () => {
     const node = link('./diagram.png');
-    rewriteRecordLink(node, sourcePath('adr', '001-jwt-key-management.md'), OPTIONS);
+    rewriteRecordLink(
+      node,
+      sourcePath('adr', '001-jwt-key-management.md'),
+      OPTIONS
+    );
     expect(node.url).toBe('./diagram.png');
   });
 
   it('MUTATION: a link with no url (non-link node) is a no-op, not a crash', () => {
     const node: MinimalTreeNode = { type: 'link' };
     expect(() =>
-      rewriteRecordLink(node, sourcePath('adr', '001-jwt-key-management.md'), OPTIONS)
+      rewriteRecordLink(
+        node,
+        sourcePath('adr', '001-jwt-key-management.md'),
+        OPTIONS
+      )
     ).not.toThrow();
     expect(node.url).toBeUndefined();
   });
@@ -207,9 +302,13 @@ describe('remarkRewriteRecordLinks — tree traversal (the unified attacher)', (
     };
 
     const transformer = remarkRewriteRecordLinks(OPTIONS);
-    transformer(tree, { path: sourcePath('adr', '003-credential-provider-interface.md') });
+    transformer(tree, {
+      path: sourcePath('adr', '003-credential-provider-interface.md'),
+    });
 
-    expect(inTreeLink.url).toBe('/reference/records/adr/002-identifier-abstraction/');
+    expect(inTreeLink.url).toBe(
+      '/reference/records/adr/002-identifier-abstraction/'
+    );
     expect(externalLink.url).toBe('https://example.com/spec'); // untouched
     expect(nestedAnchorLink.url).toBe('#same-page-anchor'); // untouched, found 3 levels deep
   });
@@ -471,9 +570,11 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
       const node = link(url);
       rewriteRecordLink(node, join(REPO_ROOT, file), OPTIONS);
 
-      const isBareAnchorOrExternal = url.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(url);
+      const isBareAnchorOrExternal =
+        url.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(url);
       const pathPart = url.split('#', 1)[0] ?? '';
-      const isInTreeMdLink = !isBareAnchorOrExternal && pathPart.endsWith('.md');
+      const isInTreeMdLink =
+        !isBareAnchorOrExternal && pathPart.endsWith('.md');
       const resultUrl = node.url ?? url; // rewriteRecordLink only ever leaves this a string
 
       if (!isInTreeMdLink) {

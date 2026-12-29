@@ -115,7 +115,11 @@ import { ID_JAG_SUBJECT_OPERATION_DEFINITIONS } from '../admin/users/id-jag-subj
 import { USER_OPERATION_DEFINITIONS } from '../admin/users/operations';
 import { REQUIRED_ACTION_OPERATION_DEFINITIONS } from '../admin/users/required-action-operations';
 import { WEBHOOK_OPERATION_DEFINITIONS } from '../admin/webhooks/operations';
-import { classRank, isUnknownFieldError, strictestClass } from './admin-classification';
+import {
+  classRank,
+  isUnknownFieldError,
+  strictestClass,
+} from './admin-classification';
 import {
   RESERVED_OPERATIONS,
   type ReservedOperation,
@@ -263,7 +267,10 @@ export interface AdminOperationDefinition<State = unknown> {
    * no classification, and is never filed for an approval. Requires
    * `stateVersion`.
    */
-  readonly loadState?: (request: FastifyRequest, input: ClassifyInput) => Promise<State>;
+  readonly loadState?: (
+    request: FastifyRequest,
+    input: ClassifyInput
+  ) => Promise<State>;
   /**
    * The version of a state `loadState` read, such as its row version or a
    * digest of it: an entity-tag's opaque value (`!` and `#` to `~`, at most
@@ -347,7 +354,10 @@ export class OperationDefinitionError extends Error {
 }
 
 const isOneLine = (text: unknown): text is string =>
-  typeof text === 'string' && text.length > 0 && text.trim() === text && !/[\r\n]/.test(text);
+  typeof text === 'string' &&
+  text.length > 0 &&
+  text.trim() === text &&
+  !/[\r\n]/.test(text);
 
 /**
  * A plain copy of a definition: each member read once, from an own data
@@ -357,7 +367,9 @@ const isOneLine = (text: unknown): text is string =>
  * @throws {OperationDefinitionError} when the definition is not an object, or
  *   has an unknown member or an accessor
  */
-function snapshotOperation(operation: AdminOperationDefinition): AdminOperationDefinition {
+function snapshotOperation(
+  operation: AdminOperationDefinition
+): AdminOperationDefinition {
   if (typeof operation !== 'object' || operation === null) {
     throw new OperationDefinitionError('an operation definition is an object');
   }
@@ -368,9 +380,13 @@ function snapshotOperation(operation: AdminOperationDefinition): AdminOperationD
   const keys = Reflect.ownKeys(descriptors);
   const idDescriptor = descriptors['id'];
   const id: unknown =
-    idDescriptor !== undefined && 'value' in idDescriptor ? idDescriptor.value : undefined;
+    idDescriptor !== undefined && 'value' in idDescriptor
+      ? idDescriptor.value
+      : undefined;
   const where = `operation ${JSON.stringify(id)}`;
-  const unknown = keys.filter((key) => typeof key !== 'string' || !DEFINITION_KEYS.has(key));
+  const unknown = keys.filter(
+    (key) => typeof key !== 'string' || !DEFINITION_KEYS.has(key)
+  );
   if (unknown.length > 0) {
     throw new OperationDefinitionError(
       `${where}: unknown member ${unknown.map((key) => String(key)).join(', ')}; a definition has ${[...DEFINITION_KEYS].join(', ')}`
@@ -380,7 +396,9 @@ function snapshotOperation(operation: AdminOperationDefinition): AdminOperationD
   for (const key of keys as string[]) {
     const descriptor = descriptors[key];
     if (descriptor === undefined || !('value' in descriptor)) {
-      throw new OperationDefinitionError(`${where}: ${key} is a value, not an accessor`);
+      throw new OperationDefinitionError(
+        `${where}: ${key} is a value, not an accessor`
+      );
     }
     snapshot[key] =
       (key === 'effects' || key === 'permissions' || key === 'secretMembers') &&
@@ -423,7 +441,9 @@ function assertOperation(operation: AdminOperationDefinition): void {
     );
   }
   if (!Array.isArray(effects)) {
-    throw new OperationDefinitionError(`${where}: effects is a list of effect tags`);
+    throw new OperationDefinitionError(
+      `${where}: effects is a list of effect tags`
+    );
   }
   for (const effect of effects) {
     if (!isSecurityEffect(effect)) {
@@ -451,7 +471,8 @@ function assertOperation(operation: AdminOperationDefinition): void {
     !Array.isArray(permissions) ||
     permissions.length === 0 ||
     !permissions.every(
-      (permission) => typeof permission === 'string' && PERMISSION_ID_PATTERN.test(permission)
+      (permission) =>
+        typeof permission === 'string' && PERMISSION_ID_PATTERN.test(permission)
     )
   ) {
     throw new OperationDefinitionError(
@@ -459,12 +480,16 @@ function assertOperation(operation: AdminOperationDefinition): void {
     );
   }
   if (new Set(permissions).size !== permissions.length) {
-    throw new OperationDefinitionError(`${where}: a permission is listed twice`);
+    throw new OperationDefinitionError(
+      `${where}: a permission is listed twice`
+    );
   }
   if (conditionalPermissions !== undefined) {
     if (
       !Array.isArray(conditionalPermissions) ||
-      !conditionalPermissions.every((permission) => permissions.includes(permission)) ||
+      !conditionalPermissions.every((permission) =>
+        permissions.includes(permission)
+      ) ||
       conditionalPermissions.length >= permissions.length
     ) {
       throw new OperationDefinitionError(
@@ -478,7 +503,9 @@ function assertOperation(operation: AdminOperationDefinition): void {
     }
   }
   if (!isOneLine(description)) {
-    throw new OperationDefinitionError(`${where}: the description is one line of text`);
+    throw new OperationDefinitionError(
+      `${where}: the description is one line of text`
+    );
   }
   if (classify !== undefined && typeof classify !== 'function') {
     throw new OperationDefinitionError(`${where}: classify is a function`);
@@ -497,7 +524,9 @@ function assertOperation(operation: AdminOperationDefinition): void {
     );
   }
   if (stateVersion !== undefined && loadState === undefined) {
-    throw new OperationDefinitionError(`${where}: stateVersion is read only with loadState`);
+    throw new OperationDefinitionError(
+      `${where}: stateVersion is read only with loadState`
+    );
   }
   if (render !== undefined && typeof render !== 'function') {
     throw new OperationDefinitionError(`${where}: render is a function`);
@@ -520,7 +549,9 @@ function assertOperation(operation: AdminOperationDefinition): void {
       );
     }
     if (new Set(secretMembers).size !== secretMembers.length) {
-      throw new OperationDefinitionError(`${where}: a secret member is listed twice`);
+      throw new OperationDefinitionError(
+        `${where}: a secret member is listed twice`
+      );
     }
     // Only an approval binds a request by a digest a guess can be tested
     // against, and only a security operation is approved (#984).
@@ -531,7 +562,9 @@ function assertOperation(operation: AdminOperationDefinition): void {
     }
   }
   if (selfProtecting !== undefined && selfProtecting !== true) {
-    throw new OperationDefinitionError(`${where}: selfProtecting is true or absent`);
+    throw new OperationDefinitionError(
+      `${where}: selfProtecting is true or absent`
+    );
   }
   if (operation.masksState !== undefined && operation.loadState === undefined) {
     throw new OperationDefinitionError(
@@ -580,7 +613,11 @@ function frozenOperation(snapshot: AdminOperationDefinition): AdminOperation {
     permissions: Object.freeze([...snapshot.permissions]),
     ...(snapshot.conditionalPermissions === undefined
       ? {}
-      : { conditionalPermissions: Object.freeze([...snapshot.conditionalPermissions]) }),
+      : {
+          conditionalPermissions: Object.freeze([
+            ...snapshot.conditionalPermissions,
+          ]),
+        }),
     ...(snapshot.secretMembers === undefined
       ? {}
       : { secretMembers: Object.freeze([...snapshot.secretMembers]) }),
@@ -617,7 +654,12 @@ const RESERVED_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** The members a reserved vector has. */
-const VECTOR_KEYS: ReadonlySet<string> = new Set(['name', 'request', 'state', 'effects']);
+const VECTOR_KEYS: ReadonlySet<string> = new Set([
+  'name',
+  'request',
+  'state',
+  'effects',
+]);
 
 /** Throws {@link OperationDefinitionError} when a request-dependent entry's vectors are malformed. */
 function assertVectors(entry: ReservedOperation, where: string): void {
@@ -640,7 +682,9 @@ function assertVectors(entry: ReservedOperation, where: string): void {
   for (const vector of entry.vectors as readonly ReservedVector[]) {
     const unknown =
       typeof vector === 'object' && vector !== null
-        ? Reflect.ownKeys(vector).filter((key) => typeof key !== 'string' || !VECTOR_KEYS.has(key))
+        ? Reflect.ownKeys(vector).filter(
+            (key) => typeof key !== 'string' || !VECTOR_KEYS.has(key)
+          )
         : ['(not an object)'];
     const request = (vector as { request?: unknown } | null)?.request;
     if (
@@ -678,14 +722,23 @@ function assertReservedTable(reserved: readonly ReservedOperation[]): void {
         `${where}: unknown member ${unknown.map((key) => String(key)).join(', ')}`
       );
     }
-    if (entry.requestDependent !== undefined && entry.requestDependent !== true) {
-      throw new OperationDefinitionError(`${where}: requestDependent is true or absent`);
+    if (
+      entry.requestDependent !== undefined &&
+      entry.requestDependent !== true
+    ) {
+      throw new OperationDefinitionError(
+        `${where}: requestDependent is true or absent`
+      );
     }
     if (entry.selfProtecting !== undefined && entry.selfProtecting !== true) {
-      throw new OperationDefinitionError(`${where}: selfProtecting is true or absent`);
+      throw new OperationDefinitionError(
+        `${where}: selfProtecting is true or absent`
+      );
     }
     if (typeof entry.id !== 'string' || !OPERATION_ID_PATTERN.test(entry.id)) {
-      throw new OperationDefinitionError(`${where}: a reserved id is <resource>.<verb>`);
+      throw new OperationDefinitionError(
+        `${where}: a reserved id is <resource>.<verb>`
+      );
     }
     if (ids.has(entry.id.toLowerCase())) {
       throw new OperationDefinitionError(`${where} is listed twice`);
@@ -702,7 +755,9 @@ function assertReservedTable(reserved: readonly ReservedOperation[]): void {
       );
     }
     if (!isOneLine(entry.source) || !isOneLine(entry.description)) {
-      throw new OperationDefinitionError(`${where}: the source and description are one line each`);
+      throw new OperationDefinitionError(
+        `${where}: the source and description are one line each`
+      );
     }
     assertVectors(entry, where);
   }
@@ -720,13 +775,20 @@ function assertVectorsMet(
   where: string
 ): void {
   for (const vector of reservation.vectors ?? []) {
-    const result = classifyRequest({ permissions }, operation, vector.request, vector.state);
+    const result = classifyRequest(
+      { permissions },
+      operation,
+      vector.request,
+      vector.state
+    );
     if (result.failedClosed !== null) {
       throw new OperationDefinitionError(
         `${where}: classify fails closed (${result.failedClosed}) on the reserved case "${vector.name}" (${reservation.source}); write the case in the representation the operation ships, so it tests the classification`
       );
     }
-    const missing = vector.effects.filter((effect) => !result.effects.includes(effect));
+    const missing = vector.effects.filter(
+      (effect) => !result.effects.includes(effect)
+    );
     if (result.class !== 'security' || missing.length > 0) {
       throw new OperationDefinitionError(
         `${where}: classify gives the reserved case "${vector.name}" ${result.class}${result.effects.length > 0 ? ` with ${result.effects.join(', ')}` : ' with no effect'}, but it needs at least security with ${vector.effects.join(', ')} (${reservation.source})`
@@ -753,9 +815,13 @@ export function createOperationRegistry(
   options: OperationRegistryOptions = {}
 ): OperationRegistry {
   const permissions = options.permissions ?? PERMISSION_REGISTRY;
-  const reserved = Object.freeze([...(options.reserved ?? RESERVED_OPERATIONS)]);
+  const reserved = Object.freeze([
+    ...(options.reserved ?? RESERVED_OPERATIONS),
+  ]);
   assertReservedTable(reserved);
-  const reservedByFoldedId = new Map(reserved.map((entry) => [entry.id.toLowerCase(), entry]));
+  const reservedByFoldedId = new Map(
+    reserved.map((entry) => [entry.id.toLowerCase(), entry])
+  );
 
   const byId = new Map<string, AdminOperation>();
   const byFoldedId = new Map<string, string>();
@@ -777,7 +843,9 @@ export function createOperationRegistry(
 
     const classes: OperationClass[] = [];
     for (const id of operation.permissions) {
-      const permission = permissions.isGrantable(id) ? permissions.get(id) : undefined;
+      const permission = permissions.isGrantable(id)
+        ? permissions.get(id)
+        : undefined;
       if (permission === undefined) {
         throw new OperationDefinitionError(
           `${where}: ${id} is not a grantable permission of the admin catalog (admin-permissions.ts)`
@@ -803,7 +871,9 @@ export function createOperationRegistry(
           `${where} differs only in case from the reserved id ${JSON.stringify(reservation.id)}`
         );
       }
-      const missing = reservation.effects.filter((effect) => !operation.effects.includes(effect));
+      const missing = reservation.effects.filter(
+        (effect) => !operation.effects.includes(effect)
+      );
       if (operation.class !== 'security' || missing.length > 0) {
         throw new OperationDefinitionError(
           `${where} is reserved as a security operation with the effects ${reservation.effects.join(', ')} (${reservation.source}); it is registered as ${operation.class}${operation.effects.length > 0 ? ` with ${operation.effects.join(', ')}` : ' with no effect'}`
@@ -811,7 +881,10 @@ export function createOperationRegistry(
       }
       // The two-admin rule's own guard (#521): registered without the flag,
       // one admin could create or arm the second account the rule asks for.
-      if (reservation.selfProtecting === true && operation.selfProtecting !== true) {
+      if (
+        reservation.selfProtecting === true &&
+        operation.selfProtecting !== true
+      ) {
         throw new OperationDefinitionError(
           `${where} is reserved as self-protecting (${reservation.source}); it guards the two-admin rule, and registers with selfProtecting: true`
         );
@@ -819,7 +892,10 @@ export function createOperationRegistry(
       // Its declaration is what every request needs, unless the table says
       // the request decides: a `classify` could otherwise answer `write` for
       // every request of an operation reserved as a security operation.
-      if (operation.classify !== undefined && reservation.requestDependent !== true) {
+      if (
+        operation.classify !== undefined &&
+        reservation.requestDependent !== true
+      ) {
         throw new OperationDefinitionError(
           `${where} is reserved as a security operation on every request (${reservation.source}); it may not classify, unless its entry says the request decides (requestDependent)`
         );
@@ -899,7 +975,8 @@ export interface OperationClassification extends Classification {
  * (`bodyDigest`).
  */
 export function deepFreeze<T>(value: T): T {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value;
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value))
+    return value;
   // A typed array with elements cannot be frozen, and a clone's typed array
   // is classify's own copy anyway.
   if (ArrayBuffer.isView(value)) return value;
@@ -910,7 +987,11 @@ export function deepFreeze<T>(value: T): T {
   return value;
 }
 
-const RESULT_KEYS: ReadonlySet<string> = new Set(['class', 'effects', 'permissions']);
+const RESULT_KEYS: ReadonlySet<string> = new Set([
+  'class',
+  'effects',
+  'permissions',
+]);
 
 /** The value of an own data property; `undefined` for a missing one or an accessor. */
 function ownData(object: object, key: string): { value: unknown } | undefined {
@@ -920,7 +1001,9 @@ function ownData(object: object, key: string): { value: unknown } | undefined {
     : undefined;
 }
 
-type Checked = { classification: Classification } | { reason: FailClosedReason };
+type Checked =
+  | { classification: Classification }
+  | { reason: FailClosedReason };
 
 /**
  * Check what `classify` returned against the closed lists, the static rule
@@ -947,8 +1030,13 @@ function checkResult(
     return { reason: 'malformed' };
   }
   const prototype = Object.getPrototypeOf(result);
-  if (prototype !== Object.prototype && prototype !== null) return { reason: 'malformed' };
-  if (Reflect.ownKeys(result).some((key) => typeof key !== 'string' || !RESULT_KEYS.has(key))) {
+  if (prototype !== Object.prototype && prototype !== null)
+    return { reason: 'malformed' };
+  if (
+    Reflect.ownKeys(result).some(
+      (key) => typeof key !== 'string' || !RESULT_KEYS.has(key)
+    )
+  ) {
     return { reason: 'unknown-field' };
   }
 
@@ -977,7 +1065,10 @@ function checkResult(
   }
   const named = new Set<string>();
   for (const permission of resultPermissions.value as unknown[]) {
-    if (typeof permission !== 'string' || !permissions.isGrantable(permission)) {
+    if (
+      typeof permission !== 'string' ||
+      !permissions.isGrantable(permission)
+    ) {
       return { reason: 'unknown-permission' };
     }
     named.add(permission);
@@ -990,7 +1081,9 @@ function checkResult(
     return { reason: 'exceeds-declaration' };
   }
   const strictest = strictestClass(
-    [...named].map((permission) => permissions.get(permission)?.class ?? 'security')
+    [...named].map(
+      (permission) => permissions.get(permission)?.class ?? 'security'
+    )
   );
   if (
     strictest !== operationClass ||
@@ -1004,7 +1097,9 @@ function checkResult(
     classification: {
       class: operationClass,
       effects: SECURITY_EFFECTS.filter((effect) => effects.has(effect)),
-      permissions: operation.permissions.filter((permission) => named.has(permission)),
+      permissions: operation.permissions.filter((permission) =>
+        named.has(permission)
+      ),
     },
   };
 }
@@ -1053,9 +1148,14 @@ const STATE_VERSION_PATTERN = /^[\x21\x23-\x7e]{1,256}$/;
  *   returns anything but an entity-tag's opaque value: the request then fails
  *   and runs nothing, since its write could not be bound to the state
  */
-export function operationStateVersion(operation: AdminOperation, state: unknown): string {
+export function operationStateVersion(
+  operation: AdminOperation,
+  state: unknown
+): string {
   if (operation.stateVersion === undefined) {
-    throw new Error(`The admin operation ${operation.id} reads state but names no stateVersion`);
+    throw new Error(
+      `The admin operation ${operation.id} reads state but names no stateVersion`
+    );
   }
   const version: unknown = operation.stateVersion(state);
   if (typeof version !== 'string' || !STATE_VERSION_PATTERN.test(version)) {
@@ -1159,7 +1259,9 @@ export interface OperationSchemaExtensions {
  * `x-qauth-two-admin` (API conventions, #506). The admin pipeline refuses to
  * boot a route whose schema holds any other value for them.
  */
-export function operationSchemaExtensions(operation: AdminOperation): OperationSchemaExtensions {
+export function operationSchemaExtensions(
+  operation: AdminOperation
+): OperationSchemaExtensions {
   const [permission] = operation.permissions;
   const extensions: OperationSchemaExtensions = {
     operationId: operation.id,
@@ -1191,8 +1293,9 @@ export function createAdminOperationRegistry(
   options: OperationRegistryOptions = {}
 ): OperationRegistry {
   const built: { registry?: OperationRegistry } = {};
-  const engine = approvalOperationDefinitions(options.permissions ?? PERMISSION_REGISTRY, (id) =>
-    built.registry?.get(id)
+  const engine = approvalOperationDefinitions(
+    options.permissions ?? PERMISSION_REGISTRY,
+    (id) => built.registry?.get(id)
   );
   built.registry = createOperationRegistry([...operations, ...engine], options);
   return built.registry;
@@ -1252,4 +1355,5 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
 );
 
 /** The registry the admin pipeline classifies against: {@link ADMIN_OPERATIONS} and the approval operations. */
-export const OPERATION_REGISTRY: OperationRegistry = createAdminOperationRegistry(ADMIN_OPERATIONS);
+export const OPERATION_REGISTRY: OperationRegistry =
+  createAdminOperationRegistry(ADMIN_OPERATIONS);

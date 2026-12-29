@@ -17,7 +17,10 @@ export interface ErrorText {
  * trace id), from the message catalog (`admin.error.*`) in the page's
  * locale. None names a cause a visitor could use.
  */
-export function errorText(t: Translator['t'], kind: ConsoleErrorKind): ErrorText {
+export function errorText(
+  t: Translator['t'],
+  kind: ConsoleErrorKind
+): ErrorText {
   switch (kind) {
     case 'not-found':
       return {
@@ -35,12 +38,21 @@ export function errorText(t: Translator['t'], kind: ConsoleErrorKind): ErrorText
 }
 
 /** The page title of an error page: its heading. */
-export function errorTitle(translator: Translator, kind: ConsoleErrorKind): string {
+export function errorTitle(
+  translator: Translator,
+  kind: ConsoleErrorKind
+): string {
   return errorText(translator.t, kind).title;
 }
 
 /** One error page of the console: `libs/ui`'s `ErrorPage` in the console's shell. */
-export function ConsoleError({ kind, traceId }: { kind: ConsoleErrorKind; traceId: string }) {
+export function ConsoleError({
+  kind,
+  traceId,
+}: {
+  kind: ConsoleErrorKind;
+  traceId: string;
+}) {
   const { t } = useTranslator();
   return (
     <ConsoleShell>

@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
@@ -11,7 +14,10 @@ vi.mock('../../config/env', () => ({
   },
 }));
 
-import { createReadinessRegistry, type ReadinessRegistry } from '../helpers/readiness';
+import {
+  createReadinessRegistry,
+  type ReadinessRegistry,
+} from '../helpers/readiness';
 import healthRoute from './health';
 import readyRoute from './ready';
 
@@ -27,7 +33,9 @@ afterEach(async () => {
   for (const app of apps.splice(0)) await app.close();
 });
 
-async function buildApp(readiness: ReadinessRegistry = createReadinessRegistry()) {
+async function buildApp(
+  readiness: ReadinessRegistry = createReadinessRegistry()
+) {
   const app = Fastify({ logger: false });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -50,7 +58,11 @@ describe('GET /health', () => {
     const res = await app.inject({ method: 'GET', url: '/health' });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: 'ok', timestamp: expect.any(String), roles: ['api'] });
+    expect(res.json()).toEqual({
+      status: 'ok',
+      timestamp: expect.any(String),
+      roles: ['api'],
+    });
     expect(res.headers['cache-control']).toBe('no-store');
     expect(run).not.toHaveBeenCalled();
   });
@@ -67,7 +79,11 @@ describe('GET /health', () => {
     expect(refused.statusCode).toBe(429);
     expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
     // Another address is not limited by this one's requests.
-    const other = await app.inject({ method: 'GET', url: '/health', remoteAddress: '10.0.0.9' });
+    const other = await app.inject({
+      method: 'GET',
+      url: '/health',
+      remoteAddress: '10.0.0.9',
+    });
     expect(other.statusCode).toBe(200);
   });
 });
@@ -98,7 +114,11 @@ describe('GET /ready', () => {
         throw new Error('connect ECONNREFUSED 10.1.2.3:6379');
       },
     });
-    readiness.register({ name: 'slow', run: () => new Promise(() => undefined), timeoutMs: 10 });
+    readiness.register({
+      name: 'slow',
+      run: () => new Promise(() => undefined),
+      timeoutMs: 10,
+    });
     const app = await buildApp(readiness);
 
     const res = await app.inject({ method: 'GET', url: '/ready' });
@@ -128,9 +148,13 @@ describe('GET /ready', () => {
   it('counts its own limit apart from /health', async () => {
     const app = await buildApp();
     for (let sent = 0; sent < 3; sent += 1) {
-      expect((await app.inject({ method: 'GET', url: '/health' })).statusCode).toBe(200);
+      expect(
+        (await app.inject({ method: 'GET', url: '/health' })).statusCode
+      ).toBe(200);
     }
-    expect((await app.inject({ method: 'GET', url: '/ready' })).statusCode).toBe(200);
+    expect(
+      (await app.inject({ method: 'GET', url: '/ready' })).statusCode
+    ).toBe(200);
   });
 });
 
@@ -141,7 +165,13 @@ describe('the probes with RATE_LIMIT_ENABLED=false', () => {
     apps.push(app);
     app.get(
       '/probe',
-      { onRequest: probeRateLimitHook({ max: 1, windowSeconds: 60, enabled: false }) },
+      {
+        onRequest: probeRateLimitHook({
+          max: 1,
+          windowSeconds: 60,
+          enabled: false,
+        }),
+      },
       async () => ({ ok: true })
     );
     for (let sent = 0; sent < 3; sent += 1) {

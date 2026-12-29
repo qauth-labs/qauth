@@ -20,7 +20,9 @@ export function randomToken(length = 32): string {
 
 /** SHA-256 of `text`'s UTF-8 bytes. */
 export async function sha256(text: string): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text)));
+  return new Uint8Array(
+    await crypto.subtle.digest('SHA-256', encoder.encode(text))
+  );
 }
 
 /**

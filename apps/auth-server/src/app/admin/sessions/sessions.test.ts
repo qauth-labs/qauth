@@ -2,10 +2,17 @@ import { getEventType } from '@qauth-labs/shared-events';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/env', () => ({
-  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400, NODE_ENV: 'test' },
+  env: {
+    DYNAMIC_CLIENT_BADGE_DAYS: 30,
+    SESSION_COOKIE_TTL: 86_400,
+    NODE_ENV: 'test',
+  },
 }));
 
-import { OPERATION_REGISTRY, type RenderInput } from '../../helpers/admin-operations';
+import {
+  OPERATION_REGISTRY,
+  type RenderInput,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import type { RealmSignOut } from '../../helpers/realm-sign-out';
 import type { DataServer, DataTransaction } from '../users/account-data';
@@ -32,7 +39,10 @@ const CLIENT_ROW = '0190f0a0-0000-7000-8000-0000000000d1';
 const RUN = '0190f0a0-0000-7000-8000-0000000000bb';
 const NOW = Date.UTC(2026, 11, 1);
 const TX = { the: 'admin transaction' } as unknown as DataTransaction;
-const SETTINGS = { defaultMaxLifespanSeconds: 86_400, lastSeenIntervalSeconds: 60 };
+const SETTINGS = {
+  defaultMaxLifespanSeconds: 86_400,
+  lastSeenIntervalSeconds: 60,
+};
 
 const row = (overrides: Record<string, unknown> = {}) => ({
   id: SID,
@@ -61,7 +71,9 @@ const CLIENT = {
 };
 
 function dataServer(sessions: Record<string, unknown>) {
-  const names = vi.fn(async () => [{ id: USER, firstName: 'Ada', lastName: 'Lovelace' }]);
+  const names = vi.fn(async () => [
+    { id: USER, firstName: 'Ada', lastName: 'Lovelace' },
+  ]);
   return {
     names,
     server: {
@@ -90,21 +102,37 @@ describe('the operations on a realm’s sessions (#1510)', () => {
       ])
     ).toEqual([
       ['realms.sessions.list', 'read', [], ['realms.sessions.read']],
-      ['realms.sessions.revokeAll', 'security', ['bulk-revocation'], ['realms.sessions.security']],
+      [
+        'realms.sessions.revokeAll',
+        'security',
+        ['bulk-revocation'],
+        ['realms.sessions.security'],
+      ],
       ['realms.sessionRevocations.get', 'read', [], ['realms.sessions.read']],
     ]);
-    const reserved = RESERVED_OPERATIONS.find((entry) => entry.id === 'realms.sessions.revokeAll');
+    const reserved = RESERVED_OPERATIONS.find(
+      (entry) => entry.id === 'realms.sessions.revokeAll'
+    );
     expect(reserved).toMatchObject({ effects: ['bulk-revocation'] });
-    expect(OPERATION_REGISTRY.get('realms.sessions.revokeAll')?.classify).toBeUndefined();
+    expect(
+      OPERATION_REGISTRY.get('realms.sessions.revokeAll')?.classify
+    ).toBeUndefined();
   });
 
   it('shows an approver the bound of the sign-out and what ends', () => {
     const render = (body: unknown) =>
-      OPERATION_REGISTRY.get('realms.sessions.revokeAll')?.render?.({ body } as RenderInput);
+      OPERATION_REGISTRY.get('realms.sessions.revokeAll')?.render?.({
+        body,
+      } as RenderInput);
     for (const body of [undefined, null, {}]) {
       const all = render(body);
-      expect(all?.fields?.[0]).toEqual({ label: 'sessions', value: 'all of them' });
-      expect(all?.fields?.[1]?.value).toContain('Every session of the realm ends');
+      expect(all?.fields?.[0]).toEqual({
+        label: 'sessions',
+        value: 'all of them',
+      });
+      expect(all?.fields?.[1]?.value).toContain(
+        'Every session of the realm ends'
+      );
     }
     const since = render({ activeSince: '2026-11-30T09:00:00Z' });
     expect(since?.fields?.[0]).toEqual({
@@ -116,21 +144,32 @@ describe('the operations on a realm’s sessions (#1510)', () => {
 
   it('has a reason of its own in user.session_revoked', () => {
     const type = getEventType('urn:qauth:event:user.session_revoked:v1-rc.0');
-    expect(type?.data.safeParse({ sid: SID, reason: 'realm_signed_out' }).success).toBe(true);
+    expect(
+      type?.data.safeParse({ sid: SID, reason: 'realm_signed_out' }).success
+    ).toBe(true);
   });
 });
 
 describe('realms.sessions.list (#1510)', () => {
   it('shows a live session by its person’s name, never an address, an IP or a browser', async () => {
     const listLiveForRealm = vi.fn(async () => [
-      { session: row(), clients: [{ oauthClientId: CLIENT_ROW, firstSeenAt: NOW - 3000 }] },
+      {
+        session: row(),
+        clients: [{ oauthClientId: CLIENT_ROW, firstSeenAt: NOW - 3000 }],
+      },
     ]);
     const { server } = dataServer({ listLiveForRealm });
 
     const page = await pageRealmSessions(
       server,
       REALM,
-      { state: 'live', limit: 20, cursor: undefined, now: NOW, settings: SETTINGS },
+      {
+        state: 'live',
+        limit: 20,
+        cursor: undefined,
+        now: NOW,
+        settings: SETTINGS,
+      },
       TX
     );
 
@@ -163,15 +202,31 @@ describe('realms.sessions.list (#1510)', () => {
       ...overrides,
     });
     const { server } = dataServer({
-      listEndedForRealm: async () => [row({ revokedAt: NOW - 500, revokedReason: 'admin' })],
+      listEndedForRealm: async () => [
+        row({ revokedAt: NOW - 500, revokedReason: 'admin' }),
+      ],
       listLogoutDeliveries: async () => [
-        { sessionId: SID, clientId: 'shop', queuedAt: NOW - 400, delivery: null },
-        { sessionId: SID, clientId: 'gone', queuedAt: NOW - 400, delivery: delivery({}) },
         {
           sessionId: SID,
           clientId: 'shop',
           queuedAt: NOW - 400,
-          delivery: delivery({ status: 'delivered', lastStatusCode: 200, finishedAt: NOW }),
+          delivery: null,
+        },
+        {
+          sessionId: SID,
+          clientId: 'gone',
+          queuedAt: NOW - 400,
+          delivery: delivery({}),
+        },
+        {
+          sessionId: SID,
+          clientId: 'shop',
+          queuedAt: NOW - 400,
+          delivery: delivery({
+            status: 'delivered',
+            lastStatusCode: 200,
+            finishedAt: NOW,
+          }),
         },
       ],
     });
@@ -179,7 +234,13 @@ describe('realms.sessions.list (#1510)', () => {
     const page = await pageRealmSessions(
       server,
       REALM,
-      { state: 'ended', limit: 20, cursor: undefined, now: NOW, settings: SETTINGS },
+      {
+        state: 'ended',
+        limit: 20,
+        cursor: undefined,
+        now: NOW,
+        settings: SETTINGS,
+      },
       TX
     );
 
@@ -187,7 +248,12 @@ describe('realms.sessions.list (#1510)', () => {
     expect(page.items[0]?.end).toMatchObject({
       reason: 'admin',
       logoutDeliveries: [
-        { client: { client_id: 'shop' }, status: 'queued', attempts: 0, nextAttemptAt: null },
+        {
+          client: { client_id: 'shop' },
+          status: 'queued',
+          attempts: 0,
+          nextAttemptAt: null,
+        },
         {
           client: { client_id: 'gone' },
           status: 'pending',
@@ -197,7 +263,11 @@ describe('realms.sessions.list (#1510)', () => {
           lastError: 'http_status',
         },
         // Over: the row still holds a next attempt, which never comes.
-        { status: 'delivered', nextAttemptAt: null, finishedAt: new Date(NOW).toISOString() },
+        {
+          status: 'delivered',
+          nextAttemptAt: null,
+          finishedAt: new Date(NOW).toISOString(),
+        },
       ],
     });
   });
@@ -228,7 +298,9 @@ describe('realms.sessions.list (#1510)', () => {
       expect.objectContaining({ after: { createdAt: NOW - 4000, id: SID } }),
       TX
     );
-    await expect(read('ended', cursor)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(read('ended', cursor)).rejects.toMatchObject({
+      statusCode: 400,
+    });
   });
 });
 
@@ -262,7 +334,11 @@ describe('a realm-wide sign-out in the admin call’s transaction (#1510)', () =
     );
 
     expect(order).toEqual(['codes', 'families', 'record']);
-    expect(invalidateForRealm).toHaveBeenCalledExactlyOnceWith(REALM, activeSince, TX);
+    expect(invalidateForRealm).toHaveBeenCalledExactlyOnceWith(
+      REALM,
+      activeSince,
+      TX
+    );
     expect(revokeFamiliesOfRealmActiveSince).toHaveBeenCalledExactlyOnceWith(
       REALM,
       activeSince,
@@ -302,7 +378,12 @@ describe('a realm-wide sign-out in the admin call’s transaction (#1510)', () =
       finishedAt: null,
     });
     expect(adminRealmSessionRevocationSchema.parse(answer)).toEqual(answer);
-    expect(answer).toMatchObject({ state: 'running', total: 250, ended: 100, refreshFamilies: 9 });
+    expect(answer).toMatchObject({
+      state: 'running',
+      total: 250,
+      ended: 100,
+      refreshFamilies: 9,
+    });
     expect(JSON.stringify(answer)).not.toContain(SID);
   });
 });

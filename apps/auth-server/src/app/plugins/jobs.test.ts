@@ -2,7 +2,13 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createManualClock } from '../../testing/manual-clock';
-import { defineJob, type JobLease, type JobLock, type JobSpec, serverJobs } from '../jobs';
+import {
+  defineJob,
+  type JobLease,
+  type JobLock,
+  type JobSpec,
+  serverJobs,
+} from '../jobs';
 import { jobsPlugin, type JobsPluginOptions } from './jobs';
 import { metricsPlugin } from './metrics';
 
@@ -31,7 +37,12 @@ function soleLock(): JobLock & { held: Set<string> } {
 }
 
 function job(run: JobSpec['run']) {
-  return defineJob({ name: 'test-job', role: 'api', intervalMs: INTERVAL, run });
+  return defineJob({
+    name: 'test-job',
+    role: 'api',
+    intervalMs: INTERVAL,
+    run,
+  });
 }
 
 async function build(options: JobsPluginOptions): Promise<FastifyInstance> {
@@ -45,7 +56,12 @@ describe('jobs plugin', () => {
   it('starts the runner when the server is ready and counts runs in the metrics', async () => {
     const clock = createManualClock();
     const run = vi.fn(async () => undefined);
-    const app = await build({ jobs: [job(run)], lock: soleLock(), clock, random: () => 0 });
+    const app = await build({
+      jobs: [job(run)],
+      lock: soleLock(),
+      clock,
+      random: () => 0,
+    });
 
     expect(clock.pending()).toEqual([]);
     await app.ready();
@@ -53,7 +69,9 @@ describe('jobs plugin', () => {
 
     await clock.advanceTo(INTERVAL);
     expect(run).toHaveBeenCalledOnce();
-    const metrics = await app.metrics.registry.getSingleMetricAsString('qauth_job_runs_total');
+    const metrics = await app.metrics.registry.getSingleMetricAsString(
+      'qauth_job_runs_total'
+    );
     expect(metrics).toContain('job="test-job"');
     expect(metrics).toContain('result="success"');
 
@@ -117,9 +135,17 @@ describe('jobs plugin', () => {
     const app = Fastify({ logger: false });
     app.decorate('repositories', {} as never);
     await app.register(metricsPlugin);
-    await app.register(jobsPlugin, { ...settings, roles: ['api'], lock: soleLock() });
+    await app.register(jobsPlugin, {
+      ...settings,
+      roles: ['api'],
+      lock: soleLock(),
+    });
     await app.ready();
-    expect(serverJobs).toHaveBeenCalledExactlyOnceWith(expect.anything(), settings, ['api']);
+    expect(serverJobs).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      settings,
+      ['api']
+    );
     await app.close();
   });
 
@@ -127,6 +153,8 @@ describe('jobs plugin', () => {
     await expect(build({ jobs: [job(async () => undefined)] })).rejects.toThrow(
       /needs `fastify.dbPool`/
     );
-    await expect(build({ lock: soleLock() })).rejects.toThrow(/needs `fastify.repositories`/);
+    await expect(build({ lock: soleLock() })).rejects.toThrow(
+      /needs `fastify.repositories`/
+    );
   });
 });

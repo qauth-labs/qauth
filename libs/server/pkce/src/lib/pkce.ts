@@ -83,7 +83,10 @@ export function generateCodeChallenge(verifier: string): string {
  * const ok = verifyCodeChallenge(verifier, storedChallenge);
  * ```
  */
-export function verifyCodeChallenge(verifier: string, storedChallenge: string): boolean {
+export function verifyCodeChallenge(
+  verifier: string,
+  storedChallenge: string
+): boolean {
   if (!isValidCodeVerifierFormat(verifier)) {
     return false;
   }

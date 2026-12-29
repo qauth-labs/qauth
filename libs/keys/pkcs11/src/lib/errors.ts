@@ -100,7 +100,11 @@ export class Pkcs11CallError extends Error {
   /** The return value, such as `0xb3`; `undefined` when the binding gave none. */
   readonly returnValue: number | undefined;
 
-  constructor(operation: string, returnValue: number | undefined, detail?: string) {
+  constructor(
+    operation: string,
+    returnValue: number | undefined,
+    detail?: string
+  ) {
     super(
       returnValue === undefined
         ? `${operation} failed${detail === undefined ? '' : `: ${detail}`}`
@@ -181,7 +185,10 @@ const MAX_DETAIL_LENGTH = 200;
  * arguments of the call are in neither; this keeps only the code, or the
  * message's first line, cut short.
  */
-export function pkcs11CallError(operation: string, error: unknown): Pkcs11CallError {
+export function pkcs11CallError(
+  operation: string,
+  error: unknown
+): Pkcs11CallError {
   if (error instanceof Pkcs11CallError) return error;
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
@@ -189,7 +196,11 @@ export function pkcs11CallError(operation: string, error: unknown): Pkcs11CallEr
       return new Pkcs11CallError(operation, code);
     }
     const [firstLine = ''] = error.message.split('\n', 1);
-    return new Pkcs11CallError(operation, undefined, firstLine.slice(0, MAX_DETAIL_LENGTH));
+    return new Pkcs11CallError(
+      operation,
+      undefined,
+      firstLine.slice(0, MAX_DETAIL_LENGTH)
+    );
   }
   return new Pkcs11CallError(operation, undefined);
 }
@@ -314,7 +325,10 @@ export function toKeyCustodyError(error: unknown): KeyCustodyError {
   if (error instanceof Pkcs11CallError) {
     // No return value: the binding itself failed, such as a library that
     // does not load. An operator has to act.
-    if (error.returnValue === undefined || ACCESS_DENIED.has(error.returnValue)) {
+    if (
+      error.returnValue === undefined ||
+      ACCESS_DENIED.has(error.returnValue)
+    ) {
       return new KekAccessDeniedError({ cause: error });
     }
     return new KekUnavailableError({ cause: error });

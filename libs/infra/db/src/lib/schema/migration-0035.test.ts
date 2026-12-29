@@ -36,11 +36,15 @@ function statementsOf(tag: string): string[] {
 }
 
 const CREATE_TABLE = /^CREATE TABLE "([a-z0-9_]+)" \(/;
-const CREATE_INDEX = /^CREATE (?:UNIQUE )?INDEX "[a-z0-9_]+" ON "([a-z0-9_]+)" USING btree \(/;
-const ADD_FOREIGN_KEY = /^ALTER TABLE "([a-z0-9_]+)" ADD CONSTRAINT "[a-z0-9_]+" FOREIGN KEY /;
+const CREATE_INDEX =
+  /^CREATE (?:UNIQUE )?INDEX "[a-z0-9_]+" ON "([a-z0-9_]+)" USING btree \(/;
+const ADD_FOREIGN_KEY =
+  /^ALTER TABLE "([a-z0-9_]+)" ADD CONSTRAINT "[a-z0-9_]+" FOREIGN KEY /;
 
 describe('migration 0035 (event deliveries)', () => {
-  const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+  const entry = journal.entries.find(
+    (candidate) => candidate.tag === MIGRATION_TAG
+  );
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal', () => {
@@ -61,18 +65,24 @@ describe('migration 0035 (event deliveries)', () => {
   });
 
   it('creates two new tables, and touches no other', () => {
-    const created = statements.flatMap((statement) => CREATE_TABLE.exec(statement)?.[1] ?? []);
+    const created = statements.flatMap(
+      (statement) => CREATE_TABLE.exec(statement)?.[1] ?? []
+    );
     expect(created).toEqual(['event_deliveries', 'event_delivery_positions']);
 
     const earlier = journal.entries
       .filter((candidate) => candidate.idx < 35)
       .flatMap((candidate) =>
-        statementsOf(candidate.tag).flatMap((statement) => CREATE_TABLE.exec(statement)?.[1] ?? [])
+        statementsOf(candidate.tag).flatMap(
+          (statement) => CREATE_TABLE.exec(statement)?.[1] ?? []
+        )
       );
     for (const table of created) expect(earlier).not.toContain(table);
 
     for (const statement of statements) {
-      const table = (CREATE_INDEX.exec(statement) ?? ADD_FOREIGN_KEY.exec(statement))?.[1];
+      const table = (
+        CREATE_INDEX.exec(statement) ?? ADD_FOREIGN_KEY.exec(statement)
+      )?.[1];
       if (table !== undefined) expect(created, statement).toContain(table);
     }
   });

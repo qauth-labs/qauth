@@ -19,7 +19,8 @@ export function createIdentifierStep(): StepHandler<'identifier'> {
       const identifier = readIdentifier(read.answer.login_hint);
       // The engine reads every `login_hint` with the same check before it
       // asks a handler, so a refusal here is a fault of the engine.
-      if (identifier === null) throw new Error('identifier step: an unread login_hint');
+      if (identifier === null)
+        throw new Error('identifier step: an unread login_hint');
       return { kind: 'identified', identifier };
     },
   };

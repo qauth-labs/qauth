@@ -1,9 +1,17 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
+import {
+  createLocalJWKSet,
+  decodeProtectedHeader,
+  type JSONWebKeySet,
+  jwtVerify,
+} from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -77,7 +85,10 @@ interface AuditRow {
   masked_diff: unknown;
 }
 
-const NOTES_READ = { scope: 'notes:read', text: { en: 'Read your notes', de: 'Notizen lesen' } };
+const NOTES_READ = {
+  scope: 'notes:read',
+  text: { en: 'Read your notes', de: 'Notizen lesen' },
+};
 
 /**
  * The default realm's RS256 key, as `JWT_RS256_PRIVATE_KEY` gives it (#1177):
@@ -88,7 +99,11 @@ const NOTES_READ = { scope: 'notes:read', text: { en: 'Read your notes', de: 'No
 const RS256_PRIVATE_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 })
   .privateKey.export({ type: 'pkcs8', format: 'pem' })
   .toString();
-const NOTES_DELETE = { scope: 'notes:delete', text: { en: 'Delete your notes' }, sensitive: true };
+const NOTES_DELETE = {
+  scope: 'notes:delete',
+  text: { en: 'Delete your notes' },
+  sensitive: true,
+};
 
 describe('the admin resource server operations (#1087, real containers)', () => {
   let booted: BootedAuthServer | undefined;
@@ -118,7 +133,8 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -142,7 +158,11 @@ describe('the admin resource server operations (#1087, real containers)', () => 
   async function otherRealm(): Promise<string> {
     const host = `other-${randomUUID().slice(0, 8)}.example.com`;
     const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name: `other-${randomUUID()}`, issuer: `https://${host}`, enabled: true },
+      {
+        name: `other-${randomUUID()}`,
+        issuer: `https://${host}`,
+        enabled: true,
+      },
       host
     );
     return realm.id;
@@ -151,10 +171,16 @@ describe('the admin resource server operations (#1087, real containers)', () => 
   type Admin = Awaited<ReturnType<typeof adminWith>>;
 
   /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+  async function adminWith(
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -168,7 +194,11 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       aud: ADMIN,
       scope,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /**
@@ -180,19 +210,26 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     resource = `https://${randomUUID()}.example.com/mcp`,
     status?: 'pending' | 'approved' | 'rejected' | 'disabled'
   ) {
-    const row = await app().repositories.protectedResources.create(realmId, resource, {
-      scopes: [{ ...NOTES_READ, sensitive: false }],
-      anyClient: false,
-      clientIds: ['notes-app'],
-      accessTokenSigningAlg: null,
-      ...(status === undefined ? {} : { status }),
-    });
-    if (row === undefined) throw new Error('the resource server was not stored');
+    const row = await app().repositories.protectedResources.create(
+      realmId,
+      resource,
+      {
+        scopes: [{ ...NOTES_READ, sensitive: false }],
+        anyClient: false,
+        clientIds: ['notes-app'],
+        accessTokenSigningAlg: null,
+        ...(status === undefined ? {} : { status }),
+      }
+    );
+    if (row === undefined)
+      throw new Error('the resource server was not stored');
     return row;
   }
 
-  const serversPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}/resource-servers`;
-  const serverPath = (realmId: string, id: string) => `${serversPath(realmId)}/${id}`;
+  const serversPath = (realmId: string) =>
+    `/admin/v1-rc.0/realms/${realmId}/resource-servers`;
+  const serverPath = (realmId: string, id: string) =>
+    `${serversPath(realmId)}/${id}`;
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
   async function send(
@@ -207,7 +244,9 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -227,11 +266,16 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     });
 
   /** The resource server's ETag, as resourceServers.get answers it. */
-  async function etagOf(realmId: string, id: string, by: Admin): Promise<string> {
+  async function etagOf(
+    realmId: string,
+    id: string,
+    by: Admin
+  ): Promise<string> {
     const read = await send('GET', serverPath(realmId, id), by.token);
     expect(read.statusCode, read.body).toBe(200);
     const etag = read.headers['etag'];
-    if (typeof etag !== 'string') throw new Error('resourceServers.get answered no ETag');
+    if (typeof etag !== 'string')
+      throw new Error('resourceServers.get answered no ETag');
     return etag;
   }
 
@@ -264,7 +308,11 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -272,7 +320,10 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     return approvalId;
   }
 
-  async function auditRows(realmId: string, operationId: string): Promise<AuditRow[]> {
+  async function auditRows(
+    realmId: string,
+    operationId: string
+  ): Promise<AuditRow[]> {
     const { rows } = await app().dbPool.query<AuditRow>(
       `SELECT operation_id, operation_class, outcome, masked_diff
          FROM admin_audit_log WHERE realm_id = $1 AND operation_id = $2 ORDER BY seq`,
@@ -287,10 +338,16 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     const elsewhere = await storedResourceServer(await otherRealm());
     const viewer = await adminWith('viewer', 'qauth:admin:read');
 
-    const listed = await send('GET', `${serversPath(realm.id)}?limit=100`, viewer.token);
+    const listed = await send(
+      'GET',
+      `${serversPath(realm.id)}?limit=100`,
+      viewer.token
+    );
     expect(listed.statusCode, listed.body).toBe(200);
     expect(listed.headers['cache-control']).toBe('no-store');
-    const ids = listed.json<{ items: ResourceServerBody[] }>().items.map((item) => item.id);
+    const ids = listed
+      .json<{ items: ResourceServerBody[] }>()
+      .items.map((item) => item.id);
     expect(ids).toContain(own.id);
     expect(ids).not.toContain(elsewhere.id);
 
@@ -308,16 +365,36 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     const path = serverPath(realm.id, elsewhere.id);
     const responses = [
       await send('GET', path, securityAdmin.token),
-      await patchServer(realm.id, elsewhere.id, securityAdmin, { clients: 'any_client' }, '*'),
-      await send('POST', `${path}/preview`, securityAdmin.token, JSON.stringify({}), {
-        'content-type': MERGE_PATCH,
+      await patchServer(
+        realm.id,
+        elsewhere.id,
+        securityAdmin,
+        { clients: 'any_client' },
+        '*'
+      ),
+      await send(
+        'POST',
+        `${path}/preview`,
+        securityAdmin.token,
+        JSON.stringify({}),
+        {
+          'content-type': MERGE_PATCH,
+        }
+      ),
+      await send('DELETE', path, securityAdmin.token, undefined, {
+        'if-match': '*',
       }),
-      await send('DELETE', path, securityAdmin.token, undefined, { 'if-match': '*' }),
     ];
-    expect(responses.map((response) => response.statusCode)).toEqual([404, 404, 404, 404]);
+    expect(responses.map((response) => response.statusCode)).toEqual([
+      404, 404, 404, 404,
+    ]);
     expect(
-      (await app().repositories.protectedResources.findById(elsewhere.realmId, elsewhere.id))
-        ?.version
+      (
+        await app().repositories.protectedResources.findById(
+          elsewhere.realmId,
+          elsewhere.id
+        )
+      )?.version
     ).toBe(1);
   });
 
@@ -325,7 +402,10 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     const realm = await defaultRealm();
     const stored = await storedResourceServer(realm.id);
     // A security admin's role holds every permission; its token's scopes stop at write.
-    const writer = await adminWith('security-admin', 'qauth:admin:read qauth:admin:write');
+    const writer = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:write'
+    );
     const etag = await etagOf(realm.id, stored.id, writer);
 
     const refused = [
@@ -334,18 +414,39 @@ describe('the admin resource server operations (#1087, real containers)', () => 
         scopes: [NOTES_READ],
         clients: 'any_client',
       }),
-      await patchServer(realm.id, stored.id, writer, { clients: 'any_client' }, etag),
-      await send('DELETE', serverPath(realm.id, stored.id), writer.token, undefined, {
-        'if-match': etag,
-      }),
+      await patchServer(
+        realm.id,
+        stored.id,
+        writer,
+        { clients: 'any_client' },
+        etag
+      ),
+      await send(
+        'DELETE',
+        serverPath(realm.id, stored.id),
+        writer.token,
+        undefined,
+        {
+          'if-match': etag,
+        }
+      ),
     ];
     for (const response of refused) {
       expect(response.statusCode, response.body).toBe(403);
-      expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(response.headers['www-authenticate']).toContain('qauth:admin:security');
+      expect(response.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(response.headers['www-authenticate']).toContain(
+        'qauth:admin:security'
+      );
     }
     expect(
-      (await app().repositories.protectedResources.findById(realm.id, stored.id))?.version
+      (
+        await app().repositories.protectedResources.findById(
+          realm.id,
+          stored.id
+        )
+      )?.version
     ).toBe(1);
   });
 
@@ -353,8 +454,16 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     const realm = await defaultRealm();
     const pending = await storedResourceServer(realm.id, undefined, 'pending');
     const approved = await storedResourceServer(realm.id);
-    const rejected = await storedResourceServer(realm.id, undefined, 'rejected');
-    const elsewhere = await storedResourceServer(await otherRealm(), undefined, 'pending');
+    const rejected = await storedResourceServer(
+      realm.id,
+      undefined,
+      'rejected'
+    );
+    const elsewhere = await storedResourceServer(
+      await otherRealm(),
+      undefined,
+      'pending'
+    );
     const viewer = await adminWith('viewer', 'qauth:admin:read');
 
     const queue = await send(
@@ -370,7 +479,11 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     expect(items.map((item) => item.id)).not.toContain(elsewhere.id);
     expect(items.every((item) => item.status === 'pending')).toBe(true);
 
-    const unknown = await send('GET', `${serversPath(realm.id)}?status=waiting`, viewer.token);
+    const unknown = await send(
+      'GET',
+      `${serversPath(realm.id)}?status=waiting`,
+      viewer.token
+    );
     expect(unknown.statusCode, unknown.body).toBe(400);
   });
 
@@ -378,14 +491,27 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     const realm = await defaultRealm();
     const pending = await storedResourceServer(realm.id, undefined, 'pending');
     // A security admin's role holds every permission; its token's scopes stop at write.
-    const writer = await adminWith('security-admin', 'qauth:admin:read qauth:admin:write');
+    const writer = await adminWith(
+      'security-admin',
+      'qauth:admin:read qauth:admin:write'
+    );
     const etag = await etagOf(realm.id, pending.id, writer);
 
     for (const status of ['approved', 'rejected']) {
-      const response = await patchServer(realm.id, pending.id, writer, { status }, etag);
+      const response = await patchServer(
+        realm.id,
+        pending.id,
+        writer,
+        { status },
+        etag
+      );
       expect(response.statusCode, response.body).toBe(403);
-      expect(response.headers['www-authenticate']).toContain('error="insufficient_scope"');
-      expect(response.headers['www-authenticate']).toContain('qauth:admin:security');
+      expect(response.headers['www-authenticate']).toContain(
+        'error="insufficient_scope"'
+      );
+      expect(response.headers['www-authenticate']).toContain(
+        'qauth:admin:security'
+      );
     }
     expect(
       await app().repositories.protectedResources.findById(realm.id, pending.id)
@@ -433,7 +559,10 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       { 'qauth-approval': approvalId }
     );
     expect(approved.statusCode, approved.body).toBe(200);
-    expect(approved.json<ResourceServerBody>()).toMatchObject({ status: 'approved', version: 2 });
+    expect(approved.json<ResourceServerBody>()).toMatchObject({
+      status: 'approved',
+      version: 2,
+    });
   });
 
   it('registers a resource server once approved, and refuses a second one for the same indicator with 409', async () => {
@@ -445,7 +574,12 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       clients: ['notes-app', 'https://agent.example.com/client.json'],
     };
 
-    const unapproved = await send('POST', serversPath(realm.id), securityAdmin.token, body);
+    const unapproved = await send(
+      'POST',
+      serversPath(realm.id),
+      securityAdmin.token,
+      body
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
@@ -472,9 +606,15 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       expect(shown.body).toContain(value);
     }
 
-    const created = await send('POST', serversPath(realm.id), securityAdmin.token, body, {
-      'qauth-approval': approvalId,
-    });
+    const created = await send(
+      'POST',
+      serversPath(realm.id),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(created.statusCode, created.body).toBe(201);
     const server = created.json<ResourceServerBody>();
     expect(server).toMatchObject({
@@ -490,16 +630,33 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     expect(created.headers['etag']).toBe('"1"');
     // The refused call is audited too, as denied; the applied one as succeeded.
     const createRows = await auditRows(realm.id, 'resourceServers.create');
-    expect(createRows.map((row) => row.outcome)).toEqual(['denied', 'succeeded']);
+    expect(createRows.map((row) => row.outcome)).toEqual([
+      'denied',
+      'succeeded',
+    ]);
     expect(createRows.at(-1)).toMatchObject({ operation_class: 'security' });
 
-    const again = await fileAndApprove(realm.id, securityAdmin, 'resourceServers.create', {}, body);
-    const duplicate = await send('POST', serversPath(realm.id), securityAdmin.token, body, {
-      'qauth-approval': again,
-    });
+    const again = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'resourceServers.create',
+      {},
+      body
+    );
+    const duplicate = await send(
+      'POST',
+      serversPath(realm.id),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': again,
+      }
+    );
     expect(duplicate.statusCode, duplicate.body).toBe(409);
     expect(duplicate.json()).toMatchObject({ code: 'already_exists' });
-    expect(await app().repositories.protectedResources.listByRealm(realm.id)).toHaveLength(1);
+    expect(
+      await app().repositories.protectedResources.listByRealm(realm.id)
+    ).toHaveLength(1);
   });
 
   it('previews a change, refuses one of the indicator, and changes the scopes once approved against the version it names', async () => {
@@ -524,7 +681,12 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       approvalRequired: true,
       changes: [
         { path: 'scopes', direction: 'loosening' },
-        { path: 'clients', direction: 'loosening', before: ['notes-app'], after: 'any_client' },
+        {
+          path: 'clients',
+          direction: 'loosening',
+          before: ['notes-app'],
+          after: 'any_client',
+        },
       ],
     });
 
@@ -540,11 +702,16 @@ describe('the admin resource server operations (#1087, real containers)', () => 
         JSON.stringify(moved),
         { 'content-type': MERGE_PATCH }
       ),
-      await send('POST', `/admin/v1-rc.0/realms/${realm.id}/approvals`, securityAdmin.token, {
-        operation: 'resourceServers.update',
-        params: { resourceServerId: stored.id },
-        body: moved,
-      }),
+      await send(
+        'POST',
+        `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+        securityAdmin.token,
+        {
+          operation: 'resourceServers.update',
+          params: { resourceServerId: stored.id },
+          body: moved,
+        }
+      ),
     ];
     for (const response of refused) {
       expect(response.statusCode, response.body).toBe(422);
@@ -554,7 +721,13 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       });
     }
 
-    const unapproved = await patchServer(realm.id, stored.id, securityAdmin, body, etag);
+    const unapproved = await patchServer(
+      realm.id,
+      stored.id,
+      securityAdmin,
+      body,
+      etag
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
     const noVersion = await send(
@@ -573,9 +746,16 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       { resourceServerId: stored.id },
       body
     );
-    const done = await patchServer(realm.id, stored.id, securityAdmin, body, etag, {
-      'qauth-approval': approvalId,
-    });
+    const done = await patchServer(
+      realm.id,
+      stored.id,
+      securityAdmin,
+      body,
+      etag,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(done.statusCode, done.body).toBe(200);
     expect(done.headers['etag']).toBe('"2"');
     expect(done.json<ResourceServerBody>()).toMatchObject({
@@ -586,7 +766,10 @@ describe('the admin resource server operations (#1087, real containers)', () => 
         { ...NOTES_DELETE, sensitive: true },
       ],
     });
-    const row = await app().repositories.protectedResources.findById(realm.id, stored.id);
+    const row = await app().repositories.protectedResources.findById(
+      realm.id,
+      stored.id
+    );
     expect(row).toMatchObject({ anyClient: true, clientIds: [], version: 2 });
     // The moved indicator (422), the call with no approval (403) and the one
     // with no If-Match (428) are audited as denied; the applied one as
@@ -601,7 +784,13 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     expect(updateRows.at(-1)).toMatchObject({ operation_class: 'security' });
 
     // The old version is gone: a save against it is 412.
-    const stale = await patchServer(realm.id, stored.id, securityAdmin, { clients: ['a'] }, etag);
+    const stale = await patchServer(
+      realm.id,
+      stored.id,
+      securityAdmin,
+      { clients: ['a'] },
+      etag
+    );
     expect(stale.statusCode).toBe(412);
   });
 
@@ -632,21 +821,30 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     expect(shown.body).toContain('access tokens signed with');
     expect(shown.body).toContain('RS256 token_signing key');
 
-    const created = await send('POST', serversPath(realm.id), securityAdmin.token, body, {
-      'qauth-approval': approvalId,
-    });
+    const created = await send(
+      'POST',
+      serversPath(realm.id),
+      securityAdmin.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+      }
+    );
     expect(created.statusCode, created.body).toBe(201);
     const server = created.json<ResourceServerBody>();
     expect(server.accessTokenSigningAlg).toBe('RS256');
     expect(
-      (await send('GET', serverPath(realm.id, server.id), securityAdmin.token)).json()
+      (
+        await send('GET', serverPath(realm.id, server.id), securityAdmin.token)
+      ).json()
     ).toMatchObject({ accessTokenSigningAlg: 'RS256' });
 
     // A machine client that lists the resource.
     await app().repositories.oauthClients.create({
       realmId: realm.id,
       clientId: 'rsa-machine',
-      clientSecretHash: await app().passwordHasher.hashPassword('rsa-machine-secret'),
+      clientSecretHash:
+        await app().passwordHasher.hashPassword('rsa-machine-secret'),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'RSA machine',
       redirectUris: [],
@@ -724,7 +922,12 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     expect(preview.statusCode, preview.body).toBe(200);
     expect(preview.json()).toMatchObject({
       changes: [
-        { path: 'accessTokenSigningAlg', before: 'RS256', after: null, direction: 'neutral' },
+        {
+          path: 'accessTokenSigningAlg',
+          before: 'RS256',
+          after: null,
+          direction: 'neutral',
+        },
       ],
     });
     const changeApproval = await fileAndApprove(
@@ -734,11 +937,21 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       { resourceServerId: server.id },
       change
     );
-    const changed = await patchServer(realm.id, server.id, securityAdmin, change, etag, {
-      'qauth-approval': changeApproval,
-    });
+    const changed = await patchServer(
+      realm.id,
+      server.id,
+      securityAdmin,
+      change,
+      etag,
+      {
+        'qauth-approval': changeApproval,
+      }
+    );
     expect(changed.statusCode, changed.body).toBe(200);
-    expect(changed.json()).toMatchObject({ accessTokenSigningAlg: null, version: 2 });
+    expect(changed.json()).toMatchObject({
+      accessTokenSigningAlg: null,
+      version: 2,
+    });
     expect(decodeProtectedHeader(await tokenFor()).alg).not.toBe('RS256');
   });
 
@@ -758,9 +971,14 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
-    const approvalId = await fileAndApprove(realm.id, securityAdmin, 'resourceServers.delete', {
-      resourceServerId: stored.id,
-    });
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'resourceServers.delete',
+      {
+        resourceServerId: stored.id,
+      }
+    );
     const deleted = await send(
       'DELETE',
       serverPath(realm.id, stored.id),
@@ -769,15 +987,19 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       { 'if-match': etag, 'qauth-approval': approvalId }
     );
     expect(deleted.statusCode, deleted.body).toBe(204);
-    expect(await app().repositories.protectedResources.findById(realm.id, stored.id)).toBe(
-      undefined
-    );
     expect(
-      (await send('GET', serverPath(realm.id, stored.id), securityAdmin.token)).statusCode
+      await app().repositories.protectedResources.findById(realm.id, stored.id)
+    ).toBe(undefined);
+    expect(
+      (await send('GET', serverPath(realm.id, stored.id), securityAdmin.token))
+        .statusCode
     ).toBe(404);
     // The call with no approval is audited as denied; the applied one as succeeded.
     const deleteRows = await auditRows(realm.id, 'resourceServers.delete');
-    expect(deleteRows.map((row) => row.outcome)).toEqual(['denied', 'succeeded']);
+    expect(deleteRows.map((row) => row.outcome)).toEqual([
+      'denied',
+      'succeeded',
+    ]);
     expect(deleteRows.at(-1)).toMatchObject({ operation_class: 'security' });
   });
 });

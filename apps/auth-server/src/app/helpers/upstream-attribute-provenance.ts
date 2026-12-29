@@ -18,7 +18,8 @@ export function upstreamAttributeProvenance(
   fastify: Partial<Pick<FastifyInstance, 'authMethodPlugins'>>,
   type: string
 ): typeof UPSTREAM_PRESET_PROVENANCE | null {
-  return fastify.authMethodPlugins?.ofType(type)?.kind === 'upstream-oidc-preset'
+  return fastify.authMethodPlugins?.ofType(type)?.kind ===
+    'upstream-oidc-preset'
     ? UPSTREAM_PRESET_PROVENANCE
     : null;
 }

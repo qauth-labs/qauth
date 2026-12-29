@@ -98,10 +98,17 @@ const ALGORITHMS: readonly CompositeAlgorithm[] = [
   },
 ];
 
-const NOBLE = { 'ML-DSA-44': ml_dsa44, 'ML-DSA-65': ml_dsa65, 'ML-DSA-87': ml_dsa87 } as const;
+const NOBLE = {
+  'ML-DSA-44': ml_dsa44,
+  'ML-DSA-65': ml_dsa65,
+  'ML-DSA-87': ml_dsa87,
+} as const;
 
 /** RFC 8410 PKCS#8 header of an Ed25519 private key, before its 32-byte seed. */
-const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
+const ED25519_PKCS8_PREFIX = Buffer.from(
+  '302e020100300506032b657004220420',
+  'hex'
+);
 
 /** Draft-07 §4.2.2, Table 3: the bytes around d in an ECPrivateKey. */
 const EC_PRIVATE_KEY_FRAME = {
@@ -143,7 +150,10 @@ function compositeKey(alg: CompositeAlgorithm, n: number): CompositeKey {
   const ml = NOBLE[alg.mlDsa].keygen(mlSeed);
   let traditionalPublic: Buffer;
   let traditionalPrivate: Buffer;
-  let traditionalSign: (message: Buffer, encoding: 'der' | 'ieee-p1363') => Buffer;
+  let traditionalSign: (
+    message: Buffer,
+    encoding: 'der' | 'ieee-p1363'
+  ) => Buffer;
   if (alg.traditional === 'Ed25519') {
     const seed = throwawaySeed(`composite ${name} ed25519 key ${n}`);
     const key: KeyObject = createPrivateKey({
@@ -179,15 +189,22 @@ function compositeKey(alg: CompositeAlgorithm, n: number): CompositeKey {
       format: 'jwk',
     });
     const [before, after] = EC_PRIVATE_KEY_FRAME[curve];
-    traditionalPrivate = Buffer.concat([Buffer.from(before, 'hex'), d, Buffer.from(after, 'hex')]);
-    traditionalSign = (message, encoding) => sign(hash, message, { key, dsaEncoding: encoding });
+    traditionalPrivate = Buffer.concat([
+      Buffer.from(before, 'hex'),
+      d,
+      Buffer.from(after, 'hex'),
+    ]);
+    traditionalSign = (message, encoding) =>
+      sign(hash, message, { key, dsaEncoding: encoding });
   }
   return {
     alg,
     jwk: {
       kty: 'AKP',
       alg: alg.name,
-      pub: Buffer.concat([ml.publicKey, traditionalPublic]).toString('base64url'),
+      pub: Buffer.concat([ml.publicKey, traditionalPublic]).toString(
+        'base64url'
+      ),
       kid: `throwaway-test-composite-${name}-${n}`,
     },
     priv: Buffer.concat([mlSeed, traditionalPrivate]),
@@ -201,7 +218,9 @@ function compositeKey(alg: CompositeAlgorithm, n: number): CompositeKey {
         label,
         Buffer.from([context.length]),
         context,
-        variant.preHash === false ? message : createHash(alg.preHash).update(message).digest(),
+        variant.preHash === false
+          ? message
+          : createHash(alg.preHash).update(message).digest(),
       ]);
       const mlSignature = NOBLE[alg.mlDsa].sign(representative, ml.secretKey, {
         context: variant.mlDsaContext ?? label,
@@ -214,23 +233,41 @@ function compositeKey(alg: CompositeAlgorithm, n: number): CompositeKey {
   };
 }
 
-const b64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+const b64url = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** A JWS by `key`, with claims numbered `n`; `header` replaces members of its header. */
-function jws(key: CompositeKey, n: number, variant: Variant = {}, header: object = {}) {
-  const signingInput = `${b64url({ alg: key.alg.name, kid: key.jwk.kid, ...header })}.${b64url({
-    iss: 'https://as.example.com',
-    sub: 'throwaway-test-subject',
-    jti: `throwaway-test-composite-${n}`,
-  })}`;
+function jws(
+  key: CompositeKey,
+  n: number,
+  variant: Variant = {},
+  header: object = {}
+) {
+  const signingInput = `${b64url({ alg: key.alg.name, kid: key.jwk.kid, ...header })}.${b64url(
+    {
+      iss: 'https://as.example.com',
+      sub: 'throwaway-test-subject',
+      jti: `throwaway-test-composite-${n}`,
+    }
+  )}`;
   return { signingInput, signature: key.sign(signingInput, variant) };
 }
 
-const compact = ({ signingInput, signature }: { signingInput: string; signature: Buffer }) =>
-  `${signingInput}.${signature.toString('base64url')}`;
+const compact = ({
+  signingInput,
+  signature,
+}: {
+  signingInput: string;
+  signature: Buffer;
+}) => `${signingInput}.${signature.toString('base64url')}`;
 
-type Expected = { valid: true } | { valid: false; reason: 'algorithm' | 'key' | 'signature' };
-type CompositeCase = VectorCase<{ jws: string; jwk: Record<string, string> }, Expected>;
+type Expected =
+  | { valid: true }
+  | { valid: false; reason: 'algorithm' | 'key' | 'signature' };
+type CompositeCase = VectorCase<
+  { jws: string; jwk: Record<string, string> },
+  Expected
+>;
 
 /**
  * The JOSE examples of the draft's Appendix A.1, read from its text: RFC 8792
@@ -256,7 +293,9 @@ function draftExamples(text: string): CompositeCase[] {
   let unfolded = '';
   for (const line of kept) {
     const continued = unfolded.endsWith('\\');
-    unfolded = continued ? unfolded.slice(0, -1) + line.trimStart() : `${unfolded}\n${line}`;
+    unfolded = continued
+      ? unfolded.slice(0, -1) + line.trimStart()
+      : `${unfolded}\n${line}`;
   }
   const examples: { jwk: Record<string, string>; jws: string }[] = [];
   let depth = 0;
@@ -267,18 +306,25 @@ function draftExamples(text: string): CompositeCase[] {
       examples.push(JSON.parse(unfolded.slice(from, i + 1)));
   }
   if (examples.length !== ALGORITHMS.length) {
-    throw new Error(`${DRAFT}: ${examples.length} JOSE examples, expected ${ALGORITHMS.length}`);
+    throw new Error(
+      `${DRAFT}: ${examples.length} JOSE examples, expected ${ALGORITHMS.length}`
+    );
   }
   return examples.map(({ jwk, jws: token }) => {
     const alg = algorithmNamed(jwk['alg'] ?? '');
-    const header = JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8'));
-    if (header.alg !== alg.name) throw new Error(`${DRAFT}: an example's alg is not its key's`);
+    const header = JSON.parse(
+      Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
+    );
+    if (header.alg !== alg.name)
+      throw new Error(`${DRAFT}: an example's alg is not its key's`);
     const pub = jwk['pub'] ?? '';
     const thumbprint = createHash('sha256')
       .update(JSON.stringify({ alg: alg.name, kty: 'AKP', pub }))
       .digest('base64url');
     if (header.kid !== thumbprint || jwk['kid'] !== thumbprint) {
-      throw new Error(`${DRAFT}: the ${alg.name} example's kid is not its key's thumbprint`);
+      throw new Error(
+        `${DRAFT}: the ${alg.name} example's kid is not its key's thumbprint`
+      );
     }
     return {
       id: `draft-07-example-${alg.name.toLowerCase()}`,
@@ -298,12 +344,18 @@ function draftExamples(text: string): CompositeCase[] {
 }
 
 function cases(draftText: string | undefined): CompositeCase[] {
-  const keys = new Map(ALGORITHMS.map((alg) => [alg.name, compositeKey(alg, 1)]));
+  const keys = new Map(
+    ALGORITHMS.map((alg) => [alg.name, compositeKey(alg, 1)])
+  );
   const keyOf = (name: string) => keys.get(name) as CompositeKey;
   const base = keyOf('ML-DSA-65-ES256');
   const ed = keyOf('ML-DSA-44-Ed25519');
   const mlDsaLength = 3309;
-  const valid = (n: number, key: CompositeKey, notes: string): CompositeCase => ({
+  const valid = (
+    n: number,
+    key: CompositeKey,
+    notes: string
+  ): CompositeCase => ({
     id: key.alg.name.toLowerCase(),
     input: { jws: compact(jws(key, n)), jwk: key.jwk },
     expected: { valid: true },
@@ -321,15 +373,23 @@ function cases(draftText: string | undefined): CompositeCase[] {
     expected: { valid: false, reason },
     notes,
   });
-  const withSignature = (n: number, change: (signature: Buffer) => Buffer, key = base) => {
+  const withSignature = (
+    n: number,
+    change: (signature: Buffer) => Buffer,
+    key = base
+  ) => {
     const signed = jws(key, n);
-    return compact({ ...signed, signature: change(Buffer.from(signed.signature)) });
+    return compact({
+      ...signed,
+      signature: change(Buffer.from(signed.signature)),
+    });
   };
-  const flipped = (at: (signature: Buffer) => number) => (signature: Buffer) => {
-    const i = at(signature);
-    signature[i] = (signature[i] ?? 0) ^ 0x01;
-    return signature;
-  };
+  const flipped =
+    (at: (signature: Buffer) => number) => (signature: Buffer) => {
+      const i = at(signature);
+      signature[i] = (signature[i] ?? 0) ^ 0x01;
+      return signature;
+    };
   const tampered = (() => {
     const signed = jws(base, 20);
     const [header] = signed.signingInput.split('.');
@@ -343,10 +403,26 @@ function cases(draftText: string | undefined): CompositeCase[] {
   const pub = Buffer.from(base.jwk.pub, 'base64url');
 
   const own: CompositeCase[] = [
-    valid(1, keyOf('ML-DSA-44-ES256'), 'ML-DSA-44 with ECDSA P-256 and SHA-256; PH is SHA-256.'),
-    valid(2, keyOf('ML-DSA-65-ES256'), 'ML-DSA-65 with ECDSA P-256 and SHA-256; PH is SHA-512.'),
-    valid(3, keyOf('ML-DSA-65-ES384'), 'ML-DSA-65 with ECDSA P-384 and SHA-384; PH is SHA-512.'),
-    valid(4, keyOf('ML-DSA-87-ES384'), 'ML-DSA-87 with ECDSA P-384 and SHA-384; PH is SHA-512.'),
+    valid(
+      1,
+      keyOf('ML-DSA-44-ES256'),
+      'ML-DSA-44 with ECDSA P-256 and SHA-256; PH is SHA-256.'
+    ),
+    valid(
+      2,
+      keyOf('ML-DSA-65-ES256'),
+      'ML-DSA-65 with ECDSA P-256 and SHA-256; PH is SHA-512.'
+    ),
+    valid(
+      3,
+      keyOf('ML-DSA-65-ES384'),
+      'ML-DSA-65 with ECDSA P-384 and SHA-384; PH is SHA-512.'
+    ),
+    valid(
+      4,
+      keyOf('ML-DSA-87-ES384'),
+      'ML-DSA-87 with ECDSA P-384 and SHA-384; PH is SHA-512.'
+    ),
     valid(5, ed, 'ML-DSA-44 with Ed25519; PH is SHA-512.'),
     refused(
       'ml-dsa-component-bit-flipped',
@@ -403,7 +479,9 @@ function cases(draftText: string | undefined): CompositeCase[] {
     ),
     refused(
       'label-of-another-algorithm',
-      compact(jws(base, 17, { label: algorithmNamed('ML-DSA-65-ES384').label })),
+      compact(
+        jws(base, 17, { label: algorithmNamed('ML-DSA-65-ES384').label })
+      ),
       'signature',
       "ML-DSA-65-ES256 keys and alg, but M' and the ML-DSA context carry the label of ML-DSA-65-ES384: the label binds the signature to its algorithm."
     ),
@@ -415,7 +493,9 @@ function cases(draftText: string | undefined): CompositeCase[] {
     ),
     refused(
       'application-context-not-empty',
-      compact(jws(base, 19, { applicationContext: Buffer.from('qauth', 'ascii') })),
+      compact(
+        jws(base, 19, { applicationContext: Buffer.from('qauth', 'ascii') })
+      ),
       'signature',
       "ML-DSA-65-ES256: M' carries the application context qauth (length byte 5), where JOSE fixes it as empty (draft-07 section 4.1)."
     ),
@@ -437,7 +517,10 @@ function cases(draftText: string | undefined): CompositeCase[] {
       compact(jws(base, 23)),
       'key',
       'A valid ML-DSA-65-ES256 JWS; its key without the last byte of pub: the P-256 point is 64 bytes, not 65.',
-      { ...base.jwk, pub: pub.subarray(0, pub.length - 1).toString('base64url') }
+      {
+        ...base.jwk,
+        pub: pub.subarray(0, pub.length - 1).toString('base64url'),
+      }
     ),
     refused(
       'jwk-priv-present',
@@ -517,5 +600,10 @@ const SOURCE = [
 ].join(' ');
 
 const { values } = parseArgs({ options: { draft: { type: 'string' } } });
-const draftText = values.draft === undefined ? undefined : readFileSync(values.draft, 'utf8');
-writeVectorFile(ID, { description: DESCRIPTION, source: SOURCE }, cases(draftText));
+const draftText =
+  values.draft === undefined ? undefined : readFileSync(values.draft, 'utf8');
+writeVectorFile(
+  ID,
+  { description: DESCRIPTION, source: SOURCE },
+  cases(draftText)
+);

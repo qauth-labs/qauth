@@ -79,7 +79,7 @@ states:
   realmState:
     title: The realm, enabled or disabled
     description: 'The realm, as its enabled flag says; it starts enabled.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:653
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:709
     on:
       DISABLE:
         target: preauthorizingDisable
@@ -97,63 +97,63 @@ states:
       realms.disable is a write with the permission realms.write, which a token uses only with qauth:admin:write.
       realms.write is an operator-realm permission: the authority stage drops it from a realm-local admin's
       permissions, whatever its role lists.
-    source: apps/auth-server/src/app/admin/pipeline.ts:865
+    source: apps/auth-server/src/app/admin/pipeline.ts:955
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission'
-        source: apps/auth-server/src/app/admin/pipeline.ts:849
+        source: apps/auth-server/src/app/admin/pipeline.ts:939
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
-        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:240
       - guard: scopeLacksWrite
         target: insufficient_scope.no_write_scope
         say: 'only the token withholds the permission: qauth:admin:read is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:849
+        source: apps/auth-server/src/app/admin/pipeline.ts:939
       - guard: isOperatorRealm
         target: conflict.operator_realm
         say: 'the operator realm, whose admins administer every realm, is never disabled'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:667
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:731
       - guard: isEnabled
         target: answered
         effect: [disableRealm]
         say: 'under its row lock the realm is disabled, its version (its ETag) moves, the change is recorded, and this process forgets its cached hosts once the call commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:669
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:737
       - target: answered
         say: 'the realm is disabled already: nothing changes, and the call is audited with no diff and no event'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:668
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:732
 
   preauthorizingEnable:
     title: Check the permission of the enable
     description: 'realms.enable takes the same permission and scope as realms.disable.'
-    source: apps/auth-server/src/app/admin/pipeline.ts:865
+    source: apps/auth-server/src/app/admin/pipeline.ts:955
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks the permission'
-        source: apps/auth-server/src/app/admin/pipeline.ts:849
+        source: apps/auth-server/src/app/admin/pipeline.ts:939
       - guard: operatorOnlyWithheld
         target: forbidden.no_permission
         say: 'a realm-local admin: the operator-realm permission is withheld from its role'
-        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:240
       - guard: scopeLacksWrite
         target: insufficient_scope.no_write_scope
         say: 'only the token withholds the permission: qauth:admin:read is refused'
-        source: apps/auth-server/src/app/admin/pipeline.ts:849
+        source: apps/auth-server/src/app/admin/pipeline.ts:939
       - guard: isEnabled
         target: answered
         say: 'the realm is enabled already: nothing changes, and the call is audited with no diff and no event'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:668
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:732
       - target: answered
         effect: [enableRealm]
         say: 'the realm is enabled again, as it was, and recorded'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:669
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:737
 
   answered:
     title: Answer the realm as it now is
     description: '200 with the realm representation and its ETag; the realm waits for the next call.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:683
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:751
     always:
       - target: realmState
         say: 'the answer is sent'
@@ -163,7 +163,7 @@ states:
     description: >-
       A request belongs to the realm one of whose hosts the Host header names. A disabled realm is answered as no
       realm: the bare 421 of a host this server does not answer for, with no cookie and no realm in the body.
-    source: apps/auth-server/src/app/plugins/realm-resolver.ts:165
+    source: apps/auth-server/src/app/plugins/realm-resolver.ts:179
     always:
       - guard: isEnabled
         target: realmState
@@ -176,14 +176,14 @@ states:
   misdirected_request.realm_disabled:
     type: final
     title: Answer a request to a disabled realm's host as misdirected
-    source: apps/auth-server/src/app/plugins/realm-resolver.ts:165
+    source: apps/auth-server/src/app/plugins/realm-resolver.ts:179
     response:
       status: 421
 
   forbidden.no_permission:
     type: final
     title: Refuse a caller that does not hold realms.write
-    source: apps/auth-server/src/app/admin/pipeline.ts:849
+    source: apps/auth-server/src/app/admin/pipeline.ts:939
     response:
       status: 403
       body:
@@ -194,7 +194,7 @@ states:
   insufficient_scope.no_write_scope:
     type: final
     title: Refuse a token without qauth:admin:write, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:849
+    source: apps/auth-server/src/app/admin/pipeline.ts:939
     response:
       status: 403
       body:
@@ -205,7 +205,7 @@ states:
   conflict.operator_realm:
     type: final
     title: Refuse to disable the operator realm
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:667
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:731
     response:
       status: 409
       body:
@@ -217,8 +217,8 @@ assertions:
   - id: the-operator-realm-stays-enabled
     never: 'not enabled and isOperatorRealm'
     say: 'The operator realm is never disabled'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:667
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:731
   - id: realm-local-admins-switch-nothing
     never: 'not enabled and (operatorOnlyWithheld or roleLacksPermission or scopeLacksWrite)'
     say: 'Only an operator-realm admin with realms.write and qauth:admin:write disables a realm'
-    source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:240

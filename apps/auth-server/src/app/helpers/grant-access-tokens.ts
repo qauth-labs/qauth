@@ -83,7 +83,11 @@ export async function recordGrantAccessToken(
   if (keys.length === 0) return;
   try {
     const { jti, exp } = fastify.jwtUtils.decodeTokenUnsafe(accessToken);
-    if (typeof jti !== 'string' || jti.length === 0 || typeof exp !== 'number') {
+    if (
+      typeof jti !== 'string' ||
+      jti.length === 0 ||
+      typeof exp !== 'number'
+    ) {
       throw new Error('the access token has no jti or exp');
     }
     const ttlSeconds = Math.ceil(exp - Date.now() / 1000);
@@ -108,7 +112,10 @@ export async function recordGrantAccessToken(
       ttlSeconds
     );
     const results = (await recording.exec()) as ExecResult;
-    const failed = results === null ? new Error('aborted') : results.find(([error]) => error)?.[0];
+    const failed =
+      results === null
+        ? new Error('aborted')
+        : results.find(([error]) => error)?.[0];
     if (failed) throw failed;
   } catch (err) {
     fastify.log.warn(
@@ -139,7 +146,9 @@ export async function recordDelegatedAccessToken(
   if (!subjectJti) return;
   let grant: AccessTokenGrant;
   try {
-    const stored = await fastify.redis.get(REDIS_KEYS.ACCESS_TOKEN_GRANT(subjectJti));
+    const stored = await fastify.redis.get(
+      REDIS_KEYS.ACCESS_TOKEN_GRANT(subjectJti)
+    );
     if (stored === null) return;
     grant = JSON.parse(stored) as AccessTokenGrant;
   } catch (err) {
@@ -181,7 +190,11 @@ export async function revokeGrantAccessTokens(
         const recorded = await fastify.redis.hgetall(key);
         for (const [jti, exp] of Object.entries(recorded)) {
           const remaining = Number(exp) - nowSeconds;
-          if (!revoked.has(jti) && Number.isFinite(remaining) && remaining > 0) {
+          if (
+            !revoked.has(jti) &&
+            Number.isFinite(remaining) &&
+            remaining > 0
+          ) {
             found.set(jti, remaining);
           }
         }

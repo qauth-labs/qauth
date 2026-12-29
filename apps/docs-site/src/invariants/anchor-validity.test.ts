@@ -17,7 +17,11 @@ import { resolveWorkspaceRoot } from './workspace-root';
  * nothing will notice.
  */
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'anchor-validity');
+const FIXTURES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '__fixtures__',
+  'anchor-validity'
+);
 const REPO_ROOT = resolveWorkspaceRoot();
 
 function loadFixturePage(name: string): AnchorablePage {
@@ -26,31 +30,51 @@ function loadFixturePage(name: string): AnchorablePage {
 
 describe('findInvalidAnchors — fixtures', () => {
   it('passes an anchor whose file exists and whose quoted symbol is present', () => {
-    expect(findInvalidAnchors([loadFixturePage('ok.md')], REPO_ROOT)).toEqual([]);
+    expect(findInvalidAnchors([loadFixturePage('ok.md')], REPO_ROOT)).toEqual(
+      []
+    );
   });
 
   it('does not assert the line number — a stale line number alone must not fail', () => {
-    expect(findInvalidAnchors([loadFixturePage('ok-stale-line.md')], REPO_ROOT)).toEqual([]);
+    expect(
+      findInvalidAnchors([loadFixturePage('ok-stale-line.md')], REPO_ROOT)
+    ).toEqual([]);
   });
 
   it('MUTATION: fails an anchor whose file does not exist', () => {
-    const violations = findInvalidAnchors([loadFixturePage('broken-file.md')], REPO_ROOT);
+    const violations = findInvalidAnchors(
+      [loadFixturePage('broken-file.md')],
+      REPO_ROOT
+    );
     expect(violations).toEqual([
       expect.objectContaining({
-        anchor: 'apps/docs-site/src/invariants/__fixtures__/anchor-validity/does-not-exist.ts:5',
+        anchor:
+          'apps/docs-site/src/invariants/__fixtures__/anchor-validity/does-not-exist.ts:5',
       }),
     ]);
   });
 
   it('MUTATION: fails an anchor whose quoted symbol is not in the file', () => {
-    const violations = findInvalidAnchors([loadFixturePage('broken-symbol.md')], REPO_ROOT);
-    expect(violations).toEqual([expect.objectContaining({ symbol: 'totallyMissingSymbol' })]);
+    const violations = findInvalidAnchors(
+      [loadFixturePage('broken-symbol.md')],
+      REPO_ROOT
+    );
+    expect(violations).toEqual([
+      expect.objectContaining({ symbol: 'totallyMissingSymbol' }),
+    ]);
   });
 });
 
 describe('findInvalidAnchors — real content tree', () => {
   it('every anchor in the shipped docs-site content is valid', () => {
-    const contentDir = join(REPO_ROOT, 'apps', 'docs-site', 'src', 'content', 'docs');
+    const contentDir = join(
+      REPO_ROOT,
+      'apps',
+      'docs-site',
+      'src',
+      'content',
+      'docs'
+    );
     const contentPages = loadContentTree(contentDir);
 
     // Non-vacuity: the content tree may genuinely carry zero path:line
@@ -63,7 +87,9 @@ describe('findInvalidAnchors — real content tree', () => {
     // present. A wrong glob or a broken walker fails these even though the
     // anchor count alone would stay silently at zero either way.
     expect(contentPages.length).toBeGreaterThanOrEqual(5);
-    expect(contentPages.map((page) => page.slug)).toContain('extend/frontmatter');
+    expect(contentPages.map((page) => page.slug)).toContain(
+      'extend/frontmatter'
+    );
 
     const pages = contentPages.map((page): AnchorablePage => ({
       id: page.slug,

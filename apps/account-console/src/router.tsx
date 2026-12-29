@@ -33,7 +33,10 @@ const logRouteFailure = createIsomorphicFn()
     const { log, traceId } = currentRequest();
     log('error', 'a route failed', {
       traceId,
-      error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+      error:
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : 'a non-error value',
     });
   })
   .client(() => undefined);

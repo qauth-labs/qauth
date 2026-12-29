@@ -1,5 +1,12 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Alert, Button, Heading, KeyValueList, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  KeyValueList,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
@@ -15,11 +22,22 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { type AskedReview, useAskedReview } from '../../components/client-review';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  type AskedReview,
+  useAskedReview,
+} from '../../components/client-review';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { usersHref } from '../../components/users';
 import { WebhookDeliveries } from '../../components/webhook-deliveries';
-import { type WebhookDraft, webhookDraftOf, webhookPatchOf } from '../../components/webhook-draft';
+import {
+  type WebhookDraft,
+  webhookDraftOf,
+  webhookPatchOf,
+} from '../../components/webhook-draft';
 import {
   eventsSummary,
   SecretNotice,
@@ -40,7 +58,11 @@ import {
   WEBHOOKS_PATH,
   type WebhookTab,
 } from '../../server/webhook-path';
-import { loadWebhook, type WebhookDone, type WebhookView } from '../../server/webhooks';
+import {
+  loadWebhook,
+  type WebhookDone,
+  type WebhookView,
+} from '../../server/webhooks';
 import { useConsoleView } from '../_signed-in';
 
 const webhook = createServerOnlyFn(loadWebhook);
@@ -61,7 +83,14 @@ export const Route = createFileRoute('/_signed-in/webhooks_/$subscriptionId')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.webhooks.webhook.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.webhooks.webhook.title')
+          ),
+        },
+      ],
     };
   },
   component: WebhookPage,
@@ -78,19 +107,30 @@ function WebhookPage() {
         {data.kind === 'shown' ? (
           <WebhookScreen data={data} view={view} />
         ) : data.kind === 'not-found' ? (
-          <section aria-labelledby="webhook-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="webhook-heading"
+            className="flex flex-col gap-3"
+          >
             <ScreenHeading
               id="webhook-heading"
               heading={t('admin.webhooks.not-found.heading')}
-              body={t('admin.webhooks.not-found.body', { realm: view.selected.name })}
+              body={t('admin.webhooks.not-found.body', {
+                realm: view.selected.name,
+              })}
             />
           </section>
         ) : (
-          <section aria-labelledby="webhook-heading" className="flex flex-col gap-3">
+          <section
+            aria-labelledby="webhook-heading"
+            className="flex flex-col gap-3"
+          >
             <Heading level={1} id="webhook-heading">
               {t('admin.webhooks.webhook.title')}
             </Heading>
-            <ListFailureNotice failure={data} refused={t('admin.webhooks.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.webhooks.refused')}
+            />
           </section>
         )}
       </div>
@@ -102,7 +142,9 @@ type ShownWebhook = Extract<WebhookView, { readonly kind: 'shown' }>;
 
 /** A tab's name. Each key is written out, so the catalog check reads it. */
 function tabName(t: Translator['t'], tab: WebhookTab): string {
-  return tab === 'settings' ? t('admin.webhooks.tab.settings') : t('admin.webhooks.tab.deliveries');
+  return tab === 'settings'
+    ? t('admin.webhooks.tab.settings')
+    : t('admin.webhooks.tab.deliveries');
 }
 
 function WebhookScreen({
@@ -121,7 +163,10 @@ function WebhookScreen({
         id="webhook-heading"
         heading={held.url}
         className="wrap-anywhere"
-        body={held.description ?? t('admin.webhooks.webhook.body', { realm: realm.name })}
+        body={
+          held.description ??
+          t('admin.webhooks.webhook.body', { realm: realm.name })
+        }
       />
       {data.done === null ? null : <DoneNotice done={data.done} />}
       {held.disabledReason === 'consecutive_failures' ? (
@@ -153,7 +198,9 @@ function WebhookScreen({
         data-tab={data.tab}
         className="flex flex-col gap-6"
       >
-        {data.tab === 'settings' ? <WebhookSettings data={data} view={view} /> : null}
+        {data.tab === 'settings' ? (
+          <WebhookSettings data={data} view={view} />
+        ) : null}
         {data.tab === 'deliveries' && data.deliveries !== null ? (
           <WebhookDeliveries
             panel={data.deliveries}
@@ -183,14 +230,21 @@ function WebhookDetails({
   const time = useUtcTime();
   const lastResult = useLastResult();
   return (
-    <section aria-labelledby="webhook-details-heading" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="webhook-details-heading"
+      className="flex flex-col gap-3"
+    >
       <Heading level={2} id="webhook-details-heading">
         {t('admin.webhooks.details')}
       </Heading>
       <KeyValueList
         aria-labelledby="webhook-details-heading"
         items={[
-          { key: 'state', label: t('admin.webhooks.field.state'), value: webhookState(t, held) },
+          {
+            key: 'state',
+            label: t('admin.webhooks.field.state'),
+            value: webhookState(t, held),
+          },
           {
             key: 'events',
             label: t('admin.webhooks.field.events'),
@@ -229,9 +283,22 @@ function WebhookDetails({
                   }),
                 },
               ]),
-          { key: 'created', label: t('admin.webhooks.field.created'), value: time(held.createdAt) },
-          { key: 'updated', label: t('admin.webhooks.field.updated'), value: time(held.updatedAt) },
-          { key: 'id', label: t('admin.webhooks.field.id'), value: held.id, mono: true },
+          {
+            key: 'created',
+            label: t('admin.webhooks.field.created'),
+            value: time(held.createdAt),
+          },
+          {
+            key: 'updated',
+            label: t('admin.webhooks.field.updated'),
+            value: time(held.updatedAt),
+          },
+          {
+            key: 'id',
+            label: t('admin.webhooks.field.id'),
+            value: held.id,
+            mono: true,
+          },
         ]}
       />
     </section>
@@ -342,9 +409,14 @@ function WebhookSettings({
       })
       .then((result) => {
         if (result === null) return;
-        const { eventId } = (result.data ?? {}) as { readonly eventId?: unknown };
+        const { eventId } = (result.data ?? {}) as {
+          readonly eventId?: unknown;
+        };
         window.location.assign(
-          page({ tab: 'deliveries', ...(typeof eventId === 'string' ? { test: eventId } : {}) })
+          page({
+            tab: 'deliveries',
+            ...(typeof eventId === 'string' ? { test: eventId } : {}),
+          })
         );
       });
   };
@@ -357,7 +429,9 @@ function WebhookSettings({
         note:
           overlap === '0'
             ? t('admin.webhooks.rotate.effect-now')
-            : t('admin.webhooks.rotate.effect', { duration: overlapName(t, overlap) }),
+            : t('admin.webhooks.rotate.effect', {
+                duration: overlapName(t, overlap),
+              }),
         change: describedChange(
           'webhooks.rotateSecret',
           { path, body: { overlapSeconds: Number(overlap) } },
@@ -391,15 +465,20 @@ function WebhookSettings({
       {
         heading: t('admin.webhooks.delete.review'),
         note: t('admin.webhooks.delete.effect'),
-        change: describedChange('webhooks.delete', { path, headers }, security, [
-          {
-            path: 'url',
-            label: t('admin.webhooks.field.url'),
-            before: held.url,
-            after: null,
-            direction: 'tightening',
-          },
-        ]),
+        change: describedChange(
+          'webhooks.delete',
+          { path, headers },
+          security,
+          [
+            {
+              path: 'url',
+              label: t('admin.webhooks.field.url'),
+              before: held.url,
+              after: null,
+              direction: 'tightening',
+            },
+          ]
+        ),
       },
       usersHref(view, WEBHOOKS_PATH, { done: 'deleted' })
     );
@@ -410,12 +489,17 @@ function WebhookSettings({
       <WebhookDetails held={held} catalog={types} />
       {gone ? (
         <Alert variant="warning">
-          {t('admin.webhooks.moved')} <a href={page()}>{t('admin.users.moved-action')}</a>
+          {t('admin.webhooks.moved')}{' '}
+          <a href={page()}>{t('admin.users.moved-action')}</a>
         </Alert>
       ) : etag === null ? (
         <Alert variant="warning">{t('admin.webhooks.stale')}</Alert>
       ) : null}
-      <SecretNotice held={secret} href={page()} link={t('admin.users.moved-action')} />
+      <SecretNotice
+        held={secret}
+        href={page()}
+        link={t('admin.users.moved-action')}
+      />
       {review.element}
       <WebhookForm
         isNew={false}
@@ -426,11 +510,18 @@ function WebhookSettings({
         onEdit={edited}
         onReview={reviewUpdate}
       />
-      <section aria-labelledby="webhook-test-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="webhook-test-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="webhook-test-heading">
           {t('admin.webhooks.test.heading')}
         </Heading>
-        <Text>{held.enabled ? t('admin.webhooks.test.body') : t('admin.webhooks.test.off')}</Text>
+        <Text>
+          {held.enabled
+            ? t('admin.webhooks.test.body')
+            : t('admin.webhooks.test.off')}
+        </Text>
         <div>
           <Button
             type="button"
@@ -442,30 +533,46 @@ function WebhookSettings({
           </Button>
         </div>
       </section>
-      <section aria-labelledby="webhook-rotate-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="webhook-rotate-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="webhook-rotate-heading">
           {t('admin.webhooks.rotate.heading')}
         </Heading>
         <Text>{t('admin.webhooks.rotate.body')}</Text>
         {held.previousSecretExpiresAt === null ? null : (
           <Alert variant="warning">
-            {t('admin.webhooks.rotate.running', { time: time(held.previousSecretExpiresAt) })}
+            {t('admin.webhooks.rotate.running', {
+              time: time(held.previousSecretExpiresAt),
+            })}
           </Alert>
         )}
         <NativeSelect
           label={t('admin.webhooks.rotate.overlap')}
           value={overlap}
           onChange={(value) => setOverlap(value as Overlap)}
-          options={OVERLAPS.map((value) => ({ value, label: overlapName(t, value) }))}
+          options={OVERLAPS.map((value) => ({
+            value,
+            label: overlapName(t, value),
+          }))}
           description={t('admin.webhooks.rotate.overlap-help')}
         />
         <div>
-          <Button type="button" variant="outline" disabled={locked} onClick={reviewRotation}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={locked}
+            onClick={reviewRotation}
+          >
             {t('admin.webhooks.rotate.open')}
           </Button>
         </div>
       </section>
-      <section aria-labelledby="webhook-delete-heading" className="flex flex-col gap-3">
+      <section
+        aria-labelledby="webhook-delete-heading"
+        className="flex flex-col gap-3"
+      >
         <Heading level={2} id="webhook-delete-heading">
           {t('admin.webhooks.delete.heading')}
         </Heading>
@@ -482,7 +589,9 @@ function WebhookSettings({
         </div>
       </section>
       <p>
-        <Link href={page({ tab: 'deliveries' })}>{t('admin.webhooks.deliveries.open')}</Link>
+        <Link href={page({ tab: 'deliveries' })}>
+          {t('admin.webhooks.deliveries.open')}
+        </Link>
       </p>
       {confirming ? (
         <ConfirmDialog

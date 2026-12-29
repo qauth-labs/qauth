@@ -26,7 +26,11 @@ import {
   INTERACTION_EXPIRY_JOB_NAME,
   INTERACTION_EXPIRY_ROLE,
 } from './interaction-expiry';
-import { type JobDefinition, SERVICE_ROLES, type ServiceRole } from './job-runner';
+import {
+  type JobDefinition,
+  SERVICE_ROLES,
+  type ServiceRole,
+} from './job-runner';
 import {
   createKeyRotationJob,
   KEY_ROTATION_JOB_NAME,
@@ -150,7 +154,8 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
         retention: fastify.repositories.eventRetention,
         routes: settings.deliveryRoutes ?? [],
         unservedKinds: settings.unservedDeliveryKinds ?? [],
-        fallback: settings.eventRetentionFallback ?? DEFAULT_EVENT_RETENTION_POLICY,
+        fallback:
+          settings.eventRetentionFallback ?? DEFAULT_EVENT_RETENTION_POLICY,
         deleted: fastify.metrics.eventsRetentionDeleted,
       }),
   },
@@ -185,7 +190,8 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     create: (fastify, settings) =>
       createRealmSignOutJob(fastify, {
         lastSeenIntervalSeconds:
-          settings.sessionLastSeenIntervalSeconds ?? DEFAULT_SESSION_LAST_SEEN_INTERVAL_SECONDS,
+          settings.sessionLastSeenIntervalSeconds ??
+          DEFAULT_SESSION_LAST_SEEN_INTERVAL_SECONDS,
       }),
   },
   {
@@ -194,7 +200,10 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     role: INTERACTION_EXPIRY_ROLE,
     repositories: ['events'],
     create: (fastify) =>
-      createInteractionExpiryJob({ redis: fastify.redis, events: fastify.repositories.events }),
+      createInteractionExpiryJob({
+        redis: fastify.redis,
+        events: fastify.repositories.events,
+      }),
   },
   {
     // Marks the sessions past an end (#550), through the session service,
@@ -202,7 +211,8 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     name: SESSION_EXPIRY_JOB_NAME,
     role: SESSION_EXPIRY_ROLE,
     repositories: [],
-    create: (fastify) => createSessionExpiryJob({ sessions: fastify.sessionService }),
+    create: (fastify) =>
+      createSessionExpiryJob({ sessions: fastify.sessionService }),
   },
   {
     // The realms' keys on schedule (#542): a next key when one is due, and
@@ -217,7 +227,8 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
         events: fastify.repositories.events,
         realms: fastify.repositories.realms,
         sessionCookieTtlSeconds:
-          settings.sessionCookieTtlSeconds ?? DEFAULT_SESSION_COOKIE_TTL_SECONDS,
+          settings.sessionCookieTtlSeconds ??
+          DEFAULT_SESSION_COOKIE_TTL_SECONDS,
         ...(settings.keyRotationIntervalMs === undefined
           ? {}
           : { intervalMs: settings.keyRotationIntervalMs }),
@@ -244,7 +255,8 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
     create: (fastify, settings) =>
       createSessionPurgeJob({
         sessions: fastify.sessionService,
-        retentionDays: settings.sessionRetentionDays ?? DEFAULT_SESSION_RETENTION_DAYS,
+        retentionDays:
+          settings.sessionRetentionDays ?? DEFAULT_SESSION_RETENTION_DAYS,
       }),
   },
 ];

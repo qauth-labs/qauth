@@ -15,9 +15,17 @@
  * not depend solely on AS-side configuration.
  */
 
-import type { FetchLike, IntrospectionClientCredentials, ValidatedToken } from '../types.js';
+import type {
+  FetchLike,
+  IntrospectionClientCredentials,
+  ValidatedToken,
+} from '../types.js';
 import { checkedActors, DEFAULT_DELEGATION_POLICY } from './act-chain.js';
-import { IntrospectionError, InvalidTokenError, ResourceGuardConfigError } from './errors.js';
+import {
+  IntrospectionError,
+  InvalidTokenError,
+  ResourceGuardConfigError,
+} from './errors.js';
 import {
   INTROSPECTION_CACHE_MAX_AGE_MS,
   type IntrospectionAnswer,
@@ -65,7 +73,10 @@ export interface IntrospectionValidatorOptions {
  *
  * @throws {ResourceGuardConfigError} for any other value.
  */
-export function resolveIntrospectionCacheMaxAge(value: number | undefined, name: string): number {
+export function resolveIntrospectionCacheMaxAge(
+  value: number | undefined,
+  name: string
+): number {
   const maxAgeMs = value ?? INTROSPECTION_CACHE_MAX_AGE_MS;
   if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) {
     throw new ResourceGuardConfigError(
@@ -127,11 +138,18 @@ export class TokenIntrospection {
     // Bun, Cloudflare Workers) — unlike the Node-only `Buffer` — so the
     // framework-agnostic core stays portable. Client credentials are ASCII, so
     // `btoa`'s latin1-only limitation does not apply here.
-    const basic = btoa(`${options.client.clientId}:${options.client.clientSecret}`);
+    const basic = btoa(
+      `${options.client.clientId}:${options.client.clientSecret}`
+    );
     this.authorization = `Basic ${basic}`;
-    this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
-    const maxAgeMs = resolveIntrospectionCacheMaxAge(options.cacheMaxAgeMs, 'cacheMaxAgeMs');
-    this.cache = maxAgeMs > 0 ? new IntrospectionAnswerCache({ maxAgeMs }) : undefined;
+    this.fetchImpl =
+      options.fetch ?? (globalThis.fetch as unknown as FetchLike);
+    const maxAgeMs = resolveIntrospectionCacheMaxAge(
+      options.cacheMaxAgeMs,
+      'cacheMaxAgeMs'
+    );
+    this.cache =
+      maxAgeMs > 0 ? new IntrospectionAnswerCache({ maxAgeMs }) : undefined;
   }
 
   /**
@@ -152,7 +170,9 @@ export class TokenIntrospection {
       return this.verdict(await this.introspect(token));
     }
     const key = await this.cacheKey(token, verified);
-    const answer = cache.get(key) ?? (await cache.answerOnce(key, () => this.introspect(token)));
+    const answer =
+      cache.get(key) ??
+      (await cache.answerOnce(key, () => this.introspect(token)));
     // A copy: the kept answer is read again by every later request.
     return this.verdict(structuredClone(answer));
   }
@@ -170,7 +190,9 @@ export class TokenIntrospection {
   }
 
   private cacheKey(token: string, verified: boolean): Promise<string> {
-    return verified ? verifiedTokenCacheKey(token) : introspectionCacheKey(token);
+    return verified
+      ? verifiedTokenCacheKey(token)
+      : introspectionCacheKey(token);
   }
 
   /**
@@ -214,7 +236,9 @@ export class TokenIntrospection {
       // credentials are misconfigured, or a 5xx from the AS. Either way it is
       // an operational fault on the server side, NOT a verdict that the
       // bearer's token is invalid. Do not collapse it into 401 invalid_token.
-      throw new IntrospectionError(`introspection request failed with status ${response.status}`);
+      throw new IntrospectionError(
+        `introspection request failed with status ${response.status}`
+      );
     }
 
     let body: unknown;
@@ -224,7 +248,9 @@ export class TokenIntrospection {
       // A 2xx with an unparseable body is a broken/misbehaving AS — again an
       // operational fault rather than an invalid token.
       throw new IntrospectionError(
-        isTimeout(err) ? 'introspection request timed out' : 'malformed introspection response'
+        isTimeout(err)
+          ? 'introspection request timed out'
+          : 'malformed introspection response'
       );
     }
     // RFC 7662 §2.2: the answer is a JSON object. Anything else is no answer,
@@ -248,7 +274,9 @@ export class TokenIntrospection {
     // what this RS will accept.
     const auds = audienceList(body.aud);
     if (!auds.includes(this.audience)) {
-      throw new InvalidTokenError('token audience does not match this resource');
+      throw new InvalidTokenError(
+        'token audience does not match this resource'
+      );
     }
 
     return {
@@ -312,7 +340,10 @@ export class IntrospectionValidator {
     // `token_type` is an allow-list: absent or `Bearer` only, so a bound type
     // another AS names differently is refused too.
     refuseNonBearerToken(claims.raw['cnf'], claims.raw['token_type']);
-    return { ...claims, actors: checkedActors(claims.raw['act'], DEFAULT_DELEGATION_POLICY) };
+    return {
+      ...claims,
+      actors: checkedActors(claims.raw['act'], DEFAULT_DELEGATION_POLICY),
+    };
   }
 
   /**

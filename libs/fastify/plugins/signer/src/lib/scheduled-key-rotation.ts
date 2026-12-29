@@ -57,7 +57,10 @@ export interface ScheduledKeyRotationRun {
    * in the realm may live, in ms; `null` when one may live for ever (an
    * unpublished purpose only). A retired key is kept at least that long.
    */
-  readonly lifetimeOf: (realmId: string, purpose: KeyPurpose) => Promise<number | null>;
+  readonly lifetimeOf: (
+    realmId: string,
+    purpose: KeyPurpose
+  ) => Promise<number | null>;
   /** Called for each step inside its transaction: write its audit row there. */
   readonly onStep?: (step: KeyRotationStep, tx: DbClient) => Promise<void>;
 }
@@ -137,7 +140,10 @@ export function createScheduledKeyRotation(
     hybridSigning: options.hybridSigning,
     settings: {
       ...base,
-      activationDelayMs: Math.max(KEY_ACTIVATION_DELAY_MS, 2 * Math.ceil(refreshIntervalMs)),
+      activationDelayMs: Math.max(
+        KEY_ACTIVATION_DELAY_MS,
+        2 * Math.ceil(refreshIntervalMs)
+      ),
     },
     ...(options.heldKids === undefined ? {} : { heldKids: options.heldKids }),
   });

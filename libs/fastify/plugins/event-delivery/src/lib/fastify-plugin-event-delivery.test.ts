@@ -52,7 +52,11 @@ describe('deliverySignerHandle', () => {
         claims: { jti: 'j' },
       });
       expect(fake.signJws).not.toHaveBeenCalled();
-      expect(signed).toEqual({ token: 'hy.p.s', pqcSignature: 'ml', pqcHbsSignature: 'slh' });
+      expect(signed).toEqual({
+        token: 'hy.p.s',
+        pqcSignature: 'ml',
+        pqcHbsSignature: 'slh',
+      });
       expect(keepSignature).toHaveBeenCalledWith({
         realmId: 'r',
         token: expect.objectContaining({ token: 'hy.p.s' }),
@@ -94,7 +98,11 @@ describe('deliverySignerHandle', () => {
       const { handle, keepSignature } = hybridHandle(fake);
 
       expect(
-        await handle.signEventToken({ realmId: 'r', typ: 'secevent+jwt', claims: { jti: 'j' } })
+        await handle.signEventToken({
+          realmId: 'r',
+          typ: 'secevent+jwt',
+          claims: { jti: 'j' },
+        })
       ).toEqual({ token: 'h.p.s' });
       expect(
         await handle.signEventToken({
@@ -112,21 +120,31 @@ describe('deliverySignerHandle', () => {
       const { fake, handle, keepSignature } = hybridHandle();
       keepSignature.mockRejectedValueOnce(new Error('store down'));
       await expect(
-        handle.signEventToken({ realmId: 'r', typ: 'secevent+jwt', claims: { jti: 'j' } })
+        handle.signEventToken({
+          realmId: 'r',
+          typ: 'secevent+jwt',
+          claims: { jti: 'j' },
+        })
       ).rejects.toThrow('store down');
 
       fake.signHybrid.mockRejectedValueOnce(
         Object.assign(new Error('denied'), { code: 'SIGNER_ACCESS_DENIED' })
       );
       await expect(
-        handle.signEventToken({ realmId: 'r', typ: 'secevent+jwt', claims: { jti: 'j' } })
+        handle.signEventToken({
+          realmId: 'r',
+          typ: 'secevent+jwt',
+          claims: { jti: 'j' },
+        })
       ).rejects.toThrow('denied');
       expect(fake.signJws).not.toHaveBeenCalled();
     });
 
     it('refuses hybrid signing with nowhere to keep the signatures', () => {
       expect(() =>
-        deliverySignerHandle(signer() as unknown as Signer, { hybridSigning: true })
+        deliverySignerHandle(signer() as unknown as Signer, {
+          hybridSigning: true,
+        })
       ).toThrow(/keep the signatures/);
     });
   });
@@ -137,7 +155,13 @@ describe('deliverySignerHandle', () => {
     const body = new TextEncoder().encode('{"id":"x"}');
 
     expect(
-      await handle.signWebhook({ realmId: 'r', subscriptionId: 's', id: 'e', timestamp: 1, body })
+      await handle.signWebhook({
+        realmId: 'r',
+        subscriptionId: 's',
+        id: 'e',
+        timestamp: 1,
+        body,
+      })
     ).toBe('v1,c2ln');
     expect(fake.signWebhook).toHaveBeenCalledWith('delivery', {
       realmId: 'r',
@@ -151,23 +175,50 @@ describe('deliverySignerHandle', () => {
   it('signs a SET with the event key and a logout token with the ID token key, as the delivery caller', async () => {
     const fake = signer();
     const handle = deliverySignerHandle(fake as unknown as Signer);
-    await handle.signEventToken({ realmId: 'r', typ: 'secevent+jwt', claims: { jti: 'j' } });
-    await handle.signEventToken({ realmId: 'r', typ: 'logout+jwt', claims: { jti: 'l' } });
-    await handle.signEventToken({ realmId: 'r', typ: 'other+jwt', claims: { jti: 'o' } });
+    await handle.signEventToken({
+      realmId: 'r',
+      typ: 'secevent+jwt',
+      claims: { jti: 'j' },
+    });
+    await handle.signEventToken({
+      realmId: 'r',
+      typ: 'logout+jwt',
+      claims: { jti: 'l' },
+    });
+    await handle.signEventToken({
+      realmId: 'r',
+      typ: 'other+jwt',
+      claims: { jti: 'o' },
+    });
     expect(fake.signJws.mock.calls).toEqual([
       [
         'delivery',
-        { realmId: 'r', purpose: 'event_signing', typ: 'secevent+jwt', claims: { jti: 'j' } },
+        {
+          realmId: 'r',
+          purpose: 'event_signing',
+          typ: 'secevent+jwt',
+          claims: { jti: 'j' },
+        },
       ],
       // OpenID Connect Back-Channel Logout 1.0 §2.4: the ID tokens' keys (#624).
       [
         'delivery',
-        { realmId: 'r', purpose: 'token_signing', typ: 'logout+jwt', claims: { jti: 'l' } },
+        {
+          realmId: 'r',
+          purpose: 'token_signing',
+          typ: 'logout+jwt',
+          claims: { jti: 'l' },
+        },
       ],
       // A type no purpose signs goes to event_signing, which refuses it.
       [
         'delivery',
-        { realmId: 'r', purpose: 'event_signing', typ: 'other+jwt', claims: { jti: 'o' } },
+        {
+          realmId: 'r',
+          purpose: 'event_signing',
+          typ: 'other+jwt',
+          claims: { jti: 'o' },
+        },
       ],
     ]);
   });
@@ -175,7 +226,11 @@ describe('deliverySignerHandle', () => {
   it('decrypts a stored destination secret as the delivery caller', async () => {
     const fake = signer();
     const handle = deliverySignerHandle(fake as unknown as Signer);
-    const plain = await handle.decrypt({ realmId: 'r', ciphertext: 'v1.k.i.c', context: 'ctx' });
+    const plain = await handle.decrypt({
+      realmId: 'r',
+      ciphertext: 'v1.k.i.c',
+      context: 'ctx',
+    });
     expect(new TextDecoder().decode(plain)).toBe('Bearer t');
     expect(fake.decrypt).toHaveBeenCalledWith('delivery', {
       realmId: 'r',
@@ -186,20 +241,26 @@ describe('deliverySignerHandle', () => {
 
   it('asks for nothing the signer policy refuses the delivery caller', () => {
     expect(isSignerCallAllowed('delivery', 'signWebhook')).toBe(true);
-    expect(isSignerCallAllowed('delivery', 'signJws', 'secevent+jwt')).toBe(true);
+    expect(isSignerCallAllowed('delivery', 'signJws', 'secevent+jwt')).toBe(
+      true
+    );
     expect(isSignerCallAllowed('delivery', 'signJws', 'logout+jwt')).toBe(true);
-    expect(isSignerCallAllowed('delivery', 'decrypt', 'delivery:ssf_streams.x:1')).toBe(true);
-    expect(isSignerCallAllowed('delivery', 'decrypt', 'another_table.secret:1')).toBe(false);
+    expect(
+      isSignerCallAllowed('delivery', 'decrypt', 'delivery:ssf_streams.x:1')
+    ).toBe(true);
+    expect(
+      isSignerCallAllowed('delivery', 'decrypt', 'another_table.secret:1')
+    ).toBe(false);
     // What the handle never offers.
     expect(isSignerCallAllowed('delivery', 'signJws', 'at+jwt')).toBe(false);
     expect(isSignerCallAllowed('delivery', 'signJws', 'JWT')).toBe(false);
-    expect(isSignerCallAllowed('delivery', 'signJws', 'oauth-id-jag+jwt')).toBe(false);
+    expect(isSignerCallAllowed('delivery', 'signJws', 'oauth-id-jag+jwt')).toBe(
+      false
+    );
     expect(isSignerCallAllowed('delivery', 'encrypt')).toBe(false);
-    expect(Object.keys(deliverySignerHandle(signer() as unknown as Signer)).sort()).toEqual([
-      'decrypt',
-      'signEventToken',
-      'signWebhook',
-    ]);
+    expect(
+      Object.keys(deliverySignerHandle(signer() as unknown as Signer)).sort()
+    ).toEqual(['decrypt', 'signEventToken', 'signWebhook']);
   });
 });
 
@@ -230,13 +291,23 @@ describe('registerDeliveryMetrics', () => {
     metrics.attempt('ssf', 'delivered');
 
     const text = await registry.metrics();
-    expect(text).toContain(`${DELIVERY_METRIC_NAMES.pending}{kind="webhook"} 3`);
+    expect(text).toContain(
+      `${DELIVERY_METRIC_NAMES.pending}{kind="webhook"} 3`
+    );
     expect(text).toContain(`${DELIVERY_METRIC_NAMES.pending}{kind="ssf"} 0`);
-    expect(text).toContain(`${DELIVERY_METRIC_NAMES.pending}{kind="retired"} 1`);
+    expect(text).toContain(
+      `${DELIVERY_METRIC_NAMES.pending}{kind="retired"} 1`
+    );
     expect(text).toContain(`${DELIVERY_METRIC_NAMES.lag} 12.5`);
-    expect(text).toContain(`${DELIVERY_METRIC_NAMES.attempts}{kind="webhook",result="retry"} 2`);
-    expect(text).toContain(`${DELIVERY_METRIC_NAMES.attempts}{kind="webhook",result="failed"} 1`);
-    expect(text).toContain(`${DELIVERY_METRIC_NAMES.attempts}{kind="ssf",result="delivered"} 1`);
+    expect(text).toContain(
+      `${DELIVERY_METRIC_NAMES.attempts}{kind="webhook",result="retry"} 2`
+    );
+    expect(text).toContain(
+      `${DELIVERY_METRIC_NAMES.attempts}{kind="webhook",result="failed"} 1`
+    );
+    expect(text).toContain(
+      `${DELIVERY_METRIC_NAMES.attempts}{kind="ssf",result="delivered"} 1`
+    );
   });
 
   it('reports NaN when the queue cannot be read, and says so', async () => {
@@ -249,7 +320,9 @@ describe('registerDeliveryMetrics', () => {
       },
     });
     const text = await registry.metrics();
-    expect(text).toContain(`${DELIVERY_METRIC_NAMES.pending}{kind="webhook"} Nan`);
+    expect(text).toContain(
+      `${DELIVERY_METRIC_NAMES.pending}{kind="webhook"} Nan`
+    );
     expect(text).toContain(`${DELIVERY_METRIC_NAMES.lag} Nan`);
     expect(warn).toHaveBeenCalledTimes(2);
   });
@@ -258,7 +331,10 @@ describe('registerDeliveryMetrics', () => {
     const registry = new Registry();
     const role: { held?: { count: number; oldestSeconds: number } } = {};
     registerDeliveryMetrics(registry, {
-      store: { pendingByKind: async () => ({}), deliveryLagSeconds: async () => 0 },
+      store: {
+        pendingByKind: async () => ({}),
+        deliveryLagSeconds: async () => 0,
+      },
       kinds: ['ssf'],
       now: () => 1_000,
       warn: vi.fn(),

@@ -1,4 +1,7 @@
-import { IMPORTED_PROFILE_SOURCE, PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
+import {
+  IMPORTED_PROFILE_SOURCE,
+  PROFILE_SOURCES,
+} from '@qauth-labs/shared-user-profile';
 
 import { SELF_REPORTED_SOURCE } from '../providers/password.provider';
 
@@ -65,8 +68,9 @@ export interface TrustRankedAttribute {
  * rows that rank with `oidc_*`. Written by the server's code only, never by a
  * plugin, and only under the plugin's own `type` as the source.
  */
-export const UPSTREAM_PRESET_PROVENANCE: Readonly<{ builtFrom: 'upstream-oidc-preset' }> =
-  Object.freeze({ builtFrom: 'upstream-oidc-preset' });
+export const UPSTREAM_PRESET_PROVENANCE: Readonly<{
+  builtFrom: 'upstream-oidc-preset';
+}> = Object.freeze({ builtFrom: 'upstream-oidc-preset' });
 
 /**
  * What the host adds to the `user_attributes.provenance` of an upstream
@@ -74,9 +78,10 @@ export const UPSTREAM_PRESET_PROVENANCE: Readonly<{ builtFrom: 'upstream-oidc-pr
  * the value then rests on that code, and no more on the provider. A later
  * write of the value replaces the row's provenance, and the mark with it.
  */
-export const ADDRESS_PROVED_PROVENANCE: Readonly<{ addressProved: true }> = Object.freeze({
-  addressProved: true,
-});
+export const ADDRESS_PROVED_PROVENANCE: Readonly<{ addressProved: true }> =
+  Object.freeze({
+    addressProved: true,
+  });
 
 /** Whether `provenance` carries {@link ADDRESS_PROVED_PROVENANCE}. */
 export function isAddressProvedProvenance(provenance: unknown): boolean {
@@ -94,7 +99,8 @@ export function isUpstreamPresetProvenance(provenance: unknown): boolean {
     typeof provenance === 'object' &&
     provenance !== null &&
     !Array.isArray(provenance) &&
-    (provenance as Record<string, unknown>)['builtFrom'] === UPSTREAM_PRESET_PROVENANCE.builtFrom
+    (provenance as Record<string, unknown>)['builtFrom'] ===
+      UPSTREAM_PRESET_PROVENANCE.builtFrom
   );
 }
 
@@ -104,7 +110,10 @@ export function isUpstreamPresetProvenance(provenance: unknown): boolean {
  * `self_reported`, `admin_reported` and `imported` (1) > unknown (0, eligible — see
  * module JSDoc). A provenance never changes the rank of QAuth's own sources.
  */
-export function rankAttributeSource(source: string, provenance?: unknown): number {
+export function rankAttributeSource(
+  source: string,
+  provenance?: unknown
+): number {
   if (source === 'wallet') return 3;
   if (source.startsWith('oidc_')) return 2;
   if (
@@ -132,12 +141,15 @@ export function selectTrustedAttribute<T extends TrustRankedAttribute>(
   rows: readonly T[],
   now: number
 ): T | undefined {
-  const eligible = rows.filter((row) => row.expiresAt == null || row.expiresAt > now);
+  const eligible = rows.filter(
+    (row) => row.expiresAt == null || row.expiresAt > now
+  );
   if (eligible.length === 0) return undefined;
 
   return [...eligible].sort((a, b) => {
     const byRank =
-      rankAttributeSource(b.source, b.provenance) - rankAttributeSource(a.source, a.provenance);
+      rankAttributeSource(b.source, b.provenance) -
+      rankAttributeSource(a.source, a.provenance);
     if (byRank !== 0) return byRank;
     return a.source < b.source ? -1 : a.source > b.source ? 1 : 0;
   })[0];

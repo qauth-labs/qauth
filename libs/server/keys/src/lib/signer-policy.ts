@@ -24,7 +24,13 @@ import { JWS_TYPS, type JwsTyp } from './signer-typ';
  * The names follow the deployment roles of `SERVICE_ROLES` (#495); `signer`
  * itself never calls the signer.
  */
-export const SIGNER_CALLERS = Object.freeze(['local', 'web', 'api', 'delivery', 'admin'] as const);
+export const SIGNER_CALLERS = Object.freeze([
+  'local',
+  'web',
+  'api',
+  'delivery',
+  'admin',
+] as const);
 
 /** A role that calls the signer. See {@link SIGNER_CALLERS}. */
 export type SignerCaller = (typeof SIGNER_CALLERS)[number];
@@ -65,7 +71,11 @@ export interface SignerGrant {
 }
 
 /** Public keys only: what every role may read. */
-const PUBLIC_READS = { getVerificationKeys: true, getJwks: true, getUpstreamJwks: true } as const;
+const PUBLIC_READS = {
+  getVerificationKeys: true,
+  getJwks: true,
+  getUpstreamJwks: true,
+} as const;
 
 /**
  * The `context` prefix of a secret a delivery destination stores, such as an
@@ -93,7 +103,8 @@ export const REALM_MAIL_SECRET_CONTEXT_PREFIX = 'realm_secrets:mail.';
  * exchange, as it already signs that provider's client assertions (#547).
  * `@qauth-labs/server-upstream-oidc` builds its contexts from this constant.
  */
-export const UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX = 'upstream-oidc:client-secret:';
+export const UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX =
+  'upstream-oidc:client-secret:';
 
 /**
  * The `context` prefix of an AuthMethod plugin's secret config member
@@ -231,72 +242,75 @@ const NOTHING_ELSE = {
  * transport secret, an upstream provider's client secret, an AuthMethod
  * plugin's secret member and an account's TOTP secret.
  */
-export const SIGN_IN_SECRET_CONTEXT_PREFIXES: readonly string[] = Object.freeze([
-  REALM_MAIL_SECRET_CONTEXT_PREFIX,
-  UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
-  AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX,
-  TOTP_SECRET_CONTEXT_PREFIX,
-]);
+export const SIGN_IN_SECRET_CONTEXT_PREFIXES: readonly string[] = Object.freeze(
+  [
+    REALM_MAIL_SECRET_CONTEXT_PREFIX,
+    UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
+    AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX,
+    TOTP_SECRET_CONTEXT_PREFIX,
+  ]
+);
 
-export const SIGNER_POLICY: Readonly<Record<SignerCaller, SignerGrant>> = freezePolicy({
-  local: {
-    signJws: JWS_TYPS,
-    signHybrid: true,
-    signWebhook: true,
-    signClientAssertion: true,
-    signRequestObject: true,
-    getCookieSecrets: true,
-    getCookieDerivedKey: true,
-    verifyCookieMac: true,
-    encrypt: true,
-    decrypt: true,
-    ...PUBLIC_READS,
-  },
-  web: {
-    ...NOTHING_ELSE,
-    signClientAssertion: true,
-    signRequestObject: true,
-    getCookieSecrets: true,
-    getCookieDerivedKey: true,
-    encrypt: [OID4VP_RESPONSE_KEY_CONTEXT_PREFIX, TOTP_SECRET_CONTEXT_PREFIX],
-    decrypt: [...SIGN_IN_SECRET_CONTEXT_PREFIXES],
-    ...PUBLIC_READS,
-  },
-  api: {
-    ...NOTHING_ELSE,
-    signJws: ['at+jwt', 'JWT', 'oauth-id-jag+jwt'],
-    signHybrid: true,
-    signClientAssertion: true,
-    getCookieDerivedKey: true,
-    verifyCookieMac: true,
-    encrypt: true,
-    decrypt: [
-      REALM_MAIL_SECRET_CONTEXT_PREFIX,
-      UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
-      AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX,
-      OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
-      TOTP_SECRET_CONTEXT_PREFIX,
-    ],
-    ...PUBLIC_READS,
-  },
-  delivery: {
-    ...NOTHING_ELSE,
-    signJws: ['secevent+jwt', 'logout+jwt'],
-    // The same two types as hybrid tokens (ADR-022 §5, #1235).
-    signHybrid: true,
-    signWebhook: true,
-    decrypt: [DELIVERY_SECRET_CONTEXT_PREFIX],
-    ...PUBLIC_READS,
-  },
-  admin: {
-    ...NOTHING_ELSE,
-    signJws: ['at+jwt'],
-    signHybrid: true,
-    encrypt: [ADMIN_SEALED_VALUE_CONTEXT_PREFIX],
-    decrypt: [ADMIN_SEALED_VALUE_CONTEXT_PREFIX],
-    ...PUBLIC_READS,
-  },
-});
+export const SIGNER_POLICY: Readonly<Record<SignerCaller, SignerGrant>> =
+  freezePolicy({
+    local: {
+      signJws: JWS_TYPS,
+      signHybrid: true,
+      signWebhook: true,
+      signClientAssertion: true,
+      signRequestObject: true,
+      getCookieSecrets: true,
+      getCookieDerivedKey: true,
+      verifyCookieMac: true,
+      encrypt: true,
+      decrypt: true,
+      ...PUBLIC_READS,
+    },
+    web: {
+      ...NOTHING_ELSE,
+      signClientAssertion: true,
+      signRequestObject: true,
+      getCookieSecrets: true,
+      getCookieDerivedKey: true,
+      encrypt: [OID4VP_RESPONSE_KEY_CONTEXT_PREFIX, TOTP_SECRET_CONTEXT_PREFIX],
+      decrypt: [...SIGN_IN_SECRET_CONTEXT_PREFIXES],
+      ...PUBLIC_READS,
+    },
+    api: {
+      ...NOTHING_ELSE,
+      signJws: ['at+jwt', 'JWT', 'oauth-id-jag+jwt'],
+      signHybrid: true,
+      signClientAssertion: true,
+      getCookieDerivedKey: true,
+      verifyCookieMac: true,
+      encrypt: true,
+      decrypt: [
+        REALM_MAIL_SECRET_CONTEXT_PREFIX,
+        UPSTREAM_CLIENT_SECRET_CONTEXT_PREFIX,
+        AUTH_METHOD_PLUGIN_SECRET_CONTEXT_PREFIX,
+        OID4VP_RESPONSE_KEY_CONTEXT_PREFIX,
+        TOTP_SECRET_CONTEXT_PREFIX,
+      ],
+      ...PUBLIC_READS,
+    },
+    delivery: {
+      ...NOTHING_ELSE,
+      signJws: ['secevent+jwt', 'logout+jwt'],
+      // The same two types as hybrid tokens (ADR-022 §5, #1235).
+      signHybrid: true,
+      signWebhook: true,
+      decrypt: [DELIVERY_SECRET_CONTEXT_PREFIX],
+      ...PUBLIC_READS,
+    },
+    admin: {
+      ...NOTHING_ELSE,
+      signJws: ['at+jwt'],
+      signHybrid: true,
+      encrypt: [ADMIN_SEALED_VALUE_CONTEXT_PREFIX],
+      decrypt: [ADMIN_SEALED_VALUE_CONTEXT_PREFIX],
+      ...PUBLIC_READS,
+    },
+  });
 
 function freezePolicy(
   policy: Record<SignerCaller, SignerGrant>
@@ -312,7 +326,10 @@ function freezePolicy(
 
 /** Whether `value` is a role in {@link SIGNER_CALLERS}. */
 export function isSignerCaller(value: unknown): value is SignerCaller {
-  return typeof value === 'string' && (SIGNER_CALLERS as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (SIGNER_CALLERS as readonly string[]).includes(value)
+  );
 }
 
 /**
@@ -323,7 +340,10 @@ export function isSignerCaller(value: unknown): value is SignerCaller {
  * any of its claims are parsed; {@link isSignerCallAllowed} then decides the
  * call itself. An unknown role or operation has no grant.
  */
-export function hasSignerGrant(caller: unknown, operation: SignerOperation): boolean {
+export function hasSignerGrant(
+  caller: unknown,
+  operation: SignerOperation
+): boolean {
   if (!isSignerCaller(caller)) return false;
   const grant: SignerGrant = SIGNER_POLICY[caller];
   if (!Object.hasOwn(grant, operation)) return false;
@@ -350,7 +370,10 @@ export function isSignerCallAllowed(
   const grant: SignerGrant = SIGNER_POLICY[caller];
   if (!Object.hasOwn(grant, operation)) return false;
   if (operation === 'signJws') {
-    return detail !== undefined && (grant.signJws as readonly string[]).includes(detail);
+    return (
+      detail !== undefined &&
+      (grant.signJws as readonly string[]).includes(detail)
+    );
   }
   if (operation === 'encrypt' || operation === 'decrypt') {
     const allowed = grant[operation];
@@ -358,7 +381,9 @@ export function isSignerCallAllowed(
     const context = detail;
     return (
       context !== undefined &&
-      (allowed as readonly string[]).some((prefix) => context.startsWith(prefix))
+      (allowed as readonly string[]).some((prefix) =>
+        context.startsWith(prefix)
+      )
     );
   }
   return grant[operation] === true;

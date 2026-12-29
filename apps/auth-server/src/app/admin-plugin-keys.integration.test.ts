@@ -6,9 +6,20 @@ import {
   verify,
 } from 'node:crypto';
 
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -68,7 +79,9 @@ const TEAM_ID = 'TEAM123456';
 
 /** A private key as Apple issues one: P-256, PKCS#8 PEM. */
 function ecKey(): { pem: string; publicKey: KeyObject } {
-  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const { privateKey } = generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+  });
   const pem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
   return { pem, publicKey: createPublicKey(createPrivateKey(pem)) };
 }
@@ -88,14 +101,12 @@ function readAssertion(jws: string, publicKey: KeyObject) {
   assert.isDefined(payload);
   assert.isDefined(signature);
   return {
-    header: JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >,
-    payload: JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<
-      string,
-      unknown
-    >,
+    header: JSON.parse(
+      Buffer.from(header, 'base64url').toString('utf8')
+    ) as Record<string, unknown>,
+    payload: JSON.parse(
+      Buffer.from(payload, 'base64url').toString('utf8')
+    ) as Record<string, unknown>,
     verifiedBy: (key: KeyObject) =>
       verify(
         'sha256',
@@ -166,7 +177,8 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     }
     await resetE2eState(booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -205,7 +217,10 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
   ) {
     const operator = await operatorRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: operator.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -239,7 +254,9 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -281,7 +298,11 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -301,26 +322,52 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     approvalId: string;
     filed: LightMyRequestResponse;
   }> {
-    const { approvalId, filed } = await fileAndApprove(realmId, requester, operation, body);
-    const response = await send('POST', pluginPath(realmId, suffix), requester.token, body, {
-      'qauth-approval': approvalId,
-      ...(operation === 'plugins.update' || operation === 'plugins.enable'
-        ? { 'if-match': `"${String((body as { version: number }).version)}"` }
-        : {}),
-    });
+    const { approvalId, filed } = await fileAndApprove(
+      realmId,
+      requester,
+      operation,
+      body
+    );
+    const response = await send(
+      'POST',
+      pluginPath(realmId, suffix),
+      requester.token,
+      body,
+      {
+        'qauth-approval': approvalId,
+        ...(operation === 'plugins.update' || operation === 'plugins.enable'
+          ? { 'if-match': `"${String((body as { version: number }).version)}"` }
+          : {}),
+      }
+    );
     return { response, approvalId, filed };
   }
 
   /** Configure the preset as an Apple-like client and enable it in the realm. */
-  async function configured(realmId: string, requester: Requester): Promise<void> {
-    const configure = await sendApproved(realmId, requester, 'plugins.update', '/config', {
-      version: 0,
-      config: { servicesId: SERVICES_ID, teamId: TEAM_ID },
-    });
+  async function configured(
+    realmId: string,
+    requester: Requester
+  ): Promise<void> {
+    const configure = await sendApproved(
+      realmId,
+      requester,
+      'plugins.update',
+      '/config',
+      {
+        version: 0,
+        config: { servicesId: SERVICES_ID, teamId: TEAM_ID },
+      }
+    );
     expect(configure.response.statusCode, configure.response.body).toBe(200);
-    const enable = await sendApproved(realmId, requester, 'plugins.enable', '/enable', {
-      version: 1,
-    });
+    const enable = await sendApproved(
+      realmId,
+      requester,
+      'plugins.enable',
+      '/enable',
+      {
+        version: 1,
+      }
+    );
     expect(enable.response.statusCode, enable.response.body).toBe(200);
   }
 
@@ -330,20 +377,39 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     token: string,
     pem: string
   ): Promise<LightMyRequestResponse> {
-    return send('POST', `/admin/v1-rc.0/realms/${realmId}/secrets/seal`, token, {
-      operation: 'plugins.keys.import',
-      member: '/privateKey',
-      params: { plugin: PLUGIN },
-      value: pem,
-    });
+    return send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realmId}/secrets/seal`,
+      token,
+      {
+        operation: 'plugins.keys.import',
+        member: '/privateKey',
+        params: { plugin: PLUGIN },
+        value: pem,
+      }
+    );
   }
 
   /** Import `pem` under `kid`, sealed and approved. */
-  async function importKey(realmId: string, requester: Requester, kid: string, pem: string) {
+  async function importKey(
+    realmId: string,
+    requester: Requester,
+    kid: string,
+    pem: string
+  ) {
     const sealed = await seal(realmId, requester.token, pem);
     expect(sealed.statusCode, sealed.body).toBe(200);
-    const body = { kid, privateKey: { sealed: sealed.json<{ sealed: string }>().sealed } };
-    const approved = await sendApproved(realmId, requester, 'plugins.keys.import', '/keys', body);
+    const body = {
+      kid,
+      privateKey: { sealed: sealed.json<{ sealed: string }>().sealed },
+    };
+    const approved = await sendApproved(
+      realmId,
+      requester,
+      'plugins.keys.import',
+      '/keys',
+      body
+    );
     return { ...approved, sealed, body };
   }
 
@@ -354,12 +420,19 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
       providerId: SIGNED_SECRET_PRESET_TYPE,
       audience: SIGNED_SECRET_PRESET_ISSUER,
       algorithm: 'ES256',
-      claims: { exp: Math.floor(Date.now() / 1000) + 300, jti: `jti-${Date.now()}` },
+      claims: {
+        exp: Math.floor(Date.now() / 1000) + 300,
+        jti: `jti-${Date.now()}`,
+      },
     });
   }
 
   async function assertionKeys(realmId: string) {
-    const { rows } = await app().dbPool.query<{ kid: string; status: string; algorithm: string }>(
+    const { rows } = await app().dbPool.query<{
+      kid: string;
+      status: string;
+      algorithm: string;
+    }>(
       `SELECT kid, status, algorithm FROM realm_keys
         WHERE realm_id = $1 AND purpose = 'upstream_client_assertion' AND scope_id = $2
         ORDER BY created_at, kid`,
@@ -377,7 +450,9 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     const requester = await adminOf(realm.id);
     await configured(realm.id, requester);
     // The client record the signer reads, stored beside the configuration.
-    expect(await app().repositories.realmAuthMethodPlugins.find(realm.id, PLUGIN)).toMatchObject({
+    expect(
+      await app().repositories.realmAuthMethodPlugins.find(realm.id, PLUGIN)
+    ).toMatchObject({
       enabled: true,
       assertionClientId: SERVICES_ID,
       assertionIssuer: TEAM_ID,
@@ -385,7 +460,12 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     });
 
     const key = ecKey();
-    const imported = await importKey(realm.id, requester, 'APPLEKEY01', key.pem);
+    const imported = await importKey(
+      realm.id,
+      requester,
+      'APPLEKEY01',
+      key.pem
+    );
     expect(imported.response.statusCode, imported.response.body).toBe(200);
     expect(imported.response.json()).toEqual({
       kid: 'APPLEKEY01',
@@ -396,7 +476,10 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
       { kid: 'APPLEKEY01', status: 'active', algorithm: 'ES256' },
     ]);
 
-    const assertion = readAssertion(await signAssertion(realm.id), key.publicKey);
+    const assertion = readAssertion(
+      await signAssertion(realm.id),
+      key.publicKey
+    );
     expect(assertion.verified).toBe(true);
     expect(assertion.header).toMatchObject({ alg: 'ES256', kid: 'APPLEKEY01' });
     expect(assertion.payload).toMatchObject({
@@ -444,7 +527,8 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
       ...approvals.map((row) => row.text),
       ...logLines,
     ].join('\n');
-    for (const fragment of pemBody(key.pem)) expect(seen).not.toContain(fragment);
+    for (const fragment of pemBody(key.pem))
+      expect(seen).not.toContain(fragment);
     expect(seen).not.toContain('PRIVATE KEY');
   });
 
@@ -464,11 +548,19 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     });
 
     const key = ecKey();
-    const imported = await importKey(realm.id, requester, 'APPLEKEY01', key.pem);
+    const imported = await importKey(
+      realm.id,
+      requester,
+      'APPLEKEY01',
+      key.pem
+    );
     expect(imported.response.statusCode, imported.response.body).toBe(200);
     expect(imported.response.json()).toMatchObject({ status: 'active' });
 
-    const assertion = readAssertion(await signAssertion(realm.id), key.publicKey);
+    const assertion = readAssertion(
+      await signAssertion(realm.id),
+      key.publicKey
+    );
     expect(assertion.verified).toBe(true);
     expect(assertion.header).toMatchObject({ alg: 'ES256', kid: 'APPLEKEY01' });
     // Inside the signer's refresh interval: the import, not a refresh, made it sign.
@@ -480,10 +572,19 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
   it('refuses the import without an approval, for the write scope and for a key of another algorithm', async () => {
     const realm = await ownRealm('keys-refused');
     const requester = await adminOf(realm.id);
-    const editor = await adminOf(realm.id, 'editor', 'qauth:admin:read qauth:admin:write');
+    const editor = await adminOf(
+      realm.id,
+      'editor',
+      'qauth:admin:read qauth:admin:write'
+    );
 
     // Before the plugin is configured, there is no algorithm to import for.
-    const early = await importKey(realm.id, requester, 'APPLEKEY01', ecKey().pem);
+    const early = await importKey(
+      realm.id,
+      requester,
+      'APPLEKEY01',
+      ecKey().pem
+    );
     expect(early.response.statusCode, early.response.body).toBe(409);
     await configured(realm.id, requester);
 
@@ -496,26 +597,40 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     };
 
     // The write scope reaches no security operation.
-    const byEditor = await send('POST', pluginPath(realm.id, '/keys'), editor.token, body);
+    const byEditor = await send(
+      'POST',
+      pluginPath(realm.id, '/keys'),
+      editor.token,
+      body
+    );
     expect(byEditor.statusCode, byEditor.body).toBe(403);
     expect(byEditor.json()).toMatchObject({ code: 'forbidden' });
 
     // Without an approval (the step-up) the operation does not run.
-    const unapproved = await send('POST', pluginPath(realm.id, '/keys'), requester.token, body);
+    const unapproved = await send(
+      'POST',
+      pluginPath(realm.id, '/keys'),
+      requester.token,
+      body
+    );
     expect(unapproved.statusCode, unapproved.body).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
 
     // A key of another algorithm than the configuration's ES256.
-    const { privateKey: rsa } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const { privateKey: rsa } = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+    });
     const rsaPem = rsa.export({ format: 'pem', type: 'pkcs8' }).toString();
     const wrong = await importKey(realm.id, requester, 'APPLEKEY02', rsaPem);
     expect(wrong.response.statusCode, wrong.response.body).toBe(400);
     expect(wrong.response.json()).toMatchObject({ code: 'bad_request' });
-    for (const fragment of pemBody(rsaPem)) expect(wrong.response.body).not.toContain(fragment);
+    for (const fragment of pemBody(rsaPem))
+      expect(wrong.response.body).not.toContain(fragment);
 
     expect(await assertionKeys(realm.id)).toEqual([]);
     for (const response of [byEditor, unapproved]) {
-      for (const fragment of pemBody(key.pem)) expect(response.body).not.toContain(fragment);
+      for (const fragment of pemBody(key.pem))
+        expect(response.body).not.toContain(fragment);
     }
   });
 
@@ -534,9 +649,18 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     expect(one.response.json()).toMatchObject({ status: 'active' });
     const two = await importKey(realm.id, requester, 'APPLEKEY02', second.pem);
     expect(two.response.statusCode, two.response.body).toBe(200);
-    expect(two.response.json()).toEqual({ kid: 'APPLEKEY02', algorithm: 'ES256', status: 'next' });
+    expect(two.response.json()).toEqual({
+      kid: 'APPLEKEY02',
+      algorithm: 'ES256',
+      status: 'next',
+    });
     // A third waits for nothing: one next key at a time.
-    const three = await importKey(realm.id, requester, 'APPLEKEY03', ecKey().pem);
+    const three = await importKey(
+      realm.id,
+      requester,
+      'APPLEKEY03',
+      ecKey().pem
+    );
     expect(three.response.statusCode, three.response.body).toBe(409);
     expect(await assertionKeys(realm.id)).toEqual([
       { kid: 'APPLEKEY01', status: 'active', algorithm: 'ES256' },
@@ -548,7 +672,10 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     // switch, which it would trust for a minute but for the switch: the
     // refresh interval runs from this read.
     const started = Date.now();
-    const before = readAssertion(await signAssertion(realm.id), first.publicKey);
+    const before = readAssertion(
+      await signAssertion(realm.id),
+      first.publicKey
+    );
     expect(before.verified).toBe(true);
     expect(before.header).toMatchObject({ kid: 'APPLEKEY01' });
 
@@ -581,7 +708,10 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
       { kid: 'APPLEKEY02', status: 'active', algorithm: 'ES256' },
     ]);
 
-    const assertion = readAssertion(await signAssertion(realm.id), second.publicKey);
+    const assertion = readAssertion(
+      await signAssertion(realm.id),
+      second.publicKey
+    );
     expect(assertion.verified).toBe(true);
     expect(assertion.header).toMatchObject({ kid: 'APPLEKEY02' });
     expect(assertion.verifiedBy(first.publicKey)).toBe(false);

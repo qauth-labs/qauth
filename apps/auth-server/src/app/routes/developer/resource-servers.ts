@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { ForbiddenError, NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  ForbiddenError,
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import {
   PROTECTED_RESOURCE_LIMITS,
   PROTECTED_RESOURCE_STATUSES,
@@ -79,19 +83,25 @@ const resourceServerParamsSchema = z.object({ resourceServerId: z.uuid() });
 /** One scope of a resource server, as the developer API shows it. */
 const developerResourceServerScopeSchema = z
   .object({
-    scope: z.string().meta({ description: 'The scope value a client asks for.' }),
+    scope: z
+      .string()
+      .meta({ description: 'The scope value a client asks for.' }),
     text: z.record(z.string(), z.string()).meta({
       description:
         'The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them.',
     }),
-    sensitive: z.boolean().meta({ description: 'Whether the consent step marks it sensitive.' }),
+    sensitive: z
+      .boolean()
+      .meta({ description: 'Whether the consent step marks it sensitive.' }),
   })
   .meta({ id: 'DeveloperResourceServerScope' });
 
 /** The resource server representation. */
 export const developerResourceServerSchema = z
   .object({
-    id: z.uuid().meta({ description: 'The id the developer API names the resource server by.' }),
+    id: z.uuid().meta({
+      description: 'The id the developer API names the resource server by.',
+    }),
     resource: z.string().meta({
       description:
         'The resource indicator (RFC 8707): the URL clients name as `resource`, and the `aud` of the tokens issued for it. It never changes.',
@@ -119,12 +129,17 @@ type DeveloperResourceServer = z.infer<typeof developerResourceServerSchema>;
 /** The body of a registration. */
 const createRequestSchema = z
   .strictObject({
-    resource: z.string().min(1).max(PROTECTED_RESOURCE_LIMITS.resourceMaxLength).meta({
-      description:
-        'The resource indicator: an https URL with no fragment, unique in the realm; in a development realm, an http URL of a loopback host (localhost, 127.0.0.1, ::1) too.',
-    }),
+    resource: z
+      .string()
+      .min(1)
+      .max(PROTECTED_RESOURCE_LIMITS.resourceMaxLength)
+      .meta({
+        description:
+          'The resource indicator: an https URL with no fragment, unique in the realm; in a development realm, an http URL of a loopback host (localhost, 127.0.0.1, ::1) too.',
+      }),
     name: protectedResourceNameSchema.meta({
-      description: 'The name the developer portal shows, at most 200 characters.',
+      description:
+        'The name the developer portal shows, at most 200 characters.',
     }),
     scopes: protectedResourceScopesSchema.meta({
       description:
@@ -158,16 +173,24 @@ function normalisedScopes(
 
 /** One `protected_resources` row, as the repository returns it. */
 type ResourceServerRow = NonNullable<
-  Awaited<ReturnType<FastifyInstance['repositories']['protectedResources']['findById']>>
+  Awaited<
+    ReturnType<
+      FastifyInstance['repositories']['protectedResources']['findById']
+    >
+  >
 >;
 
 /** A stored status: one the column takes, and `disabled` for anything else. */
 function statusOf(value: unknown): DeveloperResourceServer['status'] {
-  return PROTECTED_RESOURCE_STATUSES.find((status) => status === value) ?? 'disabled';
+  return (
+    PROTECTED_RESOURCE_STATUSES.find((status) => status === value) ?? 'disabled'
+  );
 }
 
 /** The representation of a stored resource server: plain copies, never the row's own objects. */
-export function toDeveloperResourceServer(row: ResourceServerRow): DeveloperResourceServer {
+export function toDeveloperResourceServer(
+  row: ResourceServerRow
+): DeveloperResourceServer {
   return {
     id: row.id,
     resource: row.resource,
@@ -180,7 +203,9 @@ export function toDeveloperResourceServer(row: ResourceServerRow): DeveloperReso
 }
 
 /** The resource server's `ETag`: the strong tag of its representation. */
-export function developerResourceServerEntityTag(server: DeveloperResourceServer): string {
+export function developerResourceServerEntityTag(
+  server: DeveloperResourceServer
+): string {
   return entityTagOf(server);
 }
 
@@ -206,7 +231,9 @@ async function currentRealm(
   return (await fastify.repositories.realms.findById(realm.id, tx)) ?? realm;
 }
 
-export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance): void {
+export function registerDeveloperResourceServerRoutes(
+  fastify: FastifyInstance
+): void {
   const readResourceServers = familyOperation(
     'developer',
     { operationClass: 'read', permission: 'resourceServers.read' },
@@ -247,11 +274,18 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
           list: RESOURCE_SERVER_LIST,
           limit: request.query.limit,
           cursor: request.query.cursor,
-          position: (row: ResourceServerRow) => ({ at: row.createdAt, id: row.id }),
+          position: (row: ResourceServerRow) => ({
+            at: row.createdAt,
+            id: row.id,
+          }),
           item: toDeveloperResourceServer,
         },
         (keyset) =>
-          fastify.repositories.protectedResources.pageByOwner(realmId, developerId, keyset)
+          fastify.repositories.protectedResources.pageByOwner(
+            realmId,
+            developerId,
+            keyset
+          )
       );
       reply.header('Cache-Control', 'no-store');
       return reply.send(page);
@@ -284,21 +318,30 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
         assertDeveloperResourceIndicator(current, resource);
         const normalised = normalisedScopes(scopes);
         assertApprovable({ resource, name, scopes: normalised });
-        const owned = await fastify.repositories.protectedResources.countByOwner(
-          realm.id,
-          developerId,
-          tx
-        );
+        const owned =
+          await fastify.repositories.protectedResources.countByOwner(
+            realm.id,
+            developerId,
+            tx
+          );
         if (owned >= MAX_RESOURCE_SERVERS_PER_DEVELOPER) {
           throw new ForbiddenError(
             `Resource server limit reached: a developer registers at most ${MAX_RESOURCE_SERVERS_PER_DEVELOPER} resource servers`
           );
         }
-        const status = statusOfNewRegistration(resourceServerApprovalRequired(fastify, current));
+        const status = statusOfNewRegistration(
+          resourceServerApprovalRequired(fastify, current)
+        );
         if (status === 'pending') {
           await assertPendingRoom(fastify.repositories, realm.id, tx);
         }
-        await assertIndicatorUnused(fastify.repositories, realm.id, developerId, resource, tx);
+        await assertIndicatorUnused(
+          fastify.repositories,
+          realm.id,
+          developerId,
+          resource,
+          tx
+        );
         await assertScopesUnused(
           fastify.repositories,
           realm.id,
@@ -328,7 +371,10 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
       reply
         .header('Cache-Control', 'no-store')
         .header('ETag', developerResourceServerEntityTag(representation))
-        .header('Location', `${API_FAMILY_PREFIXES.developer}/resource-servers/${row.id}`);
+        .header(
+          'Location',
+          `${API_FAMILY_PREFIXES.developer}/resource-servers/${row.id}`
+        );
       return reply.code(201).send(representation);
     }
   );
@@ -359,7 +405,8 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
         developerId,
         resourceServerId
       );
-      if (row === undefined) throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
+      if (row === undefined)
+        throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
       const representation = toDeveloperResourceServer(row);
       reply
         .header('Cache-Control', 'no-store')
@@ -372,7 +419,11 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
     '/resource-servers/:resourceServerId',
     {
       // The token first, then the media type and `If-Match`, as a client's.
-      preValidation: [writeResourceServers.guard, requireMergePatch, requireIfMatch],
+      preValidation: [
+        writeResourceServers.guard,
+        requireMergePatch,
+        requireIfMatch,
+      ],
       schema: {
         operationId: 'developer.resourceServers.update',
         description:
@@ -398,13 +449,14 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
       // Read, compare and write under the row's lock, so no other change
       // lands between the version `If-Match` names and this write.
       const row = await fastify.db.transaction(async (tx) => {
-        const existing = await fastify.repositories.protectedResources.findOwned(
-          realm.id,
-          developerId,
-          resourceServerId,
-          tx,
-          { forUpdate: true }
-        );
+        const existing =
+          await fastify.repositories.protectedResources.findOwned(
+            realm.id,
+            developerId,
+            resourceServerId,
+            tx,
+            { forUpdate: true }
+          );
         if (existing === undefined) {
           throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
         }
@@ -419,8 +471,12 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
         }
         if (current.status === 'disabled') throw disabledByAdmin();
         const name = patch.name ?? existing.name;
-        const scopes = patch.scopes === undefined ? current.scopes : normalisedScopes(patch.scopes);
-        if (name === existing.name && isDeepStrictEqual(scopes, current.scopes)) return existing;
+        const scopes =
+          patch.scopes === undefined
+            ? current.scopes
+            : normalisedScopes(patch.scopes);
+        if (name === existing.name && isDeepStrictEqual(scopes, current.scopes))
+          return existing;
         assertApprovable({ resource: existing.resource, name, scopes });
         const before = new Set(current.scopes.map((entry) => entry.scope));
         await assertScopesUnused(
@@ -428,13 +484,20 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
           realm.id,
           developerId,
           scopes,
-          new Set(scopes.map((entry) => entry.scope).filter((scope) => !before.has(scope))),
+          new Set(
+            scopes
+              .map((entry) => entry.scope)
+              .filter((scope) => !before.has(scope))
+          ),
           tx
         );
         const status = statusAfterDeveloperChange(
           current.status,
           { before: current.scopes, after: scopes },
-          resourceServerApprovalRequired(fastify, await currentRealm(fastify, realm, tx))
+          resourceServerApprovalRequired(
+            fastify,
+            await currentRealm(fastify, realm, tx)
+          )
         );
         const updated = await fastify.repositories.protectedResources.update(
           realm.id,
@@ -484,13 +547,14 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
       const realmId = requestRealm(request).id;
       const { resourceServerId } = request.params;
       await fastify.db.transaction(async (tx) => {
-        const existing = await fastify.repositories.protectedResources.findOwned(
-          realmId,
-          developerId,
-          resourceServerId,
-          tx,
-          { forUpdate: true }
-        );
+        const existing =
+          await fastify.repositories.protectedResources.findOwned(
+            realmId,
+            developerId,
+            resourceServerId,
+            tx,
+            { forUpdate: true }
+          );
         if (existing === undefined) {
           throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
         }
@@ -501,7 +565,8 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
           existing.version,
           tx
         );
-        if (!removed) throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
+        if (!removed)
+          throw new NotFoundError(RESOURCE_SERVER_ENTITY, resourceServerId);
       });
       reply.code(204);
       return reply.send(null);

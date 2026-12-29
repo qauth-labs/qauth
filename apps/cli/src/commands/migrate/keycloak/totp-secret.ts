@@ -37,14 +37,20 @@ const jsonOf = (text: string | null | undefined): unknown => {
 };
 
 /** The key of `value`: its own text, unless `encoding` says it is base32. */
-function keyOf(value: string, encoding: string | null | undefined): Uint8Array | undefined {
-  if (encoding === null || encoding === undefined) return new TextEncoder().encode(value);
+function keyOf(
+  value: string,
+  encoding: string | null | undefined
+): Uint8Array | undefined {
+  if (encoding === null || encoding === undefined)
+    return new TextEncoder().encode(value);
   if (encoding.toUpperCase() !== 'BASE32') return undefined;
   return base32Decode(value.toUpperCase().replace(/=+$/, ''));
 }
 
 /** The secret of `credential` in base32, or `undefined` when QAuth cannot use it as it is. */
-export function totpSecretOf(credential: KeycloakCredential): string | undefined {
+export function totpSecretOf(
+  credential: KeycloakCredential
+): string | undefined {
   const data = credentialDataModel.safeParse(jsonOf(credential.credentialData));
   const secret = secretDataModel.safeParse(jsonOf(credential.secretData));
   if (!data.success || !secret.success) return undefined;

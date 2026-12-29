@@ -31,10 +31,13 @@ export type StepName = (typeof STEP_NAMES)[number];
  *
  * @experimental
  */
-export const FIRST_PARTY_STEPS: readonly StepName[] = Object.freeze([...STEP_NAMES]);
+export const FIRST_PARTY_STEPS: readonly StepName[] = Object.freeze([
+  ...STEP_NAMES,
+]);
 
 /** The name of `step` on the wire. The version is a release candidate until QAuth 1.0.0 (ADR-018 §5). */
-export const stepUrn = (step: StepName): string => `urn:qauth:ia:${step}:v1-rc.0`;
+export const stepUrn = (step: StepName): string =>
+  `urn:qauth:ia:${step}:v1-rc.0`;
 
 const NAME_OF_URN: ReadonlyMap<string, StepName> = new Map(
   STEP_NAMES.map((name) => [stepUrn(name), name])
@@ -42,7 +45,8 @@ const NAME_OF_URN: ReadonlyMap<string, StepName> = new Map(
 
 /** Whether `value` names a step this SDK knows. */
 export const isStepName = (value: unknown): value is StepName =>
-  typeof value === 'string' && (STEP_NAMES as readonly string[]).includes(value);
+  typeof value === 'string' &&
+  (STEP_NAMES as readonly string[]).includes(value);
 
 /**
  * Asks for the email address.
@@ -101,7 +105,11 @@ export interface NewPasswordStep {
  *
  * @experimental
  */
-export type PasswordRejection = 'too_short' | 'too_long' | 'blocklisted' | 'too_weak';
+export type PasswordRejection =
+  | 'too_short'
+  | 'too_long'
+  | 'blocklisted'
+  | 'too_weak';
 
 /**
  * Starts a password reset: a link beside another step, or the step itself.
@@ -165,7 +173,10 @@ export interface WebauthnCreateStep {
   readonly options: {
     readonly challenge: string;
     readonly rp: { readonly id: string; readonly name: string };
-    readonly pubKeyCredParams: readonly { readonly type: 'public-key'; readonly alg: number }[];
+    readonly pubKeyCredParams: readonly {
+      readonly type: 'public-key';
+      readonly alg: number;
+    }[];
     readonly timeout?: number;
     readonly authenticatorSelection: {
       readonly residentKey: 'required';
@@ -223,7 +234,9 @@ export const WIRE_ERRORS = {
  *
  * @experimental
  */
-export type StepErrorOf<N extends StepName> = (typeof WIRE_ERRORS)[N][number] | 'invalid_format';
+export type StepErrorOf<N extends StepName> =
+  | (typeof WIRE_ERRORS)[N][number]
+  | 'invalid_format';
 
 /**
  * What an app shows next: the step, the steps the person may choose in its
@@ -253,13 +266,21 @@ function text(value: unknown, pattern: RegExp): string {
 }
 
 function integer(value: unknown, min: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < min ||
+    value > max
+  ) {
     throw new Malformed();
   }
   return value;
 }
 
-function oneOf<const T extends string | number | boolean>(value: unknown, values: readonly T[]): T {
+function oneOf<const T extends string | number | boolean>(
+  value: unknown,
+  values: readonly T[]
+): T {
   if (!values.includes(value as T)) throw new Malformed();
   return value as T;
 }
@@ -286,19 +307,30 @@ function readStep(name: StepName, params: Record<string, unknown>): Step {
     case 'email_code':
       return {
         type: name,
-        purpose: oneOf(params['purpose'], ['verify_account', 'recovery', 'confirm_sign_in']),
+        purpose: oneOf(params['purpose'], [
+          'verify_account',
+          'recovery',
+          'confirm_sign_in',
+        ]),
         length: oneOf(params['length'], [6, 8]),
         expiresIn: integer(params['expires_in'], 1, 86_400),
         resendAfter: integer(params['resend_after'], 0, 3600),
       };
     case 'new_password': {
       const { cause, reasons } = params;
-      if (reasons !== undefined && (!Array.isArray(reasons) || reasons.length > 4)) {
+      if (
+        reasons !== undefined &&
+        (!Array.isArray(reasons) || reasons.length > 4)
+      ) {
         throw new Malformed();
       }
       return {
         type: name,
-        purpose: oneOf(params['purpose'], ['register', 'reset', 'update_required']),
+        purpose: oneOf(params['purpose'], [
+          'register',
+          'reset',
+          'update_required',
+        ]),
         minLength: integer(params['min_length'], 1, 256),
         maxLength: integer(params['max_length'], 1, 256),
         ...(cause === undefined
@@ -308,7 +340,12 @@ function readStep(name: StepName, params: Record<string, unknown>): Step {
           ? {}
           : {
               reasons: reasons.map((reason) =>
-                oneOf(reason, ['too_short', 'too_long', 'blocklisted', 'too_weak'])
+                oneOf(reason, [
+                  'too_short',
+                  'too_long',
+                  'blocklisted',
+                  'too_weak',
+                ])
               ),
             }),
       };
@@ -342,7 +379,11 @@ function readStep(name: StepName, params: Record<string, unknown>): Step {
       const rp = objectAt(options['rp']);
       const selection = objectAt(options['authenticatorSelection']);
       const algorithms = options['pubKeyCredParams'];
-      if (!Array.isArray(algorithms) || algorithms.length === 0 || algorithms.length > 8) {
+      if (
+        !Array.isArray(algorithms) ||
+        algorithms.length === 0 ||
+        algorithms.length > 8
+      ) {
         throw new Malformed();
       }
       return {
@@ -358,7 +399,9 @@ function readStep(name: StepName, params: Record<string, unknown>): Step {
           ...readTimeout(options['timeout']),
           authenticatorSelection: {
             residentKey: oneOf(selection['residentKey'], ['required']),
-            userVerification: oneOf(selection['userVerification'], ['required']),
+            userVerification: oneOf(selection['userVerification'], [
+              'required',
+            ]),
           },
           attestation: oneOf(options['attestation'], ['none']),
         },
@@ -398,7 +441,8 @@ export function readStepView(body: OfferedSteps): StepView | undefined {
   try {
     const steps = offered.map((urn: unknown) => {
       const name = typeof urn === 'string' ? NAME_OF_URN.get(urn) : undefined;
-      if (name === undefined || !Object.hasOwn(params, urn as string)) throw new Malformed();
+      if (name === undefined || !Object.hasOwn(params, urn as string))
+        throw new Malformed();
       return readStep(name, objectAt(params[urn as string]));
     });
     const [current, ...alternatives] = steps as [Step, ...Step[]];
@@ -407,7 +451,12 @@ export function readStepView(body: OfferedSteps): StepView | undefined {
       alternatives,
       ...(refused === undefined
         ? {}
-        : { error: oneOf(refused, WIRE_ERRORS[current.type] as readonly string[]) }),
+        : {
+            error: oneOf(
+              refused,
+              WIRE_ERRORS[current.type] as readonly string[]
+            ),
+          }),
     } as StepView;
   } catch (error) {
     if (error instanceof Malformed) return undefined;
@@ -417,7 +466,9 @@ export function readStepView(body: OfferedSteps): StepView | undefined {
 
 /** The step `name` of `view`: its own, or one of its alternatives. */
 export function offeredStep(view: StepView, name: StepName): Step | undefined {
-  return view.type === name ? view : view.alternatives.find((step) => step.type === name);
+  return view.type === name
+    ? view
+    : view.alternatives.find((step) => step.type === name);
 }
 
 /**
@@ -461,7 +512,10 @@ export type StepAnswer =
 export type EncodedAnswer =
   | { readonly fields: Readonly<Record<string, string>> }
   /** The person's input cannot be right as written: show the step again. */
-  | { readonly refused: 'invalid_format'; readonly reasons?: readonly PasswordRejection[] }
+  | {
+      readonly refused: 'invalid_format';
+      readonly reasons?: readonly PasswordRejection[];
+    }
   /** The answer has not its step's shape: the app's mistake. */
   | { readonly refused: 'invalid_answer' };
 
@@ -481,7 +535,9 @@ export function readIdentifierInput(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   // All of it is ASCII, so its length is its bytes.
-  return trimmed.length <= 254 && IDENTIFIER.test(trimmed) ? trimmed : undefined;
+  return trimmed.length <= 254 && IDENTIFIER.test(trimmed)
+    ? trimmed
+    : undefined;
 }
 
 /** The longest password the server reads, in UTF-16 code units. */
@@ -489,7 +545,9 @@ export const MAX_PASSWORD_LENGTH = 256;
 
 /** Whether `value` is a password the server would read: never empty, never longer than it takes. */
 export const isPasswordInput = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= MAX_PASSWORD_LENGTH;
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value.length <= MAX_PASSWORD_LENGTH;
 
 const NOT_AN_ANSWER: EncodedAnswer = { refused: 'invalid_answer' };
 const BAD_FORMAT: EncodedAnswer = { refused: 'invalid_format' };
@@ -503,7 +561,9 @@ function withoutNulls(
   optional: readonly string[]
 ): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(value).filter(([name, member]) => member !== null || !optional.includes(name))
+    Object.entries(value).filter(
+      ([name, member]) => member !== null || !optional.includes(name)
+    )
   );
 }
 
@@ -522,13 +582,17 @@ function webauthnField(
 ): string | undefined {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(typeof response === 'string' ? response : JSON.stringify(response));
+    parsed = JSON.parse(
+      typeof response === 'string' ? response : JSON.stringify(response)
+    );
   } catch {
     return undefined;
   }
   if (!isObject(parsed) || !isObject(parsed['response'])) return undefined;
   const inner = withoutNulls(parsed['response'], ['userHandle', 'transports']);
-  const value = withoutNulls({ ...parsed, response: inner }, ['authenticatorAttachment']);
+  const value = withoutNulls({ ...parsed, response: inner }, [
+    'authenticatorAttachment',
+  ]);
   const { transports } = inner;
   const json = JSON.stringify(value);
   return json.length <= max &&
@@ -540,7 +604,8 @@ function webauthnField(
     isAbsentOrString(value['authenticatorAttachment']) &&
     isAbsentOrString(inner['userHandle']) &&
     (transports === undefined ||
-      (Array.isArray(transports) && transports.every((entry) => typeof entry === 'string')))
+      (Array.isArray(transports) &&
+        transports.every((entry) => typeof entry === 'string')))
     ? json
     : undefined;
 }
@@ -556,7 +621,9 @@ export function encodeAnswer(step: Step, answer: StepAnswer): EncodedAnswer {
     case 'identifier': {
       if (typeof input['identifier'] !== 'string') return NOT_AN_ANSWER;
       const identifier = readIdentifierInput(input['identifier']);
-      return identifier === undefined ? BAD_FORMAT : { fields: { login_hint: identifier } };
+      return identifier === undefined
+        ? BAD_FORMAT
+        : { fields: { login_hint: identifier } };
     }
     case 'password':
     case 'password_reset': {
@@ -575,7 +642,8 @@ export function encodeAnswer(step: Step, answer: StepAnswer): EncodedAnswer {
       return { fields };
     }
     case 'email_code': {
-      if (input['resend'] === true && input['code'] === undefined) return { fields: {} };
+      if (input['resend'] === true && input['code'] === undefined)
+        return { fields: {} };
       return codeField(input['code'], step.length, input['resend']);
     }
     case 'totp':
@@ -583,8 +651,10 @@ export function encodeAnswer(step: Step, answer: StepAnswer): EncodedAnswer {
     case 'new_password': {
       const password = input['newPassword'];
       if (typeof password !== 'string') return NOT_AN_ANSWER;
-      if (password === '') return { refused: 'invalid_format', reasons: ['too_short'] };
-      if (!isPasswordInput(password)) return { refused: 'invalid_format', reasons: ['too_long'] };
+      if (password === '')
+        return { refused: 'invalid_format', reasons: ['too_short'] };
+      if (!isPasswordInput(password))
+        return { refused: 'invalid_format', reasons: ['too_long'] };
       return { fields: { new_password: password } };
     }
     case 'captcha': {
@@ -599,11 +669,15 @@ export function encodeAnswer(step: Step, answer: StepAnswer): EncodedAnswer {
         ['clientDataJSON', 'authenticatorData', 'signature'],
         8192
       );
-      return response === undefined ? NOT_AN_ANSWER : { fields: { webauthn_response: response } };
+      return response === undefined
+        ? NOT_AN_ANSWER
+        : { fields: { webauthn_response: response } };
     }
     case 'webauthn_create': {
       if (input['decline'] === true) {
-        return step.optional && input['response'] === undefined ? { fields: {} } : NOT_AN_ANSWER;
+        return step.optional && input['response'] === undefined
+          ? { fields: {} }
+          : NOT_AN_ANSWER;
       }
       const response = webauthnField(
         input['response'],
@@ -612,7 +686,8 @@ export function encodeAnswer(step: Step, answer: StepAnswer): EncodedAnswer {
       );
       if (response === undefined) return NOT_AN_ANSWER;
       const nickname = input['nickname'];
-      if (nickname === undefined) return { fields: { webauthn_response: response } };
+      if (nickname === undefined)
+        return { fields: { webauthn_response: response } };
       if (typeof nickname !== 'string') return NOT_AN_ANSWER;
       const name = nickname.trim();
       return name.length <= 64 && DISPLAY_TEXT.test(name)
@@ -623,7 +698,11 @@ export function encodeAnswer(step: Step, answer: StepAnswer): EncodedAnswer {
 }
 
 /** The `otp` field of a code of `length` digits, without the spaces people type between them. */
-function codeField(code: unknown, length: number, resend: unknown): EncodedAnswer {
+function codeField(
+  code: unknown,
+  length: number,
+  resend: unknown
+): EncodedAnswer {
   if (typeof code !== 'string' || resend !== undefined) return NOT_AN_ANSWER;
   const digits = code.replace(/\s/g, '');
   return digits.length === length && /^[0-9]+$/.test(digits)

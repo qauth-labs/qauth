@@ -67,7 +67,10 @@ describe('isNonPublicEndUserIp', () => {
 });
 
 describe('readEndUserIp', () => {
-  const claims = (value: unknown) => ({ iss: 'client', [END_USER_IP_CLAIM]: value });
+  const claims = (value: unknown) => ({
+    iss: 'client',
+    [END_USER_IP_CLAIM]: value,
+  });
 
   it('refuses an assertion that carries no end-user address', () => {
     expect(readEndUserIp({ iss: 'client' }, 'production')).toEqual({
@@ -96,7 +99,9 @@ describe('readEndUserIp', () => {
   );
 
   it('takes a private address in development', () => {
-    expect(readEndUserIp(claims('10.0.0.8'), 'development')).toEqual({ ip: '10.0.0.8' });
+    expect(readEndUserIp(claims('10.0.0.8'), 'development')).toEqual({
+      ip: '10.0.0.8',
+    });
   });
 
   it('gives a public address in its canonical form', () => {

@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { scenario } from '../examples/minimal-plugin/src/fake-provider';
 import * as plugin from '../examples/minimal-plugin/src/index';
-import { AUTH_METHOD_PLUGIN_EXPORT, authMethodPluginManifest, isAuthMethod } from './index';
+import {
+  AUTH_METHOD_PLUGIN_EXPORT,
+  authMethodPluginManifest,
+  isAuthMethod,
+} from './index';
 import { checkAuthMethod } from './testing/index';
 
 /**
@@ -32,7 +36,14 @@ describe('the minimal example plugin', () => {
     const report = await checkAuthMethod(plugin.authMethod, scenario);
 
     expect(report.checks).toEqual(
-      expect.arrayContaining(['static', 'start', 'callback', 'pkce', 'declined', 'egress-only'])
+      expect.arrayContaining([
+        'static',
+        'start',
+        'callback',
+        'pkce',
+        'declined',
+        'egress-only',
+      ])
     );
   });
 });

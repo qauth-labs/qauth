@@ -4,7 +4,10 @@ import { hostname, userInfo } from 'node:os';
 import { cachePlugin } from '@qauth-labs/fastify-plugin-cache';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
-import { bootMlDsaBackend, proveHostKeyCustody } from '@qauth-labs/fastify-plugin-signer';
+import {
+  bootMlDsaBackend,
+  proveHostKeyCustody,
+} from '@qauth-labs/fastify-plugin-signer';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
 import { ADMIN_ROLE_CATALOG } from './admin-roles';
@@ -44,7 +47,9 @@ function loginUid(): number | null {
   try {
     const value = readFileSync('/proc/self/loginuid', 'utf8').trim();
     // 4294967295, (uid_t)-1, is "not set".
-    return /^[0-9]{1,10}$/.test(value) && Number(value) < 4_294_967_295 ? Number(value) : null;
+    return /^[0-9]{1,10}$/.test(value) && Number(value) < 4_294_967_295
+      ? Number(value)
+      : null;
   } catch {
     return null;
   }
@@ -103,7 +108,10 @@ export interface BreakGlassSettings {
   /** The KEK provider's settings: the process environment. */
   readonly kekEnv: KeysRetireSettings['kekEnv'];
   /** `retire-key`'s signing settings. Absent: the process cannot retire a key. */
-  readonly signing?: Pick<KeysRetireSettings, 'enabledSignatureAlgorithms' | 'hybridSigning'>;
+  readonly signing?: Pick<
+    KeysRetireSettings,
+    'enabledSignatureAlgorithms' | 'hybridSigning'
+  >;
   readonly operator: () => BreakGlassOperator;
   /** The clock, in epoch ms. Default: `Date.now`. */
   readonly now?: () => number;
@@ -123,7 +131,8 @@ export function breakGlassDependencies(
     events: host.repositories.events,
   });
   return {
-    proveKeyCustody: () => proveHostKeyCustody({ db: host.db, kekEnv: settings.kekEnv, warn }),
+    proveKeyCustody: () =>
+      proveHostKeyCustody({ db: host.db, kekEnv: settings.kekEnv, warn }),
     operator: settings.operator,
     records,
     enrolment: () => ({
@@ -136,16 +145,25 @@ export function breakGlassDependencies(
     }),
     keysRetire: () => {
       const { redis, sessionService } = host;
-      if (settings.signing === undefined || redis === undefined || sessionService === undefined) {
-        throw new Error('retire-key needs the signing settings, Redis and the session service');
+      if (
+        settings.signing === undefined ||
+        redis === undefined ||
+        sessionService === undefined
+      ) {
+        throw new Error(
+          'retire-key needs the signing settings, Redis and the session service'
+        );
       }
-      return keysRetireDependencies({ ...host, redis, sessionService } as KeysRetireHost, {
-        kekEnv: settings.kekEnv,
-        ...settings.signing,
-        operatingSystemUser: () => settings.operator().name,
-        out: settings.out,
-        err: settings.err,
-      });
+      return keysRetireDependencies(
+        { ...host, redis, sessionService } as KeysRetireHost,
+        {
+          kekEnv: settings.kekEnv,
+          ...settings.signing,
+          operatingSystemUser: () => settings.operator().name,
+          out: settings.out,
+          err: settings.err,
+        }
+      );
     },
     out: settings.out,
     err: settings.err,
@@ -153,10 +171,14 @@ export function breakGlassDependencies(
 }
 
 /** Whether the process runs as an Nx task, which sets these for every task it runs. */
-export function runsUnderNx(environ: Readonly<Record<string, string | undefined>>): boolean {
-  return ['NX_TASK_TARGET_PROJECT', 'NX_TASK_TARGET_TARGET', 'NX_TASK_HASH'].some(
-    (variable) => environ[variable] !== undefined
-  );
+export function runsUnderNx(
+  environ: Readonly<Record<string, string | undefined>>
+): boolean {
+  return [
+    'NX_TASK_TARGET_PROJECT',
+    'NX_TASK_TARGET_TARGET',
+    'NX_TASK_HASH',
+  ].some((variable) => environ[variable] !== undefined);
 }
 
 /** Where the process writes. */

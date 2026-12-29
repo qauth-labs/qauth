@@ -82,7 +82,8 @@ export const INTERACTION = '/ui/interaction/check-proxy';
  * (`site/bot-challenge.conf`; the same pattern as `nginx.conf`'s). The
  * provider's script runs there, so no realm page names a script host.
  */
-export const CHALLENGE_ORIGIN = /^https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?$/;
+export const CHALLENGE_ORIGIN =
+  /^https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?$/;
 
 /** A path the auth server answers on every realm host. */
 export const DISCOVERY = '/.well-known/openid-configuration';
@@ -164,7 +165,11 @@ export function parseArguments(argv) {
     }
   }
   if (base === undefined) throw new UsageError('the base URL is missing');
-  return { base: parseBase(base), ...(connect && { connect }), ...(ca && { ca }) };
+  return {
+    base: parseBase(base),
+    ...(connect && { connect }),
+    ...(ca && { ca }),
+  };
 }
 
 /** @param {string} value */
@@ -178,11 +183,20 @@ function parseBase(value) {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
     throw new UsageError(`${value} is not an http or https URL`);
   }
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
-    throw new UsageError(`${value} must be an origin: no credentials, query or fragment`);
+  if (
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    throw new UsageError(
+      `${value} must be an origin: no credentials, query or fragment`
+    );
   }
   if (url.pathname !== '/') {
-    throw new UsageError(`${value} must be an origin: the ceremony pages are at its /ui/`);
+    throw new UsageError(
+      `${value} must be an origin: the ceremony pages are at its /ui/`
+    );
   }
   return url;
 }
@@ -238,27 +252,34 @@ export function get(target, path, headers = {}) {
     }),
   };
   return new Promise((resolve, reject) => {
-    const request = (secure ? httpsRequest : httpRequest)(options, (response) => {
-      const chunks = [];
-      let size = 0;
-      response.on('data', (chunk) => {
-        size += chunk.length;
-        if (size > MAX_BODY_BYTES) {
-          response.destroy(new Error(`the answer to ${path} is larger than 2 MiB`));
-          return;
-        }
-        chunks.push(chunk);
-      });
-      response.on('end', () =>
-        resolve({
-          status: response.statusCode ?? 0,
-          rawHeaders: response.rawHeaders,
-          body: Buffer.concat(chunks).toString('utf8'),
-        })
-      );
-      response.on('error', reject);
-    });
-    request.on('timeout', () => request.destroy(new Error(`no answer to ${path} in 10 s`)));
+    const request = (secure ? httpsRequest : httpRequest)(
+      options,
+      (response) => {
+        const chunks = [];
+        let size = 0;
+        response.on('data', (chunk) => {
+          size += chunk.length;
+          if (size > MAX_BODY_BYTES) {
+            response.destroy(
+              new Error(`the answer to ${path} is larger than 2 MiB`)
+            );
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode ?? 0,
+            rawHeaders: response.rawHeaders,
+            body: Buffer.concat(chunks).toString('utf8'),
+          })
+        );
+        response.on('error', reject);
+      }
+    );
+    request.on('timeout', () =>
+      request.destroy(new Error(`no answer to ${path} in 10 s`))
+    );
     request.on('error', reject);
     request.end();
   });
@@ -268,7 +289,8 @@ export function get(target, path, headers = {}) {
 function headerValues(answer, name) {
   const values = [];
   for (let i = 0; i < answer.rawHeaders.length; i += 2) {
-    if (answer.rawHeaders[i].toLowerCase() === name) values.push(answer.rawHeaders[i + 1]);
+    if (answer.rawHeaders[i].toLowerCase() === name)
+      values.push(answer.rawHeaders[i + 1]);
   }
   return values;
 }
@@ -334,7 +356,8 @@ function policyDifferences(policy, challenge, realmHost) {
 function oneHeader(answer, name, problem) {
   const values = headerValues(answer, name);
   if (values.length === 0) return [`no ${name}`];
-  if (values.length > 1) return [`${name} sent ${values.length} times: ${values.join(' | ')}`];
+  if (values.length > 1)
+    return [`${name} sent ${values.length} times: ${values.join(' | ')}`];
   const found = problem(values[0]);
   return found === undefined ? [] : [found];
 }
@@ -348,12 +371,19 @@ function oneHeader(answer, name, problem) {
  * @returns {string[]}
  */
 export function ceremonyHeaderProblems(answer, path, realmHost) {
-  const cacheable = (answer.status === 200 || answer.status === 304) && HASHED_ASSET.test(path);
+  const cacheable =
+    (answer.status === 200 || answer.status === 304) && HASHED_ASSET.test(path);
   const expected = (want) => (value) =>
-    want.includes(value) ? undefined : `${value}, expected ${want.join(' or ')}`;
+    want.includes(value)
+      ? undefined
+      : `${value}, expected ${want.join(' or ')}`;
   const problems = [
     ...oneHeader(answer, 'content-security-policy', (value) => {
-      const differences = policyDifferences(value, path.startsWith('/ui/interaction/'), realmHost);
+      const differences = policyDifferences(
+        value,
+        path.startsWith('/ui/interaction/'),
+        realmHost
+      );
       return differences.length === 0
         ? undefined
         : `content-security-policy is not the ceremony policy: ${differences.join(', ')}`;
@@ -363,12 +393,15 @@ export function ceremonyHeaderProblems(answer, path, realmHost) {
       return problem && `referrer-policy ${problem}`;
     }),
     ...oneHeader(answer, 'cache-control', (value) => {
-      const problem = expected(cacheable ? ['no-store', IMMUTABLE] : ['no-store'])(value);
+      const problem = expected(
+        cacheable ? ['no-store', IMMUTABLE] : ['no-store']
+      )(value);
       return problem && `cache-control ${problem}`;
     }),
   ];
   const cookies = headerValues(answer, 'set-cookie');
-  if (cookies.length > 0) problems.push(`sets a cookie: ${cookies.join(' | ')}`);
+  if (cookies.length > 0)
+    problems.push(`sets a cookie: ${cookies.join(' | ')}`);
   return problems;
 }
 
@@ -400,13 +433,18 @@ export async function runChecks(target) {
     try {
       return { answer: await get(target, path, headers) };
     } catch (error) {
-      return { problem: `no answer: ${error instanceof Error ? error.message : String(error)}` };
+      return {
+        problem: `no answer: ${error instanceof Error ? error.message : String(error)}`,
+      };
     }
   };
 
   // The page every other probe compares with. No answer at all ends the run.
   const page = await get(target, PAGE);
-  record(`GET ${PAGE} answers 200`, page.status === 200 ? [] : [`it answered ${page.status}`]);
+  record(
+    `GET ${PAGE} answers 200`,
+    page.status === 200 ? [] : [`it answered ${page.status}`]
+  );
   record(`ceremony headers on GET ${PAGE}`, ceremonyHeaderProblems(page, PAGE));
 
   const missing = `/ui/check-proxy-${randomBytes(6).toString('hex')}`;
@@ -442,7 +480,11 @@ export async function runChecks(target) {
     `ceremony headers on GET ${INTERACTION}`,
     interaction.problem
       ? [interaction.problem]
-      : ceremonyHeaderProblems(interaction.answer, INTERACTION, target.base.host)
+      : ceremonyHeaderProblems(
+          interaction.answer,
+          INTERACTION,
+          target.base.host
+        )
   );
 
   for (const [path, plain] of /** @type {const} */ ([
@@ -476,7 +518,9 @@ export async function runChecks(target) {
     }[variant.expect];
     const name = `${variant.path} ${label}`;
     if (variant.expect === 'page') {
-      const { answer, problem } = await probe(variant.path, { cookie: QAUTH_COOKIES[0] });
+      const { answer, problem } = await probe(variant.path, {
+        cookie: QAUTH_COOKIES[0],
+      });
       record(
         name,
         problem
@@ -506,7 +550,11 @@ export async function runChecks(target) {
       const { answer, problem } = await probe(variant.path);
       record(
         name,
-        problem ? [problem] : answer.status === 404 ? [] : [`it answered ${answer.status}`]
+        problem
+          ? [problem]
+          : answer.status === 404
+            ? []
+            : [`it answered ${answer.status}`]
       );
     }
   }
@@ -520,7 +568,10 @@ export async function runChecks(target) {
  * @param {{ log: (line: string) => void, error: (line: string) => void }} [out]
  * @returns {Promise<number>} the exit code
  */
-export async function main(argv, out = { log: console.log, error: console.error }) {
+export async function main(
+  argv,
+  out = { log: console.log, error: console.error }
+) {
   let options;
   try {
     options = parseArguments(argv);
@@ -552,9 +603,12 @@ export async function main(argv, out = { log: console.log, error: console.error 
   out.log(`check-proxy: ${options.base.origin}`);
   for (const result of results) {
     const mark = { pass: 'PASS', fail: 'FAIL', skip: 'SKIP' }[result.outcome];
-    out.log(`${mark}  ${result.name}${result.detail ? `: ${result.detail}` : ''}`);
+    out.log(
+      `${mark}  ${result.name}${result.detail ? `: ${result.detail}` : ''}`
+    );
   }
-  const count = (outcome) => results.filter((result) => result.outcome === outcome).length;
+  const count = (outcome) =>
+    results.filter((result) => result.outcome === outcome).length;
   out.log(
     `${results.length} checks: ${count('pass')} passed, ${count('fail')} failed, ` +
       `${count('skip')} skipped.`
@@ -566,7 +620,9 @@ export async function main(argv, out = { log: console.log, error: console.error 
 function isProgram() {
   if (process.argv[1] === undefined) return false;
   try {
-    return pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url;
+    return (
+      pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url
+    );
   } catch {
     return false;
   }

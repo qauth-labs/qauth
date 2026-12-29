@@ -23,7 +23,11 @@ void (async () => {
   const link = document.querySelector('[data-wallet-link]');
   const uri = own.invocation_uri;
   // The auth server refuses such a link too, and the page's policy never runs one.
-  if (link && uri && !/^(javascript|data|vbscript|blob|file):$/.test(new URL(uri).protocol)) {
+  if (
+    link &&
+    uri &&
+    !/^(javascript|data|vbscript|blob|file):$/.test(new URL(uri).protocol)
+  ) {
     link.href = uri;
     link.hidden = false;
     document.querySelector('[data-wallet-no-link]').hidden = true;

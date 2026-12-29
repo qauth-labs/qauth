@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { encodeKeyAad, KEY_AAD_VERSION, type KeyAad, keyAad, type KeyIdentity } from './aad';
+import {
+  encodeKeyAad,
+  KEY_AAD_VERSION,
+  type KeyAad,
+  keyAad,
+  type KeyIdentity,
+} from './aad';
 
 const IDENTITY: KeyIdentity = {
   realmId: 'realm-1',
@@ -57,7 +63,9 @@ describe('encodeKeyAad', () => {
     ['kid', { kid: 'kid-2' }],
     ['algorithm', { algorithm: 'RS256' }],
   ] as const)('changes when %s changes', (_field, change) => {
-    expect(encodeKeyAad({ ...AAD, ...change }).equals(encodeKeyAad(AAD))).toBe(false);
+    expect(encodeKeyAad({ ...AAD, ...change }).equals(encodeKeyAad(AAD))).toBe(
+      false
+    );
   });
 
   it('keeps field boundaries apart, so moving a character between fields changes the bytes', () => {
@@ -75,13 +83,19 @@ describe('encodeKeyAad', () => {
 
   it('refuses null for every field but scopeId', () => {
     for (const field of ['realmId', 'purpose', 'kid', 'algorithm'] as const) {
-      expect(() => encodeKeyAad({ ...AAD, [field]: null as unknown as string })).toThrow(TypeError);
+      expect(() =>
+        encodeKeyAad({ ...AAD, [field]: null as unknown as string })
+      ).toThrow(TypeError);
     }
   });
 
   it('refuses a lone surrogate, which UTF-8 would turn into U+FFFD', () => {
-    expect(() => encodeKeyAad({ ...AAD, kid: 'kid-\ud800' })).toThrow(TypeError);
-    expect(encodeKeyAad({ ...AAD, kid: 'kid-\ud83d\udd11' })).toBeInstanceOf(Buffer);
+    expect(() => encodeKeyAad({ ...AAD, kid: 'kid-\ud800' })).toThrow(
+      TypeError
+    );
+    expect(encodeKeyAad({ ...AAD, kid: 'kid-\ud83d\udd11' })).toBeInstanceOf(
+      Buffer
+    );
   });
 
   it('refuses a version it has no format for', () => {
@@ -92,7 +106,11 @@ describe('encodeKeyAad', () => {
 
 describe('keyAad', () => {
   it('copies exactly the identity fields and the version, so no other column reaches a provider', () => {
-    const row = { ...IDENTITY, ciphertext: Buffer.from('secret'), status: 'active' };
+    const row = {
+      ...IDENTITY,
+      ciphertext: Buffer.from('secret'),
+      status: 'active',
+    };
 
     expect(keyAad(row, KEY_AAD_VERSION)).toEqual(AAD);
     expect(Object.isFrozen(keyAad(row, KEY_AAD_VERSION))).toBe(true);

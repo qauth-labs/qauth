@@ -28,29 +28,30 @@ export const EVENT_OPERATION_IDS = Object.freeze({
 } as const);
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const EVENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: EVENT_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['events.read'],
-    description:
-      "Read a realm's events from a cursor, oldest first, in the order they can no longer change, each as its event envelope with every secret masked, and the cursor to read on from, also when no newer event exists yet.",
-  },
-  {
-    id: EVENT_OPERATION_IDS.listTypes,
-    class: 'read',
-    effects: [],
-    permissions: ['events.read'],
-    description:
-      'List the event types QAuth records, each with its readable title, when QAuth emits it, its category and its severity.',
-  },
-  {
-    id: EVENT_OPERATION_IDS.getRetention,
-    class: 'read',
-    effects: [],
-    permissions: ['events.read'],
-    description:
-      'Read how many days a realm keeps its user events and its admin events, and the time of the oldest event of each that it still holds.',
-  },
-]);
+export const EVENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: EVENT_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['events.read'],
+      description:
+        "Read a realm's events from a cursor, oldest first, in the order they can no longer change, each as its event envelope with every secret masked, and the cursor to read on from, also when no newer event exists yet.",
+    },
+    {
+      id: EVENT_OPERATION_IDS.listTypes,
+      class: 'read',
+      effects: [],
+      permissions: ['events.read'],
+      description:
+        'List the event types QAuth records, each with its readable title, when QAuth emits it, its category and its severity.',
+    },
+    {
+      id: EVENT_OPERATION_IDS.getRetention,
+      class: 'read',
+      effects: [],
+      permissions: ['events.read'],
+      description:
+        'Read how many days a realm keeps its user events and its admin events, and the time of the oldest event of each that it still holds.',
+    },
+  ]);

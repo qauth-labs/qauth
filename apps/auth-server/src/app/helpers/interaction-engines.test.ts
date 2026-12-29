@@ -25,7 +25,10 @@ import type { InteractionRequest } from './interaction-record';
  * (`registration.test.ts` in the engine library).
  */
 
-const reply = { header: vi.fn(), log: { warn: vi.fn() } } as unknown as FastifyReply;
+const reply = {
+  header: vi.fn(),
+  log: { warn: vi.fn() },
+} as unknown as FastifyReply;
 const RECEIVED_AT = 1_700_000_000_000;
 const TRANSACTION: SignInTransaction = {
   v: 1,
@@ -42,7 +45,11 @@ describe('decisionOf: a registration (#640)', () => {
     const result: RoundResult = {
       kind: 'complete',
       transaction: null,
-      signIn: { subject: 'user-new', identifier: 'new@example.com', registered: true },
+      signIn: {
+        subject: 'user-new',
+        identifier: 'new@example.com',
+        registered: true,
+      },
     };
 
     expect(decisionOf(reply, result, RECEIVED_AT)).toEqual({
@@ -56,7 +63,12 @@ describe('decisionOf: a registration (#640)', () => {
     const result: RoundResult = {
       kind: 'complete',
       transaction: null,
-      signIn: { subject: 'user-1', identifier: 'a@example.com', amr: ['pwd'], authTime: 1 },
+      signIn: {
+        subject: 'user-1',
+        identifier: 'a@example.com',
+        amr: ['pwd'],
+        authTime: 1,
+      },
     };
 
     expect(decisionOf(reply, result, RECEIVED_AT)).toEqual({
@@ -76,7 +88,12 @@ describe('decisionOf: a registration (#640)', () => {
     const result: RoundResult = {
       kind: 'complete',
       transaction: null,
-      signIn: { subject: 'user-1', amr: ['pop', 'mfa'], authTime: 1, upstream: 'oidc_corp' },
+      signIn: {
+        subject: 'user-1',
+        amr: ['pop', 'mfa'],
+        authTime: 1,
+        upstream: 'oidc_corp',
+      },
     };
 
     expect(decisionOf(reply, result, RECEIVED_AT)).toEqual({
@@ -151,7 +168,9 @@ describe('decisionOf: a registration (#640)', () => {
       transaction: TRANSACTION,
     };
 
-    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(InteractionExpiredError);
+    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(
+      InteractionExpiredError
+    );
   });
 
   it('answers any other request refusal as an engine fault', () => {
@@ -162,8 +181,12 @@ describe('decisionOf: a registration (#640)', () => {
       transaction: TRANSACTION,
     };
 
-    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(/something_else/);
-    expect(() => decisionOf(reply, result, RECEIVED_AT)).not.toThrow(InteractionExpiredError);
+    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(
+      /something_else/
+    );
+    expect(() => decisionOf(reply, result, RECEIVED_AT)).not.toThrow(
+      InteractionExpiredError
+    );
   });
 });
 
@@ -175,7 +198,9 @@ describe('decisionOf: a sign-in that cannot go on here (#651)', () => {
       transaction: null,
     };
 
-    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(InteractionExpiredError);
+    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(
+      InteractionExpiredError
+    );
     expect(reply.log.warn).toHaveBeenCalledWith(
       { reason: 'step_not_available' },
       expect.any(String)
@@ -230,7 +255,12 @@ describe('a password reset (#642)', () => {
     const result: RoundResult = {
       kind: 'complete',
       transaction: null,
-      signIn: { subject: 'user-1', identifier: 'alice@example.com', recovered: true, epoch: 4 },
+      signIn: {
+        subject: 'user-1',
+        identifier: 'alice@example.com',
+        recovered: true,
+        epoch: 4,
+      },
     };
 
     // The epoch the reset advanced to goes with the request (a later reset ends it).
@@ -249,7 +279,9 @@ describe('a password reset (#642)', () => {
       transaction: RESET_TRANSACTION,
     };
 
-    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(InteractionExpiredError);
+    expect(() => decisionOf(reply, result, RECEIVED_AT)).toThrow(
+      InteractionExpiredError
+    );
   });
 
   it('mails the recovery code to an account it may reset, and nothing to any other address', () => {
@@ -283,7 +315,10 @@ describe('requestRoundFlagsOf: what the request asks of every round (#1106)', ()
 
   function authorization(
     request: Partial<InteractionRequest> = {},
-    upstreamLink?: Extract<InteractionState, { purpose: 'authorization' }>['upstreamLink']
+    upstreamLink?: Extract<
+      InteractionState,
+      { purpose: 'authorization' }
+    >['upstreamLink']
   ): Extract<InteractionState, { purpose: 'authorization' }> {
     return {
       purpose: 'authorization',
@@ -301,15 +336,21 @@ describe('requestRoundFlagsOf: what the request asks of every round (#1106)', ()
   } as const;
 
   it('lets a plain sign-in switch to a registration, and asks for nothing else', () => {
-    expect(requestRoundFlagsOf(authorization(), false)).toEqual({ switchFlows: true });
+    expect(requestRoundFlagsOf(authorization(), false)).toEqual({
+      switchFlows: true,
+    });
   });
 
   it('runs a registration for prompt=create, and a fresh sign-in for prompt=login or max_age', () => {
-    expect(requestRoundFlagsOf(authorization({ prompt: 'create' }), false)).toEqual({
+    expect(
+      requestRoundFlagsOf(authorization({ prompt: 'create' }), false)
+    ).toEqual({
       flow: 'register',
       switchFlows: true,
     });
-    expect(requestRoundFlagsOf(authorization({ prompt: 'login' }), false)).toEqual({
+    expect(
+      requestRoundFlagsOf(authorization({ prompt: 'login' }), false)
+    ).toEqual({
       switchFlows: true,
       freshSignIn: true,
     });
@@ -321,22 +362,35 @@ describe('requestRoundFlagsOf: what the request asks of every round (#1106)', ()
 
   it('makes the sign-in to link an upstream account a fresh sign-in that withholds the provider it links', () => {
     expect(
-      requestRoundFlagsOf(authorization({ prompt: 'create' }, SIGNING_IN as never), true)
+      requestRoundFlagsOf(
+        authorization({ prompt: 'create' }, SIGNING_IN as never),
+        true
+      )
     ).toEqual({ freshSignIn: true, withheldUpstream: 'oidc_corp' });
   });
 
   it('makes a set-up a fresh sign-in that binds a passkey, with no switch to a registration (#1108)', () => {
-    expect(requestRoundFlagsOf(authorization({ qauth_action: 'setup_passkey' }), false)).toEqual({
+    expect(
+      requestRoundFlagsOf(
+        authorization({ qauth_action: 'setup_passkey' }),
+        false
+      )
+    ).toEqual({
       freshSignIn: true,
       enrol: 'passkey',
     });
     expect(
-      requestRoundFlagsOf(authorization({ qauth_action: 'setup_passkey', max_age: 0 }), false)
+      requestRoundFlagsOf(
+        authorization({ qauth_action: 'setup_passkey', max_age: 0 }),
+        false
+      )
     ).toEqual({ freshSignIn: true, enrol: 'passkey' });
   });
 
   it('never lets an interaction that holds a link switch flows', () => {
-    expect(requestRoundFlagsOf(authorization({}, SIGNING_IN as never), false)).toEqual({});
+    expect(
+      requestRoundFlagsOf(authorization({}, SIGNING_IN as never), false)
+    ).toEqual({});
   });
 
   it('asks nothing of an account page’s round: its own flags come with it', () => {
@@ -351,9 +405,15 @@ describe('requestRoundFlagsOf: what the request asks of every round (#1106)', ()
     const mailedPass = (flow: 'reset' | 'register') =>
       ({
         purpose: 'mailed_pass',
-        request: { flow, passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
+        request: {
+          flow,
+          passHash: 'h'.repeat(43),
+          addressHmac: 'address-hmac',
+        },
       }) as Extract<InteractionState, { purpose: 'mailed_pass' }>;
-    expect(requestRoundFlagsOf(mailedPass('reset'), false)).toEqual({ flow: 'reset' });
+    expect(requestRoundFlagsOf(mailedPass('reset'), false)).toEqual({
+      flow: 'reset',
+    });
     expect(requestRoundFlagsOf(mailedPass('register'), false)).toEqual({
       flow: 'register',
       serves: MAILED_PASS_REGISTRATION_STEPS,

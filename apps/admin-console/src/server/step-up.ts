@@ -77,15 +77,16 @@ export const MAX_WAITING_PER_ADMIN = 20;
  * step-up. Nothing else is previewed, so `preview` is no way to call any
  * other operation of the admin API.
  */
-export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Object.freeze({
-  'realms.policies.update': 'realms.policies.preview',
-  // A change of a scope of the realm's catalog (#702).
-  'scopes.update': 'scopes.preview',
-  // A change of a client of the realm (#701).
-  'clients.update': 'clients.preview',
-  // A change of a resource server of the realm: its review, its scopes, who may ask (#705).
-  'resourceServers.update': 'resourceServers.preview',
-});
+export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> =
+  Object.freeze({
+    'realms.policies.update': 'realms.policies.preview',
+    // A change of a scope of the realm's catalog (#702).
+    'scopes.update': 'scopes.preview',
+    // A change of a client of the realm (#701).
+    'clients.update': 'clients.preview',
+    // A change of a resource server of the realm: its review, its scopes, who may ask (#705).
+    'resourceServers.update': 'resourceServers.preview',
+  });
 
 /**
  * The write operations the console's screens run: an account's invitation,
@@ -105,25 +106,26 @@ export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Ob
  * (`qauth:admin:write`, no approval), which answers it at once; the function
  * takes these and the security operations, and no other operation.
  */
-export const WRITE_OPERATIONS: ReadonlySet<AdminOperationId> = new Set<AdminOperationId>([
-  'users.create',
-  'users.update',
-  'users.disable',
-  'users.links.send',
-  'roles.create',
-  'users.sessions.delete',
-  'users.consents.delete',
-  'users.requiredActions.add',
-  'users.requiredActions.delete',
-  'groups.requiredActionJobs.create',
-  'secrets.seal',
-  'clients.sessions.delete',
-  'clients.refreshFamilies.delete',
-  'realms.disable',
-  'realms.enable',
-  'realms.hosts.add',
-  'realms.hosts.remove',
-]);
+export const WRITE_OPERATIONS: ReadonlySet<AdminOperationId> =
+  new Set<AdminOperationId>([
+    'users.create',
+    'users.update',
+    'users.disable',
+    'users.links.send',
+    'roles.create',
+    'users.sessions.delete',
+    'users.consents.delete',
+    'users.requiredActions.add',
+    'users.requiredActions.delete',
+    'groups.requiredActionJobs.create',
+    'secrets.seal',
+    'clients.sessions.delete',
+    'clients.refreshFamilies.delete',
+    'realms.disable',
+    'realms.enable',
+    'realms.hosts.add',
+    'realms.hosts.remove',
+  ]);
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */
 export interface OperationRequestInput {
@@ -160,7 +162,10 @@ export type PreviewResult =
       /** The admin API's preview: each change, its class, and what the save needs, with the ETag the save names. */
       readonly preview: AdminSchemas.AdminChangePreview;
     }
-  | Extract<StepUpResult, { readonly kind: 'refused' | 'signedOut' | 'signInAgain' }>;
+  | Extract<
+      StepUpResult,
+      { readonly kind: 'refused' | 'signedOut' | 'signInAgain' }
+    >;
 
 /** The approval a security operation waits for, as the console shows it. */
 export interface ApprovalView {
@@ -188,7 +193,13 @@ export type StepUpResult =
   | { readonly kind: 'approval'; readonly approval: ApprovalView }
   | {
       readonly kind: 'closed';
-      readonly reason: 'denied' | 'cancelled' | 'expired' | 'consumed' | 'mismatch' | 'unknown';
+      readonly reason:
+        | 'denied'
+        | 'cancelled'
+        | 'expired'
+        | 'consumed'
+        | 'mismatch'
+        | 'unknown';
     }
   | {
       readonly kind: 'refused';
@@ -201,7 +212,10 @@ export type StepUpResult =
        * JSON Pointer, when it named any: a realm file's, for one (#707). Its messages name a
        * member, never a value.
        */
-      readonly issues?: readonly { readonly pointer: string; readonly message: string }[];
+      readonly issues?: readonly {
+        readonly pointer: string;
+        readonly message: string;
+      }[];
     }
   | {
       readonly kind: 'signInAgain';
@@ -244,7 +258,11 @@ export function previewInputOf(value: unknown): PreviewInput | undefined {
   if (typeof request !== 'object' || request === null) return undefined;
   const { path, body } = request as Record<string, unknown>;
   if (!isStrings(path) || typeof path['realmId'] !== 'string') return undefined;
-  return { action, operation, request: { path, ...(body === undefined ? {} : { body }) } };
+  return {
+    action,
+    operation,
+    request: { path, ...(body === undefined ? {} : { body }) },
+  };
 }
 
 /** The input the function takes, checked: `undefined` for anything else. */
@@ -253,7 +271,8 @@ export function stepUpInputOf(value: unknown): StepUpInput | undefined {
   const input = value as Record<string, unknown>;
   if (input['action'] === 'continue') {
     const approvalId = input['approvalId'];
-    return typeof approvalId === 'string' && /^[0-9A-Za-z-]{1,64}$/.test(approvalId)
+    return typeof approvalId === 'string' &&
+      /^[0-9A-Za-z-]{1,64}$/.test(approvalId)
       ? { action: 'continue', approvalId }
       : undefined;
   }
@@ -265,7 +284,11 @@ export function stepUpInputOf(value: unknown): StepUpInput | undefined {
   ) {
     return undefined;
   }
-  if (reason !== undefined && (typeof reason !== 'string' || reason.length > 500)) return undefined;
+  if (
+    reason !== undefined &&
+    (typeof reason !== 'string' || reason.length > 500)
+  )
+    return undefined;
   if (typeof request !== 'object' || request === null) return undefined;
   const { path, query, headers, body } = request as Record<string, unknown>;
   if (!isStrings(path) || typeof path['realmId'] !== 'string') return undefined;
@@ -281,7 +304,9 @@ export function stepUpInputOf(value: unknown): StepUpInput | undefined {
     operation,
     request: {
       path,
-      ...(query === undefined ? {} : { query: query as Record<string, unknown> }),
+      ...(query === undefined
+        ? {}
+        : { query: query as Record<string, unknown> }),
       ...(headers === undefined ? {} : { headers }),
       ...(body === undefined ? {} : { body }),
     },
@@ -335,7 +360,12 @@ function refusalOf(error: unknown, returnTo: string): StepUpResult | undefined {
       ...(title === undefined ? {} : { title }),
       ...(traceId === undefined ? {} : { traceId }),
       ...(status === 422 && error.errors.length > 0
-        ? { issues: error.errors.map(({ pointer, message }) => ({ pointer, message })) }
+        ? {
+            issues: error.errors.map(({ pointer, message }) => ({
+              pointer,
+              message,
+            })),
+          }
         : {}),
     };
   }
@@ -358,7 +388,11 @@ export interface StepUp {
    * Ask the admin API what `input`'s operation would change, through its
    * preview operation: nothing runs and nothing waits. `returnTo` as for `run`.
    */
-  preview(admin: AdminClient, input: PreviewInput, returnTo: string): Promise<PreviewResult>;
+  preview(
+    admin: AdminClient,
+    input: PreviewInput,
+    returnTo: string
+  ): Promise<PreviewResult>;
 }
 
 export interface StepUpOptions {
@@ -392,7 +426,8 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
 
   function keep(approvalId: string, entry: Waiting): void {
     const at = now();
-    for (const [id, other] of waiting) if (other.until <= at) waiting.delete(id);
+    for (const [id, other] of waiting)
+      if (other.until <= at) waiting.delete(id);
     waiting.set(approvalId, entry);
     if (waiting.size > MAX_WAITING) {
       const oldest = waiting.keys().next().value;
@@ -408,7 +443,10 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
     // The function steps a security operation up, and runs the console's own
     // writes; any other operation is no business of a proxy the page can post to.
     const security = isSecurityOperation(input.operation);
-    if (!security && !WRITE_OPERATIONS.has(input.operation as AdminOperationId)) {
+    if (
+      !security &&
+      !WRITE_OPERATIONS.has(input.operation as AdminOperationId)
+    ) {
       return { kind: 'refused', status: 400, code: 'not_a_security_operation' };
     }
     if (security && waitingOf(owner) >= maxPerAdmin) {
@@ -454,7 +492,8 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
       };
     }
     // A write files no approval: an answer that asks for one is not the admin API's.
-    if (!security) return { kind: 'refused', status: 502, code: 'bad_response' };
+    if (!security)
+      return { kind: 'refused', status: 502, code: 'bad_response' };
     const view = viewOf(outcome.approval as FiledApproval);
     keep(view.approvalId, {
       owner,
@@ -476,10 +515,12 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
     // An approval another admin filed is no business of this one: it reads as
     // unknown, the same as one never filed or long gone.
     if (entry === undefined || entry.owner !== owner || entry.until <= now()) {
-      if (entry !== undefined && entry.until <= now()) waiting.delete(approvalId);
+      if (entry !== undefined && entry.until <= now())
+        waiting.delete(approvalId);
       return { kind: 'closed', reason: 'unknown' };
     }
-    if (retrying.has(approvalId)) return { kind: 'approval', approval: entry.view };
+    if (retrying.has(approvalId))
+      return { kind: 'approval', approval: entry.view };
     try {
       await admin.waitForApproval(approvalId, {
         realmId: entry.realmId,
@@ -523,7 +564,10 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
     }
   }
 
-  async function preview(admin: AdminClient, input: PreviewInput): Promise<PreviewResult> {
+  async function preview(
+    admin: AdminClient,
+    input: PreviewInput
+  ): Promise<PreviewResult> {
     const operation = PREVIEW_OPERATIONS[input.operation];
     if (operation === undefined) {
       return { kind: 'refused', status: 400, code: 'not_previewable' };
@@ -541,8 +585,12 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
       throw error;
     }
     // A preview changes nothing, so the admin API never asks for its approval.
-    if (outcome.kind !== 'done') return { kind: 'refused', status: 502, code: 'bad_response' };
-    return { kind: 'preview', preview: outcome.data as AdminSchemas.AdminChangePreview };
+    if (outcome.kind !== 'done')
+      return { kind: 'refused', status: 502, code: 'bad_response' };
+    return {
+      kind: 'preview',
+      preview: outcome.data as AdminSchemas.AdminChangePreview,
+    };
   }
 
   return {

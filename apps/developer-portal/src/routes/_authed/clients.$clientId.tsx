@@ -1,14 +1,28 @@
-import { Button, Card, CardContent, CardHeader, CardTitle, CopyField } from '@qauth-labs/ui';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CopyField,
+} from '@qauth-labs/ui';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { ApiKeysSection } from '../../components/api-keys-section';
 import { clientErrorMessage } from '../../components/client-error';
-import { ClientForm, type ClientFormValues } from '../../components/client-form';
+import {
+  ClientForm,
+  type ClientFormValues,
+} from '../../components/client-form';
 import { ClientSecretsSection } from '../../components/client-secrets-section';
 import { ClientSessionsSection } from '../../components/client-sessions-section';
-import { deleteClientFn, getClientFn, updateClientFn } from '../../server/actions/clients';
+import {
+  deleteClientFn,
+  getClientFn,
+  updateClientFn,
+} from '../../server/actions/clients';
 import type { OAuthClient } from '../../server/auth-server-client';
 
 export const Route = createFileRoute('/_authed/clients/$clientId')({
@@ -20,10 +34,18 @@ type LoadState =
   | { status: 'ready'; client: OAuthClient }
   | { status: 'error'; message: string };
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="py-2">
-      <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</dt>
+      <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+        {label}
+      </dt>
       <dd className="text-foreground mt-0.5 text-sm">{children}</dd>
     </div>
   );
@@ -77,7 +99,9 @@ function ClientDetailsPage() {
         id: clientId,
         // The version the form was filled from: a client changed since is
         // refused (412) instead of overwritten.
-        ...(load.status === 'ready' && load.client.etag ? { ifMatch: load.client.etag } : {}),
+        ...(load.status === 'ready' && load.client.etag
+          ? { ifMatch: load.client.etag }
+          : {}),
         name: values.name,
         description: values.description || null,
         redirectUris: values.redirectUris,
@@ -127,7 +151,9 @@ function ClientDetailsPage() {
         </Link>
       </div>
 
-      {load.status === 'loading' ? <p className="text-muted-foreground text-sm">Loading…</p> : null}
+      {load.status === 'loading' ? (
+        <p className="text-muted-foreground text-sm">Loading…</p>
+      ) : null}
 
       {load.status === 'error' ? (
         <p
@@ -144,7 +170,11 @@ function ClientDetailsPage() {
             <CardHeader className="flex-row items-start justify-between space-y-0">
               <CardTitle>{load.client.name}</CardTitle>
               <div className="flex gap-2">
-                <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditing(true)}
+                >
                   Edit
                 </Button>
                 <Button
@@ -164,7 +194,9 @@ function ClientDetailsPage() {
                 <Field label="Client ID">
                   <CopyField label="Client ID" value={load.client.clientId} />
                 </Field>
-                <Field label="Description">{load.client.description ?? '—'}</Field>
+                <Field label="Description">
+                  {load.client.description ?? '—'}
+                </Field>
                 <Field label="Redirect URIs">
                   {load.client.redirectUris.length > 0 ? (
                     <ul className="list-disc space-y-0.5 ps-5">
@@ -179,9 +211,13 @@ function ClientDetailsPage() {
                   )}
                 </Field>
                 <Field label="Scopes">
-                  {load.client.scopes.length > 0 ? load.client.scopes.join(', ') : '—'}
+                  {load.client.scopes.length > 0
+                    ? load.client.scopes.join(', ')
+                    : '—'}
                 </Field>
-                <Field label="Grant types">{load.client.grantTypes.join(', ')}</Field>
+                <Field label="Grant types">
+                  {load.client.grantTypes.join(', ')}
+                </Field>
                 <Field label="Token endpoint auth method">
                   {load.client.tokenEndpointAuthMethod}
                 </Field>
@@ -279,8 +315,9 @@ function ClientDetailsPage() {
           }
         >
           <p>
-            This permanently deletes the client. It can no longer authenticate or start new
-            authorization flows, and any dependent data is removed. This cannot be undone.
+            This permanently deletes the client. It can no longer authenticate
+            or start new authorization flows, and any dependent data is removed.
+            This cannot be undone.
           </p>
           {actionError ? (
             <p role="alert" className="text-destructive text-sm">

@@ -70,10 +70,20 @@ import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
-import { API_FAMILY_AUDIENCES, familyScopeOf } from '../api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  familyScopeOf,
+} from '../api-conventions/families';
 import { grantedPermissionIds, grantFitsRealmRule } from './admin-authority';
-import { PERMISSION_REGISTRY, type PermissionRegistry } from './admin-permissions';
-import { isAdminScope, type PermissionClass, permissionClassOfScope } from './admin-scopes';
+import {
+  PERMISSION_REGISTRY,
+  type PermissionRegistry,
+} from './admin-permissions';
+import {
+  isAdminScope,
+  type PermissionClass,
+  permissionClassOfScope,
+} from './admin-scopes';
 import { type OAuthClientLike, unlistedReservedAudiences } from './client-auth';
 
 /** What {@link adminIssuance} decides about one token. */
@@ -134,7 +144,9 @@ export const PASSKEY_AMR = 'pop';
  * `amr` holds `pop`, which only a passkey assertion with the
  * user-verification flag adds; the sign-in engine refuses one without it.
  */
-export function signedInForAdmin(authentication: AdminIssuanceRequest['authentication']): boolean {
+export function signedInForAdmin(
+  authentication: AdminIssuanceRequest['authentication']
+): boolean {
   if (authentication === 'service_account') return true;
   return authentication?.amr?.includes(PASSKEY_AMR) === true;
 }
@@ -186,12 +198,19 @@ async function heldPermissionClasses(
   if (!user || !user.enabled) return none;
   const accountRealm = await fastify.repositories.realms.findById(realmId);
   if (accountRealm === undefined) return none;
-  const live = await fastify.repositories.adminGrants.listLive(realmId, user.id);
-  const fitting = live.filter((grant) => grantFitsRealmRule(grant, accountRealm));
+  const live = await fastify.repositories.adminGrants.listLive(
+    realmId,
+    user.id
+  );
+  const fitting = live.filter((grant) =>
+    grantFitsRealmRule(grant, accountRealm)
+  );
   const classes = new Set<PermissionClass>();
   for (const grant of fitting) {
     for (const id of grantedPermissionIds(grant)) {
-      const permission = registry.isGrantable(id) ? registry.get(id) : undefined;
+      const permission = registry.isGrantable(id)
+        ? registry.get(id)
+        : undefined;
       if (permission !== undefined) classes.add(permission.class);
     }
   }
@@ -207,8 +226,12 @@ export async function adminIssuance(
   request: AdminIssuanceRequest,
   registry: PermissionRegistry = PERMISSION_REGISTRY
 ): Promise<AdminIssuance> {
-  const reserved = request.scopes.filter((scope) => isReservedQauthScope(scope));
-  const namesAdminAudience = [request.aud].flat().includes(API_FAMILY_AUDIENCES.admin);
+  const reserved = request.scopes.filter((scope) =>
+    isReservedQauthScope(scope)
+  );
+  const namesAdminAudience = [request.aud]
+    .flat()
+    .includes(API_FAMILY_AUDIENCES.admin);
   if (reserved.length === 0 && !namesAdminAudience) {
     return {
       scopes: [...request.scopes],
@@ -223,22 +246,34 @@ export async function adminIssuance(
   // admin audience. A family scope needs none.
   const held =
     namesAdminAudience || reserved.some(isAdminScope)
-      ? await heldPermissionClasses(fastify, request.realmId, request.userId, registry)
+      ? await heldPermissionClasses(
+          fastify,
+          request.realmId,
+          request.userId,
+          registry
+        )
       : new Set<PermissionClass>();
   const clientListsAdmin =
-    unlistedReservedAudiences(request.client, API_FAMILY_AUDIENCES.admin).length === 0;
+    unlistedReservedAudiences(request.client, API_FAMILY_AUDIENCES.admin)
+      .length === 0;
   const allowedByGrants = (scope: string): boolean => {
     if (!isReservedQauthScope(scope)) return true;
     const familyScope = familyScopeOf(scope);
     if (familyScope !== undefined) {
       return (
         (request.namesUser ?? request.userId !== null) &&
-        unlistedReservedAudiences(request.client, API_FAMILY_AUDIENCES[familyScope.family])
-          .length === 0
+        unlistedReservedAudiences(
+          request.client,
+          API_FAMILY_AUDIENCES[familyScope.family]
+        ).length === 0
       );
     }
     const permissionClass = permissionClassOfScope(scope);
-    return clientListsAdmin && permissionClass !== undefined && held.has(permissionClass);
+    return (
+      clientListsAdmin &&
+      permissionClass !== undefined &&
+      held.has(permissionClass)
+    );
   };
   const audienceRefused = namesAdminAudience && held.size === 0;
   // An admin scope the grants allow needs a sign-in with a passkey (#623),
@@ -251,17 +286,26 @@ export async function adminIssuance(
   const issuable = (scope: string): boolean =>
     allowedByGrants(scope) && !withoutPasskey(scope) && !unbound(scope);
   const passkeyMissing =
-    !signedIn && ((namesAdminAudience && !audienceRefused) || request.scopes.some(withoutPasskey));
+    !signedIn &&
+    ((namesAdminAudience && !audienceRefused) ||
+      request.scopes.some(withoutPasskey));
   return {
     scopes: request.scopes.filter(issuable),
     withheld: request.scopes.filter((scope) => !issuable(scope)),
     audienceRefused,
     proofMissing:
       !request.dpopBound &&
-      ((namesAdminAudience && !audienceRefused) || request.scopes.some(unbound)),
+      ((namesAdminAudience && !audienceRefused) ||
+        request.scopes.some(unbound)),
     passkeyMissing,
     ...(passkeyMissing && request.userId !== null
-      ? { passkeyEnrolled: await holdsPasskey(fastify, request.realmId, request.userId) }
+      ? {
+          passkeyEnrolled: await holdsPasskey(
+            fastify,
+            request.realmId,
+            request.userId
+          ),
+        }
       : {}),
   };
 }
@@ -275,10 +319,11 @@ async function holdsPasskey(
   realmId: string,
   userId: string
 ): Promise<boolean> {
-  const passkeys = await fastify.repositories.userCredentials.findAllByUserIdAndType(
-    userId,
-    WEBAUTHN_PROVIDER_TYPE
-  );
+  const passkeys =
+    await fastify.repositories.userCredentials.findAllByUserIdAndType(
+      userId,
+      WEBAUTHN_PROVIDER_TYPE
+    );
   return passkeys.some(
     (passkey) =>
       passkey.realmId === realmId &&

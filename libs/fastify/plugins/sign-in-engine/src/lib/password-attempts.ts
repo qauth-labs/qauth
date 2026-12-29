@@ -60,7 +60,10 @@ export interface ReservedPasswordAttempt {
    * The password proved the account: its counter is cleared, and a disabled
    * mark the lookup ignored (the hard action unarmed) is cleared too.
    */
-  succeeded(account: { readonly userId: string; readonly ignoredMark: boolean }): Promise<void>;
+  succeeded(account: {
+    readonly userId: string;
+    readonly ignoredMark: boolean;
+  }): Promise<void>;
 }
 
 /** The ladder's verdict on an attempt. */
@@ -87,7 +90,9 @@ export interface PasswordAttempts {
 }
 
 /** The gate onto the failure ladder of a password check outside the engine. */
-export function createPasswordAttempts(deps: PasswordAttemptsDependencies): PasswordAttempts {
+export function createPasswordAttempts(
+  deps: PasswordAttemptsDependencies
+): PasswordAttempts {
   const report = (realmId: string, what: string, error: unknown) => {
     try {
       deps.log.error({ realmId, err: error }, `sign-in ladder: ${what} failed`);
@@ -114,7 +119,10 @@ export function createPasswordAttempts(deps: PasswordAttemptsDependencies): Pass
       })
     );
     if (reservation.kind === 'wait') {
-      return Object.freeze({ kind: 'wait', retryAfterSeconds: reservation.retryAfterSeconds });
+      return Object.freeze({
+        kind: 'wait',
+        retryAfterSeconds: reservation.retryAfterSeconds,
+      });
     }
     let settled = false;
     const once = () => {
@@ -127,7 +135,8 @@ export function createPasswordAttempts(deps: PasswordAttemptsDependencies): Pass
         once();
         let ceilingReached: boolean;
         try {
-          ceilingReached = (await reservation.settle('failure'))?.ceilingReached === true;
+          ceilingReached =
+            (await reservation.settle('failure'))?.ceilingReached === true;
         } catch (error) {
           report(realmId, 'settling a failure', error);
           return;
@@ -138,13 +147,20 @@ export function createPasswordAttempts(deps: PasswordAttemptsDependencies): Pass
           if (target === null) return;
           const { userId, passwordHash } = target;
           if (passwordHash !== null) {
-            await deps.hardAction.ceilingReached({ realmId, userId, identifier, passwordHash });
+            await deps.hardAction.ceilingReached({
+              realmId,
+              userId,
+              identifier,
+              passwordHash,
+            });
             return;
           }
           // Not awaited, as at a sign-in: a slow mail transport holds no answer.
           void deps.hardAction
             .ceilingWhileDisabled({ realmId, userId, identifier })
-            .catch((error: unknown) => report(realmId, 'the hard action', error));
+            .catch((error: unknown) =>
+              report(realmId, 'the hard action', error)
+            );
         } catch (error) {
           report(realmId, 'the hard action', error);
         }
@@ -158,7 +174,11 @@ export function createPasswordAttempts(deps: PasswordAttemptsDependencies): Pass
         }
         if (!ignoredMark) return;
         try {
-          await deps.hardAction.clearIgnoredMark({ realmId, userId, identifier });
+          await deps.hardAction.clearIgnoredMark({
+            realmId,
+            userId,
+            identifier,
+          });
         } catch (error) {
           report(realmId, 'clearing an ignored mark', error);
         }

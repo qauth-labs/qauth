@@ -45,7 +45,8 @@ import { REDIS_KEYS } from '../constants/redis-keys';
  * Operators alert on it: while it lasts, hybrid mode refuses every token of
  * the server's own, and the reference endpoint answers `503`.
  */
-export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavailable';
+export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT =
+  'pqc_signature_store_unavailable';
 
 /** The path of the reference endpoint on a realm's issuer (ADR-022 §2). */
 export const PQC_SIGNATURE_ENDPOINT_PATH = '/pqc/signature';
@@ -88,7 +89,10 @@ export interface PqcSignatureKeys {
 }
 
 /** The keys of a token the caller holds: its digest, and its `jti` when given. */
-export function pqcSignatureKeysOf(token: string, jti: string | undefined): PqcSignatureKeys {
+export function pqcSignatureKeysOf(
+  token: string,
+  jti: string | undefined
+): PqcSignatureKeys {
   return { digest: jwsSigningInputDigest(token), jti };
 }
 
@@ -109,7 +113,10 @@ export async function keepPqcSignature(
     pqcAlg: hybrid.pqcAlg,
     ...(hybrid.pqcHbsSignature === undefined || hybrid.pqcHbsAlg === undefined
       ? {}
-      : { pqcHbsSignature: hybrid.pqcHbsSignature, pqcHbsAlg: hybrid.pqcHbsAlg }),
+      : {
+          pqcHbsSignature: hybrid.pqcHbsSignature,
+          pqcHbsAlg: hybrid.pqcHbsAlg,
+        }),
     realmId: realm.id,
     exp,
   };
@@ -132,14 +139,18 @@ export async function readPqcSignature(
   fastify: FastifyInstance,
   keys: PqcSignatureKeys
 ): Promise<StoredPqcSignature | undefined> {
-  const kept = parseEntry(await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(keys.digest)));
+  const kept = parseEntry(
+    await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(keys.digest))
+  );
   if (kept !== undefined) return signatureOf(kept);
   // The upgrade window: an entry written under the `jti` before #1232. Its
   // value is the signature alone. Whatever it holds, the caller verifies it
   // over this token's signing input, so an entry kept for another token
   // under the same `jti` does not verify.
   if (keys.jti === undefined || keys.jti.length === 0) return undefined;
-  const legacy = parseEntry(await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(keys.jti)));
+  const legacy = parseEntry(
+    await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(keys.jti))
+  );
   return legacy === undefined ? undefined : signatureOf(legacy);
 }
 
@@ -157,10 +168,16 @@ export async function readPublishedPqcSignature(
   digest: string,
   nowSeconds: number
 ): Promise<PublishedPqcSignature | undefined> {
-  const entry = parseEntry(await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(digest)));
+  const entry = parseEntry(
+    await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(digest))
+  );
   if (entry === undefined) return undefined;
   if (entry.realmId !== realmId) return undefined;
-  if (typeof entry.exp !== 'number' || !Number.isFinite(entry.exp) || entry.exp <= nowSeconds) {
+  if (
+    typeof entry.exp !== 'number' ||
+    !Number.isFinite(entry.exp) ||
+    entry.exp <= nowSeconds
+  ) {
     return undefined;
   }
   return { ...signatureOf(entry), realmId, exp: entry.exp };
@@ -205,7 +222,8 @@ function parseEntry(raw: string | null): StoreEntry | undefined {
     // then refuses the token, and the other readers serve nothing.
     const { pqcHbsSignature, pqcHbsAlg } = parsed as StoredPqcSignature;
     const neither = pqcHbsSignature === undefined && pqcHbsAlg === undefined;
-    const both = typeof pqcHbsSignature === 'string' && typeof pqcHbsAlg === 'string';
+    const both =
+      typeof pqcHbsSignature === 'string' && typeof pqcHbsAlg === 'string';
     return neither || both ? (parsed as StoreEntry) : undefined;
   }
   return undefined;

@@ -6,7 +6,11 @@ import { deviceLabelOf, UNKNOWN_DEVICE_LABEL } from './device-label';
 import type { EngineMailer } from './engine-mail';
 import { requestRealm } from './request-realm';
 import { tellAccount } from './security-notice';
-import { generateDeviceId, readDeviceCookie, setDeviceCookie } from './session-cookie';
+import {
+  generateDeviceId,
+  readDeviceCookie,
+  setDeviceCookie,
+} from './session-cookie';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -49,7 +53,9 @@ export function signedInSessionData(
   if (sid === undefined) return {};
   return {
     sid,
-    ...(authTime === undefined ? {} : { authenticatedAt: new Date(authTime).toISOString() }),
+    ...(authTime === undefined
+      ? {}
+      : { authenticatedAt: new Date(authTime).toISOString() }),
   };
 }
 
@@ -90,7 +96,8 @@ export async function rememberRegisteredBrowser(
   const fastify = request.server;
   const { realmId, userId } = account;
   try {
-    const deviceId = (await readDeviceCookie(fastify, request, realmId)) ?? generateDeviceId();
+    const deviceId =
+      (await readDeviceCookie(fastify, request, realmId)) ?? generateDeviceId();
     await setDeviceCookie(fastify, reply, realmId, deviceId);
     namedDevices.set(request, deviceId);
     await fastify.repositories.userDevices.recordSignIn({
@@ -127,7 +134,8 @@ export async function recognizeSignInDevice(
   const fastify = request.server;
   try {
     const presented =
-      namedDevices.get(request) ?? (await readDeviceCookie(fastify, request, signIn.realmId));
+      namedDevices.get(request) ??
+      (await readDeviceCookie(fastify, request, signIn.realmId));
     const deviceId = presented ?? generateDeviceId();
     // The cookie first: a record committed for a cookie the signer then
     // failed to sign would name a device no browser holds. A cookie whose
@@ -150,7 +158,10 @@ export async function recognizeSignInDevice(
         await emitUserEvent(
           request,
           'urn:qauth:event:user.new_device_seen:v1-rc.0',
-          { sid: signIn.sid, authenticatedAt: new Date(signIn.authTime).toISOString() },
+          {
+            sid: signIn.sid,
+            authenticatedAt: new Date(signIn.authTime).toISOString(),
+          },
           {
             realmId: signIn.realmId,
             userId: signIn.userId,

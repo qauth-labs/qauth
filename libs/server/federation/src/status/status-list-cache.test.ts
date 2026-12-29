@@ -30,7 +30,9 @@ describe('createInMemoryStatusListCache (#297)', () => {
   });
 
   it('misses on an unknown key', () => {
-    expect(createInMemoryStatusListCache().get('https://a.example/1')).toBeUndefined();
+    expect(
+      createInMemoryStatusListCache().get('https://a.example/1')
+    ).toBeUndefined();
   });
 
   it('expires an entry at its deadline and evicts it', () => {
@@ -55,7 +57,10 @@ describe('createInMemoryStatusListCache (#297)', () => {
   });
 
   it('bounds its size and evicts least-recently-used', () => {
-    const cache = createInMemoryStatusListCache({ maxEntries: 2, now: () => 0 });
+    const cache = createInMemoryStatusListCache({
+      maxEntries: 2,
+      now: () => 0,
+    });
     cache.set('a', entry(10_000));
     cache.set('b', entry(10_000));
 
@@ -70,7 +75,10 @@ describe('createInMemoryStatusListCache (#297)', () => {
 
   it('keeps the size bound under a flood of distinct keys', () => {
     // The key is attacker-influenced: every credential names its own URI.
-    const cache = createInMemoryStatusListCache({ maxEntries: 4, now: () => 0 });
+    const cache = createInMemoryStatusListCache({
+      maxEntries: 4,
+      now: () => 0,
+    });
     for (let index = 0; index < 1_000; index += 1) {
       cache.set(`https://a.example/${index}`, entry(10_000));
     }

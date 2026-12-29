@@ -48,7 +48,11 @@ const LOGIN_HINT_PATTERN = '[^@\\s]+@[^@\\s]+';
  * is off by default (ADR-017 Decision 8), and answers a new address and one
  * an account holds with the same code step.
  */
-export function IdentifierScreen({ interactionId, interaction, brand }: ScreenProps) {
+export function IdentifierScreen({
+  interactionId,
+  interaction,
+  brand,
+}: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives } = interaction;
   const variant = signInVariant(interaction);
@@ -61,18 +65,28 @@ export function IdentifierScreen({ interactionId, interaction, brand }: ScreenPr
       />
       <SignInNotice notice={interaction.notice} held />
       {offers(alternatives, WALLET_STEP) ? (
-        <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
+        <SignInSlot
+          name="wallet"
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       ) : null}
       <StepError id="identifier-error" interaction={interaction} />
       <AddressForm
         interactionId={interactionId}
         interaction={interaction}
         step={interaction.step}
-        {...(interaction.error === undefined ? {} : { errorId: 'identifier-error' })}
+        {...(interaction.error === undefined
+          ? {}
+          : { errorId: 'identifier-error' })}
       />
       {variant === 'register' ? <TermsLine interaction={interaction} /> : null}
       {offers(alternatives, UPSTREAM_STEP) ? (
-        <SignInSlot name="upstream" interactionId={interactionId} interaction={interaction} />
+        <SignInSlot
+          name="upstream"
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       ) : null}
       <TryAnotherWay interactionId={interactionId} interaction={interaction} />
       <SignInPaths interactionId={interactionId} interaction={interaction} />
@@ -102,7 +116,10 @@ export function AddressForm({
       className="flex flex-col gap-4"
       data-answer=""
     >
-      <FormField label={t('ceremony.sign-in.identifier.label')} htmlFor="login-hint">
+      <FormField
+        label={t('ceremony.sign-in.identifier.label')}
+        htmlFor="login-hint"
+      >
         <Input
           id="login-hint"
           name="login_hint"
@@ -116,7 +133,9 @@ export function AddressForm({
           maxLength={254}
           pattern={LOGIN_HINT_PATTERN}
           data-personal="login_hint"
-          {...(errorId === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': errorId })}
+          {...(errorId === undefined
+            ? {}
+            : { 'aria-invalid': true, 'aria-describedby': errorId })}
         />
       </FormField>
       <AnswerAlerts />

@@ -5,12 +5,22 @@ import {
   resourceSpecSchema,
 } from '@qauth-labs/infra-db/seed-manifest';
 import type { SystemClientSpec } from '@qauth-labs/infra-db/system-client';
-import { REALM_POLICY_REGISTRY, type RealmPolicies } from '@qauth-labs/server-realm-policy';
+import {
+  REALM_POLICY_REGISTRY,
+  type RealmPolicies,
+} from '@qauth-labs/server-realm-policy';
 import { z } from 'zod';
 
-import { realmFileShapeProblem, URL_CREDENTIALS_MESSAGE, urlCredentialPaths } from './credentials';
+import {
+  realmFileShapeProblem,
+  URL_CREDENTIALS_MESSAGE,
+  urlCredentialPaths,
+} from './credentials';
 import { REALM_FILE_FORMAT } from './format';
-import { IDENTITY_PROVIDERS_MAX, realmFileIdentityProviderSchema } from './identity-providers';
+import {
+  IDENTITY_PROVIDERS_MAX,
+  realmFileIdentityProviderSchema,
+} from './identity-providers';
 import {
   boundedIssues,
   MAX_REALM_FILE_ISSUES,
@@ -68,7 +78,9 @@ export type RealmFileGroup = z.output<typeof realmFileGroupSchema>;
 export type RealmFileMapper = z.output<typeof realmFileMapperSchema>;
 
 /** An `identityProviders` entry (#714), as parsed. */
-export type RealmFileIdentityProvider = z.output<typeof realmFileIdentityProviderSchema>;
+export type RealmFileIdentityProvider = z.output<
+  typeof realmFileIdentityProviderSchema
+>;
 
 /** A `resources` entry (#1087), as a parsed file holds it. */
 export type RealmFileResource = ResourceSpec;
@@ -90,7 +102,10 @@ export interface RealmFile {
 }
 
 /** The members before the sections. */
-export const REALM_FILE_HEADER_KEYS = Object.freeze(['format', 'realm'] as const);
+export const REALM_FILE_HEADER_KEYS = Object.freeze([
+  'format',
+  'realm',
+] as const);
 
 const formatSchema = z
   .literal(REALM_FILE_FORMAT, {
@@ -110,7 +125,10 @@ const realmSchema = z
   );
 
 /** Where each `client_id` first appears, so the second appearance names the first. */
-function uniqueNaturalKeys(file: Record<string, unknown>, ctx: z.core.$RefinementCtx): void {
+function uniqueNaturalKeys(
+  file: Record<string, unknown>,
+  ctx: z.core.$RefinementCtx
+): void {
   const firstSeen = new Map<string, Map<string, string>>();
   for (const section of REALM_FILE_SECTIONS) {
     const key = section.naturalKey;
@@ -124,7 +142,8 @@ function uniqueNaturalKeys(file: Record<string, unknown>, ctx: z.core.$Refinemen
     if (seen === undefined) firstSeen.set(key, (seen = new Map()));
     for (const [entry, path] of entries) {
       const record = entry as Record<string, unknown>;
-      const name = section.entryKey === undefined ? record[key] : section.entryKey(record);
+      const name =
+        section.entryKey === undefined ? record[key] : section.entryKey(record);
       if (typeof name !== 'string') continue;
       const where = path.join('.');
       const first = seen.get(name);
@@ -166,7 +185,9 @@ function buildSchema(policies: z.ZodType<RealmPolicies>) {
     .superRefine(uniqueNaturalKeys);
 }
 
-let built: { policies: z.ZodType; schema: ReturnType<typeof buildSchema> } | undefined;
+let built:
+  | { policies: z.ZodType; schema: ReturnType<typeof buildSchema> }
+  | undefined;
 
 /**
  * The Zod schema of the realm file, over the realm policies registered now.
@@ -176,7 +197,10 @@ let built: { policies: z.ZodType; schema: ReturnType<typeof buildSchema> } | und
 export function realmFileSchema(): ReturnType<typeof buildSchema> {
   const policies = REALM_POLICY_REGISTRY.schema('document');
   if (built?.policies !== policies) {
-    built = { policies, schema: buildSchema(policies as z.ZodType<RealmPolicies>) };
+    built = {
+      policies,
+      schema: buildSchema(policies as z.ZodType<RealmPolicies>),
+    };
   }
   return built.schema;
 }
@@ -203,7 +227,9 @@ export class RealmFileError extends Error {
   constructor(issues: readonly RealmFileIssue[]) {
     const [first] = issues;
     const more = issues.length > 1 ? ` (and ${issues.length - 1} more)` : '';
-    super(`The realm file is not valid: ${first?.pointer || '/'}: ${first?.message ?? ''}${more}`);
+    super(
+      `The realm file is not valid: ${first?.pointer || '/'}: ${first?.message ?? ''}${more}`
+    );
     this.name = 'RealmFileError';
     this.issues = issues;
   }
@@ -213,7 +239,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** `raw` with a `system_client` that names no `client_id` given the configured one. */
-function withSystemClientId(raw: unknown, options: ParseRealmFileOptions): unknown {
+function withSystemClientId(
+  raw: unknown,
+  options: ParseRealmFileOptions
+): unknown {
   const configured = options.env?.['SYSTEM_CLIENT_ID']?.trim();
   if (
     !configured ||
@@ -223,7 +252,10 @@ function withSystemClientId(raw: unknown, options: ParseRealmFileOptions): unkno
   ) {
     return raw;
   }
-  return { ...raw, system_client: { ...raw['system_client'], client_id: configured } };
+  return {
+    ...raw,
+    system_client: { ...raw['system_client'], client_id: configured },
+  };
 }
 
 /**
@@ -242,10 +274,16 @@ export function safeParseRealmFile(
 ): RealmFileParseResult {
   const shape = realmFileShapeProblem(raw);
   if (shape !== undefined) {
-    return { success: false, issues: [{ path: [], pointer: '', message: shape }] };
+    return {
+      success: false,
+      issues: [{ path: [], pointer: '', message: shape }],
+    };
   }
   const credentialPaths = urlCredentialPaths(raw, MAX_REALM_FILE_ISSUES + 1);
-  const credentials = credentialPaths.map((path) => ({ path, message: URL_CREDENTIALS_MESSAGE }));
+  const credentials = credentialPaths.map((path) => ({
+    path,
+    message: URL_CREDENTIALS_MESSAGE,
+  }));
   if (credentials.length > MAX_REALM_FILE_ISSUES) {
     // Not all of them were looked for, so no message of the schema is
     // answered: it might quote one that was not.
@@ -253,7 +291,11 @@ export function safeParseRealmFile(
       success: false,
       issues: [
         ...boundedIssues(credentials.slice(0, MAX_REALM_FILE_ISSUES)),
-        { path: [], pointer: '', message: 'the file has more problems: correct these first' },
+        {
+          path: [],
+          pointer: '',
+          message: 'the file has more problems: correct these first',
+        },
       ],
     };
   }
@@ -261,7 +303,9 @@ export function safeParseRealmFile(
   if (result.success && credentials.length === 0) {
     return { success: true, file: result.data as RealmFile };
   }
-  const issues = result.success ? [] : realmFileIssues(result.error, credentialPaths);
+  const issues = result.success
+    ? []
+    : realmFileIssues(result.error, credentialPaths);
   return { success: false, issues: boundedIssues([...issues, ...credentials]) };
 }
 
@@ -271,7 +315,10 @@ export function safeParseRealmFile(
  *
  * @throws RealmFileError when the file is not valid, with every issue
  */
-export function parseRealmFile(raw: unknown, options: ParseRealmFileOptions = {}): RealmFile {
+export function parseRealmFile(
+  raw: unknown,
+  options: ParseRealmFileOptions = {}
+): RealmFile {
   const result = safeParseRealmFile(raw, options);
   if (!result.success) throw new RealmFileError(result.issues);
   return result.file;

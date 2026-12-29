@@ -1,10 +1,14 @@
-import type { Interaction, StepName } from '@qauth-labs/shared-interaction-client';
+import type {
+  Interaction,
+  StepName,
+} from '@qauth-labs/shared-interaction-client';
 
 import { IDENTIFIER_STEP, offers, PASSWORD_RESET_STEP } from '../sign-in/steps';
 import { EMAIL_CODE_STEP, NEW_PASSWORD_STEP } from '../sign-up/steps';
 
 /** The account's passkey, asked for as a factor. */
-export const WEBAUTHN_GET_STEP = 'urn:qauth:ia:webauthn_get:v1-rc.0' satisfies StepName;
+export const WEBAUTHN_GET_STEP =
+  'urn:qauth:ia:webauthn_get:v1-rc.0' satisfies StepName;
 
 /** A code from the account's authenticator app, asked for as a factor. */
 export const TOTP_STEP = 'urn:qauth:ia:totp:v1-rc.0' satisfies StepName;
@@ -32,7 +36,8 @@ export function isFactorWithoutSwitch(interaction: {
   readonly alternatives: readonly string[];
 }): boolean {
   return (
-    (interaction.step === WEBAUTHN_GET_STEP || interaction.step === TOTP_STEP) &&
+    (interaction.step === WEBAUTHN_GET_STEP ||
+      interaction.step === TOTP_STEP) &&
     !offers(interaction.alternatives, IDENTIFIER_STEP)
   );
 }

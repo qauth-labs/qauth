@@ -17,7 +17,8 @@ const BASE = 'https://return-to.invalid';
  * `undefined` when it is not one.
  */
 export function safeReturnTo(value: string): string | undefined {
-  if (value.length === 0 || value.length > RETURN_TO_MAX_LENGTH) return undefined;
+  if (value.length === 0 || value.length > RETURN_TO_MAX_LENGTH)
+    return undefined;
   if (!value.startsWith('/')) return undefined;
   // Controls, spaces and backslashes: browsers drop tabs and newlines inside
   // a URL and read `\` as `/`, so `/\t/evil.example` and `/\evil.example`

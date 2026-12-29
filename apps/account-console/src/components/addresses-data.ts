@@ -95,7 +95,8 @@ export function addressesOf(value: unknown): ConsoleAddresses | undefined {
   const signInAddress = addressOrNull(value['signInAddress']);
   const contactAddress = addressOrNull(value['contactAddress']);
   const change = value['signInAddressChange'];
-  if (signInAddress === undefined || contactAddress === undefined) return undefined;
+  if (signInAddress === undefined || contactAddress === undefined)
+    return undefined;
   if (change !== 'allowed' && change !== 'blocked') return undefined;
   return { signInAddress, contactAddress, signInAddressChange: change };
 }
@@ -111,11 +112,16 @@ export function addressUseOf(addresses: ConsoleAddresses): AddressUse {
 
 /** Whether the realm keeps the account's address from being changed: only an admin can. */
 export function changeBlocked(addresses: ConsoleAddresses): boolean {
-  return addressUseOf(addresses) === 'sign_in' && addresses.signInAddressChange === 'blocked';
+  return (
+    addressUseOf(addresses) === 'sign_in' &&
+    addresses.signInAddressChange === 'blocked'
+  );
 }
 
 /** The page's input of a start, checked: the new address and nothing else. */
-export function addressStartInputOf(value: unknown): { readonly address: string } | undefined {
+export function addressStartInputOf(
+  value: unknown
+): { readonly address: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { address } = value;
   return isAddress(address) ? { address } : undefined;
@@ -134,10 +140,14 @@ export interface AddressChangeStarted {
 }
 
 /** The start's answer, or `undefined` when it is not one. */
-export function addressChangeStartedOf(value: unknown): AddressChangeStarted | undefined {
+export function addressChangeStartedOf(
+  value: unknown
+): AddressChangeStarted | undefined {
   if (!isRecord(value)) return undefined;
   const { use, address, expiresAt } = value;
-  return (use === 'sign_in' || use === 'contact') && isAddress(address) && isDateTime(expiresAt)
+  return (use === 'sign_in' || use === 'contact') &&
+    isAddress(address) &&
+    isDateTime(expiresAt)
     ? { use, address, expiresAt }
     : undefined;
 }
@@ -150,14 +160,19 @@ export function addressChangeStartedOf(value: unknown): AddressChangeStarted | u
 export function addressCodeOf(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const code = value.replace(/[\s-]/g, '');
-  return new RegExp(`^\\d{${ADDRESS_CODE_DIGITS}}$`).test(code) ? code : undefined;
+  return new RegExp(`^\\d{${ADDRESS_CODE_DIGITS}}$`).test(code)
+    ? code
+    : undefined;
 }
 
 /** The page's input of a confirmation, checked: the eight digits and nothing else. */
-export function addressConfirmInputOf(value: unknown): { readonly code: string } | undefined {
+export function addressConfirmInputOf(
+  value: unknown
+): { readonly code: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { code } = value;
-  return typeof code === 'string' && new RegExp(`^\\d{${ADDRESS_CODE_DIGITS}}$`).test(code)
+  return typeof code === 'string' &&
+    new RegExp(`^\\d{${ADDRESS_CODE_DIGITS}}$`).test(code)
     ? { code }
     : undefined;
 }
@@ -192,7 +207,11 @@ export const ADDRESSES_PREVIEWS = {
     contactAddress: 'notices@example.com',
     signInAddressChange: 'allowed',
   },
-  'no-contact': { signInAddress: null, contactAddress: null, signInAddressChange: 'allowed' },
+  'no-contact': {
+    signInAddress: null,
+    contactAddress: null,
+    signInAddressChange: 'allowed',
+  },
   blocked: { ...PASSWORD_ACCOUNT, signInAddressChange: 'blocked' },
 } as const satisfies Record<string, ConsoleAddresses>;
 

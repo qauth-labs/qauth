@@ -74,30 +74,31 @@ export interface InternalRouteSettings {
 }
 
 /** Every route module of the internal listener. */
-export const INTERNAL_ROUTE_MODULES: readonly InternalRouteModule[] = Object.freeze([
-  {
-    // Every process answers for its own metrics (#500), to a scraper alone:
-    // they are not on the public listener, which serves any host's caller.
-    module: 'metrics',
-    prefix: INTERNAL_PATH_PREFIX,
-    roles: SERVICE_ROLE_NAMES,
-    peerRoles: [METRICS_PEER_ROLE],
-    enabled: (settings) => settings.METRICS_ENABLED !== false,
-    inSingleProcess: true,
-    load: () => import('./routes/metrics'),
-  },
-  {
-    // The signer service (#497): the other roles' calls to the signer, on a
-    // process that holds it while the roles are split (a single process
-    // signs in-process). It admits the roles the signer has grants for, and
-    // holds each call to its role's grant (`SIGNER_POLICY`).
-    module: 'signer',
-    prefix: SIGNER_SERVICE_PREFIX,
-    roles: ['signer'],
-    peerRoles: ['web', 'api', 'delivery', 'admin'],
-    load: () => import('./routes/signer'),
-  },
-]);
+export const INTERNAL_ROUTE_MODULES: readonly InternalRouteModule[] =
+  Object.freeze([
+    {
+      // Every process answers for its own metrics (#500), to a scraper alone:
+      // they are not on the public listener, which serves any host's caller.
+      module: 'metrics',
+      prefix: INTERNAL_PATH_PREFIX,
+      roles: SERVICE_ROLE_NAMES,
+      peerRoles: [METRICS_PEER_ROLE],
+      enabled: (settings) => settings.METRICS_ENABLED !== false,
+      inSingleProcess: true,
+      load: () => import('./routes/metrics'),
+    },
+    {
+      // The signer service (#497): the other roles' calls to the signer, on a
+      // process that holds it while the roles are split (a single process
+      // signs in-process). It admits the roles the signer has grants for, and
+      // holds each call to its role's grant (`SIGNER_POLICY`).
+      module: 'signer',
+      prefix: SIGNER_SERVICE_PREFIX,
+      roles: ['signer'],
+      peerRoles: ['web', 'api', 'delivery', 'admin'],
+      load: () => import('./routes/signer'),
+    },
+  ]);
 
 /** The modules of `modules` that `settings` switch on. */
 export function enabledInternalRouteModules(
@@ -128,7 +129,9 @@ export function internalRouteModulesFor(
  * must name at least one peer role that may call it, so no module is open to
  * every peer by omission.
  */
-export function internalModuleProblem(entry: InternalRouteModule): string | undefined {
+export function internalModuleProblem(
+  entry: InternalRouteModule
+): string | undefined {
   if (entry.peerRoles.length > 0) return undefined;
   return `The internal route module ${entry.module} names no peer role: list in peerRoles the roles whose peers may call it`;
 }
@@ -138,7 +141,9 @@ const INTERNAL_PATH = /^\/internal(?:\/|$)/;
 
 /** `GET /path`, or `GET,POST /path`. */
 function describeRoute(route: Pick<RouteOptions, 'method' | 'url'>): string {
-  const methods = Array.isArray(route.method) ? route.method.join(',') : route.method;
+  const methods = Array.isArray(route.method)
+    ? route.method.join(',')
+    : route.method;
   return `${methods} ${route.url}`;
 }
 
@@ -150,7 +155,8 @@ export function internalRouteProblem(
   route: Pick<RouteOptions, 'method' | 'url'>
 ): string | undefined {
   const below = `${INTERNAL_PATH_PREFIX}/`;
-  if (route.url.startsWith(below) && route.url.length > below.length) return undefined;
+  if (route.url.startsWith(below) && route.url.length > below.length)
+    return undefined;
   return `${describeRoute(route)}: every route of the internal listener sits under ${INTERNAL_PATH_PREFIX}/, a path the public listener never serves`;
 }
 

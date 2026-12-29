@@ -38,7 +38,9 @@ function workflow({
     '  publish:',
     matrix(publish),
     '    outputs:',
-    ...outputs.map((name) => `      ${name}: \${{ steps.digest.outputs.${name} }}`),
+    ...outputs.map(
+      (name) => `      ${name}: \${{ steps.digest.outputs.${name} }}`
+    ),
     '    steps: []',
     '',
     '  # A comment of the next job.',
@@ -86,8 +88,16 @@ describe('what is read of the workflow and the page', () => {
     expect(matrixImages(text, 'dry-run')).toEqual(['one']);
     expect(matrixImages(text, 'publish')).toEqual(['two', 'three']);
     expect(matrixImages(text, 'absent')).toEqual([]);
-    expect(publishedOutputs(text).map(({ name }) => name)).toEqual(['auth-server', 'ceremony-app']);
-    expect(neededJobs(text, 'tag')).toEqual(['publish', 'verify', 'deployment', 'scan']);
+    expect(publishedOutputs(text).map(({ name }) => name)).toEqual([
+      'auth-server',
+      'ceremony-app',
+    ]);
+    expect(neededJobs(text, 'tag')).toEqual([
+      'publish',
+      'verify',
+      'deployment',
+      'scan',
+    ]);
     expect(documentedImages(PAGE)).toEqual(['auth-server', 'ceremony-app']);
     expect(documentedCommands(PAGE)).toEqual([
       'cosign verify $REF --certificate-oidc-issuer https://issuer.example.com',
@@ -100,19 +110,33 @@ describe('the workflow against the page', () => {
   it('passes when they agree, in any order', () => {
     expect(releaseImageProblems(workflow(), PAGE)).toEqual([]);
     expect(
-      releaseImageProblems(workflow({ verify: ['ceremony-app', 'auth-server'] }), PAGE)
+      releaseImageProblems(
+        workflow({ verify: ['ceremony-app', 'auth-server'] }),
+        PAGE
+      )
     ).toEqual([]);
   });
 
-  it.each(['dryRun', 'publish', 'verify'] as const)('fails an image the %s list misses', (list) => {
-    expect(releaseImageProblems(workflow({ [list]: ['auth-server'] }), PAGE)).toEqual([
-      expect.stringContaining('builds auth-server, and the docs page lists auth-server, ceremony'),
-    ]);
-  });
+  it.each(['dryRun', 'publish', 'verify'] as const)(
+    'fails an image the %s list misses',
+    (list) => {
+      expect(
+        releaseImageProblems(workflow({ [list]: ['auth-server'] }), PAGE)
+      ).toEqual([
+        expect.stringContaining(
+          'builds auth-server, and the docs page lists auth-server, ceremony'
+        ),
+      ]);
+    }
+  );
 
   it('fails an image whose digest the publish job does not hand on', () => {
-    expect(releaseImageProblems(workflow({ outputs: ['auth-server'] }), PAGE)).toEqual([
-      expect.stringContaining('hands on the digests of auth-server, and the docs page lists'),
+    expect(
+      releaseImageProblems(workflow({ outputs: ['auth-server'] }), PAGE)
+    ).toEqual([
+      expect.stringContaining(
+        'hands on the digests of auth-server, and the docs page lists'
+      ),
     ]);
   });
 
@@ -126,12 +150,17 @@ describe('the workflow against the page', () => {
     ]);
   });
 
-  it.each(['verify', 'deployment', 'scan'])('fails a tag job that does not wait for %s', (job) => {
-    const tagNeeds = ['publish', 'verify', 'deployment', 'scan'].filter((name) => name !== job);
-    expect(releaseImageProblems(workflow({ tagNeeds }), PAGE)).toEqual([
-      `the tag job does not wait for the ${job} job`,
-    ]);
-  });
+  it.each(['verify', 'deployment', 'scan'])(
+    'fails a tag job that does not wait for %s',
+    (job) => {
+      const tagNeeds = ['publish', 'verify', 'deployment', 'scan'].filter(
+        (name) => name !== job
+      );
+      expect(releaseImageProblems(workflow({ tagNeeds }), PAGE)).toEqual([
+        `the tag job does not wait for the ${job} job`,
+      ]);
+    }
+  );
 
   it('fails a command of the page the release does not run as it is written', () => {
     const text = workflow({ signature: 'cosign verify "$REF"' });
@@ -141,15 +170,24 @@ describe('the workflow against the page', () => {
   });
 
   it('fails a command the release runs for any version, where the page names one', () => {
-    const text = workflow().replace(' \\\n            --source-ref "refs/tags/v$VERSION"', '');
+    const text = workflow().replace(
+      ' \\\n            --source-ref "refs/tags/v$VERSION"',
+      ''
+    );
     expect(releaseImageProblems(text, PAGE)).toEqual([
-      expect.stringContaining('command: gh attestation verify oci://$REF --source-ref'),
+      expect.stringContaining(
+        'command: gh attestation verify oci://$REF --source-ref'
+      ),
     ]);
   });
 
   it('fails a page with no table and no command, so an empty reading cannot pass', () => {
     const problems = releaseImageProblems(workflow(), '# Images\n');
-    expect(problems).toContain('the docs page lists no ghcr.io/qauth-labs/qauth/ image');
-    expect(problems).toContain('the docs page has no command that verifies an image');
+    expect(problems).toContain(
+      'the docs page lists no ghcr.io/qauth-labs/qauth/ image'
+    );
+    expect(problems).toContain(
+      'the docs page has no command that verifies an image'
+    );
   });
 });

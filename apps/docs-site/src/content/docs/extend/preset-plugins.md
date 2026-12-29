@@ -45,7 +45,10 @@ export const upstreamOidcPreset = defineUpstreamOidcPreset({
   upstreamConfig: (config) => ({
     issuer: 'https://idp.example.com',
     clientId: config.clientId,
-    clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: config.clientSecret,
+    },
   }),
   // The issuer is fixed: no member of the config moves the secret.
   secretDestinationMembers: [],
@@ -175,7 +178,9 @@ import { upstreamOidcPreset } from './index.js';
 
 it('is a preset the server can build', () => {
   checkUpstreamOidcPreset(upstreamOidcPreset, {
-    configs: [{ clientId: 'kit-client', clientSecret: 'kit-secret-value-0123' }],
+    configs: [
+      { clientId: 'kit-client', clientSecret: 'kit-secret-value-0123' },
+    ],
   });
 });
 ```

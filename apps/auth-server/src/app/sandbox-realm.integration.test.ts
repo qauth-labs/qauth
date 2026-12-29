@@ -156,7 +156,9 @@ describe('the paired sandbox realm (#554)', () => {
     host: string,
     email: string
   ): Promise<InteractionAnswerResult> {
-    const send: NonNullable<Parameters<typeof answerPasswordSignIn>[4]> = async (jar, options) => {
+    const send: NonNullable<
+      Parameters<typeof answerPasswordSignIn>[4]
+    > = async (jar, options) => {
       const response = await app.inject({
         ...options,
         headers: { ...options.headers, host, origin: `https://${host}` },
@@ -166,8 +168,17 @@ describe('the paired sandbox realm (#554)', () => {
     };
     const jar = new CookieJar();
     const opened = await send(jar, { method: 'GET', url: '/device' });
-    const browser = { jar, interactionId: interactionIdOf(opened, 'the device page') };
-    const response = await answerPasswordSignIn(app, browser, email, E2E_PASSWORD, send);
+    const browser = {
+      jar,
+      interactionId: interactionIdOf(opened, 'the device page'),
+    };
+    const response = await answerPasswordSignIn(
+      app,
+      browser,
+      email,
+      E2E_PASSWORD,
+      send
+    );
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   }
@@ -180,7 +191,9 @@ describe('the paired sandbox realm (#554)', () => {
       headers: { host },
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ keys: { kid: string }[] }>().keys.map((key) => key.kid);
+    return response
+      .json<{ keys: { kid: string }[] }>()
+      .keys.map((key) => key.kid);
   }
 
   it('creates the sandbox as a realm in its own right: own host, issuer, keys and RP ID, and the staging ceiling', async () => {
@@ -195,7 +208,9 @@ describe('the paired sandbox realm (#554)', () => {
       // NULL: the RP ID is the sandbox's own host.
       webauthnRpId: null,
     });
-    expect((await app.repositories.realms.findByHost(HOST_SANDBOX))?.realm.id).toBe(sandbox.id);
+    expect(
+      (await app.repositories.realms.findByHost(HOST_SANDBOX))?.realm.id
+    ).toBe(sandbox.id);
 
     const discovery = await app.inject({
       method: 'GET',
@@ -203,7 +218,9 @@ describe('the paired sandbox realm (#554)', () => {
       headers: { host: HOST_SANDBOX },
     });
     expect(discovery.statusCode, discovery.body).toBe(200);
-    expect(discovery.json<{ issuer: string }>().issuer).toBe(`https://${HOST_SANDBOX}`);
+    expect(discovery.json<{ issuer: string }>().issuer).toBe(
+      `https://${HOST_SANDBOX}`
+    );
 
     const sandboxKids = await kidsAt(app, HOST_SANDBOX);
     const liveKids = await kidsAt(app, HOST_LIVE);
@@ -220,7 +237,9 @@ describe('the paired sandbox realm (#554)', () => {
     expect(policies?.policies.mail.provider).toBe('mock');
     expect(policies?.policies.posture.maxEnvironmentLaxity).toBe('staging');
     expect(livePolicies?.policies.password.minScore).toBe(4);
-    expect(policies?.policies.password.minScore).toBe(seeded?.policies.password.minScore);
+    expect(policies?.policies.password.minScore).toBe(
+      seeded?.policies.password.minScore
+    );
     expect(policies?.policies.password.minScore).not.toBe(4);
 
     const { rows } = await app.dbPool.query<{ n: number }>(
@@ -235,26 +254,43 @@ describe('the paired sandbox realm (#554)', () => {
     const { app, operator, live, sandbox } = await setUp();
     const realms = app.repositories.realms;
 
-    expect(await sandboxPairingOf(realms, live)).toEqual({ sandboxOf: null, sandbox: sandbox.id });
-    expect(await sandboxPairingOf(realms, sandbox)).toEqual({ sandboxOf: live.id, sandbox: null });
-    expect(await sandboxPairingOf(realms, operator)).toEqual({ sandboxOf: null, sandbox: null });
+    expect(await sandboxPairingOf(realms, live)).toEqual({
+      sandboxOf: null,
+      sandbox: sandbox.id,
+    });
+    expect(await sandboxPairingOf(realms, sandbox)).toEqual({
+      sandboxOf: live.id,
+      sandbox: null,
+    });
+    expect(await sandboxPairingOf(realms, operator)).toEqual({
+      sandboxOf: null,
+      sandbox: null,
+    });
   });
 
   it('does not let a user of the live realm sign in to the sandbox', async () => {
     const { app } = await setUp();
-    await registerPasswordAccount(app, ALICE, E2E_PASSWORD, { host: HOST_LIVE });
+    await registerPasswordAccount(app, ALICE, E2E_PASSWORD, {
+      host: HOST_LIVE,
+    });
 
     expect(await signIn(app, HOST_SANDBOX, ALICE)).toMatchObject({
       result: 'step',
       interaction: { step: stepUrn('password'), error: 'invalid_credentials' },
     });
-    expect(await signIn(app, HOST_LIVE, ALICE)).toMatchObject({ result: 'redirect' });
+    expect(await signIn(app, HOST_LIVE, ALICE)).toMatchObject({
+      result: 'redirect',
+    });
   });
 
   it("refuses a sandbox token at the live realm's guard: its issuer and its keys are the sandbox's", async () => {
     const { app } = await setUp();
-    const userId = await registerPasswordAccount(app, BOB, E2E_PASSWORD, { host: HOST_SANDBOX });
-    const token = await developerPortalToken(app, userId, { host: HOST_SANDBOX });
+    const userId = await registerPasswordAccount(app, BOB, E2E_PASSWORD, {
+      host: HOST_SANDBOX,
+    });
+    const token = await developerPortalToken(app, userId, {
+      host: HOST_SANDBOX,
+    });
     expect(decodeJwtClaims(token)['iss']).toBe(`https://${HOST_SANDBOX}`);
 
     // The token is good in the sandbox...
@@ -278,15 +314,21 @@ describe('the paired sandbox realm (#554)', () => {
 
   it("refuses, at the live realm's guard, a token of the live realm's own key that names the sandbox's issuer", async () => {
     const { app, liveTokenKey } = await setUp();
-    const userId = await registerPasswordAccount(app, CAROL, E2E_PASSWORD, { host: HOST_LIVE });
+    const userId = await registerPasswordAccount(app, CAROL, E2E_PASSWORD, {
+      host: HOST_LIVE,
+    });
     const token = await developerPortalToken(app, userId, { host: HOST_LIVE });
 
     // The live realm's token, signed again with the live realm's own key: the
     // same header and claims, `iss` alone set to the value given.
     const key = await importPKCS8(liveTokenKey, 'EdDSA');
     const withIssuer = (iss: string) =>
-      new CompactSign(Buffer.from(JSON.stringify({ ...decodeJwtClaims(token), iss })))
-        .setProtectedHeader(decodeProtectedHeader(token) as CompactJWSHeaderParameters)
+      new CompactSign(
+        Buffer.from(JSON.stringify({ ...decodeJwtClaims(token), iss }))
+      )
+        .setProtectedHeader(
+          decodeProtectedHeader(token) as CompactJWSHeaderParameters
+        )
         .sign(key);
     const atLive = async (bearer: string) =>
       app.inject({
@@ -316,16 +358,23 @@ describe('the paired sandbox realm (#554)', () => {
       { expectedVersion: before.version }
     );
     await expect(refused).rejects.toBeInstanceOf(SandboxCeilingError);
-    await expect(refused).rejects.toMatchObject({ statusCode: 422, code: 'SANDBOX_CEILING' });
+    await expect(refused).rejects.toMatchObject({
+      statusCode: 422,
+      code: 'SANDBOX_CEILING',
+    });
 
     const after = await app.policyStore.get(sandbox.id);
     expect(after?.version).toBe(before.version);
     expect(after?.policies.posture.maxEnvironmentLaxity).toBe('staging');
     await expect(
-      app.dbPool.query(`UPDATE realms SET max_environment_laxity = 'development' WHERE id = $1`, [
-        sandbox.id,
-      ])
-    ).rejects.toMatchObject({ code: '23514', constraint: 'realms_sandbox_ceiling' });
+      app.dbPool.query(
+        `UPDATE realms SET max_environment_laxity = 'development' WHERE id = $1`,
+        [sandbox.id]
+      )
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'realms_sandbox_ceiling',
+    });
 
     // A stricter ceiling is a change like any other; the live realm may be development.
     const tightened = await updateRealmPolicies(
@@ -364,37 +413,56 @@ describe('the paired sandbox realm (#554)', () => {
         name: `refused-${rule}`,
         issuer: `https://${host}`,
       });
-      await expect(attempt).rejects.toMatchObject({ name: 'SandboxPairingError' });
+      await expect(attempt).rejects.toMatchObject({
+        name: 'SandboxPairingError',
+      });
       await expect(attempt).rejects.toMatchObject({ rule });
-      expect(await app.repositories.realms.findByName(`refused-${rule}`)).toBeUndefined();
+      expect(
+        await app.repositories.realms.findByName(`refused-${rule}`)
+      ).toBeUndefined();
       expect(await app.repositories.realms.findByHost(host)).toBeUndefined();
     }
   });
 
   it("refuses a sandbox on another realm's host, the sandbox twin's included", async () => {
     const { app, deps } = await setUp();
-    const { realm: other } = await app.repositories.realms.createWithPrimaryHost(
-      { name: 'other', issuer: 'https://other.example.com', enabled: true },
-      'other.example.com'
-    );
+    const { realm: other } =
+      await app.repositories.realms.createWithPrimaryHost(
+        { name: 'other', issuer: 'https://other.example.com', enabled: true },
+        'other.example.com'
+      );
 
-    for (const host of [`${HOST_SANDBOX}:8443`, `${HOST_LIVE}:8443`, 'auth.example.com:8443']) {
+    for (const host of [
+      `${HOST_SANDBOX}:8443`,
+      `${HOST_LIVE}:8443`,
+      'auth.example.com:8443',
+    ]) {
       const attempt = createSandboxRealm(deps, other.id, {
         name: 'other-sandbox',
         issuer: `https://${host}`,
       });
-      await expect(attempt).rejects.toMatchObject({ name: 'UniqueConstraintError' });
-      await expect(attempt).rejects.toMatchObject({ constraint: 'realm_hosts_pkey' });
+      await expect(attempt).rejects.toMatchObject({
+        name: 'UniqueConstraintError',
+      });
+      await expect(attempt).rejects.toMatchObject({
+        constraint: 'realm_hosts_pkey',
+      });
     }
-    expect(await app.repositories.realms.findSandboxOf(other.id)).toBeUndefined();
+    expect(
+      await app.repositories.realms.findSandboxOf(other.id)
+    ).toBeUndefined();
   });
 
   it('refuses deleting the live realm while its sandbox exists', async () => {
     const { app, live } = await setUp();
 
     const deleted = app.repositories.realms.delete(live.id);
-    await expect(deleted).rejects.toMatchObject({ name: 'SandboxPairingError' });
-    await expect(deleted).rejects.toMatchObject({ rule: 'live_realm_has_sandbox' });
+    await expect(deleted).rejects.toMatchObject({
+      name: 'SandboxPairingError',
+    });
+    await expect(deleted).rejects.toMatchObject({
+      rule: 'live_realm_has_sandbox',
+    });
     expect(await app.repositories.realms.findById(live.id)).toBeDefined();
   });
 });

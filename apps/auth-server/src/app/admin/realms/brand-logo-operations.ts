@@ -1,6 +1,9 @@
 import type { FastifyRequest } from 'fastify';
 
-import type { AdminOperationDefinition, ClassifyInput } from '../../helpers/admin-operations';
+import type {
+  AdminOperationDefinition,
+  ClassifyInput,
+} from '../../helpers/admin-operations';
 
 /**
  * THE BRAND LOGO OPERATIONS OF THE ADMIN API (#695, the theme tier of
@@ -53,7 +56,9 @@ async function loadLogoState(
   // not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('realms.brand.logos.put reads its realm only behind the admin pipeline');
+    throw new Error(
+      'realms.brand.logos.put reads its realm only behind the admin pipeline'
+    );
   }
   const { scheme } = input.params as { scheme?: unknown };
   const logos = await request.server.repositories.realmBrandLogos.listByRealm(
@@ -65,38 +70,39 @@ async function loadLogoState(
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const BRAND_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: BRAND_LOGO_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['realms.read'],
-    description:
-      "List a realm's brand logos, one per colour scheme at most: each one's media type, width, height, size, SHA-256 and when it was stored, never its bytes.",
-  },
-  {
-    id: BRAND_LOGO_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['realms.read'],
-    description:
-      "Read a realm's brand logo of one colour scheme: its metadata and the stored PNG, as base64.",
-  },
-  {
-    id: BRAND_LOGO_OPERATION_IDS.put,
-    class: 'write',
-    effects: [],
-    permissions: ['realms.policies.write'],
-    description:
-      "Upload a realm's brand logo of one colour scheme, replacing the one If-Match names: a PNG of at most 256 KiB and 2048 by 2048 pixels, which the server checks and re-encodes, storing only the re-encoded image; the audit log records its dimensions, size and SHA-256, never its bytes.",
-    loadState: loadLogoState,
-    stateVersion: (state: unknown) => (state as BrandLogoState).version,
-  } as AdminOperationDefinition,
-  {
-    id: BRAND_LOGO_OPERATION_IDS.delete,
-    class: 'write',
-    effects: [],
-    permissions: ['realms.policies.write'],
-    description: "Delete a realm's brand logo of one colour scheme.",
-  },
-]);
+export const BRAND_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: BRAND_LOGO_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['realms.read'],
+      description:
+        "List a realm's brand logos, one per colour scheme at most: each one's media type, width, height, size, SHA-256 and when it was stored, never its bytes.",
+    },
+    {
+      id: BRAND_LOGO_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['realms.read'],
+      description:
+        "Read a realm's brand logo of one colour scheme: its metadata and the stored PNG, as base64.",
+    },
+    {
+      id: BRAND_LOGO_OPERATION_IDS.put,
+      class: 'write',
+      effects: [],
+      permissions: ['realms.policies.write'],
+      description:
+        "Upload a realm's brand logo of one colour scheme, replacing the one If-Match names: a PNG of at most 256 KiB and 2048 by 2048 pixels, which the server checks and re-encodes, storing only the re-encoded image; the audit log records its dimensions, size and SHA-256, never its bytes.",
+      loadState: loadLogoState,
+      stateVersion: (state: unknown) => (state as BrandLogoState).version,
+    } as AdminOperationDefinition,
+    {
+      id: BRAND_LOGO_OPERATION_IDS.delete,
+      class: 'write',
+      effects: [],
+      permissions: ['realms.policies.write'],
+      description: "Delete a realm's brand logo of one colour scheme.",
+    },
+  ]);

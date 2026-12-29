@@ -37,17 +37,24 @@ const PAGES = {
 };
 
 const git = (...args) =>
-  execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  execFileSync('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 
 /** A page as a release has it; empty when the release has no such page. */
 const pageAt = (tag, path) =>
-  git('ls-tree', '--name-only', tag, '--', path).trim() === '' ? '' : git('show', `${tag}:${path}`);
+  git('ls-tree', '--name-only', tag, '--', path).trim() === ''
+    ? ''
+    : git('show', `${tag}:${path}`);
 
 try {
   const tags = git('tag', '--list', 'v*')
     .split('\n')
     .filter((tag) => parseReleaseTag(tag)?.prerelease.length === 0);
-  if (tags.length === 0) throw new Error('there is no release tag; run git fetch --tags');
+  if (tags.length === 0)
+    throw new Error('there is no release tag; run git fetch --tags');
   const releases = tags.map((tag) => ({
     tag,
     items: itemsOfPages({
@@ -63,7 +70,9 @@ try {
   });
   for (const kind of ['key ', 'removed key ', 'event ']) {
     if (![...current.keys()].some((item) => item.startsWith(kind))) {
-      throw new Error(`the pages list no "${kind.trim()}"; their format has changed`);
+      throw new Error(
+        `the pages list no "${kind.trim()}"; their format has changed`
+      );
     }
   }
 
@@ -73,7 +82,9 @@ try {
     changelogTop: topReleaseOfChangelog(read('CHANGELOG.md')),
   });
   if (problems.length === 0) {
-    console.log(`All ${current.size} keys and event types name the release they came with.`);
+    console.log(
+      `All ${current.size} keys and event types name the release they came with.`
+    );
   } else {
     console.error(
       `${problems.length} problems with the versions in ${PAGES.configuration} and ${PAGES.events}.\n` +

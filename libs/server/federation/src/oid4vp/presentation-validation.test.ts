@@ -48,10 +48,18 @@ describe('validatePresentations — dispatch', () => {
   });
 
   it('validates several Presentations for one query when the query allows it', async () => {
-    const query: DcqlQuery = { credentials: [{ ...TEST_CREDENTIAL_QUERY, multiple: true }] };
+    const query: DcqlQuery = {
+      credentials: [{ ...TEST_CREDENTIAL_QUERY, multiple: true }],
+    };
     const issuerKeys = await generateFixtureKeys('ES256');
-    const first = await issueSdJwtVc({ issuerKeys, selectiveClaims: { given_name: 'Alice' } });
-    const second = await issueSdJwtVc({ issuerKeys, selectiveClaims: { given_name: 'Bob' } });
+    const first = await issueSdJwtVc({
+      issuerKeys,
+      selectiveClaims: { given_name: 'Alice' },
+    });
+    const second = await issueSdJwtVc({
+      issuerKeys,
+      selectiveClaims: { given_name: 'Bob' },
+    });
 
     const parsed = parseVpToken(
       JSON.stringify({
@@ -70,10 +78,9 @@ describe('validatePresentations — dispatch', () => {
       fixtureValidationContext(first, NONCE)
     );
 
-    expect(validated.map((credential) => credential.claims['given_name'])).toEqual([
-      'Alice',
-      'Bob',
-    ]);
+    expect(
+      validated.map((credential) => credential.claims['given_name'])
+    ).toEqual(['Alice', 'Bob']);
   });
 
   it('rejects a Presentation whose Credential Query id was never requested', async () => {
@@ -120,7 +127,9 @@ describe('validatePresentations — dispatch', () => {
     const settled = await validatePresentations(
       [{ queryId: 'pid', format: 'mso_mdoc', presentation }],
       QUERY,
-      fixtureValidationContext(issued, NONCE, { permittedFormats: ['dc+sd-jwt', 'mso_mdoc'] })
+      fixtureValidationContext(issued, NONCE, {
+        permittedFormats: ['dc+sd-jwt', 'mso_mdoc'],
+      })
     ).then(
       () => null,
       (error: unknown) => error
@@ -133,11 +142,17 @@ describe('validatePresentations — dispatch', () => {
 
   it('aborts the batch on the first refusal rather than returning a partial result', async () => {
     const good = await issueSdJwtVc();
-    const query: DcqlQuery = { credentials: [{ ...TEST_CREDENTIAL_QUERY, multiple: true }] };
+    const query: DcqlQuery = {
+      credentials: [{ ...TEST_CREDENTIAL_QUERY, multiple: true }],
+    };
 
     const settled = await validatePresentations(
       [
-        { queryId: 'pid', format: SD_JWT_VC_FORMAT, presentation: 'garbage~kb' },
+        {
+          queryId: 'pid',
+          format: SD_JWT_VC_FORMAT,
+          presentation: 'garbage~kb',
+        },
         {
           queryId: 'pid',
           format: SD_JWT_VC_FORMAT,
@@ -163,10 +178,10 @@ describe('validatePresentations — dispatch', () => {
     // one becomes the attack.
     // Block comments stripped: the superseded path is NAMED in the module JSDoc
     // on purpose, so that a reader knows it was considered and refused.
-    const source = readFileSync(path.join(__dirname, 'presentation-validation.ts'), 'utf8').replace(
-      /\/\*[\s\S]*?\*\//g,
-      ''
-    );
+    const source = readFileSync(
+      path.join(__dirname, 'presentation-validation.ts'),
+      'utf8'
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
 
     for (const forbidden of [
       'presentation_definition',
@@ -191,7 +206,9 @@ describe('validatePresentations — the request → response round trip', () => 
 
     const issued = await issueSdJwtVc();
     const parsed = parseVpToken(
-      JSON.stringify({ pid: [await presentSdJwtVc(issued, { nonce: request.nonce })] }),
+      JSON.stringify({
+        pid: [await presentSdJwtVc(issued, { nonce: request.nonce })],
+      }),
       request.dcql_query,
       VERIFIER_PROFILES['oid4vp-1.0-base'].credentialFormats
     );
@@ -207,9 +224,13 @@ describe('validatePresentations — the request → response round trip', () => 
 
   it("refuses a Presentation minted for a DIFFERENT request's nonce", async () => {
     const issued = await issueSdJwtVc();
-    const replayed = await presentSdJwtVc(issued, { nonce: 'a-previous-request-nonce' });
+    const replayed = await presentSdJwtVc(issued, {
+      nonce: 'a-previous-request-nonce',
+    });
 
-    const parsed = parseVpToken(JSON.stringify({ pid: [replayed] }), QUERY, ['dc+sd-jwt']);
+    const parsed = parseVpToken(JSON.stringify({ pid: [replayed] }), QUERY, [
+      'dc+sd-jwt',
+    ]);
 
     const settled = await validatePresentations(
       parsed,

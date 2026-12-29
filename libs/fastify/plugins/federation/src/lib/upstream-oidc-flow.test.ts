@@ -39,9 +39,21 @@ import {
 } from '@qauth-labs/server-upstream-oidc/src/testing/fake-provider';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
-import { afterAll, afterEach, assert, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { type AuthMethodRouteHost, authMethodRoutesPlugin } from './auth-method-routes';
+import {
+  type AuthMethodRouteHost,
+  authMethodRoutesPlugin,
+} from './auth-method-routes';
 import { createConfiguredProviders } from './configured-providers';
 import { federationPlugin } from './federation-plugin';
 
@@ -68,22 +80,28 @@ import { federationPlugin } from './federation-plugin';
  * server's: the host here stands in for them.
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
 // The production client's network edges: the fixture network while it is up.
-vi.mock('../../../../../server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const real = actual['NODE_TRANSPORT'] as EgressTransport;
-  const current = (): EgressTransport => network.current ?? real;
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../../server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const real = actual['NODE_TRANSPORT'] as EgressTransport;
+    const current = (): EgressTransport => network.current ?? real;
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const REALM = 'acme';
 const ORIGIN = 'https://auth.acme.example';
@@ -101,18 +119,24 @@ const PRIVATE_ADDRESS = '10.0.0.7';
 /** Where a token endpoint's redirect points: a public host of its own. */
 const ELSEWHERE_ADDRESS = '151.101.1.140';
 
-const ALLOWLIST = parseEgressAllowlist({ entries: [{ cidr: '10.0.0.0/24', realms: [REALM] }] });
+const ALLOWLIST = parseEgressAllowlist({
+  entries: [{ cidr: '10.0.0.0/24', realms: [REALM] }],
+});
 
 const FLOW_COOKIE = '__Host-qauth-flow';
 
 /** How many calls of `purpose` the egress client blocked for a non-public address. */
-const addressRefusals = (purpose: string): number => egress.counts()[purpose]?.reasons.address ?? 0;
+const addressRefusals = (purpose: string): number =>
+  egress.counts()[purpose]?.reasons.address ?? 0;
 
 /** How many calls of `purpose` the egress client blocked for a redirect. */
 const redirectRefusals = (purpose: string): number =>
   egress.counts()[purpose]?.reasons.redirect ?? 0;
 
-const PERSON = { sub: 'user-1', claims: { email: 'ada@example.com', email_verified: true } };
+const PERSON = {
+  sub: 'user-1',
+  claims: { email: 'ada@example.com', email_verified: true },
+};
 
 let net: FixtureNetwork;
 let publicProvider: FakeProvider;
@@ -125,7 +149,10 @@ let signer: TestSigner;
 let realmId: string;
 
 /** Answer a fixture server's requests from a fake provider. */
-function providerHandler(provider: FakeProvider, host: string): FixtureServer['handler'] {
+function providerHandler(
+  provider: FakeProvider,
+  host: string
+): FixtureServer['handler'] {
   return (req: IncomingMessage, body, res) => {
     const headers = Object.fromEntries(
       Object.entries(req.headers).flatMap(([name, value]) =>
@@ -149,7 +176,10 @@ function providerHandler(provider: FakeProvider, host: string): FixtureServer['h
 beforeAll(async () => {
   net = await createFixtureNetwork();
   network.current = net.transport;
-  publicProvider = await createFakeProvider({ issuer: PUBLIC_ISSUER, algorithm: 'RS256' });
+  publicProvider = await createFakeProvider({
+    issuer: PUBLIC_ISSUER,
+    algorithm: 'RS256',
+  });
   privateProvider = await createFakeProvider({ issuer: PRIVATE_ISSUER });
   net.dns.set('idp.egress.test', [PUBLIC_ADDRESS]);
   net.dns.set('private-idp.egress.test', [PRIVATE_ADDRESS]);
@@ -171,7 +201,9 @@ beforeAll(async () => {
   realmId = await signer.addRealm({ issuer: ORIGIN });
   // The private_key_jwt case's assertion key: an RSA key, made here rather
   // than under that test's own timeout.
-  await signer.addUpstreamClient(realmId, 'oidc_private_key_jwt', { clientId: CLIENT_ID });
+  await signer.addUpstreamClient(realmId, 'oidc_private_key_jwt', {
+    clientId: CLIENT_ID,
+  });
   // Certificates and RSA keys: slow when every project's suite runs at once.
 }, 30_000);
 
@@ -181,7 +213,10 @@ afterAll(async () => {
 });
 
 /** A provider's config in the realm, sealed as it is stored. */
-function seal(type: string, config: unknown): Promise<StoredUpstreamOidcConfig> {
+function seal(
+  type: string,
+  config: unknown
+): Promise<StoredUpstreamOidcConfig> {
   return sealUpstreamOidcConfig(
     signer.signer,
     { realmId, providerId: type, caller: 'api' },
@@ -224,7 +259,10 @@ async function boot(
   stored: StoredUpstreamOidcConfig,
   options: { realmName?: string } = {}
 ): Promise<Booted> {
-  const method = createUpstreamOidcMethod({ type, display: { name: 'Example Corp' } });
+  const method = createUpstreamOidcMethod({
+    type,
+    display: { name: 'Example Corp' },
+  });
   const pending = new Map<string, { binding: string; transaction: unknown }>();
   const logLines: string[] = [];
   const log = (fields: Record<string, unknown>, message: string) => {
@@ -248,7 +286,9 @@ async function boot(
       log: { debug: log, info: log, warn: log, error: log },
     });
   const flowId = (request: FastifyRequest): string | undefined =>
-    /(?:^|;\s*)__Host-qauth-flow=([^;]+)/.exec(request.headers.cookie ?? '')?.[1];
+    /(?:^|;\s*)__Host-qauth-flow=([^;]+)/.exec(
+      request.headers.cookie ?? ''
+    )?.[1];
 
   const host: AuthMethodRouteHost = {
     contextFor: (forMethod) => contextFor(forMethod),
@@ -305,7 +345,10 @@ async function boot(
       await contextFor(registered)
     );
     pending.set(id, { binding: start.binding, transaction: start.transaction });
-    reply.header('set-cookie', `${FLOW_COOKIE}=${id}; Path=/; Secure; HttpOnly; SameSite=Lax`);
+    reply.header(
+      'set-cookie',
+      `${FLOW_COOKIE}=${id}; Path=/; Secure; HttpOnly; SameSite=Lax`
+    );
     return reply.redirect(start.redirectTo, 303);
   });
   await app.ready();
@@ -334,8 +377,11 @@ function browser(app: FastifyInstance) {
       form?: Record<string, string> | [string, string][];
       crossSite?: boolean;
     }) {
-      const sendsLaxCookie = options.crossSite !== true || options.method === 'GET';
-      const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
+      const sendsLaxCookie =
+        options.crossSite !== true || options.method === 'GET';
+      const cookie = [...jar]
+        .map(([name, value]) => `${name}=${value}`)
+        .join('; ');
       const response = await app.inject({
         method: options.method,
         url: options.url,
@@ -350,7 +396,11 @@ function browser(app: FastifyInstance) {
           : { payload: new URLSearchParams(options.form).toString() }),
       });
       const setCookie = response.headers['set-cookie'];
-      for (const line of Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : []) {
+      for (const line of Array.isArray(setCookie)
+        ? setCookie
+        : setCookie
+          ? [setCookie]
+          : []) {
         const [pair] = line.split(';');
         assert.isDefined(pair);
         const [name, value] = pair.split('=');
@@ -364,7 +414,11 @@ function browser(app: FastifyInstance) {
 }
 
 /** Start, sign in at the provider, and come back to the GET callback. */
-async function signInThroughQuery(app: FastifyInstance, provider: FakeProvider, type = TYPE) {
+async function signInThroughQuery(
+  app: FastifyInstance,
+  provider: FakeProvider,
+  type = TYPE
+) {
   const tab = browser(app);
   const started = await tab.request({ method: 'GET', url: '/test/start' });
   expect(started.statusCode).toBe(303);
@@ -393,84 +447,119 @@ function registerClient(
 }
 
 describe('the code flow with PKCE, against a mock provider', () => {
-  it.each(['client_secret_basic', 'client_secret_post', 'private_key_jwt'] as const)(
-    'signs a person in with %s',
-    async (authentication) => {
-      // The signer holds the oidc_private_key_jwt assertion key from beforeAll.
-      const type = `oidc_${authentication}`;
-      registerClient(publicProvider, type, authentication);
-      const { app } = await boot(type, await seal(type, configFor(authentication)));
-      const tokenRequestsBefore = publicProvider.tokenRequests.length;
-      const assertionsBefore = publicProvider.assertions.length;
+  it.each([
+    'client_secret_basic',
+    'client_secret_post',
+    'private_key_jwt',
+  ] as const)('signs a person in with %s', async (authentication) => {
+    // The signer holds the oidc_private_key_jwt assertion key from beforeAll.
+    const type = `oidc_${authentication}`;
+    registerClient(publicProvider, type, authentication);
+    const { app } = await boot(
+      type,
+      await seal(type, configFor(authentication))
+    );
+    const tokenRequestsBefore = publicProvider.tokenRequests.length;
+    const assertionsBefore = publicProvider.assertions.length;
 
-      const { authorizationRequest, back } = await signInThroughQuery(app, publicProvider, type);
-      expect(authorizationRequest.searchParams.get('code_challenge_method')).toBe('S256');
-      expect(authorizationRequest.searchParams.get('redirect_uri')).toBe(
-        `${ORIGIN}/upstream/${type}/callback`
-      );
-      expect(back.statusCode).toBe(200);
-      expect(back.json()).toEqual({
-        kind: 'identity',
-        externalSub: 'user-1',
-        iss: PUBLIC_ISSUER,
-        attributes: [
-          { source: type, attrKey: 'email', attrValue: 'ada@example.com', verified: true },
-        ],
-      });
+    const { authorizationRequest, back } = await signInThroughQuery(
+      app,
+      publicProvider,
+      type
+    );
+    expect(authorizationRequest.searchParams.get('code_challenge_method')).toBe(
+      'S256'
+    );
+    expect(authorizationRequest.searchParams.get('redirect_uri')).toBe(
+      `${ORIGIN}/upstream/${type}/callback`
+    );
+    expect(back.statusCode).toBe(200);
+    expect(back.json()).toEqual({
+      kind: 'identity',
+      externalSub: 'user-1',
+      iss: PUBLIC_ISSUER,
+      attributes: [
+        {
+          source: type,
+          attrKey: 'email',
+          attrValue: 'ada@example.com',
+          verified: true,
+        },
+      ],
+    });
 
-      // The provider redeemed the code with the verifier and these credentials.
-      const form = publicProvider.tokenRequests[tokenRequestsBefore];
-      assert.isDefined(form);
-      expect(form.get('code_verifier')).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      const tokenCall = publicServer.requests.filter((r) => r.url === '/token').at(-1);
-      if (authentication === 'client_secret_basic') {
-        expect(tokenCall?.headers.authorization).toMatch(/^Basic /);
-      } else {
-        expect(tokenCall?.headers.authorization).toBeUndefined();
-      }
-      if (authentication === 'private_key_jwt') {
-        // The signer role signed it with the provider's assertion key, which
-        // the provider verified from the signer's published key set.
-        const assertion = form.get('client_assertion') as string;
-        const jwks = await signer.signer.getUpstreamJwks('api', realmId, type);
-        expect(decodeProtectedHeader(assertion)).toMatchObject({
-          alg: 'RS256',
-          kid: jwks.keys[0]?.kid,
-          typ: 'client-authentication+jwt',
-        });
-        expect(publicProvider.assertions[assertionsBefore]).toMatchObject({
-          iss: CLIENT_ID,
-          sub: CLIENT_ID,
-          aud: PUBLIC_ISSUER,
-        });
-      }
+    // The provider redeemed the code with the verifier and these credentials.
+    const form = publicProvider.tokenRequests[tokenRequestsBefore];
+    assert.isDefined(form);
+    expect(form.get('code_verifier')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const tokenCall = publicServer.requests
+      .filter((r) => r.url === '/token')
+      .at(-1);
+    if (authentication === 'client_secret_basic') {
+      expect(tokenCall?.headers.authorization).toMatch(/^Basic /);
+    } else {
+      expect(tokenCall?.headers.authorization).toBeUndefined();
     }
-  );
+    if (authentication === 'private_key_jwt') {
+      // The signer role signed it with the provider's assertion key, which
+      // the provider verified from the signer's published key set.
+      const assertion = form.get('client_assertion') as string;
+      const jwks = await signer.signer.getUpstreamJwks('api', realmId, type);
+      expect(decodeProtectedHeader(assertion)).toMatchObject({
+        alg: 'RS256',
+        kid: jwks.keys[0]?.kid,
+        typ: 'client-authentication+jwt',
+      });
+      expect(publicProvider.assertions[assertionsBefore]).toMatchObject({
+        iss: CLIENT_ID,
+        sub: CLIENT_ID,
+        aud: PUBLIC_ISSUER,
+      });
+    }
+  });
 
   it('refuses the same callback a second time: the transaction is taken once', async () => {
     registerClient(publicProvider, TYPE, 'client_secret_basic');
-    const { app } = await boot(TYPE, await seal(TYPE, configFor('client_secret_basic')));
-    const { tab, response, back } = await signInThroughQuery(app, publicProvider);
+    const { app } = await boot(
+      TYPE,
+      await seal(TYPE, configFor('client_secret_basic'))
+    );
+    const { tab, response, back } = await signInThroughQuery(
+      app,
+      publicProvider
+    );
     expect(back.json()).toMatchObject({ kind: 'identity' });
     const again = await tab.request({
       method: 'GET',
       url: `/upstream/${TYPE}/callback?${new URLSearchParams(response)}`,
     });
-    expect(again.json()).toEqual({ kind: 'failed', reason: 'transaction_mismatch' });
+    expect(again.json()).toEqual({
+      kind: 'failed',
+      reason: 'transaction_mismatch',
+    });
   });
 
   it('refuses a callback replayed in another browser, which holds no flow cookie', async () => {
     registerClient(publicProvider, TYPE, 'client_secret_basic');
-    const { app, pending } = await boot(TYPE, await seal(TYPE, configFor('client_secret_basic')));
+    const { app, pending } = await boot(
+      TYPE,
+      await seal(TYPE, configFor('client_secret_basic'))
+    );
     const tab = browser(app);
     const started = await tab.request({ method: 'GET', url: '/test/start' });
-    const response = publicProvider.authorize(new URL(started.headers.location as string), PERSON);
+    const response = publicProvider.authorize(
+      new URL(started.headers.location as string),
+      PERSON
+    );
     const other = browser(app);
     const replayed = await other.request({
       method: 'GET',
       url: `/upstream/${TYPE}/callback?${new URLSearchParams(response)}`,
     });
-    expect(replayed.json()).toEqual({ kind: 'failed', reason: 'transaction_mismatch' });
+    expect(replayed.json()).toEqual({
+      kind: 'failed',
+      reason: 'transaction_mismatch',
+    });
     // The sign-in the first browser started is still pending.
     expect(pending.size).toBe(1);
   });
@@ -481,13 +570,18 @@ describe('form_post', () => {
     registerClient(publicProvider, TYPE, 'client_secret_post');
     const { app, pending } = await boot(
       TYPE,
-      await seal(TYPE, configFor('client_secret_post', { responseMode: 'form_post' }))
+      await seal(
+        TYPE,
+        configFor('client_secret_post', { responseMode: 'form_post' })
+      )
     );
     const tab = browser(app);
     const started = await tab.request({ method: 'GET', url: '/test/start' });
     expect(started.headers['set-cookie']).toMatch(/SameSite=Lax/);
     const authorizationRequest = new URL(started.headers.location as string);
-    expect(authorizationRequest.searchParams.get('response_mode')).toBe('form_post');
+    expect(authorizationRequest.searchParams.get('response_mode')).toBe(
+      'form_post'
+    );
     const response = publicProvider.authorize(authorizationRequest, PERSON);
 
     // The provider's page posts the response cross-site: no flow cookie.
@@ -511,24 +605,37 @@ describe('form_post', () => {
       url: `${location.pathname}${location.search}`,
       crossSite: true,
     });
-    expect(back.json()).toMatchObject({ kind: 'identity', externalSub: 'user-1' });
+    expect(back.json()).toMatchObject({
+      kind: 'identity',
+      externalSub: 'user-1',
+    });
   });
 
   it('refuses a posted response that repeats error beside a valid code, and redeems nothing', async () => {
     registerClient(publicProvider, TYPE, 'client_secret_post');
     const { app } = await boot(
       TYPE,
-      await seal(TYPE, configFor('client_secret_post', { responseMode: 'form_post' }))
+      await seal(
+        TYPE,
+        configFor('client_secret_post', { responseMode: 'form_post' })
+      )
     );
     const tab = browser(app);
     const started = await tab.request({ method: 'GET', url: '/test/start' });
-    const response = publicProvider.authorize(new URL(started.headers.location as string), PERSON);
+    const response = publicProvider.authorize(
+      new URL(started.headers.location as string),
+      PERSON
+    );
     const tokenRequestsBefore = publicProvider.tokenRequests.length;
 
     const posted = await tab.request({
       method: 'POST',
       url: `/upstream/${TYPE}/callback`,
-      form: [...Object.entries(response), ['error', 'access_denied'], ['error', 'server_error']],
+      form: [
+        ...Object.entries(response),
+        ['error', 'access_denied'],
+        ['error', 'server_error'],
+      ],
       crossSite: true,
     });
     expect(posted.statusCode).toBe(303);
@@ -547,30 +654,47 @@ describe('form_post', () => {
     registerClient(publicProvider, TYPE, 'client_secret_post');
     const { app } = await boot(
       TYPE,
-      await seal(TYPE, configFor('client_secret_post', { responseMode: 'form_post' }))
+      await seal(
+        TYPE,
+        configFor('client_secret_post', { responseMode: 'form_post' })
+      )
     );
     const tab = browser(app);
     const started = await tab.request({ method: 'GET', url: '/test/start' });
-    const response = publicProvider.authorize(new URL(started.headers.location as string), PERSON);
+    const response = publicProvider.authorize(
+      new URL(started.headers.location as string),
+      PERSON
+    );
     // As if the provider had posted straight to a GET-only callback with the
     // cookie left behind: the request the bounce turns into, minus the cookie.
     const noCookie = await app.inject({
       method: 'GET',
       url: `/upstream/${TYPE}/callback?${new URLSearchParams(response)}`,
     });
-    expect(noCookie.json()).toEqual({ kind: 'failed', reason: 'transaction_mismatch' });
+    expect(noCookie.json()).toEqual({
+      kind: 'failed',
+      reason: 'transaction_mismatch',
+    });
   });
 });
 
 describe('private addresses and the egress allowlist', () => {
   it('refuses a discovered token endpoint on a private address, though the allowlist names it for the realm', async () => {
     registerClient(publicProvider, TYPE, 'client_secret_post');
-    publicProvider.tamper.discovery = { token_endpoint: `${PRIVATE_ISSUER}/token` };
-    const { app, logLines } = await boot(TYPE, await seal(TYPE, configFor('client_secret_post')));
+    publicProvider.tamper.discovery = {
+      token_endpoint: `${PRIVATE_ISSUER}/token`,
+    };
+    const { app, logLines } = await boot(
+      TYPE,
+      await seal(TYPE, configFor('client_secret_post'))
+    );
     const connectionsBefore = privateServer.connections;
     const refusalsBefore = addressRefusals('upstream-token');
     const { back } = await signInThroughQuery(app, publicProvider);
-    expect(back.json()).toEqual({ kind: 'failed', reason: 'upstream_unavailable' });
+    expect(back.json()).toEqual({
+      kind: 'failed',
+      reason: 'upstream_unavailable',
+    });
     // The address check refused it before anything was sent.
     expect(addressRefusals('upstream-token')).toBe(refusalsBefore + 1);
     expect(privateServer.connections).toBe(connectionsBefore);
@@ -580,11 +704,17 @@ describe('private addresses and the egress allowlist', () => {
   it('refuses a discovered jwks_uri on a private address', async () => {
     registerClient(publicProvider, TYPE, 'client_secret_post');
     publicProvider.tamper.discovery = { jwks_uri: `${PRIVATE_ISSUER}/jwks` };
-    const { app } = await boot(TYPE, await seal(TYPE, configFor('client_secret_post')));
+    const { app } = await boot(
+      TYPE,
+      await seal(TYPE, configFor('client_secret_post'))
+    );
     const connectionsBefore = privateServer.connections;
     const refusalsBefore = addressRefusals('upstream-jwks');
     const { back } = await signInThroughQuery(app, publicProvider);
-    expect(back.json()).toEqual({ kind: 'failed', reason: 'upstream_unavailable' });
+    expect(back.json()).toEqual({
+      kind: 'failed',
+      reason: 'upstream_unavailable',
+    });
     expect(addressRefusals('upstream-jwks')).toBe(refusalsBefore + 1);
     expect(privateServer.connections).toBe(connectionsBefore);
   });
@@ -596,16 +726,24 @@ describe('private addresses and the egress allowlist', () => {
     registerClient(privateProvider, TYPE, 'client_secret_basic');
     const { app } = await boot(
       TYPE,
-      await seal(TYPE, configFor('client_secret_basic', { issuer: PRIVATE_ISSUER }))
+      await seal(
+        TYPE,
+        configFor('client_secret_basic', { issuer: PRIVATE_ISSUER })
+      )
     );
     const requestsBefore = privateServer.requests.length;
     const refusalsBefore = addressRefusals('upstream-token');
     const { back } = await signInThroughQuery(app, privateProvider);
-    expect(back.json()).toEqual({ kind: 'failed', reason: 'upstream_unavailable' });
+    expect(back.json()).toEqual({
+      kind: 'failed',
+      reason: 'upstream_unavailable',
+    });
     expect(addressRefusals('upstream-token')).toBe(refusalsBefore + 1);
-    expect(privateServer.requests.slice(requestsBefore).map((r) => `${r.method} ${r.url}`)).toEqual(
-      ['GET /.well-known/openid-configuration']
-    );
+    expect(
+      privateServer.requests
+        .slice(requestsBefore)
+        .map((r) => `${r.method} ${r.url}`)
+    ).toEqual(['GET /.well-known/openid-configuration']);
   });
 
   it('follows no redirect: a 307 from the token endpoint sends the code and the secret nowhere', async () => {
@@ -616,16 +754,24 @@ describe('private addresses and the egress allowlist', () => {
       body: new Uint8Array(),
       url: publicProvider.tokenEndpoint,
     });
-    const { app } = await boot(TYPE, await seal(TYPE, configFor('client_secret_post')));
+    const { app } = await boot(
+      TYPE,
+      await seal(TYPE, configFor('client_secret_post'))
+    );
     const refusalsBefore = redirectRefusals('upstream-token');
     const { back } = await signInThroughQuery(app, publicProvider);
-    expect(back.json()).toEqual({ kind: 'failed', reason: 'upstream_unavailable' });
+    expect(back.json()).toEqual({
+      kind: 'failed',
+      reason: 'upstream_unavailable',
+    });
     expect(redirectRefusals('upstream-token')).toBe(refusalsBefore + 1);
     expect(elsewhereServer.connections).toBe(0);
   });
 
   it('reports the discovered private endpoint at registration, with the real egress client', async () => {
-    publicProvider.tamper.discovery = { token_endpoint: `${PRIVATE_ISSUER}/token` };
+    publicProvider.tamper.discovery = {
+      token_endpoint: `${PRIVATE_ISSUER}/token`,
+    };
     const settings = settingsOf(configFor('client_secret_post'));
     expect(await checkUpstreamOidcProvider(egress, REALM, settings)).toEqual({
       ok: false,
@@ -634,7 +780,9 @@ describe('private addresses and the egress allowlist', () => {
       detail: expect.stringContaining('token endpoint'),
     });
     publicProvider.tamper = {};
-    expect(await checkUpstreamOidcProvider(egress, REALM, settings)).toMatchObject({ ok: true });
+    expect(
+      await checkUpstreamOidcProvider(egress, REALM, settings)
+    ).toMatchObject({ ok: true });
   });
 
   it('reaches a provider on a private address through endpoints set by hand, for the realm the allowlist names', async () => {
@@ -650,7 +798,10 @@ describe('private addresses and the egress allowlist', () => {
     });
     const { app } = await boot(TYPE, await seal(TYPE, config));
     const { back } = await signInThroughQuery(app, privateProvider);
-    expect(back.json()).toMatchObject({ kind: 'identity', iss: PRIVATE_ISSUER });
+    expect(back.json()).toMatchObject({
+      kind: 'identity',
+      iss: PRIVATE_ISSUER,
+    });
 
     // Another realm's destinations: the entry does not name it.
     const other = await boot('oidc_other', await seal('oidc_other', config), {
@@ -658,19 +809,30 @@ describe('private addresses and the egress allowlist', () => {
     });
     registerClient(privateProvider, 'oidc_other', 'client_secret_basic');
     const refusalsBefore = addressRefusals('upstream-token');
-    const refused = await signInThroughQuery(other.app, privateProvider, 'oidc_other');
-    expect(refused.back.json()).toEqual({ kind: 'failed', reason: 'upstream_unavailable' });
+    const refused = await signInThroughQuery(
+      other.app,
+      privateProvider,
+      'oidc_other'
+    );
+    expect(refused.back.json()).toEqual({
+      kind: 'failed',
+      reason: 'upstream_unavailable',
+    });
     expect(addressRefusals('upstream-token')).toBe(refusalsBefore + 1);
   });
 
   it('refuses discovery of an issuer on a private address the allowlist does not open for the realm', async () => {
     const config = configFor('client_secret_basic', { issuer: PRIVATE_ISSUER });
-    const { app } = await boot(TYPE, await seal(TYPE, config), { realmName: 'other' });
+    const { app } = await boot(TYPE, await seal(TYPE, config), {
+      realmName: 'other',
+    });
     const refusalsBefore = addressRefusals('upstream-discovery');
     const started = await app.inject({ method: 'GET', url: '/test/start' });
     expect(started.statusCode).toBe(500);
     expect(addressRefusals('upstream-discovery')).toBe(refusalsBefore + 1);
-    expect(await checkUpstreamOidcProvider(egress, 'other', settingsOf(config))).toMatchObject({
+    expect(
+      await checkUpstreamOidcProvider(egress, 'other', settingsOf(config))
+    ).toMatchObject({
       ok: false,
       finding: 'address_refused',
       target: 'issuer',
@@ -688,10 +850,12 @@ describe('the stored client secret', () => {
       Buffer.from(CLIENT_SECRET).toString('base64url'),
       encodeURIComponent(CLIENT_SECRET),
     ];
-    const sealed = (stored.clientAuthentication as { clientSecretSealed: string })
-      .clientSecretSealed;
+    const sealed = (
+      stored.clientAuthentication as { clientSecretSealed: string }
+    ).clientSecretSealed;
     expect(sealed).toMatch(/^v1\./);
-    for (const form of forms) expect(JSON.stringify(stored)).not.toContain(form);
+    for (const form of forms)
+      expect(JSON.stringify(stored)).not.toContain(form);
 
     // The view an API or event carries: neither the secret nor its ciphertext.
     const view = JSON.stringify(describeUpstreamOidcConfig(stored));
@@ -702,7 +866,12 @@ describe('the stored client secret', () => {
     const { app, logLines } = await boot(TYPE, stored);
     const { started, back } = await signInThroughQuery(app, publicProvider);
     expect(back.json()).toMatchObject({ kind: 'identity' });
-    const seen = [started.headers.location, started.body, back.body, ...logLines].join('\n');
+    const seen = [
+      started.headers.location,
+      started.body,
+      back.body,
+      ...logLines,
+    ].join('\n');
     for (const form of forms) expect(seen).not.toContain(form);
   });
 
@@ -730,9 +899,15 @@ describe('the stored client secret', () => {
     // code with this secret when the roles run apart (#497).
     for (const caller of ['api', 'web']) {
       await expect(
-        openUpstreamOidcConfig(signer.signer, { realmId, providerId: TYPE, caller }, stored),
+        openUpstreamOidcConfig(
+          signer.signer,
+          { realmId, providerId: TYPE, caller },
+          stored
+        ),
         caller
-      ).resolves.toMatchObject({ clientAuthentication: { clientSecret: CLIENT_SECRET } });
+      ).resolves.toMatchObject({
+        clientAuthentication: { clientSecret: CLIENT_SECRET },
+      });
     }
   });
 
@@ -740,19 +915,23 @@ describe('the stored client secret', () => {
     const stored = await seal(TYPE, configFor('client_secret_post'));
     const owner = { realmId, providerId: TYPE, caller: 'api' };
     const repointed = { ...stored, issuer: PRIVATE_ISSUER };
-    await expect(openUpstreamOidcConfig(signer.signer, owner, repointed)).rejects.toBeInstanceOf(
-      UpstreamClientSecretDestinationChangedError
-    );
+    await expect(
+      openUpstreamOidcConfig(signer.signer, owner, repointed)
+    ).rejects.toBeInstanceOf(UpstreamClientSecretDestinationChangedError);
     // The row edited by hand to claim the new destination: the signer's
     // context names it, so the ciphertext sealed for the old one fails.
     const forged = {
       ...repointed,
       clientAuthentication: {
         ...(stored.clientAuthentication as { method: 'client_secret_post' }),
-        clientSecretDestination: upstreamClientSecretDestination({ issuer: PRIVATE_ISSUER }),
+        clientSecretDestination: upstreamClientSecretDestination({
+          issuer: PRIVATE_ISSUER,
+        }),
       },
     };
-    await expect(openUpstreamOidcConfig(signer.signer, owner, forged)).rejects.toMatchObject({
+    await expect(
+      openUpstreamOidcConfig(signer.signer, owner, forged)
+    ).rejects.toMatchObject({
       code: 'DATA_DECRYPTION_FAILED',
     });
   });

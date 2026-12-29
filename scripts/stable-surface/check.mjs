@@ -32,7 +32,13 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -87,9 +93,12 @@ function parseArgs(argv) {
       case '--only': {
         const chosen = next().split(',');
         for (const step of chosen) {
-          if (!STEPS.includes(step)) throw new InputError(`--only: unknown step "${step}"`);
+          if (!STEPS.includes(step))
+            throw new InputError(`--only: unknown step "${step}"`);
         }
-        opts.steps = Object.fromEntries(STEPS.map((step) => [step, chosen.includes(step)]));
+        opts.steps = Object.fromEntries(
+          STEPS.map((step) => [step, chosen.includes(step)])
+        );
         break;
       }
       case '--baseline':
@@ -123,20 +132,29 @@ function parseArgs(argv) {
 
 function createGit(root) {
   const run = (args) =>
-    spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    spawnSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
   const verified = new Set();
   return {
     releaseTags() {
       const result = run(['tag', '--list', 'v*', '--merged', 'HEAD']);
-      if (result.status !== 0) throw new InputError(`git tag failed: ${result.stderr.trim()}`);
+      if (result.status !== 0)
+        throw new InputError(`git tag failed: ${result.stderr.trim()}`);
       return result.stdout.split('\n').filter(Boolean);
     },
     tagExists(tag) {
-      return run(['rev-parse', '-q', '--verify', `refs/tags/${tag}`]).status === 0;
+      return (
+        run(['rev-parse', '-q', '--verify', `refs/tags/${tag}`]).status === 0
+      );
     },
     show(ref, path) {
       if (!verified.has(ref)) {
-        if (run(['rev-parse', '-q', '--verify', `${ref}^{commit}`]).status !== 0) {
+        if (
+          run(['rev-parse', '-q', '--verify', `${ref}^{commit}`]).status !== 0
+        ) {
           throw new InputError(`baseline ref "${ref}" does not name a commit`);
         }
         verified.add(ref);
@@ -147,7 +165,9 @@ function createGit(root) {
       // file was not in this release", which would pass it.
       const listed = run(['ls-tree', '-z', ref, '--', path]);
       if (listed.status !== 0) {
-        throw new InputError(`cannot read the tree of ${ref} at ${path}: ${listed.stderr.trim()}`);
+        throw new InputError(
+          `cannot read the tree of ${ref} at ${path}: ${listed.stderr.trim()}`
+        );
       }
       if (listed.stdout === '') return null;
       // `<mode> <type> <object>\t<path>\0`
@@ -155,7 +175,9 @@ function createGit(root) {
       if (type !== 'blob') throw new InputError(`${ref}:${path} is not a file`);
       const result = run(['show', `${ref}:${path}`]);
       if (result.status !== 0)
-        throw new InputError(`git show ${ref}:${path} failed: ${result.stderr.trim()}`);
+        throw new InputError(
+          `git show ${ref}:${path} failed: ${result.stderr.trim()}`
+        );
       return result.stdout;
     },
     diff(before, after, path) {
@@ -165,8 +187,21 @@ function createGit(root) {
         const b = join(dir, 'generated');
         writeFileSync(a, before);
         writeFileSync(b, after);
-        const result = run(['diff', '--no-index', '--no-prefix', '--no-color', '-U3', '--', a, b]);
-        return result.stdout.split(a).join(`committed/${path}`).split(b).join(`generated/${path}`);
+        const result = run([
+          'diff',
+          '--no-index',
+          '--no-prefix',
+          '--no-color',
+          '-U3',
+          '--',
+          a,
+          b,
+        ]);
+        return result.stdout
+          .split(a)
+          .join(`committed/${path}`)
+          .split(b)
+          .join(`generated/${path}`);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -183,7 +218,10 @@ function createRunCommand(root) {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
-    return { status: result.status ?? 1, output: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+    return {
+      status: result.status ?? 1,
+      output: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+    };
   };
 }
 
@@ -214,7 +252,9 @@ async function selfTest(root) {
   for (const testCase of cases) {
     const result = await runBreakRuleCase(testCase, bases, differ);
     const verdict =
-      result.expected.length === 0 ? 'passes' : `breaks: ${result.expected.join(', ')}`;
+      result.expected.length === 0
+        ? 'passes'
+        : `breaks: ${result.expected.join(', ')}`;
     if (result.ok) {
       console.log(`ok    ${result.name} (${verdict})`);
     } else {

@@ -6,7 +6,10 @@ import {
   JWTInvalidError,
   NotFoundError,
 } from '@qauth-labs/shared-errors';
-import type { EventDataOf, RegisteredEventType } from '@qauth-labs/shared-events';
+import type {
+  EventDataOf,
+  RegisteredEventType,
+} from '@qauth-labs/shared-events';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -15,7 +18,10 @@ import { env } from '../../config/env';
 import { generateClientSecret } from './client-secrets';
 import { assertDeveloperClientLimit } from './developer-client-limit';
 import { validateRedirectUri } from './dynamic-client-registration';
-import { type EnvironmentPolicy, resolveEnvironmentPolicy } from './environment-policy';
+import {
+  type EnvironmentPolicy,
+  resolveEnvironmentPolicy,
+} from './environment-policy';
 import { dynamicRegistrationScopesOf } from './realm-policy-readers';
 import { requestRealm } from './request-realm';
 import { emitUserEvent, type UserEventOptions } from './user-events';
@@ -53,7 +59,9 @@ export type DbTransaction = Parameters<
 >[2];
 
 /** The realm row the repository returns, or nothing. */
-type RealmRowOrMissing = Awaited<ReturnType<FastifyInstance['repositories']['realms']['findById']>>;
+type RealmRowOrMissing = Awaited<
+  ReturnType<FastifyInstance['repositories']['realms']['findById']>
+>;
 
 // `oauth_clients.developer_id` is a UUID column. `request.jwtPayload.sub` is a
 // developer's `users.id` (a UUID) for user tokens, but for the
@@ -74,7 +82,9 @@ export function isDeveloperSubject(subject: string): boolean {
  * `jwtPayload`, but we guard `sub` explicitly so we never act with an
  * undefined owner (defense-in-depth).
  */
-export function requireDeveloperId(request: { jwtPayload?: { sub?: string } }): string {
+export function requireDeveloperId(request: {
+  jwtPayload?: { sub?: string };
+}): string {
   const sub = request.jwtPayload?.sub;
   if (!sub) {
     throw new JWTInvalidError('Missing JWT payload');
@@ -111,7 +121,11 @@ export async function resolveOwnedClient(
   const client =
     tx === undefined
       ? await fastify.repositories.oauthClients.findById(realmId, id)
-      : await fastify.repositories.oauthClients.findByIdForUpdate(realmId, id, tx);
+      : await fastify.repositories.oauthClients.findByIdForUpdate(
+          realmId,
+          id,
+          tx
+        );
   if (!client || client.developerId !== developerId) {
     throw new NotFoundError('OAuthClient', id);
   }
@@ -131,7 +145,10 @@ export async function resolveClientPolicy(
   client: OAuthClientRow,
   tx?: DbTransaction
 ): Promise<EnvironmentPolicy> {
-  return resolveEnvironmentPolicy(client, (await findRealm(fastify, client.realmId, tx)) ?? null);
+  return resolveEnvironmentPolicy(
+    client,
+    (await findRealm(fastify, client.realmId, tx)) ?? null
+  );
 }
 
 /**
@@ -163,11 +180,17 @@ export async function withClientPolicies(
   const result = [];
   for (const row of rows) {
     if (!realmCache.has(row.realmId)) {
-      realmCache.set(row.realmId, await fastify.repositories.realms.findById(row.realmId));
+      realmCache.set(
+        row.realmId,
+        await fastify.repositories.realms.findById(row.realmId)
+      );
     }
     result.push({
       client: row,
-      policy: resolveEnvironmentPolicy(row, realmCache.get(row.realmId) ?? null),
+      policy: resolveEnvironmentPolicy(
+        row,
+        realmCache.get(row.realmId) ?? null
+      ),
     });
   }
   return result;
@@ -200,9 +223,13 @@ function assertGrantResponseConsistency(input: {
   tokenEndpointAuthMethod: string;
   redirectUris: string[];
 }): void {
-  const { grantTypes, responseTypes, tokenEndpointAuthMethod, redirectUris } = input;
+  const { grantTypes, responseTypes, tokenEndpointAuthMethod, redirectUris } =
+    input;
 
-  if (grantTypes.includes('authorization_code') && !responseTypes.includes('code')) {
+  if (
+    grantTypes.includes('authorization_code') &&
+    !responseTypes.includes('code')
+  ) {
     throw new InvalidClientMetadataError(
       'authorization_code grant requires the "code" response type'
     );
@@ -212,7 +239,10 @@ function assertGrantResponseConsistency(input: {
       'response_types without authorization_code grant is not supported'
     );
   }
-  if (tokenEndpointAuthMethod === 'none' && grantTypes.includes('client_credentials')) {
+  if (
+    tokenEndpointAuthMethod === 'none' &&
+    grantTypes.includes('client_credentials')
+  ) {
     throw new InvalidClientMetadataError(
       'client_credentials grant requires a confidential client (token_endpoint_auth_method must not be "none")'
     );
@@ -266,12 +296,17 @@ async function resolveRealmAllowedScopes(
  * here too, since the list of a realm with no policies yet comes from the
  * environment's seed.
  */
-function assertScopesAllowed(requested: string[], realmAllowedScopes: string[]): void {
+function assertScopesAllowed(
+  requested: string[],
+  realmAllowedScopes: string[]
+): void {
   const disallowed = requested.filter(
     (s) => !realmAllowedScopes.includes(s) || isReservedQauthScope(s)
   );
   if (disallowed.length > 0) {
-    throw new InvalidClientMetadataError(`scope not permitted: ${disallowed.join(' ')}`);
+    throw new InvalidClientMetadataError(
+      `scope not permitted: ${disallowed.join(' ')}`
+    );
   }
 }
 
@@ -293,7 +328,10 @@ async function emitClientEventBestEffort<Type extends RegisteredEventType>(
   request: FastifyRequest,
   type: Type,
   data: EventDataOf<Type>,
-  event: { developerId: string; client: Pick<OAuthClientRow, 'clientId' | 'realmId'> }
+  event: {
+    developerId: string;
+    client: Pick<OAuthClientRow, 'clientId' | 'realmId'>;
+  }
 ): Promise<void> {
   const options: UserEventOptions = {
     realmId: event.client.realmId,
@@ -359,17 +397,26 @@ export async function createDeveloperClient(
   request: FastifyRequest,
   developerId: string,
   settings: NewClientSettings
-): Promise<{ client: OAuthClientRow; policy: EnvironmentPolicy; clientSecret?: string }> {
+): Promise<{
+  client: OAuthClientRow;
+  policy: EnvironmentPolicy;
+  clientSecret?: string;
+}> {
   // `developer_id` is a UUID column; a non-UUID subject (client_credentials
   // token) cannot own a client and must not be allowed to create one.
   if (!isDeveloperSubject(developerId)) {
-    throw new JWTInvalidError('A user access token is required to create clients');
+    throw new JWTInvalidError(
+      'A user access token is required to create clients'
+    );
   }
 
   const grantTypes = settings.grantTypes ?? [...NEW_CLIENT_DEFAULTS.grantTypes];
-  const responseTypes = settings.responseTypes ?? [...NEW_CLIENT_DEFAULTS.responseTypes];
+  const responseTypes = settings.responseTypes ?? [
+    ...NEW_CLIENT_DEFAULTS.responseTypes,
+  ];
   const tokenEndpointAuthMethod =
-    settings.tokenEndpointAuthMethod ?? NEW_CLIENT_DEFAULTS.tokenEndpointAuthMethod;
+    settings.tokenEndpointAuthMethod ??
+    NEW_CLIENT_DEFAULTS.tokenEndpointAuthMethod;
   // Zod applies the defaults, but default defensively so this is also correct
   // when called without the schema layer (unit tests).
   const redirectUris = settings.redirectUris ?? [];
@@ -429,7 +476,8 @@ export async function createDeveloperClient(
     scopes,
     grantTypes: grantTypes as OAuthClientRow['grantTypes'],
     responseTypes: responseTypes as OAuthClientRow['responseTypes'],
-    tokenEndpointAuthMethod: tokenEndpointAuthMethod as OAuthClientRow['tokenEndpointAuthMethod'],
+    tokenEndpointAuthMethod:
+      tokenEndpointAuthMethod as OAuthClientRow['tokenEndpointAuthMethod'],
     // Project-wide default: require PKCE for all clients (OAuth 2.1 §4.1.3
     // / RFC 9700). Public clients MUST; confidential clients SHOULD.
     requirePkce: true,
@@ -510,10 +558,16 @@ async function assertOwnerMayAddClientCredentials(
   ) {
     return;
   }
-  const allowedScopes = await resolveRealmAllowedScopes(fastify, existing.realmId, tx);
+  const allowedScopes = await resolveRealmAllowedScopes(
+    fastify,
+    existing.realmId,
+    tx
+  );
   const beyondOwner =
     (existing.audience ?? []).length > 0 ||
-    scopes.some((scope) => !allowedScopes.includes(scope) || isReservedQauthScope(scope));
+    scopes.some(
+      (scope) => !allowedScopes.includes(scope) || isReservedQauthScope(scope)
+    );
   if (beyondOwner) {
     throw new InvalidClientMetadataError(
       'client_credentials cannot be added: the client holds a scope or an audience an administrator gave it. An administrator adds the grant, with the scopes it covers.'
@@ -548,7 +602,8 @@ export async function applyClientChange(
   tx?: DbTransaction
 ): Promise<{ client: OAuthClientRow; fields: string[] }> {
   // De-duplicated before the allowlist check and the write, as on create.
-  const scopes = change.scopes === undefined ? undefined : [...new Set(change.scopes)];
+  const scopes =
+    change.scopes === undefined ? undefined : [...new Set(change.scopes)];
 
   const grantTypes = change.grantTypes ?? existing.grantTypes;
   const responseTypes = change.responseTypes ?? existing.responseTypes;
@@ -571,31 +626,49 @@ export async function applyClientChange(
   if (scopes !== undefined) {
     const added = scopes.filter((scope) => !existing.scopes.includes(scope));
     if (added.length > 0) {
-      const allowedScopes = await resolveRealmAllowedScopes(fastify, existing.realmId, tx);
+      const allowedScopes = await resolveRealmAllowedScopes(
+        fastify,
+        existing.realmId,
+        tx
+      );
       assertScopesAllowed(added, allowedScopes);
     }
   }
 
-  await assertOwnerMayAddClientCredentials(fastify, existing, grantTypes, scopes, tx);
+  await assertOwnerMayAddClientCredentials(
+    fastify,
+    existing,
+    grantTypes,
+    scopes,
+    tx
+  );
 
   // An operator's `provisioned_by_operator` vouches for the redirect URIs as
   // the operator wrote them (ANT-2026-O8U3P920). An owner who changes them
   // voids that, so the client loses the automatic error redirects.
   const redirectUrisChanged =
     change.redirectUris !== undefined &&
-    JSON.stringify(change.redirectUris) !== JSON.stringify(existing.redirectUris);
+    JSON.stringify(change.redirectUris) !==
+      JSON.stringify(existing.redirectUris);
 
   const changes = {
     ...(change.name !== undefined ? { name: change.name } : {}),
-    ...(change.description !== undefined ? { description: change.description } : {}),
-    ...(change.redirectUris !== undefined ? { redirectUris: change.redirectUris } : {}),
+    ...(change.description !== undefined
+      ? { description: change.description }
+      : {}),
+    ...(change.redirectUris !== undefined
+      ? { redirectUris: change.redirectUris }
+      : {}),
     ...(redirectUrisChanged ? { provisionedByOperator: false } : {}),
     ...(scopes !== undefined ? { scopes } : {}),
     ...(change.grantTypes !== undefined
       ? { grantTypes: change.grantTypes as OAuthClientRow['grantTypes'] }
       : {}),
     ...(change.responseTypes !== undefined
-      ? { responseTypes: change.responseTypes as OAuthClientRow['responseTypes'] }
+      ? {
+          responseTypes:
+            change.responseTypes as OAuthClientRow['responseTypes'],
+        }
       : {}),
     ...(change.tokenEndpointAuthMethod !== undefined
       ? {
@@ -614,8 +687,17 @@ export async function applyClientChange(
   }
   const updated =
     tx === undefined
-      ? await fastify.repositories.oauthClients.update(existing.realmId, existing.id, changes)
-      : await fastify.repositories.oauthClients.update(existing.realmId, existing.id, changes, tx);
+      ? await fastify.repositories.oauthClients.update(
+          existing.realmId,
+          existing.id,
+          changes
+        )
+      : await fastify.repositories.oauthClients.update(
+          existing.realmId,
+          existing.id,
+          changes,
+          tx
+        );
   return { client: updated, fields };
 }
 

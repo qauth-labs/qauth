@@ -17,14 +17,19 @@ import { describe, expect, it } from 'vitest';
 function resolveSource(relative: string): string {
   let dir = process.cwd();
   for (let depth = 0; depth < 8; depth += 1) {
-    for (const candidate of [join(dir, relative), join(dir, 'apps', 'auth-server', relative)]) {
+    for (const candidate of [
+      join(dir, relative),
+      join(dir, 'apps', 'auth-server', relative),
+    ]) {
       if (existsSync(candidate)) return candidate;
     }
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error(`Could not locate apps/auth-server/${relative} from cwd ${process.cwd()}`);
+  throw new Error(
+    `Could not locate apps/auth-server/${relative} from cwd ${process.cwd()}`
+  );
 }
 
 /** The file's code, without its comments. */

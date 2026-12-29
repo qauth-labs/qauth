@@ -48,7 +48,13 @@ export async function recordSignIn(
     await recognizeSignInDevice(
       request,
       reply,
-      { realmId, userId, sid, authTime, ...(clientId === null ? {} : { clientId }) },
+      {
+        realmId,
+        userId,
+        sid,
+        authTime,
+        ...(clientId === null ? {} : { clientId }),
+      },
       signIn.mailer
     );
   }

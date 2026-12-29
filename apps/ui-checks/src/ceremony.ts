@@ -44,7 +44,10 @@ export const INTERACTION_STEPS_DIR = join(
 /** `<app>/<page>`: a registered page, whatever its states. */
 const pageId = z
   .string()
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*\/[a-z0-9]+(-[a-z0-9]+)*$/, 'must be <app>/<page>');
+  .regex(
+    /^[a-z0-9]+(-[a-z0-9]+)*\/[a-z0-9]+(-[a-z0-9]+)*$/,
+    'must be <app>/<page>'
+  );
 
 /** `<app>/<page>` or `<app>/<page>/<state>`: a registered page, or one state of it. */
 const targetId = z
@@ -86,7 +89,8 @@ export type Budgets = Readonly<Record<string, Budget>>;
 
 export function parseBudgets(text: string): Budgets {
   const result = budgetFileSchema.safeParse(JSON.parse(text));
-  if (!result.success) throw new Error(`size-budget.json: ${z.prettifyError(result.error)}`);
+  if (!result.success)
+    throw new Error(`size-budget.json: ${z.prettifyError(result.error)}`);
   return result.data.pages;
 }
 
@@ -98,7 +102,10 @@ export function loadBudgets(file = BUDGET_FILE): Budgets {
  * The budget of a target: its state's own, else its page's; undefined when `size-budget.json`
  * has neither.
  */
-export function budgetOf(budgets: Budgets, target: PageTarget): Budget | undefined {
+export function budgetOf(
+  budgets: Budgets,
+  target: PageTarget
+): Budget | undefined {
   return budgets[target.id] ?? budgets[`${target.app}/${target.page}`];
 }
 
@@ -108,15 +115,21 @@ export function budgetOf(budgets: Budgets, target: PageTarget): Budget | undefin
  */
 export function budgetProblems(budgets: Budgets, pages: PagesFile): string[] {
   const targets = pages.apps.filter((app) => app.ceremony).flatMap(targetsOf);
-  const known = new Set(targets.flatMap((target) => [target.id, `${target.app}/${target.page}`]));
+  const known = new Set(
+    targets.flatMap((target) => [target.id, `${target.app}/${target.page}`])
+  );
   return [
     ...targets
       .filter((target) => budgetOf(budgets, target) === undefined)
-      .map((target) => `the ceremony page ${target.id} has no budget in size-budget.json`),
+      .map(
+        (target) =>
+          `the ceremony page ${target.id} has no budget in size-budget.json`
+      ),
     ...Object.keys(budgets)
       .filter((id) => !known.has(id))
       .map(
-        (id) => `size-budget.json budgets ${id}, which is not a registered ceremony page or state`
+        (id) =>
+          `size-budget.json budgets ${id}, which is not a registered ceremony page or state`
       ),
   ];
 }
@@ -168,7 +181,9 @@ export function compressible(contentType: string | undefined): boolean {
   const type = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
   return (
     type.startsWith('text/') ||
-    /^application\/(?:javascript|ecmascript|json|xml|manifest\+json)$/.test(type) ||
+    /^application\/(?:javascript|ecmascript|json|xml|manifest\+json)$/.test(
+      type
+    ) ||
     /\+(?:json|xml)$/.test(type)
   );
 }
@@ -178,7 +193,10 @@ export function compressible(contentType: string | undefined): boolean {
  * compresses and that makes it smaller, else the body as it is. Headers are left out. This is how
  * the stack spike measured the password page the budgets start from (ADR-020 §6, "Spike result").
  */
-export function transferBytesOf(body: Buffer, contentType: string | undefined): number {
+export function transferBytesOf(
+  body: Buffer,
+  contentType: string | undefined
+): number {
   if (body.length === 0 || !compressible(contentType)) return body.length;
   return Math.min(body.length, gzipSync(body, { level: 9 }).length);
 }
@@ -191,7 +209,9 @@ const stepSchema = z.union([
   /** Type a value into the field with this label. */
   z
     .object({
-      fill: z.object({ label: z.string().min(1), value: z.string().max(1024) }).strict(),
+      fill: z
+        .object({ label: z.string().min(1), value: z.string().max(1024) })
+        .strict(),
     })
     .strict(),
   /** Press the submit button with this name, and wait for the page the form leads to. */
@@ -207,7 +227,8 @@ const stepSchema = z.union([
         })
         .strict()
         .refine(
-          (expected) => Object.values(expected).some((value) => value !== undefined),
+          (expected) =>
+            Object.values(expected).some((value) => value !== undefined),
           'expects nothing: give url, heading or text'
         ),
     })
@@ -222,7 +243,10 @@ const flowSchema = z
     steps: z
       .array(stepSchema)
       .min(1)
-      .refine((steps) => steps[0] !== undefined && 'goto' in steps[0], 'must start with goto'),
+      .refine(
+        (steps) => steps[0] !== undefined && 'goto' in steps[0],
+        'must start with goto'
+      ),
   })
   .strict();
 
@@ -235,7 +259,8 @@ export interface Flow extends z.infer<typeof flowSchema> {
 
 export function parseFlow(text: string, name: string): Flow {
   const result = flowSchema.safeParse(JSON.parse(text));
-  if (!result.success) throw new Error(`flows/${name}.json: ${z.prettifyError(result.error)}`);
+  if (!result.success)
+    throw new Error(`flows/${name}.json: ${z.prettifyError(result.error)}`);
   return { name, ...result.data };
 }
 
@@ -246,7 +271,8 @@ export function loadFlows(dir = FLOWS_DIR): Flow[] {
     .sort()
     .map((file) => {
       const name = file.slice(0, -'.json'.length);
-      if (!kebab.safeParse(name).success) throw new Error(`flows/${file}: name must be kebab-case`);
+      if (!kebab.safeParse(name).success)
+        throw new Error(`flows/${file}: name must be kebab-case`);
       return parseFlow(readFileSync(join(dir, file), 'utf8'), name);
     });
 }
@@ -256,7 +282,10 @@ export function loadFlows(dir = FLOWS_DIR): Flow[] {
  * JavaScript, it starts there, and every page it opens is registered in that app, so a flow
  * reaches no page the other checks never see.
  */
-export function flowProblems(flows: readonly Flow[], pages: PagesFile): string[] {
+export function flowProblems(
+  flows: readonly Flow[],
+  pages: PagesFile
+): string[] {
   const problems: string[] = [];
   for (const flow of flows) {
     const where = `flows/${flow.name}.json`;
@@ -264,11 +293,15 @@ export function flowProblems(flows: readonly Flow[], pages: PagesFile): string[]
     const app = pages.apps.find((candidate) => candidate.project === project);
     const page = app?.pages.find((candidate) => candidate.id === id);
     if (!app || !page) {
-      problems.push(`${where} is for ${flow.page}, which pages.json does not list`);
+      problems.push(
+        `${where} is for ${flow.page}, which pages.json does not list`
+      );
       continue;
     }
     if (!app.ceremony) {
-      problems.push(`${where} is for ${flow.page}, which is not a ceremony page`);
+      problems.push(
+        `${where} is for ${flow.page}, which is not a ceremony page`
+      );
     }
     if (page.requiresJs) {
       problems.push(
@@ -280,9 +313,13 @@ export function flowProblems(flows: readonly Flow[], pages: PagesFile): string[]
     flow.steps.forEach((step, index) => {
       if (!('goto' in step)) return;
       if (index === 0 && !own.has(step.goto)) {
-        problems.push(`${where} starts at ${step.goto}, not at a path of ${flow.page}`);
+        problems.push(
+          `${where} starts at ${step.goto}, not at a path of ${flow.page}`
+        );
       } else if (!registered.has(step.goto)) {
-        problems.push(`${where} opens ${step.goto}, which pages.json does not register`);
+        problems.push(
+          `${where} opens ${step.goto}, which pages.json does not register`
+        );
       }
     });
   }
@@ -303,7 +340,10 @@ export interface CeremonyPlan {
   flows: Flow[];
 }
 
-export function ceremonyPlan(apps: readonly RegisteredApp[], flows: readonly Flow[]): CeremonyPlan {
+export function ceremonyPlan(
+  apps: readonly RegisteredApp[],
+  flows: readonly Flow[]
+): CeremonyPlan {
   const targets = apps.flatMap(targetsOf).filter((target) => target.ceremony);
   const projects = new Set(apps.map((app) => app.project));
   return {
@@ -342,7 +382,10 @@ interface OperationObject {
 }
 
 interface ContractDocument {
-  paths?: Record<string, { parameters?: ParameterObject[]; post?: OperationObject }>;
+  paths?: Record<
+    string,
+    { parameters?: ParameterObject[]; post?: OperationObject }
+  >;
   components?: { schemas?: Record<string, SchemaObject> };
 }
 
@@ -395,11 +438,12 @@ export interface FormContract {
  * not define exactly one.
  */
 export function csrfFieldOf(contract: unknown): CsrfField {
-  const schemas = (contract as { components?: { schemas?: Record<string, SchemaObject> } })
-    .components?.schemas;
-  const members = Object.entries(schemas?.['Interaction']?.properties ?? {}).filter(
-    ([, schema]) => schema.$ref === '#/components/schemas/Csrf'
-  );
+  const schemas = (
+    contract as { components?: { schemas?: Record<string, SchemaObject> } }
+  ).components?.schemas;
+  const members = Object.entries(
+    schemas?.['Interaction']?.properties ?? {}
+  ).filter(([, schema]) => schema.$ref === '#/components/schemas/Csrf');
   const pattern = schemas?.['Csrf']?.pattern;
   const name = members.length === 1 ? members[0]?.[0] : undefined;
   if (name === undefined || pattern === undefined) {
@@ -411,7 +455,8 @@ export function csrfFieldOf(contract: unknown): CsrfField {
   return { name, pattern };
 }
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The operations a form may post to, as the contract defines them: every POST whose request body
@@ -422,32 +467,37 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 export function formActionsOf(contract: unknown): FormAction[] {
   const document = contract as ContractDocument;
   const schemas = document.components?.schemas ?? {};
-  const actions = Object.entries(document.paths ?? {}).flatMap(([path, item]) => {
-    const post = item.post;
-    if (post?.requestBody?.content?.[FORM_ENCODING] === undefined) return [];
-    const parameters = [...(item.parameters ?? []), ...(post.parameters ?? [])];
-    const pattern = path
-      .split(/(\{[^}]+\})/)
-      .map((part) => {
-        const name = /^\{([^}]+)\}$/.exec(part)?.[1];
-        if (name === undefined) return escapeRegExp(part);
-        const schema = parameters.find(
-          (parameter) => parameter.in === 'path' && parameter.name === name
-        )?.schema;
-        const resolved = schema?.$ref?.startsWith('#/components/schemas/')
-          ? schemas[schema.$ref.slice('#/components/schemas/'.length)]
-          : schema;
-        const own = resolved?.pattern;
-        if (own === undefined || !own.startsWith('^') || !own.endsWith('$')) {
-          throw new Error(
-            `the Interaction API contract gives {${name}} of POST ${path} no anchored pattern`
-          );
-        }
-        return `(?:${own.slice(1, -1)})`;
-      })
-      .join('');
-    return [{ path, pattern: `^${pattern}$` }];
-  });
+  const actions = Object.entries(document.paths ?? {}).flatMap(
+    ([path, item]) => {
+      const post = item.post;
+      if (post?.requestBody?.content?.[FORM_ENCODING] === undefined) return [];
+      const parameters = [
+        ...(item.parameters ?? []),
+        ...(post.parameters ?? []),
+      ];
+      const pattern = path
+        .split(/(\{[^}]+\})/)
+        .map((part) => {
+          const name = /^\{([^}]+)\}$/.exec(part)?.[1];
+          if (name === undefined) return escapeRegExp(part);
+          const schema = parameters.find(
+            (parameter) => parameter.in === 'path' && parameter.name === name
+          )?.schema;
+          const resolved = schema?.$ref?.startsWith('#/components/schemas/')
+            ? schemas[schema.$ref.slice('#/components/schemas/'.length)]
+            : schema;
+          const own = resolved?.pattern;
+          if (own === undefined || !own.startsWith('^') || !own.endsWith('$')) {
+            throw new Error(
+              `the Interaction API contract gives {${name}} of POST ${path} no anchored pattern`
+            );
+          }
+          return `(?:${own.slice(1, -1)})`;
+        })
+        .join('');
+      return [{ path, pattern: `^${pattern}$` }];
+    }
+  );
   if (actions.length === 0) {
     throw new Error(
       `the Interaction API contract has no POST operation that takes ${FORM_ENCODING}`
@@ -461,10 +511,15 @@ export function formActionsOf(contract: unknown): FormAction[] {
  * short name, must say that a form posts the start's one member to `POST <path>`. Throws when one
  * does not, so a start the contract moved or dropped fails the checks instead of being allowed.
  */
-export function formStartsOf(stepDocuments: Readonly<Record<string, unknown>>): FormStart[] {
+export function formStartsOf(
+  stepDocuments: Readonly<Record<string, unknown>>
+): FormStart[] {
   return FORM_STARTS.map((start) => {
-    const document = stepDocuments[start.step] as { description?: unknown } | undefined;
-    const description = typeof document?.description === 'string' ? document.description : '';
+    const document = stepDocuments[start.step] as
+      | { description?: unknown }
+      | undefined;
+    const description =
+      typeof document?.description === 'string' ? document.description : '';
     if (
       !description.includes(`\`POST ${start.path}\``) ||
       !description.includes(`the one member \`${start.member}\``)
@@ -489,7 +544,10 @@ export function formContractOf(
   return {
     csrf: csrfFieldOf(contract),
     actions: formActionsOf(contract),
-    starts: Object.keys(stepDocuments).length === 0 ? [] : formStartsOf(stepDocuments),
+    starts:
+      Object.keys(stepDocuments).length === 0
+        ? []
+        : formStartsOf(stepDocuments),
   };
 }
 
@@ -500,7 +558,9 @@ export function loadFormContract(
   const steps = Object.fromEntries(
     FORM_STARTS.map((start) => [
       start.step,
-      JSON.parse(readFileSync(join(stepsDir, `${start.step}.json`), 'utf8')) as unknown,
+      JSON.parse(
+        readFileSync(join(stepsDir, `${start.step}.json`), 'utf8')
+      ) as unknown,
     ])
   );
   return formContractOf(JSON.parse(readFileSync(file, 'utf8')), steps);

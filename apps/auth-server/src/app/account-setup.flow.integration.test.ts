@@ -11,9 +11,21 @@ import {
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -27,7 +39,12 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { before, failOnce, failTransactionOnce, keyHolds } from '../testing/flow-faults';
+import {
+  before,
+  failOnce,
+  failTransactionOnce,
+  keyHolds,
+} from '../testing/flow-faults';
 import { httpAnswer } from '../testing/http-answer';
 import { softPasskey } from '../testing/soft-passkey';
 
@@ -64,11 +81,28 @@ const RESETS: Given = { credentials: 'passwordHeld', beyondPassword: 'none' };
 const PASSKEY: Given = { answer: 'passkey' };
 
 /** `count` effects that end well before the event after them. */
-const done = (count: number): WalkEvent[] => Array.from({ length: count }, () => 'DONE');
+const done = (count: number): WalkEvent[] =>
+  Array.from({ length: count }, () => 'DONE');
 
 /** The effects of an open, in order, for a set-up and for a mailed reset. */
-const OPENS = ['caps', 'link', 'account', 'credentials', 'address', 'step', 'interaction'];
-const RESET_OPENS = ['caps', 'link', 'account', 'credentials', 'factors', 'step', 'interaction'];
+const OPENS = [
+  'caps',
+  'link',
+  'account',
+  'credentials',
+  'address',
+  'step',
+  'interaction',
+];
+const RESET_OPENS = [
+  'caps',
+  'link',
+  'account',
+  'credentials',
+  'factors',
+  'step',
+  'interaction',
+];
 const openFailsAt = (effect: string, effects = OPENS): WalkEvent[] => [
   'START',
   ...done(effects.indexOf(effect)),
@@ -96,7 +130,10 @@ describe(`${flowId}, on the real server`, () => {
     if (!(await requireDockerOrSkip())) return;
     lists = await mkdtemp(join(tmpdir(), 'account-setup-flow-'));
     const list = join(lists, 'breached.txt');
-    await writeFile(list, `${createHash('sha1').update(LISTED).digest('hex').toUpperCase()}\n`);
+    await writeFile(
+      list,
+      `${createHash('sha1').update(LISTED).digest('hex').toUpperCase()}\n`
+    );
     infra = await startE2eInfrastructure();
     environment = {
       ...baseEnvironment(infra, await generateJwtPem()),
@@ -121,7 +158,9 @@ describe(`${flowId}, on the real server`, () => {
       return;
     }
     await resetE2eState(app);
-    realmId = defined(await app.repositories.realms.findByName(E2E_REALM_NAME)).id;
+    realmId = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    ).id;
   });
 
   afterEach(() => {
@@ -198,7 +237,9 @@ describe(`${flowId}, on the real server`, () => {
     delivery: Delivery = 'copy'
   ): Promise<{ readonly userId: string; readonly token: string }> {
     const { userId, token } = await invite();
-    const saved = await answer(await start(token, userId), { new_password: E2E_PASSWORD });
+    const saved = await answer(await start(token, userId), {
+      new_password: E2E_PASSWORD,
+    });
     expect(saved.statusCode, saved.body).toBe(303);
     return { userId, token: await linkFor(userId, delivery) };
   }
@@ -218,7 +259,10 @@ describe(`${flowId}, on the real server`, () => {
   const open = (pass?: string) =>
     app.inject({
       method: 'GET',
-      url: pass === undefined ? '/auth/pass' : `/auth/pass?pass=${encodeURIComponent(pass)}`,
+      url:
+        pass === undefined
+          ? '/auth/pass'
+          : `/auth/pass?pass=${encodeURIComponent(pass)}`,
     });
 
   /** Opens a link that leads to its step. */
@@ -228,7 +272,12 @@ describe(`${flowId}, on the real server`, () => {
     expect(location.startsWith(CEREMONY_PAGE_PREFIX), opened.body).toBe(true);
     const jar = new CookieJar();
     jar.absorb(opened.headers['set-cookie']);
-    return { jar, id: location.slice(CEREMONY_PAGE_PREFIX.length), userId, opened };
+    return {
+      jar,
+      id: location.slice(CEREMONY_PAGE_PREFIX.length),
+      userId,
+      opened,
+    };
   }
   const startInvited = async (address?: string | null, delivery?: Delivery) => {
     const { userId, token } = await invite(address, delivery);
@@ -254,13 +303,17 @@ describe(`${flowId}, on the real server`, () => {
     readonly error?: string;
     readonly params: Record<
       string,
-      { options?: { challenge: string; rp: { id: string } }; password?: { reasons?: string[] } }
+      {
+        options?: { challenge: string; rp: { id: string } };
+        password?: { reasons?: string[] };
+      }
     >;
   }
   const stepOf = async (id: string) => (await readStep(id)).json<Step>();
 
   /** What the step offers, by name. */
-  const offered = async (id: string) => Object.keys((await stepOf(id)).params[SETUP] ?? {}).sort();
+  const offered = async (id: string) =>
+    Object.keys((await stepOf(id)).params[SETUP] ?? {}).sort();
 
   async function post(
     at: Opened,
@@ -288,7 +341,10 @@ describe(`${flowId}, on the real server`, () => {
     return post(at, 'answer', { type: step, csrf, ...fields });
   }
 
-  async function cancel(at: Opened, meanwhile: () => unknown = () => undefined) {
+  async function cancel(
+    at: Opened,
+    meanwhile: () => unknown = () => undefined
+  ) {
     const { csrf } = await stepOf(at.id);
     await meanwhile();
     return post(at, 'cancel', { csrf });
@@ -337,15 +393,23 @@ describe(`${flowId}, on the real server`, () => {
     ).rows[0]?.hash;
 
   /** Both links the realm origin writes: a path at the open, a whole address after an answer. */
-  const interactionPage = (id: string) => `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`;
+  const interactionPage = (id: string) =>
+    `${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`;
 
   /** The step again, in the same interaction, with why. */
-  async function expectAskedAgain(at: Opened, response: LightMyRequestResponse, error: string) {
+  async function expectAskedAgain(
+    at: Opened,
+    response: LightMyRequestResponse,
+    error: string
+  ) {
     expect(response.headers['location']).toBe(interactionPage(at.id));
     expect((await stepOf(at.id)).error).toBe(error);
   }
   /** Where the browser goes on to sign in: another interaction. */
-  function expectSignInStarted(at: Opened, response: LightMyRequestResponse): void {
+  function expectSignInStarted(
+    at: Opened,
+    response: LightMyRequestResponse
+  ): void {
     const location = String(response.headers['location']);
     expect(location.startsWith(interactionPage(''))).toBe(true);
     expect(location).not.toBe(interactionPage(at.id));
@@ -369,7 +433,11 @@ describe(`${flowId}, on the real server`, () => {
         flow: 'reset',
       });
       await walk(
-        { given: { pass: 'mailedPass' }, events: ['START'], ends: 'mailed_pass_started' },
+        {
+          given: { pass: 'mailedPass' },
+          events: ['START'],
+          ends: 'mailed_pass_started',
+        },
         async () => httpAnswer(await open(pass))
       );
       await allow('passkey');
@@ -384,16 +452,25 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('is refused alike, whatever is wrong with its pass', async () => {
-      const refused = (pass: string, ends: string, value: () => Promise<string | undefined>) =>
-        walk({ given: { pass }, events: ['START'], ends: `bad_request.${ends}` }, async () =>
-          httpAnswer(await open(await value()))
+      const refused = (
+        pass: string,
+        ends: string,
+        value: () => Promise<string | undefined>
+      ) =>
+        walk(
+          { given: { pass }, events: ['START'], ends: `bad_request.${ends}` },
+          async () => httpAnswer(await open(await value()))
         );
       await refused('absent', 'no_pass', async () => undefined);
       await refused('damaged', 'damaged_pass', async () => 'short');
-      await refused('unknown', 'unknown_pass', async () => randomBytes(32).toString('base64url'));
+      await refused('unknown', 'unknown_pass', async () =>
+        randomBytes(32).toString('base64url')
+      );
       await refused('used', 'used_pass', async () => {
         const { userId, token } = await invite();
-        await answer(await start(token, userId), { new_password: E2E_PASSWORD });
+        await answer(await start(token, userId), {
+          new_password: E2E_PASSWORD,
+        });
         expect(await linkIsSpent(userId)).toBe(true);
         return token;
       });
@@ -406,7 +483,11 @@ describe(`${flowId}, on the real server`, () => {
 
     it('is refused for an account it may not set up', async () => {
       await walk(
-        { given: { account: 'unusable' }, events: ['START'], ends: 'bad_request.account_unusable' },
+        {
+          given: { account: 'unusable' },
+          events: ['START'],
+          ends: 'bad_request.account_unusable',
+        },
         async () => {
           const { userId, token } = await invite();
           // A link of a disabled account is not found at all, so it is disabled once the link was read.
@@ -455,12 +536,18 @@ describe(`${flowId}, on the real server`, () => {
           expect(await offered(at.id)).toEqual(['options']);
           return httpAnswer(at.opened);
         });
-      await passkeyAlone({ address: 'none', delivery: 'copy' }, () => startInvited(null));
-      await passkeyAlone({ address: 'tooLong' }, () => startInvited(LONG_ADDRESS));
+      await passkeyAlone({ address: 'none', delivery: 'copy' }, () =>
+        startInvited(null)
+      );
+      await passkeyAlone({ address: 'tooLong' }, () =>
+        startInvited(LONG_ADDRESS)
+      );
       await passkeyAlone({ address: 'taken' }, async () => {
         const address = newAddress();
         const { userId, token } = await invite(address);
-        await answer(await startInvited(address), { new_password: E2E_PASSWORD });
+        await answer(await startInvited(address), {
+          new_password: E2E_PASSWORD,
+        });
         return start(token, userId);
       });
       await allow('passkey');
@@ -468,9 +555,17 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('asks for a new password where the account holds one', async () => {
-      const resets = (given: Given, delivery: Delivery, prepare?: (userId: string) => unknown) =>
+      const resets = (
+        given: Given,
+        delivery: Delivery,
+        prepare?: (userId: string) => unknown
+      ) =>
         walk(
-          { given: { ...RESETS, delivery, ...given }, events: ['START'], ends: 'atCeremonyPage' },
+          {
+            given: { ...RESETS, delivery, ...given },
+            events: ['START'],
+            ends: 'atCeremonyPage',
+          },
           async () => {
             const { userId, token } = await withPassword(delivery);
             await prepare?.(userId);
@@ -481,7 +576,9 @@ describe(`${flowId}, on the real server`, () => {
         );
       await resets({}, 'copy');
       await resets({}, 'mail');
-      await resets({ beyondPassword: 'newOnly' }, 'mail', (id) => bindApp(id, Date.now() + DAY));
+      await resets({ beyondPassword: 'newOnly' }, 'mail', (id) =>
+        bindApp(id, Date.now() + DAY)
+      );
       const { token } = await withPassword();
       await allow('passkey');
       await walk(
@@ -522,7 +619,11 @@ describe(`${flowId}, on the real server`, () => {
 
     it('offers a password alone, and is refused with nothing to offer', async () => {
       await walk(
-        { given: { passkeys: 'off' }, events: ['START'], ends: 'atCeremonyPage' },
+        {
+          given: { passkeys: 'off' },
+          events: ['START'],
+          ends: 'atCeremonyPage',
+        },
         async () => {
           const at = await startInvited();
           expect(await offered(at.id)).toEqual(['password']);
@@ -570,8 +671,12 @@ describe(`${flowId}, on the real server`, () => {
       await fails('caps', 'send_caps_store', () =>
         failOnce(app.redis, 'get', { when: keyHolds(':pass:') })
       );
-      await fails('link', 'link_store', () => failOnce(users, 'findRedeemableSetupLink'));
-      await fails('account', 'account_store', () => failOnce(users, 'findById'));
+      await fails('link', 'link_store', () =>
+        failOnce(users, 'findRedeemableSetupLink')
+      );
+      await fails('account', 'account_store', () =>
+        failOnce(users, 'findById')
+      );
       await fails('credentials', 'credentials_store', () =>
         failOnce(userCredentials, 'findAllByUserId')
       );
@@ -579,9 +684,21 @@ describe(`${flowId}, on the real server`, () => {
         failOnce(userCredentials, 'findByRealmProviderSub')
       );
       await fails('step', 'step_store', () => failOnce(realms, 'findById'));
-      await fails('interaction', 'interaction_store', () => failTransactionOnce(app.redis));
-      await fails('factors', 'factor_store', () => failOnce(users, 'findById', { after: 1 }), true);
-      await fails('step', 'step_store', () => failOnce(realms, 'findById'), true);
+      await fails('interaction', 'interaction_store', () =>
+        failTransactionOnce(app.redis)
+      );
+      await fails(
+        'factors',
+        'factor_store',
+        () => failOnce(users, 'findById', { after: 1 }),
+        true
+      );
+      await fails(
+        'step',
+        'step_store',
+        () => failOnce(realms, 'findById'),
+        true
+      );
     });
   });
 
@@ -594,12 +711,16 @@ describe(`${flowId}, on the real server`, () => {
 
   it('gives the step to the page and its personal data to the browser', async () => {
     const at = await startInvited();
-    await walk({ events: AT_STEP, ends: 'showingStep' }, () => stepAnswer(at.id));
-    await walk({ events: [...AT_STEP, 'READ_PERSONAL'], ends: 'showingPersonal' }, async () =>
-      httpAnswer(await readPersonal(at))
-    );
-    await walk({ events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: 'showingStep' }, () =>
+    await walk({ events: AT_STEP, ends: 'showingStep' }, () =>
       stepAnswer(at.id)
+    );
+    await walk(
+      { events: [...AT_STEP, 'READ_PERSONAL'], ends: 'showingPersonal' },
+      async () => httpAnswer(await readPersonal(at))
+    );
+    await walk(
+      { events: [...AT_STEP, 'READ_PERSONAL', 'READ'], ends: 'showingStep' },
+      () => stepAnswer(at.id)
     );
   });
 
@@ -615,13 +736,19 @@ describe(`${flowId}, on the real server`, () => {
           const opened = await at();
           if (events.includes('READ_PERSONAL')) await readPersonal(opened);
           const saved = await answer(opened, { new_password: E2E_PASSWORD });
-          expect(await credentialsOf(opened.userId)).toEqual([`password:${verified}`]);
+          expect(await credentialsOf(opened.userId)).toEqual([
+            `password:${verified}`,
+          ]);
           expect(await linkIsSpent(opened.userId)).toBe(true);
           expectSignInStarted(opened, saved);
           return httpAnswer(saved);
         });
       await stored({}, true, () => startInvited());
-      await stored({}, true, () => startInvited(), [...AT_STEP, 'READ_PERSONAL', 'ANSWER']);
+      await stored({}, true, () => startInvited(), [
+        ...AT_STEP,
+        'READ_PERSONAL',
+        'ANSWER',
+      ]);
       await stored({ delivery: 'copy', proof: 'none' }, false, () =>
         startInvited(undefined, 'copy')
       );
@@ -657,23 +784,34 @@ describe(`${flowId}, on the real server`, () => {
         const given = { newPassword };
         const at = await startInvited();
         const events = [...AT_STEP, 'ANSWER'];
-        await walk({ given, events, ends: 'askingAfterPasswordRefusal' }, async () => {
-          const refused = await answer(at, { new_password: value });
-          await expectAskedAgain(at, refused, 'password_rejected');
-          await expectNothingStored(at);
-          return httpAnswer(refused);
-        });
-        await walk({ given, events: [...events, 'READ'], ends: 'showingStep' }, async () => {
-          const { params } = await stepOf(at.id);
-          if (reason !== undefined) expect(params[SETUP]?.password?.reasons).toEqual([reason]);
-          return httpAnswer(await readStep(at.id));
-        });
+        await walk(
+          { given, events, ends: 'askingAfterPasswordRefusal' },
+          async () => {
+            const refused = await answer(at, { new_password: value });
+            await expectAskedAgain(at, refused, 'password_rejected');
+            await expectNothingStored(at);
+            return httpAnswer(refused);
+          }
+        );
+        await walk(
+          { given, events: [...events, 'READ'], ends: 'showingStep' },
+          async () => {
+            const { params } = await stepOf(at.id);
+            if (reason !== undefined)
+              expect(params[SETUP]?.password?.reasons).toEqual([reason]);
+            return httpAnswer(await readStep(at.id));
+          }
+        );
       }
     });
   });
 
   describe('a passkey', () => {
-    const passkeyStored = (given: Given, address?: string | null, delivery?: Delivery) =>
+    const passkeyStored = (
+      given: Given,
+      address?: string | null,
+      delivery?: Delivery
+    ) =>
       walk(
         {
           given: { ...PASSKEY, ...given },
@@ -704,49 +842,73 @@ describe(`${flowId}, on the real server`, () => {
     ): Promise<void> {
       const at = await startInvited();
       const events = [...AT_STEP, 'READ_PERSONAL', 'ANSWER', ...outcome];
-      await walk({ given: { ...PASSKEY, ...given }, events, ends }, async () => {
-        const refused = await run(at);
-        await expectAskedAgain(at, refused, 'invalid_credentials');
-        await expectNothingStored(at);
-        return httpAnswer(refused);
-      });
       await walk(
-        { given: { ...PASSKEY, ...given }, events: [...events, 'READ'], ends: 'showingStep' },
+        { given: { ...PASSKEY, ...given }, events, ends },
+        async () => {
+          const refused = await run(at);
+          await expectAskedAgain(at, refused, 'invalid_credentials');
+          await expectNothingStored(at);
+          return httpAnswer(refused);
+        }
+      );
+      await walk(
+        {
+          given: { ...PASSKEY, ...given },
+          events: [...events, 'READ'],
+          ends: 'showingStep',
+        },
         () => stepAnswer(at.id)
       );
     }
 
     it('is asked for again when it was made without user verification', async () => {
-      await askedAgain({ ceremony: 'refused' }, [], 'askingAfterRefusal', async (at) =>
-        answer(at, (await passkeyFor(at, { userVerified: false })).fields)
+      await askedAgain(
+        { ceremony: 'refused' },
+        [],
+        'askingAfterRefusal',
+        async (at) =>
+          answer(at, (await passkeyFor(at, { userVerified: false })).fields)
       );
     });
 
     it('is asked for again when the realm holds its credential id', async () => {
-      await askedAgain({}, [...done(2), 'FAIL.held'], 'askingAfterHeldCredential', async (at) => {
-        const passkey = await passkeyFor(at);
-        const { userId } = await invite();
-        await app.repositories.userCredentials.create({
-          realmId,
-          userId,
-          providerType: 'webauthn',
-          externalSub: passkey.id,
-          credentialData: softPasskey(RP_ID).credentialData,
-        });
-        return answer(at, passkey.fields);
-      });
+      await askedAgain(
+        {},
+        [...done(2), 'FAIL.held'],
+        'askingAfterHeldCredential',
+        async (at) => {
+          const passkey = await passkeyFor(at);
+          const { userId } = await invite();
+          await app.repositories.userCredentials.create({
+            realmId,
+            userId,
+            providerType: 'webauthn',
+            externalSub: passkey.id,
+            credentialData: softPasskey(RP_ID).credentialData,
+          });
+          return answer(at, passkey.fields);
+        }
+      );
     });
 
     it('is asked for again under the RP ID the realm has now', async () => {
-      await askedAgain({}, [...done(2), 'FAIL.rpIdChanged'], 'askingUnderNewRpId', async (at) => {
-        const refused = await answer(at, (await passkeyFor(at)).fields, () =>
-          app.dbPool.query(`UPDATE realms SET webauthn_rp_id = 'example.com' WHERE id = $1`, [
-            realmId,
-          ])
-        );
-        expect((await stepOf(at.id)).params[SETUP]?.options?.rp.id).toBe('example.com');
-        return refused;
-      });
+      await askedAgain(
+        {},
+        [...done(2), 'FAIL.rpIdChanged'],
+        'askingUnderNewRpId',
+        async (at) => {
+          const refused = await answer(at, (await passkeyFor(at)).fields, () =>
+            app.dbPool.query(
+              `UPDATE realms SET webauthn_rp_id = 'example.com' WHERE id = $1`,
+              [realmId]
+            )
+          );
+          expect((await stepOf(at.id)).params[SETUP]?.options?.rp.id).toBe(
+            'example.com'
+          );
+          return refused;
+        }
+      );
     });
   });
 
@@ -796,15 +958,19 @@ describe(`${flowId}, on the real server`, () => {
         const at = await startReset();
         const old = await passwordOf(at.userId);
         const events = [...AT_STEP, 'ANSWER'];
-        await walk({ given, events, ends: 'askingAfterResetRefusal' }, async () => {
-          const refused = await answer(at, { new_password: value });
-          await expectAskedAgain(at, refused, 'password_rejected');
-          expect(await passwordOf(at.userId)).toBe(old);
-          return httpAnswer(refused);
-        });
+        await walk(
+          { given, events, ends: 'askingAfterResetRefusal' },
+          async () => {
+            const refused = await answer(at, { new_password: value });
+            await expectAskedAgain(at, refused, 'password_rejected');
+            expect(await passwordOf(at.userId)).toBe(old);
+            return httpAnswer(refused);
+          }
+        );
         // The graph names the set-up's step first and the reset's after it, in words.
-        await walk({ given, events: [...events, 'READ'], ends: 'showingStep' }, () =>
-          stepAnswer(at.id)
+        await walk(
+          { given, events: [...events, 'READ'], ends: 'showingStep' },
+          () => stepAnswer(at.id)
         );
       }
     });
@@ -819,7 +985,10 @@ describe(`${flowId}, on the real server`, () => {
         async () => {
           // A well-formed registration response, which the step of a set-up would take.
           const at = await startReset();
-          const passkey = softPasskey(RP_ID).create({ challenge: 'unused', rp: { id: RP_ID } });
+          const passkey = softPasskey(RP_ID).create({
+            challenge: 'unused',
+            rp: { id: RP_ID },
+          });
           return httpAnswer(await answer(at, { webauthn_response: passkey }));
         }
       );
@@ -835,7 +1004,11 @@ describe(`${flowId}, on the real server`, () => {
         at: () => Promise<Opened> = () => startInvited()
       ) =>
         walk(
-          { given, events: [...AT_STEP, 'ANSWER'], ends: `invalid_answer.${ends}` },
+          {
+            given,
+            events: [...AT_STEP, 'ANSWER'],
+            ends: `invalid_answer.${ends}`,
+          },
           async () => {
             const opened = await at();
             const refused = await answer(opened, fields);
@@ -861,22 +1034,33 @@ describe(`${flowId}, on the real server`, () => {
       run: (at: Opened) => Promise<LightMyRequestResponse>
     ) =>
       walk(
-        { given, events: [...AT_STEP, 'ANSWER', ...outcome], ends: 'refused.link_unusable' },
+        {
+          given,
+          events: [...AT_STEP, 'ANSWER', ...outcome],
+          ends: 'refused.link_unusable',
+        },
         async () => {
           const opened = await at();
           const stored = await credentialsOf(opened.userId);
           const password = await passwordOf(opened.userId);
           const ended = await run(opened);
-          expect(String(ended.headers['location'])).toMatch(/\?result=refused$/);
+          expect(String(ended.headers['location'])).toMatch(
+            /\?result=refused$/
+          );
           expect(await passwordOf(opened.userId)).toBe(password);
-          expect(await credentialsOf(opened.userId)).toEqual(expect.arrayContaining(stored));
+          expect(await credentialsOf(opened.userId)).toEqual(
+            expect.arrayContaining(stored)
+          );
           return httpAnswer(ended);
         }
       );
     const disable = (userId: string) =>
-      app.db.transaction((tx) => app.repositories.users.setEnabled(realmId, userId, false, tx));
-    const withNewPassword = (meanwhile: (at: Opened) => unknown) => (at: Opened) =>
-      answer(at, { new_password: RESET }, () => meanwhile(at));
+      app.db.transaction((tx) =>
+        app.repositories.users.setEnabled(realmId, userId, false, tx)
+      );
+    const withNewPassword =
+      (meanwhile: (at: Opened) => unknown) => (at: Opened) =>
+        answer(at, { new_password: RESET }, () => meanwhile(at));
 
     it('ends the set-up when the realm no longer allows the method', async () => {
       await refuses(
@@ -898,7 +1082,8 @@ describe(`${flowId}, on the real server`, () => {
         PASSKEY,
         [...done(2), 'FAIL.spent'],
         () => startInvited(),
-        async (at) => answer(at, (await passkeyFor(at)).fields, () => disable(at.userId))
+        async (at) =>
+          answer(at, (await passkeyFor(at)).fields, () => disable(at.userId))
       );
       await refuses(
         { ...RESETS, delivery: 'copy' },
@@ -931,7 +1116,8 @@ describe(`${flowId}, on the real server`, () => {
     });
 
     it('refuses an answer and a cancel that come too late', async () => {
-      const later = () => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 });
+      const later = () =>
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 });
       await walk(
         {
           events: [...AT_STEP, 'ANSWER', 'FAIL.expired'],
@@ -939,7 +1125,9 @@ describe(`${flowId}, on the real server`, () => {
         },
         async () => {
           const at = await startInvited();
-          return httpAnswer(await answer(at, { new_password: E2E_PASSWORD }, later));
+          return httpAnswer(
+            await answer(at, { new_password: E2E_PASSWORD }, later)
+          );
         }
       );
       vi.useRealTimers();
@@ -971,15 +1159,20 @@ describe(`${flowId}, on the real server`, () => {
 
   it('is cancelled, and the link still works', async () => {
     for (const events of [AT_STEP, [...AT_STEP, 'READ_PERSONAL']]) {
-      await walk({ events: [...events, 'CANCEL'], ends: 'cancelled' }, async () => {
-        const { userId, token } = await invite();
-        const at = await start(token, userId);
-        if (events !== AT_STEP) await readPersonal(at);
-        const cancelled = await cancel(at);
-        expect(String(cancelled.headers['location'])).toMatch(/\?result=cancelled$/);
-        expect((await open(token)).statusCode).toBe(303);
-        return httpAnswer(cancelled);
-      });
+      await walk(
+        { events: [...events, 'CANCEL'], ends: 'cancelled' },
+        async () => {
+          const { userId, token } = await invite();
+          const at = await start(token, userId);
+          if (events !== AT_STEP) await readPersonal(at);
+          const cancelled = await cancel(at);
+          expect(String(cancelled.headers['location'])).toMatch(
+            /\?result=cancelled$/
+          );
+          expect((await open(token)).statusCode).toBe(303);
+          return httpAnswer(cancelled);
+        }
+      );
     }
   });
 
@@ -1003,15 +1196,23 @@ describe(`${flowId}, on the real server`, () => {
         async () => {
           const at = await (kind.at ?? startInvited)();
           const fields =
-            kind.passkey === true ? (await passkeyFor(at)).fields : { new_password: RESET };
-          const held = [await credentialsOf(at.userId), await passwordOf(at.userId)];
+            kind.passkey === true
+              ? (await passkeyFor(at)).fields
+              : { new_password: RESET };
+          const held = [
+            await credentialsOf(at.userId),
+            await passwordOf(at.userId),
+          ];
           const hashed = vi.spyOn(app.passwordHasher, 'hashPassword');
           let failed = () => false;
           const answered = await answer(at, fields, () => {
             ({ failed } = fail());
           });
           expect(failed()).toBe(true);
-          const holds = [await credentialsOf(at.userId), await passwordOf(at.userId)];
+          const holds = [
+            await credentialsOf(at.userId),
+            await passwordOf(at.userId),
+          ];
           if (reached === 'stored') expect(holds).not.toEqual(held);
           else expect(holds).toEqual(held);
           expect(hashed).toHaveBeenCalledTimes(reached === 'nothing' ? 0 : 1);
@@ -1029,7 +1230,9 @@ describe(`${flowId}, on the real server`, () => {
       await fails({}, 1, 'password_check', 'nothing', () =>
         failOnce(realms, 'findById', { after: 1 })
       );
-      await fails({}, 2, 'credential_store', 'hashed', () => failOnce(userCredentials, 'create'));
+      await fails({}, 2, 'credential_store', 'hashed', () =>
+        failOnce(userCredentials, 'create')
+      );
       await fails({}, 3, 'interaction_store_at_finish', 'stored', () =>
         failTransactionOnce(app.redis)
       );
@@ -1052,7 +1255,10 @@ describe(`${flowId}, on the real server`, () => {
     it('answers an error for a reset', async () => {
       const { realms, userCredentials, users } = app.repositories;
       const given = { ...RESETS, boundSince: 'no' };
-      const copied = { given: { ...given, delivery: 'copy' }, at: () => startReset() };
+      const copied = {
+        given: { ...given, delivery: 'copy' },
+        at: () => startReset(),
+      };
       await fails(copied, 1, 'password_check', 'nothing', () =>
         failOnce(realms, 'findById', { after: 1 })
       );
@@ -1075,7 +1281,11 @@ describe(`${flowId}, on the real server`, () => {
           ends: 'server_error.interaction_store_at_cancel',
         },
         async () =>
-          httpAnswer(await cancel(await startInvited(), () => failTransactionOnce(app.redis)))
+          httpAnswer(
+            await cancel(await startInvited(), () =>
+              failTransactionOnce(app.redis)
+            )
+          )
       );
     });
   });

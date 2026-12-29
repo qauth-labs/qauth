@@ -73,7 +73,9 @@ async function namedKey(
   // imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('A key operation reads its key only behind the admin pipeline');
+    throw new Error(
+      'A key operation reads its key only behind the admin pipeline'
+    );
   }
   const { kid } = (input.params ?? {}) as { readonly kid?: unknown };
   const state = await readRealmKey(
@@ -112,19 +114,25 @@ export async function loadRetirementState(
 function stateOf(input: RenderInput, operation: string): KeyChangeState {
   const { state } = input;
   if (state === undefined || state === null) {
-    throw new Error(`${operation} is rendered with the key it was filed against`);
+    throw new Error(
+      `${operation} is rendered with the key it was filed against`
+    );
   }
   return state as KeyChangeState;
 }
 
 /** A key as an approver reads it: its whole `kid`, with its algorithm. */
-const shownKey = (key: RealmKeyMetadata): string => `${key.kid} (${key.algorithm})`;
+const shownKey = (key: RealmKeyMetadata): string =>
+  `${key.kid} (${key.algorithm})`;
 
 /** One field per key: a value is capped, and no `kid` of a list may be cut. */
-const keyFields = (label: string, keys: readonly RealmKeyMetadata[]): RenderedField[] =>
-  keys.map((key) => ({ label, value: shownKey(key) }));
+const keyFields = (
+  label: string,
+  keys: readonly RealmKeyMetadata[]
+): RenderedField[] => keys.map((key) => ({ label, value: shownKey(key) }));
 
-const days = (count: number): string => (count === 1 ? '1 day' : `${String(count)} days`);
+const days = (count: number): string =>
+  count === 1 ? '1 day' : `${String(count)} days`;
 
 /** What an approver is shown of a rotation: every key that rotates, and when the next one signs. */
 function renderRotation(input: RenderInput): RenderedOperation {
@@ -195,43 +203,46 @@ function renderRetirement(input: RenderInput): RenderedOperation {
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: KEY_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['keys.read'],
-    description:
-      "List a realm's keys by purpose: each one's state, algorithm, kid and dates, and the next planned rotation, with the JWKS the realm serves and its hybrid-signing state. Never a private key.",
-  },
-  {
-    id: KEY_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['keys.read'],
-    description:
-      'Read one key of a realm and what retiring it would end: the keys that go with it, since when it signed, and the sessions and refresh tokens used since then. Never the private key.',
-  },
-  {
-    id: KEY_OPERATION_IDS.rotate,
-    class: 'security',
-    effects: ['key-custody'],
-    permissions: ['keys.security'],
-    description:
-      'Rotate an active key of a realm before its rotation is due, with every active key of its purpose: the next key is published at once and signs only after the pre-publication window. A next key that waits already is answered, and no second one is made.',
-    loadState: loadRotationState,
-    stateVersion: (state: unknown) => realmKeyVersion(state as KeyChangeState),
-    render: renderRotation,
-  },
-  {
-    id: KEY_OPERATION_IDS.retire,
-    class: 'security',
-    effects: ['key-custody'],
-    permissions: ['keys.security'],
-    description:
-      'Retire a token-signing key in an emergency, with its hybrid set: it leaves the JWKS at once, every token it signed is refused, a new key signs in its place, and the sessions and refresh tokens used since it began to sign end.',
-    loadState: loadRetirementState,
-    stateVersion: (state: unknown) => realmKeyVersion(state as KeyChangeState),
-    render: renderRetirement,
-  },
-] as AdminOperationDefinition[]);
+export const KEY_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: KEY_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['keys.read'],
+      description:
+        "List a realm's keys by purpose: each one's state, algorithm, kid and dates, and the next planned rotation, with the JWKS the realm serves and its hybrid-signing state. Never a private key.",
+    },
+    {
+      id: KEY_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['keys.read'],
+      description:
+        'Read one key of a realm and what retiring it would end: the keys that go with it, since when it signed, and the sessions and refresh tokens used since then. Never the private key.',
+    },
+    {
+      id: KEY_OPERATION_IDS.rotate,
+      class: 'security',
+      effects: ['key-custody'],
+      permissions: ['keys.security'],
+      description:
+        'Rotate an active key of a realm before its rotation is due, with every active key of its purpose: the next key is published at once and signs only after the pre-publication window. A next key that waits already is answered, and no second one is made.',
+      loadState: loadRotationState,
+      stateVersion: (state: unknown) =>
+        realmKeyVersion(state as KeyChangeState),
+      render: renderRotation,
+    },
+    {
+      id: KEY_OPERATION_IDS.retire,
+      class: 'security',
+      effects: ['key-custody'],
+      permissions: ['keys.security'],
+      description:
+        'Retire a token-signing key in an emergency, with its hybrid set: it leaves the JWKS at once, every token it signed is refused, a new key signs in its place, and the sessions and refresh tokens used since it began to sign end.',
+      loadState: loadRetirementState,
+      stateVersion: (state: unknown) =>
+        realmKeyVersion(state as KeyChangeState),
+      render: renderRetirement,
+    },
+  ] as AdminOperationDefinition[]);

@@ -165,10 +165,21 @@ export const tokenEndpointAuthMethodSchema = z.enum([
 export const createClientRequestSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullish(),
-  redirectUris: boundedArray(z.array(exactUrl()), CLIENT_REDIRECT_URIS_MAX).prefault([]),
-  scopes: boundedArray(z.array(clientScopeSchema), CLIENT_SCOPES_MAX).prefault([]),
-  grantTypes: boundedArray(z.array(grantTypeSchema).nonempty(), CLIENT_GRANT_TYPES_MAX).optional(),
-  responseTypes: boundedArray(z.array(responseTypeSchema), CLIENT_RESPONSE_TYPES_MAX).optional(),
+  redirectUris: boundedArray(
+    z.array(exactUrl()),
+    CLIENT_REDIRECT_URIS_MAX
+  ).prefault([]),
+  scopes: boundedArray(z.array(clientScopeSchema), CLIENT_SCOPES_MAX).prefault(
+    []
+  ),
+  grantTypes: boundedArray(
+    z.array(grantTypeSchema).nonempty(),
+    CLIENT_GRANT_TYPES_MAX
+  ).optional(),
+  responseTypes: boundedArray(
+    z.array(responseTypeSchema),
+    CLIENT_RESPONSE_TYPES_MAX
+  ).optional(),
   tokenEndpointAuthMethod: tokenEndpointAuthMethodSchema.optional(),
 });
 
@@ -208,8 +219,14 @@ export const updateClientRequestSchema = z
     description: z.string().max(2000).nullable(),
     redirectUris: boundedArray(z.array(exactUrl()), CLIENT_REDIRECT_URIS_MAX),
     scopes: boundedArray(z.array(clientScopeSchema), CLIENT_SCOPES_MAX),
-    grantTypes: boundedArray(z.array(grantTypeSchema).nonempty(), CLIENT_GRANT_TYPES_MAX),
-    responseTypes: boundedArray(z.array(responseTypeSchema), CLIENT_RESPONSE_TYPES_MAX),
+    grantTypes: boundedArray(
+      z.array(grantTypeSchema).nonempty(),
+      CLIENT_GRANT_TYPES_MAX
+    ),
+    responseTypes: boundedArray(
+      z.array(responseTypeSchema),
+      CLIENT_RESPONSE_TYPES_MAX
+    ),
     tokenEndpointAuthMethod: tokenEndpointAuthMethodSchema,
     enabled: z.boolean(),
   })
@@ -237,4 +254,6 @@ export const regenerateSecretResponseSchema = clientSchema.extend({
 /**
  * Response type for `POST /api/clients/:id/regenerate-secret`.
  */
-export type RegenerateSecretResponse = z.infer<typeof regenerateSecretResponseSchema>;
+export type RegenerateSecretResponse = z.infer<
+  typeof regenerateSecretResponseSchema
+>;

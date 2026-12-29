@@ -91,9 +91,9 @@ function droppingAt<Client extends object>(redis: Client, at: number): Client {
       if (typeof value !== 'function') return value;
       if (name === 'multi') {
         return () => {
-          const block = (value as () => Record<string, (...args: unknown[]) => unknown>).call(
-            target
-          );
+          const block = (
+            value as () => Record<string, (...args: unknown[]) => unknown>
+          ).call(target);
           const queued: Record<string, unknown> = new Proxy(block, {
             get(_block, command) {
               if (command === 'exec') {
@@ -113,7 +113,10 @@ function droppingAt<Client extends object>(redis: Client, at: number): Client {
       }
       return async (...args: unknown[]) => {
         trip();
-        return (value as (...args: unknown[]) => Promise<unknown>).apply(target, args);
+        return (value as (...args: unknown[]) => Promise<unknown>).apply(
+          target,
+          args
+        );
       };
     },
   });
@@ -153,7 +156,10 @@ function context(now = NOW + 1) {
   };
 }
 
-async function insert(redis: ReturnType<typeof world>['redis'], value: InteractionRecord) {
+async function insert(
+  redis: ReturnType<typeof world>['redis'],
+  value: InteractionRecord
+) {
   const id = mintInteractionId();
   await insertInteraction(
     redis as unknown as FastifyInstance['redis'],
@@ -206,7 +212,8 @@ describe('interaction-expiry (#592)', () => {
     // Only the live one is left: its record, its turn and its index member.
     expect(redis.strings.size).toBe(2);
     expect([
-      ...(redis.sortedSets.get(REDIS_KEYS.INTERACTION_EXPIRY_INDEX())?.keys() ?? []),
+      ...(redis.sortedSets.get(REDIS_KEYS.INTERACTION_EXPIRY_INDEX())?.keys() ??
+        []),
     ]).toEqual([expect.stringContaining(live.ref)]);
   });
 
@@ -220,12 +227,15 @@ describe('interaction-expiry (#592)', () => {
     });
     const { idHash } = await insert(redis, unanswered);
     // Listed, and kept in Redis, by the short deadline, not the absolute expiry.
-    expect(redis.sortedSets.get(REDIS_KEYS.INTERACTION_EXPIRY_INDEX())?.values().next().value).toBe(
-      NOW
-    );
-    expect(redis.strings.get(REDIS_KEYS.INTERACTION(REALM_ID, idHash))?.deadline).toBe(
-      NOW + INTERACTION_SWEEP_GRACE_MS
-    );
+    expect(
+      redis.sortedSets
+        .get(REDIS_KEYS.INTERACTION_EXPIRY_INDEX())
+        ?.values()
+        .next().value
+    ).toBe(NOW);
+    expect(
+      redis.strings.get(REDIS_KEYS.INTERACTION(REALM_ID, idHash))?.deadline
+    ).toBe(NOW + INTERACTION_SWEEP_GRACE_MS);
 
     vi.useFakeTimers({ toFake: ['Date'], now: NOW + 1 });
     try {
@@ -252,7 +262,11 @@ describe('interaction-expiry (#592)', () => {
     const { redis, emitted, job } = world();
     const done = record();
     const { idHash } = await insert(redis, done);
-    await deleteInteraction(redis as unknown as FastifyInstance['redis'], done, idHash);
+    await deleteInteraction(
+      redis as unknown as FastifyInstance['redis'],
+      done,
+      idHash
+    );
 
     await job.run(context());
 
@@ -281,7 +295,9 @@ describe('interaction-expiry (#592)', () => {
     const { redis, events, emitted, job } = world();
     const value = record();
     await insert(redis, value);
-    events.emitInOwnTransaction.mockRejectedValueOnce(new Error('event store down'));
+    events.emitInOwnTransaction.mockRejectedValueOnce(
+      new Error('event store down')
+    );
 
     vi.useFakeTimers({ toFake: ['Date'], now: NOW + 1 });
     try {
@@ -354,7 +370,9 @@ describe('interaction-expiry (#592)', () => {
       }
 
       expect(emitted, `dropped at round trip ${at}`).toEqual([
-        expect.objectContaining({ data: { interaction: value.ref, step: stepUrn('password') } }),
+        expect.objectContaining({
+          data: { interaction: value.ref, step: stepUrn('password') },
+        }),
       ]);
       expect(redis.sortedSets.size, `dropped at round trip ${at}`).toBe(0);
     }
@@ -364,7 +382,9 @@ describe('interaction-expiry (#592)', () => {
     const { redis, events } = world();
     const value = record();
     await insert(redis, value);
-    events.emitInOwnTransaction.mockRejectedValueOnce(new Error('event store down'));
+    events.emitInOwnTransaction.mockRejectedValueOnce(
+      new Error('event store down')
+    );
     // The claim is the second round trip, the relist the third.
     const job = createInteractionExpiryJob({
       redis: droppingAt(redis, 3) as unknown as FastifyInstance['redis'],
@@ -380,7 +400,10 @@ describe('interaction-expiry (#592)', () => {
     }
 
     expect(ctx.log.error).toHaveBeenCalledWith(
-      expect.objectContaining({ interaction: value.ref, err: expect.any(Error) }),
+      expect.objectContaining({
+        interaction: value.ref,
+        err: expect.any(Error),
+      }),
       'interaction expiry could not be audited or listed again; lost'
     );
   });
@@ -412,7 +435,9 @@ describe('interaction-expiry (#592)', () => {
     await job.run(ctx);
 
     expect(emitted).toEqual([
-      expect.objectContaining({ data: expect.objectContaining({ interaction: fine.ref }) }),
+      expect.objectContaining({
+        data: expect.objectContaining({ interaction: fine.ref }),
+      }),
     ]);
     expect(ctx.log.warn).toHaveBeenCalledWith(
       expect.objectContaining({ interaction: refused.ref }),

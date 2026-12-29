@@ -48,7 +48,9 @@ function shownSecret(value: unknown): string {
 function annotationOf(change: ImportChange): string {
   const parts = [
     change.direction,
-    change.effects.length > 0 ? `${change.class}: ${change.effects.join(', ')}` : change.class,
+    change.effects.length > 0
+      ? `${change.class}: ${change.effects.join(', ')}`
+      : change.class,
   ];
   if (change.environmentBound) parts.push('describes the environment');
   if (change.selected) parts.push('selected for promotion');
@@ -68,8 +70,12 @@ const itemOf = (change: ImportChange): string =>
 export function changeHeadLine(change: ImportChange): string {
   const marks = `${change.direction === 'loosening' ? LOOSENING_MARK : ' '} ${OP_MARKS[change.op]}`;
   if (change.op === 'update') {
-    const before = change.secret ? shownSecret(change.before) : shownPlanValue(change.before);
-    const after = change.secret ? shownSecret(change.after) : shownPlanValue(change.after);
+    const before = change.secret
+      ? shownSecret(change.before)
+      : shownPlanValue(change.before);
+    const after = change.secret
+      ? shownSecret(change.after)
+      : shownPlanValue(change.after);
     return `${marks} ${itemOf(change)}: ${before} → ${after}  ${annotationOf(change)}`;
   }
   return `${marks} ${itemOf(change)}  ${annotationOf(change)}`;
@@ -79,8 +85,11 @@ export function changeHeadLine(change: ImportChange): string {
 export function changeMemberLines(change: ImportChange): string[] {
   if (change.op === 'update') return [];
   const item = change.op === 'create' ? change.after : change.before;
-  if (typeof item !== 'object' || item === null || Array.isArray(item)) return [];
-  return Object.entries(item).map(([member, value]) => `${member}: ${shownPlanValue(value)}`);
+  if (typeof item !== 'object' || item === null || Array.isArray(item))
+    return [];
+  return Object.entries(item).map(
+    ([member, value]) => `${member}: ${shownPlanValue(value)}`
+  );
 }
 
 /** The base the plan was made against, and whether it prunes. */
@@ -97,13 +106,18 @@ export function sourceLine(plan: ImportPlan): string | undefined {
 
 /** Each value a promotion withheld, a line each: its path, a URL's credentials masked, and why. */
 export function withheldLines(plan: ImportPlan): string[] {
-  return plan.withheld.map((entry) => `${maskPathCredentials(entry.path)}  (${entry.reason})`);
+  return plan.withheld.map(
+    (entry) => `${maskPathCredentials(entry.path)}  (${entry.reason})`
+  );
 }
 
 /** What applying the plan needs, in a line. */
 export function needsLine(plan: ImportPlan): string {
-  if (plan.changes.length === 0) return 'Needs: nothing; applying it changes nothing.';
-  const approval = plan.approvalRequired ? ', with an approval' : ', with no approval';
+  if (plan.changes.length === 0)
+    return 'Needs: nothing; applying it changes nothing.';
+  const approval = plan.approvalRequired
+    ? ', with an approval'
+    : ', with no approval';
   return `Needs: ${plan.class}${approval}; scopes ${plan.scopes.join(', ')}; permissions ${plan.permissions.join(', ')}`;
 }
 
@@ -116,7 +130,9 @@ export function countsLine(plan: ImportPlan): string {
 }
 
 /** The sections the plan changes, in its order, each with its changes. */
-export function sectionsOf(plan: ImportPlan): [section: string, changes: ImportChange[]][] {
+export function sectionsOf(
+  plan: ImportPlan
+): [section: string, changes: ImportChange[]][] {
   const sections = [...new Set(plan.changes.map((change) => change.section))];
   return sections.map((section) => [
     section,

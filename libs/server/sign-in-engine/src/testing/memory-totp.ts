@@ -1,6 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-import type { Clock, TotpAccount, TotpBinding, TotpCredentials } from '../lib/ports';
+import type {
+  Clock,
+  TotpAccount,
+  TotpBinding,
+  TotpCredentials,
+} from '../lib/ports';
 import {
   createTotpService,
   type StoredTotp,
@@ -51,7 +56,10 @@ export interface MemoryTotp extends TotpCredentials {
    * the window is open. Returns the
    * secret, for the test to compute codes.
    */
-  enrol(userId: string, options?: { realmId?: string; secret?: Uint8Array }): Uint8Array;
+  enrol(
+    userId: string,
+    options?: { realmId?: string; secret?: Uint8Array }
+  ): Uint8Array;
   /** The secret of the TOTP `userId` holds, opened. */
   secretOf(userId: string, realmId?: string): Uint8Array;
   /** The code of `secret` for the step `offset` steps from now. */
@@ -76,7 +84,8 @@ export interface MemoryTotp extends TotpCredentials {
 }
 
 const keyOf = ({ realmId, userId }: TotpAccount) => `${realmId}:${userId}`;
-const contextOf = ({ realmId, userId }: TotpAccount) => `totp-secret:${realmId}:${userId}`;
+const contextOf = ({ realmId, userId }: TotpAccount) =>
+  `totp-secret:${realmId}:${userId}`;
 
 /** An AES-256-GCM cipher in memory, in the signer's `v1.<kid>.<iv>.<ct+tag>` shape; synchronous under the port. */
 function memoryCipher(sealed: string[]) {
@@ -85,22 +94,38 @@ function memoryCipher(sealed: string[]) {
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key, iv);
     cipher.setAAD(Buffer.from(contextOf(account), 'utf8'));
-    const body = Buffer.concat([cipher.update(secret), cipher.final(), cipher.getAuthTag()]);
+    const body = Buffer.concat([
+      cipher.update(secret),
+      cipher.final(),
+      cipher.getAuthTag(),
+    ]);
     const out = `v1.memory.${iv.toString('base64url')}.${body.toString('base64url')}`;
     sealed.push(out);
     return out;
   };
   const openNow = (account: TotpAccount, value: string): Uint8Array => {
     const [version, kid, iv, body] = value.split('.');
-    if (version !== 'v1' || kid !== 'memory' || iv === undefined || body === undefined) {
+    if (
+      version !== 'v1' ||
+      kid !== 'memory' ||
+      iv === undefined ||
+      body === undefined
+    ) {
       throw new Error('memory cipher: not a ciphertext');
     }
     const bytes = Buffer.from(body, 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      key,
+      Buffer.from(iv, 'base64url')
+    );
     decipher.setAAD(Buffer.from(contextOf(account), 'utf8'));
     decipher.setAuthTag(bytes.subarray(bytes.length - 16));
     return new Uint8Array(
-      Buffer.concat([decipher.update(bytes.subarray(0, bytes.length - 16)), decipher.final()])
+      Buffer.concat([
+        decipher.update(bytes.subarray(0, bytes.length - 16)),
+        decipher.final(),
+      ])
     );
   };
   const port: TotpCipher = {
@@ -129,7 +154,10 @@ export function createMemoryTotp(
     rows.set(keyOf(row), row);
     memory.onChange?.(row);
   };
-  const record = async (kind: MemoryTotpNotice['kind'], account: TotpAccount) => {
+  const record = async (
+    kind: MemoryTotpNotice['kind'],
+    account: TotpAccount
+  ) => {
     if (memory.failNext === kind) {
       memory.failNext = undefined;
       throw new Error(`memory totp: the ${kind} notice failed`);
@@ -141,11 +169,16 @@ export function createMemoryTotp(
       const row = rows.get(keyOf(account));
       return row === undefined
         ? null
-        : { sealed: row.sealed, lastStep: row.lastStep, disabled: row.disabled };
+        : {
+            sealed: row.sealed,
+            lastStep: row.lastStep,
+            disabled: row.disabled,
+          };
     },
     async accept(input) {
       const row = rows.get(keyOf(input));
-      if (row === undefined || row.disabled || row.lastStep >= input.step) return false;
+      if (row === undefined || row.disabled || row.lastStep >= input.step)
+        return false;
       rows.set(keyOf(input), { ...row, lastStep: input.step });
       return true;
     },
@@ -182,7 +215,9 @@ export function createMemoryTotp(
     notices: totpNotices,
     issuerOf: async () => options.issuer ?? 'auth.example.com',
     report: (error, what) => {
-      reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+      reports.push(
+        `${what}: ${error instanceof Error ? error.message : String(error)}`
+      );
     },
     clock,
   });
@@ -191,9 +226,13 @@ export function createMemoryTotp(
     notices,
     sealed,
     reports,
-    enrol(userId: string, enrolOptions: { realmId?: string; secret?: Uint8Array } = {}) {
+    enrol(
+      userId: string,
+      enrolOptions: { realmId?: string; secret?: Uint8Array } = {}
+    ) {
       const account = { realmId: enrolOptions.realmId ?? 'realm', userId };
-      const secret = enrolOptions.secret ?? new Uint8Array(randomBytes(TOTP_SECRET_BYTES));
+      const secret =
+        enrolOptions.secret ?? new Uint8Array(randomBytes(TOTP_SECRET_BYTES));
       put({
         ...account,
         sealed: cipher.sealNow(account, secret),

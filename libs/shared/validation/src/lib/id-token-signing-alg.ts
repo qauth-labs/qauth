@@ -27,14 +27,17 @@ export const idTokenSignedResponseAlgSchema = z.enum([
 ]);
 
 /** An algorithm {@link idTokenSignedResponseAlgSchema} takes. */
-export type IdTokenSignedResponseAlg = z.infer<typeof idTokenSignedResponseAlgSchema>;
+export type IdTokenSignedResponseAlg = z.infer<
+  typeof idTokenSignedResponseAlgSchema
+>;
 
 /** The algorithms {@link idTokenSignedResponseAlgSchema} takes, in its order. */
-export const ID_TOKEN_SIGNED_RESPONSE_ALGS: readonly IdTokenSignedResponseAlg[] = Object.freeze([
-  ...idTokenSignedResponseAlgSchema.options,
-]);
+export const ID_TOKEN_SIGNED_RESPONSE_ALGS: readonly IdTokenSignedResponseAlg[] =
+  Object.freeze([...idTokenSignedResponseAlgSchema.options]);
 
 /** Whether `value` is one of {@link ID_TOKEN_SIGNED_RESPONSE_ALGS}. */
-export function isIdTokenSignedResponseAlg(value: unknown): value is IdTokenSignedResponseAlg {
+export function isIdTokenSignedResponseAlg(
+  value: unknown
+): value is IdTokenSignedResponseAlg {
   return ID_TOKEN_SIGNED_RESPONSE_ALGS.some((candidate) => candidate === value);
 }

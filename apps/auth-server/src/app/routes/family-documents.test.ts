@@ -64,22 +64,33 @@ describe('GET <prefix>/openapi.json on the public listener', () => {
     "serves the %s family's document, cut from the server's",
     async (family) => {
       const server = await buildApp();
-      const response = await server.inject({ method: 'GET', url: familyDocumentPath(family) });
+      const response = await server.inject({
+        method: 'GET',
+        url: familyDocumentPath(family),
+      });
       expect(response.statusCode).toBe(200);
-      expect(response.headers['content-type']).toBe('application/json; charset=utf-8');
+      expect(response.headers['content-type']).toBe(
+        'application/json; charset=utf-8'
+      );
       expect(response.headers['cache-control']).toBe('public, max-age=3600');
       const document = response.json<OpenApiDocument>();
-      expect(document).toEqual(familyDocument(server.swagger() as OpenApiDocument, family));
+      expect(document).toEqual(
+        familyDocument(server.swagger() as OpenApiDocument, family)
+      );
       expect(document.info).toMatchObject({ version: 'v1-rc.1' });
       expect(Object.keys(document.paths ?? {})).toEqual([
-        family === 'account' ? '/account/v1-rc.1/consents' : '/developer/v1-rc.1/clients',
+        family === 'account'
+          ? '/account/v1-rc.1/consents'
+          : '/developer/v1-rc.1/clients',
       ]);
     }
   );
 
   it('is in no document: it describes the operations and is none of them', async () => {
     const server = await buildApp();
-    const paths = Object.keys((server.swagger() as OpenApiDocument).paths ?? {});
+    const paths = Object.keys(
+      (server.swagger() as OpenApiDocument).paths ?? {}
+    );
     expect(paths).not.toContain(familyDocumentPath('account'));
     expect(paths).not.toContain(familyDocumentPath('developer'));
   });
@@ -87,13 +98,17 @@ describe('GET <prefix>/openapi.json on the public listener', () => {
   it('serves no admin document: that one is on the admin listener', async () => {
     const server = await buildApp();
     expect(
-      (await server.inject({ method: 'GET', url: familyDocumentPath('admin') })).statusCode
+      (await server.inject({ method: 'GET', url: familyDocumentPath('admin') }))
+        .statusCode
     ).toBe(404);
   });
 
   it('answers 404 on a process that collects no OpenAPI document', async () => {
     const server = await buildApp({ withSwagger: false });
-    const response = await server.inject({ method: 'GET', url: familyDocumentPath('account') });
+    const response = await server.inject({
+      method: 'GET',
+      url: familyDocumentPath('account'),
+    });
     expect(response.statusCode).toBe(404);
   });
 
@@ -103,7 +118,8 @@ describe('GET <prefix>/openapi.json on the public listener', () => {
     app = server;
     server.addHook('onRoute', (route) => {
       // The GET routes; Fastify adds a HEAD route beside each.
-      if (route.method === 'GET') routes.push([route.url, route.config?.surface]);
+      if (route.method === 'GET')
+        routes.push([route.url, route.config?.surface]);
     });
     await server.register(familyDocumentRoutes);
     expect(routes).toEqual([

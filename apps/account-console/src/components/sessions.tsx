@@ -58,7 +58,10 @@ export function locationText(
   const country = countryName(locale, location.country);
   return location.region === undefined
     ? country
-    : t('account.sessions.location.region', { region: location.region, country });
+    : t('account.sessions.location.region', {
+        region: location.region,
+        country,
+      });
 }
 
 /**
@@ -166,17 +169,24 @@ function EndMessage({ outcome }: { readonly outcome: EndOutcome }) {
   const { t } = useTranslator();
   const { result, device } = outcome;
   if (result.kind === 'done') {
-    return <Alert variant="success">{t('account.sessions.ended', { device })}</Alert>;
+    return (
+      <Alert variant="success">{t('account.sessions.ended', { device })}</Alert>
+    );
   }
   if (result.kind === 'refused' && result.code === 'not_found') {
-    return <Alert variant="info">{t('account.sessions.already-ended', { device })}</Alert>;
+    return (
+      <Alert variant="info">
+        {t('account.sessions.already-ended', { device })}
+      </Alert>
+    );
   }
   return <ActionOutcome result={result} />;
 }
 
 /** Whether a finished end took the session off the list: it ended, now or before. */
 const isGone = (result: ActionResult) =>
-  result.kind === 'done' || (result.kind === 'refused' && result.code === 'not_found');
+  result.kind === 'done' ||
+  (result.kind === 'refused' && result.code === 'not_found');
 
 /** The person's sessions, each with what it shows and its sign-out. */
 function SessionList({
@@ -212,12 +222,21 @@ function SessionList({
   const shown = sessions.items.filter((session) => !ended.has(session.id));
   const running = state.kind === 'running';
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-session-list="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-session-list=""
+    >
       <Heading level={2} id={headingId}>
         {t('account.sessions.list.heading')}
       </Heading>
       {outcome === undefined ? null : (
-        <div ref={outcomeRef} tabIndex={-1} data-session-outcome="" className="outline-none">
+        <div
+          ref={outcomeRef}
+          tabIndex={-1}
+          data-session-outcome=""
+          className="outline-none"
+        >
           <EndMessage outcome={outcome} />
         </div>
       )}
@@ -231,7 +250,12 @@ function SessionList({
       ) : (
         <ul className="flex flex-col gap-3">
           {shown.map((session) => (
-            <SessionEntry key={session.id} session={session} onEnd={end} busy={running} />
+            <SessionEntry
+              key={session.id}
+              session={session}
+              onEnd={end}
+              busy={running}
+            />
           ))}
         </ul>
       )}
@@ -267,7 +291,11 @@ function SignOutEverywhere({ csrf }: { readonly csrf: string }) {
       </Heading>
       <Text tone="muted">{t('account.sessions.everywhere.lead')}</Text>
       <div>
-        <Button type="button" variant="destructive" onClick={() => setOpen(true)}>
+        <Button
+          type="button"
+          variant="destructive"
+          onClick={() => setOpen(true)}
+        >
           {t('account.sessions.everywhere.open')}
         </Button>
       </div>
@@ -307,18 +335,23 @@ function SignOutEverywhereDialog({
 
   const result = state.kind === 'finished' ? state.result : undefined;
   // Following a sign-in, or signing out: the page is leaving, and nothing more is pressed.
-  const leaving = signingOut || result?.kind === 'renewSignIn' || result?.kind === 'signInAgain';
+  const leaving =
+    signingOut ||
+    result?.kind === 'renewSignIn' ||
+    result?.kind === 'signInAgain';
   const pending = state.kind === 'running' || leaving;
 
   const confirm = () => {
-    void run(keep ? SESSIONS_END_OTHERS_ACTION : SESSIONS_END_ALL_ACTION).then((answer) => {
-      if (answer.kind === 'done' && answer.name === SESSIONS_END_ALL_ACTION) {
-        // Every session ended, this browser's too: the console's sign-out
-        // drops its own and goes through the realm's end-session endpoint.
-        setSigningOut(true);
-        signOutHere();
+    void run(keep ? SESSIONS_END_OTHERS_ACTION : SESSIONS_END_ALL_ACTION).then(
+      (answer) => {
+        if (answer.kind === 'done' && answer.name === SESSIONS_END_ALL_ACTION) {
+          // Every session ended, this browser's too: the console's sign-out
+          // drops its own and goes through the realm's end-session endpoint.
+          setSigningOut(true);
+          signOutHere();
+        }
       }
-    });
+    );
   };
 
   return (
@@ -329,10 +362,20 @@ function SignOutEverywhereDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.sessions.everywhere.dialog.cancel')}
           </Button>
-          <Button type="button" variant="destructive" onClick={confirm} loading={pending}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={confirm}
+            loading={pending}
+          >
             {keep
               ? t('account.sessions.everywhere.dialog.confirm-others')
               : t('account.sessions.everywhere.dialog.confirm')}
@@ -351,7 +394,9 @@ function SignOutEverywhereDialog({
         {t('account.sessions.everywhere.dialog.keep')}
       </Checkbox>
       {signingOut ? (
-        <Alert variant="info">{t('account.sessions.everywhere.signing-out')}</Alert>
+        <Alert variant="info">
+          {t('account.sessions.everywhere.signing-out')}
+        </Alert>
       ) : result?.kind === 'renewSignIn' ? (
         // Before the change, for a token that names this browser's
         // session, or after it, for the console's own ended refresh

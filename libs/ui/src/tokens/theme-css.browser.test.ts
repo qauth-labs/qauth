@@ -5,7 +5,10 @@ import { cdp } from 'vitest/browser';
 import { themeCss } from './theme-css';
 
 /** What the person's system asks for, as the browser answers `@media (prefers-…)` itself. */
-async function systemPrefers(name: 'color-scheme' | 'reduced-motion', value: string) {
+async function systemPrefers(
+  name: 'color-scheme' | 'reduced-motion',
+  value: string
+) {
   await cdp().send('Emulation.setEmulatedMedia', {
     features: [{ name: `prefers-${name}`, value }],
   });
@@ -77,7 +80,9 @@ describe('dark mode', () => {
     section.append(p);
     document.body.append(section);
     try {
-      expect(getComputedStyle(p).getPropertyValue('--background').trim()).toBe(LIGHT_BG);
+      expect(getComputedStyle(p).getPropertyValue('--background').trim()).toBe(
+        LIGHT_BG
+      );
     } finally {
       section.remove();
     }
@@ -95,8 +100,14 @@ describe('reduced motion', () => {
   it('stops motion under prefers-reduced-motion', async () => {
     await systemPrefers('reduced-motion', 'no-preference');
     const v = mount(themeCss());
-    expect([v('--duration-fast'), v('--duration-normal')]).toEqual(['120ms', '200ms']);
+    expect([v('--duration-fast'), v('--duration-normal')]).toEqual([
+      '120ms',
+      '200ms',
+    ]);
     await systemPrefers('reduced-motion', 'reduce');
-    expect([v('--duration-fast'), v('--duration-normal')]).toEqual(['0ms', '0ms']);
+    expect([v('--duration-fast'), v('--duration-normal')]).toEqual([
+      '0ms',
+      '0ms',
+    ]);
   });
 });

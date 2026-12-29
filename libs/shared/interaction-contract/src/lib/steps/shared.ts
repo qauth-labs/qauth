@@ -1,4 +1,9 @@
-import { displayText, type JsonSchema, object, openObject } from '../schema-kit';
+import {
+  displayText,
+  type JsonSchema,
+  object,
+  openObject,
+} from '../schema-kit';
 
 /**
  * Pieces several steps share. Each step's published schema copies what it
@@ -37,7 +42,10 @@ export const sixDigitOtp: JsonSchema = {
 };
 
 /** A WebAuthn response: `PublicKeyCredential.toJSON()` as a JSON string, as on the FiPA transport. */
-export function webauthnResponse(maxLength: number, kind: 'assertion' | 'attestation'): JsonSchema {
+export function webauthnResponse(
+  maxLength: number,
+  kind: 'assertion' | 'attestation'
+): JsonSchema {
   const response: JsonSchema =
     kind === 'assertion'
       ? openObject(

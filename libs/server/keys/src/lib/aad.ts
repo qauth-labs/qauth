@@ -50,17 +50,22 @@ const PRESENT = 0x01;
 /** Encode one field as a presence byte, a 32-bit big-endian byte length and UTF-8. */
 function field(name: string, value: string | null, nullable: boolean): Buffer {
   if (value === null) {
-    if (!nullable) throw new TypeError(`Key associated data: ${name} must be a string`);
+    if (!nullable)
+      throw new TypeError(`Key associated data: ${name} must be a string`);
     return Buffer.from([ABSENT]);
   }
   if (typeof value !== 'string' || value.length === 0) {
-    throw new TypeError(`Key associated data: ${name} must be a non-empty string`);
+    throw new TypeError(
+      `Key associated data: ${name} must be a non-empty string`
+    );
   }
   const bytes = Buffer.from(value, 'utf8');
   // A lone surrogate would encode as U+FFFD, so two different values could
   // share one encoding. Refuse it instead.
   if (bytes.toString('utf8') !== value) {
-    throw new TypeError(`Key associated data: ${name} must be well-formed Unicode`);
+    throw new TypeError(
+      `Key associated data: ${name} must be well-formed Unicode`
+    );
   }
   const length = Buffer.alloc(4);
   length.writeUInt32BE(bytes.length);

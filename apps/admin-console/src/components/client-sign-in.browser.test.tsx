@@ -44,18 +44,26 @@ const NOTHING: Policy = {
   stepUp: { freshSignInSeconds: null },
 };
 
-const draftOf = (changes: Partial<SignInDraft> = {}, held: Policy | null = null): SignInDraft => ({
+const draftOf = (
+  changes: Partial<SignInDraft> = {},
+  held: Policy | null = null
+): SignInDraft => ({
   ...signInDraftOf(held),
   ...changes,
 });
 
 async function mount(node: ReactNode) {
-  const { container } = await render(<I18nProvider locale="en">{node}</I18nProvider>);
+  const { container } = await render(
+    <I18nProvider locale="en">{node}</I18nProvider>
+  );
   return container;
 }
 
 /** The form for a client that holds `signInPolicy`, in a realm of the policy `realm`. */
-async function form(signInPolicy: Policy | null, realm: RealmSignIn | null = REALM) {
+async function form(
+  signInPolicy: Policy | null,
+  realm: RealmSignIn | null = REALM
+) {
   const onReview = vi.fn(() => true);
   const container = await mount(
     <ClientSignInForm
@@ -66,7 +74,9 @@ async function form(signInPolicy: Policy | null, realm: RealmSignIn | null = REA
     />
   );
   const row = (setting: string) =>
-    container.querySelector(`[data-setting="signInPolicy.${setting}"]`) as HTMLElement;
+    container.querySelector(
+      `[data-setting="signInPolicy.${setting}"]`
+    ) as HTMLElement;
   const values = (setting: string) =>
     [...row(setting).querySelectorAll('option')].map((option) => option.value);
   const click = async (element: Element | null) => {
@@ -74,33 +84,54 @@ async function form(signInPolicy: Policy | null, realm: RealmSignIn | null = REA
     await userEvent.click(element);
   };
   const choose = (setting: string, value: string) =>
-    userEvent.selectOptions(row(setting).querySelector('select') as HTMLSelectElement, value);
+    userEvent.selectOptions(
+      row(setting).querySelector('select') as HTMLSelectElement,
+      value
+    );
   const review = () =>
-    userEvent.click(page.getByRole('button', { name: en.t('admin.clients.review') }));
+    userEvent.click(
+      page.getByRole('button', { name: en.t('admin.clients.review') })
+    );
   return { container, onReview, row, values, click, choose, review };
 }
 
 describe('the draft of a client’s sign-in policy', () => {
   it('sends only the members it changes, one put back to the realm’s as null', () => {
-    const held: Policy = { ...NOTHING, mfa: 'required', stepUp: { freshSignInSeconds: 60 } };
+    const held: Policy = {
+      ...NOTHING,
+      mfa: 'required',
+      stepUp: { freshSignInSeconds: 60 },
+    };
     expect(signInPatchOf(held, draftOf({}, held))).toEqual({});
-    expect(signInPatchOf(held, draftOf({ mfa: '', freshSignInSeconds: '' }, held))).toEqual({
+    expect(
+      signInPatchOf(held, draftOf({ mfa: '', freshSignInSeconds: '' }, held))
+    ).toEqual({
       mfa: null,
       stepUp: { freshSignInSeconds: null },
     });
     expect(
       signInPatchOf(
         null,
-        draftOf({ everyMethod: false, methods: ['passkey'], passkeyFirst: 'true' })
+        draftOf({
+          everyMethod: false,
+          methods: ['passkey'],
+          passkeyFirst: 'true',
+        })
       )
     ).toEqual({ methods: ['passkey'], passkeyFirst: true });
     // The order the methods were ticked in is no change.
     const two: Policy = { ...NOTHING, methods: ['password', 'passkey'] };
-    expect(signInPatchOf(two, draftOf({ methods: ['passkey', 'password'] }, two))).toEqual({});
+    expect(
+      signInPatchOf(two, draftOf({ methods: ['passkey', 'password'] }, two))
+    ).toEqual({});
   });
 
   it('finds what is looser than the realm’s, and takes what is as strict or stricter', () => {
-    const strict: RealmSignIn = { ...REALM, mfa: 'required_for_admins', passkeyFirst: true };
+    const strict: RealmSignIn = {
+      ...REALM,
+      mfa: 'required_for_admins',
+      passkeyFirst: true,
+    };
     expect(
       signInProblemsOf(
         draftOf({
@@ -135,13 +166,15 @@ describe('the draft of a client’s sign-in policy', () => {
 
   it('needs a method and a window in its bounds, whether or not the realm is known', () => {
     for (const realm of [REALM, null]) {
-      expect(signInProblemsOf(draftOf({ everyMethod: false }), realm).methods).toEqual({
+      expect(
+        signInProblemsOf(draftOf({ everyMethod: false }), realm).methods
+      ).toEqual({
         kind: 'choose-one',
       });
       for (const seconds of ['59', '3601', 'soon']) {
         expect(
-          signInProblemsOf(draftOf({ freshSignInSeconds: seconds }), realm).freshSignInSeconds
-            ?.kind,
+          signInProblemsOf(draftOf({ freshSignInSeconds: seconds }), realm)
+            .freshSignInSeconds?.kind,
           seconds
         ).toBe('seconds');
       }
@@ -152,10 +185,17 @@ describe('the draft of a client’s sign-in policy', () => {
 describe('the sign-in form', () => {
   it('offers the realm’s value and nothing looser', async () => {
     const { container, row, values, click } = await form(null);
-    expect(values('mfa')).toEqual(['', 'optional', 'required_for_admins', 'required']);
+    expect(values('mfa')).toEqual([
+      '',
+      'optional',
+      'required_for_admins',
+      'required',
+    ]);
     expect(values('passkeyFirst')).toEqual(['', 'true']);
     expect(row('mfa').textContent).toContain(
-      en.t('admin.clients.sign-in.realm-value', { value: en.t('admin.sign-in.mfa.optional') })
+      en.t('admin.clients.sign-in.realm-value', {
+        value: en.t('admin.sign-in.mfa.optional'),
+      })
     );
     // Unticking "every method" offers the realm's methods alone.
     await click(row('methods').querySelector('input[type="checkbox"]'));
@@ -164,17 +204,23 @@ describe('the sign-in form', () => {
         (input) => (input as HTMLInputElement).value
       );
     await expect.poll(offered).toEqual(['password', 'passkey', 'upstream']);
-    expect(container.textContent).not.toContain(en.t('admin.sign-in.method.wallet'));
+    expect(container.textContent).not.toContain(
+      en.t('admin.sign-in.method.wallet')
+    );
   });
 
   it('sends a stricter policy, and says when nothing changed', async () => {
     const { container, onReview, choose, review } = await form(null);
     await review();
-    await expect.poll(() => container.textContent).toContain(en.t('admin.clients.unchanged'));
+    await expect
+      .poll(() => container.textContent)
+      .toContain(en.t('admin.clients.unchanged'));
     expect(onReview).not.toHaveBeenCalled();
     await choose('mfa', 'required');
     await review();
-    expect(onReview).toHaveBeenCalledExactlyOnceWith({ signInPolicy: { mfa: 'required' } });
+    expect(onReview).toHaveBeenCalledExactlyOnceWith({
+      signInPolicy: { mfa: 'required' },
+    });
   });
 
   it('shows a value the realm outgrew, and asks to change it before a review', async () => {

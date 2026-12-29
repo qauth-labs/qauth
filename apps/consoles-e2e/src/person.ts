@@ -34,13 +34,17 @@ export class Person {
 
   static async open(): Promise<Person> {
     const browser = await chromium.launch();
-    const context = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC' });
+    const context = await browser.newContext({
+      locale: 'en-US',
+      timezoneId: 'UTC',
+    });
     // The person presses the page's button. A page that offers passkeys by
     // autofill asks for one as it loads, and the virtual authenticator, always
     // present, would answer that before the button is pressed, or while it is.
     await context.addInitScript(() => {
       if (!('PublicKeyCredential' in window)) return;
-      PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
+      PublicKeyCredential.isConditionalMediationAvailable = () =>
+        Promise.resolve(false);
     });
     const page = await context.newPage();
     // The authenticator belongs to this page, so the person stays on it.
@@ -66,17 +70,22 @@ export class Person {
   /** Open an enrolment link, continue, and create the passkey. */
   async enrol(link: string): Promise<Asked[]> {
     await this.page.goto(link);
-    await this.press(this.page.locator('form[action="/auth/admin-enrolment"] [type="submit"]'));
+    await this.press(
+      this.page.locator('form[action="/auth/admin-enrolment"] [type="submit"]')
+    );
     return this.answer(
       ({ searchParams }) =>
-        searchParams.get('result') === 'enrolled' || searchParams.get('enrolled') === 'true'
+        searchParams.get('result') === 'enrolled' ||
+        searchParams.get('enrolled') === 'true'
     );
   }
 
   /** Open a console, sign in, and return what the realm asked on the way to its start page. */
   async signIn(origin: string): Promise<Asked[]> {
     await this.page.goto(origin);
-    await this.press(this.page.locator('form[action="/auth/login"] [type="submit"]'));
+    await this.press(
+      this.page.locator('form[action="/auth/login"] [type="submit"]')
+    );
     return this.answer((url) => url.origin === origin && url.pathname === '/');
   }
 
@@ -102,12 +111,19 @@ export class Person {
       if (next === 'arrived') return asked;
       asked.push(next);
       if (asked.length > MAX_PAGES) {
-        throw new Error(`the realm keeps asking (${asked.join(', ')}): ${await this.where()}`);
+        throw new Error(
+          `the realm keeps asking (${asked.join(', ')}): ${await this.where()}`
+        );
       }
-      const control = this.page.locator(CONTROLS[next]).filter({ visible: true }).first();
+      const control = this.page
+        .locator(CONTROLS[next])
+        .filter({ visible: true })
+        .first();
       if (next === 'recovery codes') {
         await control.check();
-        await this.press(control.locator('xpath=ancestor::form').locator('[type="submit"]'));
+        await this.press(
+          control.locator('xpath=ancestor::form').locator('[type="submit"]')
+        );
       } else {
         await this.press(control);
       }

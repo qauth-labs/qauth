@@ -1,4 +1,8 @@
-import { isDateTime, type RecoveryCodeSet, recoveryCodeSetOf } from './recovery-codes-data';
+import {
+  isDateTime,
+  type RecoveryCodeSet,
+  recoveryCodeSetOf,
+} from './recovery-codes-data';
 
 /**
  * WHAT THE AUTHENTICATOR APP PAGE SHOWS AND SENDS (#687, ACC-07; ADR-020 §3,
@@ -67,7 +71,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The authenticator app page's data from the account API's sign-in methods, or `undefined`. */
-export function authenticatorAppOf(methods: unknown): ConsoleAuthenticatorApp | undefined {
+export function authenticatorAppOf(
+  methods: unknown
+): ConsoleAuthenticatorApp | undefined {
   const totp = isRecord(methods) ? methods['totp'] : undefined;
   return isRecord(totp) && typeof totp['enabled'] === 'boolean'
     ? { enabled: totp['enabled'] }
@@ -93,7 +99,11 @@ function qrCodeOf(value: unknown): TotpQrCode | undefined {
 export function totpSetUpOf(value: unknown): TotpSetUp | undefined {
   if (!isRecord(value)) return undefined;
   const { secret, expiresAt } = value;
-  if (typeof secret !== 'string' || !TOTP_SECRET.test(secret) || !isDateTime(expiresAt)) {
+  if (
+    typeof secret !== 'string' ||
+    !TOTP_SECRET.test(secret) ||
+    !isDateTime(expiresAt)
+  ) {
     return undefined;
   }
   if (value['qr'] === undefined) return { secret, expiresAt };
@@ -112,10 +122,13 @@ export function totpCodeOf(value: unknown): string | undefined {
 }
 
 /** The page's input of a confirmation, checked: the first code and nothing else. */
-export function totpConfirmInputOf(value: unknown): { readonly code: string } | undefined {
+export function totpConfirmInputOf(
+  value: unknown
+): { readonly code: string } | undefined {
   if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
   const { code } = value;
-  return typeof code === 'string' && new RegExp(`^\\d{${TOTP_DIGITS}}$`).test(code)
+  return typeof code === 'string' &&
+    new RegExp(`^\\d{${TOTP_DIGITS}}$`).test(code)
     ? { code }
     : undefined;
 }

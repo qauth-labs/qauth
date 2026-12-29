@@ -26,8 +26,14 @@ import {
   PROVIDER_CONFIG_RULES,
   PROVIDER_RULES,
 } from '../commands/migrate/keycloak/identity-provider-rules';
-import { PASSWORD_POLICY_RULES, SMTP_RULES } from '../commands/migrate/keycloak/policies';
-import { COMPONENTS, REGISTRATION_POLICY } from '../commands/migrate/keycloak/realm-elements';
+import {
+  PASSWORD_POLICY_RULES,
+  SMTP_RULES,
+} from '../commands/migrate/keycloak/policies';
+import {
+  COMPONENTS,
+  REGISTRATION_POLICY,
+} from '../commands/migrate/keycloak/realm-elements';
 import {
   REALM_ATTRIBUTE_PATTERN_RULES,
   REALM_ATTRIBUTE_RULES,
@@ -88,10 +94,16 @@ const ANY_OF = new Intl.ListFormat('en', { type: 'disjunction' });
 const is = (...values: readonly unknown[]): string =>
   ANY_OF.format(values.map((value) => codeSpan(String(value))));
 
-const between = (min: number, max: number): string => `${is(min)} to ${is(max)}`;
+const between = (min: number, max: number): string =>
+  `${is(min)} to ${is(max)}`;
 
 /** A case of a setting of the realm. */
-const ofRealm = (setting: string, when: string, realm: Members, element = setting): Case => ({
+const ofRealm = (
+  setting: string,
+  when: string,
+  realm: Members,
+  element = setting
+): Case => ({
   setting,
   when,
   realm,
@@ -127,11 +139,25 @@ const ofAttribute = (
   attributes: Members,
   client: Members = {}
 ): Case =>
-  ofClient(setting, when, { ...client, attributes }, `attributes[${JSON.stringify(setting)}]`);
+  ofClient(
+    setting,
+    when,
+    { ...client, attributes },
+    `attributes[${JSON.stringify(setting)}]`
+  );
 
 /** A case of a clause of the password policy. */
-const ofPassword = (setting: string, when: string, passwordPolicy: string): Case =>
-  ofRealm(setting, when, { passwordPolicy }, `passwordPolicy[${JSON.stringify(setting)}]`);
+const ofPassword = (
+  setting: string,
+  when: string,
+  passwordPolicy: string
+): Case =>
+  ofRealm(
+    setting,
+    when,
+    { passwordPolicy },
+    `passwordPolicy[${JSON.stringify(setting)}]`
+  );
 
 const MAIL: Members = {
   host: 'smtp.example.com',
@@ -146,7 +172,12 @@ const MAIL: Members = {
 
 /** A case of a setting of the mail server; `undefined` leaves one of {@link MAIL} out. */
 const ofMail = (setting: string, when: string, members: Members = {}): Case =>
-  ofRealm(setting, when, { smtpServer: { ...MAIL, ...members } }, `smtpServer.${setting}`);
+  ofRealm(
+    setting,
+    when,
+    { smtpServer: { ...MAIL, ...members } },
+    `smtpServer.${setting}`
+  );
 
 /** The realm with a sign-in flow that asks for an authenticator app. */
 const secondFactor = (requirement: 'REQUIRED' | 'CONDITIONAL'): Members => ({
@@ -162,7 +193,9 @@ const secondFactor = (requirement: 'REQUIRED' | 'CONDITIONAL'): Members => ({
       alias: 'second factor',
       topLevel: false,
       builtIn: true,
-      authenticationExecutions: [{ authenticator: 'auth-otp-form', requirement: 'REQUIRED' }],
+      authenticationExecutions: [
+        { authenticator: 'auth-otp-form', requirement: 'REQUIRED' },
+      ],
     },
   ],
 });
@@ -178,12 +211,20 @@ const PROTECTED = `${is('bruteForceProtected')} is on, `;
 
 const REALM_CASES: readonly Case[] = [
   ofRealm('realm', '', {}),
-  ofRealm('accessTokenLifespan', between(1, MAX_ACCESS_TOKEN_LIFESPAN_SECONDS), {
-    accessTokenLifespan: MAX_ACCESS_TOKEN_LIFESPAN_SECONDS,
-  }),
-  ofRealm('accessTokenLifespan', `more than ${is(MAX_ACCESS_TOKEN_LIFESPAN_SECONDS)}`, {
-    accessTokenLifespan: MAX_ACCESS_TOKEN_LIFESPAN_SECONDS + 1,
-  }),
+  ofRealm(
+    'accessTokenLifespan',
+    between(1, MAX_ACCESS_TOKEN_LIFESPAN_SECONDS),
+    {
+      accessTokenLifespan: MAX_ACCESS_TOKEN_LIFESPAN_SECONDS,
+    }
+  ),
+  ofRealm(
+    'accessTokenLifespan',
+    `more than ${is(MAX_ACCESS_TOKEN_LIFESPAN_SECONDS)}`,
+    {
+      accessTokenLifespan: MAX_ACCESS_TOKEN_LIFESPAN_SECONDS + 1,
+    }
+  ),
   ofRealm('ssoSessionMaxLifespan', '', { ssoSessionMaxLifespan: 36_000 }),
   ofRealm('registrationAllowed', is(true), { registrationAllowed: true }),
   ofRealm('registrationAllowed', is(false), { registrationAllowed: false }),
@@ -191,15 +232,31 @@ const REALM_CASES: readonly Case[] = [
   ofRealm('verifyEmail', is(false), { verifyEmail: false }),
   ofRealm('bruteForceProtected', is(true), BRUTE_FORCE),
   ofRealm('bruteForceProtected', is(false), NO_BRUTE_FORCE),
-  ofRealm('failureFactor', PROTECTED + between(1, MAX_FAILED_LOGIN_ATTEMPTS), BRUTE_FORCE),
-  ofRealm('failureFactor', `${PROTECTED}more than ${is(MAX_FAILED_LOGIN_ATTEMPTS)}`, {
-    ...BRUTE_FORCE,
-    failureFactor: 30,
-  }),
-  ofRealm('maxDeltaTimeSeconds', `${is('bruteForceProtected')} is on`, BRUTE_FORCE),
+  ofRealm(
+    'failureFactor',
+    PROTECTED + between(1, MAX_FAILED_LOGIN_ATTEMPTS),
+    BRUTE_FORCE
+  ),
+  ofRealm(
+    'failureFactor',
+    `${PROTECTED}more than ${is(MAX_FAILED_LOGIN_ATTEMPTS)}`,
+    {
+      ...BRUTE_FORCE,
+      failureFactor: 30,
+    }
+  ),
+  ofRealm(
+    'maxDeltaTimeSeconds',
+    `${is('bruteForceProtected')} is on`,
+    BRUTE_FORCE
+  ),
   ofRealm(
     'maxFailureWaitSeconds',
-    PROTECTED + between(MIN_FAILED_LOGIN_LOCKOUT_SECONDS, MAX_FAILED_LOGIN_LOCKOUT_SECONDS),
+    PROTECTED +
+      between(
+        MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
+        MAX_FAILED_LOGIN_LOCKOUT_SECONDS
+      ),
     BRUTE_FORCE
   ),
   ofRealm(
@@ -207,20 +264,36 @@ const REALM_CASES: readonly Case[] = [
     `${PROTECTED}less than ${is(MIN_FAILED_LOGIN_LOCKOUT_SECONDS)}`,
     { ...BRUTE_FORCE, maxFailureWaitSeconds: 60 }
   ),
-  ...['failureFactor', 'maxDeltaTimeSeconds', 'maxFailureWaitSeconds'].map((setting) =>
-    ofRealm(setting, `${is('bruteForceProtected')} is off`, NO_BRUTE_FORCE)
+  ...['failureFactor', 'maxDeltaTimeSeconds', 'maxFailureWaitSeconds'].map(
+    (setting) =>
+      ofRealm(setting, `${is('bruteForceProtected')} is off`, NO_BRUTE_FORCE)
   ),
-  ofRealm('browserFlow', 'it asks everyone for a second factor', secondFactor('REQUIRED')),
-  ofRealm('browserFlow', 'it asks some people for a second factor', secondFactor('CONDITIONAL')),
+  ofRealm(
+    'browserFlow',
+    'it asks everyone for a second factor',
+    secondFactor('REQUIRED')
+  ),
+  ofRealm(
+    'browserFlow',
+    'it asks some people for a second factor',
+    secondFactor('CONDITIONAL')
+  ),
   ofRealm('browserFlow', 'a flow of your own, with no second factor', {
     browserFlow: 'own',
-    authenticationFlows: [{ alias: 'own', topLevel: true, authenticationExecutions: [] }],
+    authenticationFlows: [
+      { alias: 'own', topLevel: true, authenticationExecutions: [] },
+    ],
   }),
 ];
 
-const component = (type: string): string => `components[${JSON.stringify(type)}]`;
+const component = (type: string): string =>
+  `components[${JSON.stringify(type)}]`;
 
-const ofComponent = (type: string, setting = component(type), when = ''): Case =>
+const ofComponent = (
+  type: string,
+  setting = component(type),
+  when = ''
+): Case =>
   ofRealm(
     setting,
     when,
@@ -229,7 +302,12 @@ const ofComponent = (type: string, setting = component(type), when = ''): Case =
   );
 
 /** What each case of an identity provider starts from: one that carries over. */
-const PROVIDER: Members = { alias: 'corp', displayName: 'Corp', providerId: 'oidc', enabled: true };
+const PROVIDER: Members = {
+  alias: 'corp',
+  displayName: 'Corp',
+  providerId: 'oidc',
+  enabled: true,
+};
 const PROVIDER_CONFIG: Members = {
   issuer: 'https://login.corp.example',
   clientId: 'acme',
@@ -238,8 +316,17 @@ const PROVIDER_CONFIG: Members = {
 };
 
 /** A case of an identity provider, or of what `element` says is in it. */
-const ofProvider = (setting: string, when: string, members: Members = {}, element = ''): Case => {
-  const provider: Members = { ...PROVIDER, config: PROVIDER_CONFIG, ...members };
+const ofProvider = (
+  setting: string,
+  when: string,
+  members: Members = {},
+  element = ''
+): Case => {
+  const provider: Members = {
+    ...PROVIDER,
+    config: PROVIDER_CONFIG,
+    ...members,
+  };
   return ofRealm(
     setting,
     when,
@@ -249,42 +336,73 @@ const ofProvider = (setting: string, when: string, members: Members = {}, elemen
 };
 
 /** A case of a member of an identity provider. */
-const ofProviderMember = (setting: string, when: string, members: Members = {}): Case =>
-  ofProvider(setting, when, members, `.${setting}`);
+const ofProviderMember = (
+  setting: string,
+  when: string,
+  members: Members = {}
+): Case => ofProvider(setting, when, members, `.${setting}`);
 
 /** A case of a setting in the `config` of an identity provider. */
-const ofProviderConfig = (name: string, when: string, config: Members = {}): Case =>
-  ofProviderMember(`config.${name}`, when, { config: { ...PROVIDER_CONFIG, ...config } });
+const ofProviderConfig = (
+  name: string,
+  when: string,
+  config: Members = {}
+): Case =>
+  ofProviderMember(`config.${name}`, when, {
+    config: { ...PROVIDER_CONFIG, ...config },
+  });
 
 const ATTRIBUTE_MAPPER = 'oidc-user-attribute-idp-mapper';
 
 /** A case of a mapper of an identity provider. */
-const ofProviderMapper = (when: string, identityProviderMapper: string, config: Members = {}) =>
+const ofProviderMapper = (
+  when: string,
+  identityProviderMapper: string,
+  config: Members = {}
+) =>
   ofRealm(
     'identityProviderMappers',
     when,
     {
       identityProviders: [{ ...PROVIDER, config: PROVIDER_CONFIG }],
       identityProviderMappers: [
-        { name: 'team', identityProviderAlias: 'corp', identityProviderMapper, config },
+        {
+          name: 'team',
+          identityProviderAlias: 'corp',
+          identityProviderMapper,
+          config,
+        },
       ],
     },
     'identityProviderMappers["corp/team"]'
   );
 
-const PRIVATE_KEY: Members = { clientAuthMethod: 'private_key_jwt', clientSecret: undefined };
-const USERINFO: Members = { userInfoUrl: 'https://login.corp.example/userinfo' };
+const PRIVATE_KEY: Members = {
+  clientAuthMethod: 'private_key_jwt',
+  clientSecret: undefined,
+};
+const USERINFO: Members = {
+  userInfoUrl: 'https://login.corp.example/userinfo',
+};
 
 const PROVIDER_CASES: readonly Case[] = [
   ofProviderMember('redirectUri', 'not in the export: the one QAuth has'),
   ofProviderMember('displayName', ''),
   ofProviderMember('displayName', 'not set', { displayName: undefined }),
-  ofProviderMember('displayName', 'longer than 64 characters', { displayName: 'x'.repeat(65) }),
+  ofProviderMember('displayName', 'longer than 64 characters', {
+    displayName: 'x'.repeat(65),
+  }),
   ofProviderMember('enabled', is(true)),
   ofProviderMember('enabled', is(false), { enabled: false }),
-  ofProviderMember('enabled', `${is(true)}, with a rule that keeps people out`, { linkOnly: true }),
+  ofProviderMember(
+    'enabled',
+    `${is(true)}, with a rule that keeps people out`,
+    { linkOnly: true }
+  ),
   ofProviderMember('trustEmail', is(true), { trustEmail: true }),
-  ofProviderMember('trustEmail', `${is(false)}, or not set`, { trustEmail: false }),
+  ofProviderMember('trustEmail', `${is(false)}, or not set`, {
+    trustEmail: false,
+  }),
   ofProviderMember('hideOnLogin', is(true), { hideOnLogin: true }),
   ofProviderMember('linkOnly', is(true), { linkOnly: true }),
   ofProviderMember(
@@ -303,14 +421,19 @@ const PROVIDER_CASES: readonly Case[] = [
         {
           alias: 'first broker login',
           authenticationExecutions: [
-            { authenticator: 'idp-create-user-if-unique', requirement: 'DISABLED' },
+            {
+              authenticator: 'idp-create-user-if-unique',
+              requirement: 'DISABLED',
+            },
           ],
         },
       ],
     },
     'identityProviders["corp"].firstBrokerLoginFlowAlias'
   ),
-  ofProviderMember('postBrokerLoginFlowAlias', '', { postBrokerLoginFlowAlias: 'own' }),
+  ofProviderMember('postBrokerLoginFlowAlias', '', {
+    postBrokerLoginFlowAlias: 'own',
+  }),
   ...['organizationId', 'organizationLinks'].map((name) =>
     ofProviderMember(name, '', { [name]: ['acme'] })
   ),
@@ -326,13 +449,22 @@ const PROVIDER_CASES: readonly Case[] = [
   ofProviderConfig('issuer', 'more than one, with commas', {
     issuer: 'https://a.example,https://b.example',
   }),
-  ofProviderConfig('issuer', 'at a private address', { issuer: 'https://10.0.0.25' }),
-  ofProviderConfig('issuer', 'any other', { issuer: 'http://login.corp.example' }),
+  ofProviderConfig('issuer', 'at a private address', {
+    issuer: 'https://10.0.0.25',
+  }),
+  ofProviderConfig('issuer', 'any other', {
+    issuer: 'http://login.corp.example',
+  }),
   ofProviderConfig('clientId', ''),
   ofProviderConfig('clientId', 'not set', { clientId: undefined }),
   ofProviderConfig('clientSecret', 'the provider takes a secret'),
-  ofProviderConfig('clientAuthMethod', is('client_secret_basic', 'client_secret_post')),
-  ofProviderConfig('clientAuthMethod', 'not set', { clientAuthMethod: undefined }),
+  ofProviderConfig(
+    'clientAuthMethod',
+    is('client_secret_basic', 'client_secret_post')
+  ),
+  ofProviderConfig('clientAuthMethod', 'not set', {
+    clientAuthMethod: undefined,
+  }),
   ofProviderConfig('clientAuthMethod', is('client_secret_basic_unencoded'), {
     clientAuthMethod: 'client_secret_basic_unencoded',
   }),
@@ -340,20 +472,30 @@ const PROVIDER_CASES: readonly Case[] = [
   ofProviderConfig('clientAuthMethod', is('client_secret_jwt'), {
     clientAuthMethod: 'client_secret_jwt',
   }),
-  ofProviderConfig('clientAuthMethod', 'any other', { clientAuthMethod: 'own' }),
+  ofProviderConfig('clientAuthMethod', 'any other', {
+    clientAuthMethod: 'own',
+  }),
   ofProviderConfig(
     'clientAssertionSigningAlg',
     `${is(...IDENTITY_PROVIDER_ASSERTION_ALGORITHMS)}, and the provider takes a key`,
     { ...PRIVATE_KEY, clientAssertionSigningAlg: 'ES256' }
   ),
-  ofProviderConfig('clientAssertionSigningAlg', 'another one, and the provider takes a key', {
-    ...PRIVATE_KEY,
-    clientAssertionSigningAlg: 'PS512',
-  }),
+  ofProviderConfig(
+    'clientAssertionSigningAlg',
+    'another one, and the provider takes a key',
+    {
+      ...PRIVATE_KEY,
+      clientAssertionSigningAlg: 'PS512',
+    }
+  ),
   ofProviderConfig('defaultScope', '', { defaultScope: 'openid email' }),
-  ofProviderConfig('defaultScope', 'with a word that is no scope, or more than 32', {
-    defaultScope: 'openid "email"',
-  }),
+  ofProviderConfig(
+    'defaultScope',
+    'with a word that is no scope, or more than 32',
+    {
+      defaultScope: 'openid "email"',
+    }
+  ),
   ofProviderConfig('userInfoUrl', '', USERINFO),
   ofProviderConfig('userInfoUrl', `${is('disableUserInfo')} is on`, {
     ...USERINFO,
@@ -371,18 +513,33 @@ const PROVIDER_CASES: readonly Case[] = [
 
 const LIST_CASES: readonly Case[] = [
   ofProvider('identityProviders', `the type is ${is('oidc', 'keycloak-oidc')}`),
-  ofProvider('identityProviders', 'of these types, with an alias that QAuth does not take', {
-    alias: 'Corp',
-  }),
+  ofProvider(
+    'identityProviders',
+    'of these types, with an alias that QAuth does not take',
+    {
+      alias: 'Corp',
+    }
+  ),
   ofProvider(
     'identityProviders',
     'of these types, with a setting that QAuth cannot do without, or does not take',
     { config: {} }
   ),
-  ...['google', 'apple', 'github', 'microsoft', 'gitlab', 'linkedin-openid-connect'].map(
-    (providerId) => ofProvider('identityProviders', `the type is ${is(providerId)}`, { providerId })
+  ...[
+    'google',
+    'apple',
+    'github',
+    'microsoft',
+    'gitlab',
+    'linkedin-openid-connect',
+  ].map((providerId) =>
+    ofProvider('identityProviders', `the type is ${is(providerId)}`, {
+      providerId,
+    })
   ),
-  ofProvider('identityProviders', `the type is ${is('saml')}`, { providerId: 'saml' }),
+  ofProvider('identityProviders', `the type is ${is('saml')}`, {
+    providerId: 'saml',
+  }),
   ofProvider('identityProviders', 'any other type', { providerId: 'facebook' }),
   ofProviderMapper('a claim to an attribute', ATTRIBUTE_MAPPER, {
     claim: 'team',
@@ -401,14 +558,21 @@ const LIST_CASES: readonly Case[] = [
     ATTRIBUTE_MAPPER,
     { claim: 'given_name', 'user.attribute': 'firstName' }
   ),
-  ofProviderMapper('another claim to `firstName` or `lastName`', ATTRIBUTE_MAPPER, {
-    claim: 'first',
-    'user.attribute': 'firstName',
-  }),
+  ofProviderMapper(
+    'another claim to `firstName` or `lastName`',
+    ATTRIBUTE_MAPPER,
+    {
+      claim: 'first',
+      'user.attribute': 'firstName',
+    }
+  ),
   ofProviderMapper('to a role', 'oidc-role-idp-mapper'),
   ofProviderMapper('to a group', 'oidc-advanced-group-idp-mapper'),
   ofProviderMapper('a hardcoded attribute', 'hardcoded-attribute-idp-mapper'),
-  ofProviderMapper('to a note of the session', 'oidc-user-session-note-idp-mapper'),
+  ofProviderMapper(
+    'to a note of the session',
+    'oidc-user-session-note-idp-mapper'
+  ),
   ofProviderMapper('to the user name', 'oidc-username-idp-mapper'),
   ofProviderMapper(
     `to the user name, and its ${is('target')} is ${is('BROKER_ID')}`,
@@ -416,7 +580,9 @@ const LIST_CASES: readonly Case[] = [
     { target: 'BROKER_ID' }
   ),
   ofProviderMapper('any other type', 'example-idp-mapper'),
-  ...[...Object.keys(COMPONENTS), REGISTRATION_POLICY].map((type) => ofComponent(type)),
+  ...[...Object.keys(COMPONENTS), REGISTRATION_POLICY].map((type) =>
+    ofComponent(type)
+  ),
   ofComponent('com.example.Provider', 'components', 'of any other type'),
   ofRealm(
     'authenticationFlows',
@@ -445,25 +611,41 @@ const LIST_CASES: readonly Case[] = [
   ofRealm(
     'requiredActions',
     `on, with ${is('defaultAction')}`,
-    { requiredActions: [{ alias: 'CONFIGURE_TOTP', enabled: true, defaultAction: true }] },
+    {
+      requiredActions: [
+        { alias: 'CONFIGURE_TOTP', enabled: true, defaultAction: true },
+      ],
+    },
     'requiredActions["CONFIGURE_TOTP"]'
   ),
   ofRealm(
     'requiredActions',
     'any other',
-    { requiredActions: [{ alias: 'CONFIGURE_TOTP', enabled: true, defaultAction: false }] },
+    {
+      requiredActions: [
+        { alias: 'CONFIGURE_TOTP', enabled: true, defaultAction: false },
+      ],
+    },
     'requiredActions["CONFIGURE_TOTP"]'
   ),
-  ofRealm('clientProfiles', '', { clientProfiles: { profiles: [{ name: 'strict' }] } }),
-  ofRealm('clientPolicies', '', { clientPolicies: { policies: [{ name: 'strict' }] } }),
+  ofRealm('clientProfiles', '', {
+    clientProfiles: { profiles: [{ name: 'strict' }] },
+  }),
+  ofRealm('clientPolicies', '', {
+    clientPolicies: { policies: [{ name: 'strict' }] },
+  }),
   ofRealm(
     'organizations',
     '',
     { organizations: [{ name: 'corp', alias: 'corp' }] },
     'organizations["corp"]'
   ),
-  ofRealm('defaultDefaultClientScopes', '', { defaultDefaultClientScopes: ['email'] }),
-  ofRealm('defaultOptionalClientScopes', '', { defaultOptionalClientScopes: ['phone'] }),
+  ofRealm('defaultDefaultClientScopes', '', {
+    defaultDefaultClientScopes: ['email'],
+  }),
+  ofRealm('defaultOptionalClientScopes', '', {
+    defaultOptionalClientScopes: ['phone'],
+  }),
 ];
 
 const PASSWORD_CASES: readonly Case[] = [
@@ -501,13 +683,23 @@ const MAIL_CASES: readonly Case[] = [
   ofRealm(
     'smtpServer',
     `${is('auth')} is off`,
-    { smtpServer: { ...MAIL, auth: 'false', user: undefined, password: undefined } },
+    {
+      smtpServer: {
+        ...MAIL,
+        auth: 'false',
+        user: undefined,
+        password: undefined,
+      },
+    },
     'smtpServer'
   ),
 ];
 
 /** The app's own key, for a client that signs in with one. */
-const KEY_CLIENT: Members = { clientAuthenticatorType: 'client-jwt', secret: undefined };
+const KEY_CLIENT: Members = {
+  clientAuthenticatorType: 'client-jwt',
+  secret: undefined,
+};
 /** The public key of RFC 7517, Appendix A.1. */
 const PUBLIC_KEY = {
   kty: 'EC',
@@ -528,8 +720,10 @@ function fixtureCertificate(): string {
     clients: { attributes?: Record<string, string> }[];
   };
   const name = 'jwt.credential.certificate';
-  const certificate = clients.find(({ attributes }) => attributes?.[name])?.attributes?.[name];
-  if (certificate === undefined) throw new Error(`No client of ${path} has a certificate.`);
+  const certificate = clients.find(({ attributes }) => attributes?.[name])
+    ?.attributes?.[name];
+  if (certificate === undefined)
+    throw new Error(`No client of ${path} has a certificate.`);
   return certificate;
 }
 
@@ -544,12 +738,17 @@ const SCOPE_OF_A_ROLE: Members = {
 };
 
 /** An app that gets tokens for itself alone. */
-const MACHINE: Members = { standardFlowEnabled: false, serviceAccountsEnabled: true };
+const MACHINE: Members = {
+  standardFlowEnabled: false,
+  serviceAccountsEnabled: true,
+};
 const NO_PEOPLE = 'nobody signs in to the app';
 
 const CLIENT_CASES: readonly Case[] = [
   ofClient('clientId', '', {}),
-  ofClient('clientId', is(...BUILT_IN_CLIENTS), { clientId: [...BUILT_IN_CLIENTS][0] }),
+  ofClient('clientId', is(...BUILT_IN_CLIENTS), {
+    clientId: [...BUILT_IN_CLIENTS][0],
+  }),
   ofClient('clientId', is('system'), { clientId: 'system' }),
   ofClient('clientId', 'an `https` URL with a path', {
     clientId: 'https://orders.example.com/client.json',
@@ -566,17 +765,30 @@ const CLIENT_CASES: readonly Case[] = [
   ofClient(
     'clientAuthenticatorType',
     `${is('client-secret')}, sent as ${is('client_secret_post')}`,
-    { attributes: { 'client.secret.authentication.allowed.method': 'client_secret_post' } }
+    {
+      attributes: {
+        'client.secret.authentication.allowed.method': 'client_secret_post',
+      },
+    }
   ),
-  ofClient('clientAuthenticatorType', is('client-jwt'), { ...KEY_CLIENT, attributes: URL_KEYS }),
-  ofClient('clientAuthenticatorType', `${is('client-jwt')}, with no key`, KEY_CLIENT),
+  ofClient('clientAuthenticatorType', is('client-jwt'), {
+    ...KEY_CLIENT,
+    attributes: URL_KEYS,
+  }),
+  ofClient(
+    'clientAuthenticatorType',
+    `${is('client-jwt')}, with no key`,
+    KEY_CLIENT
+  ),
   ofClient('clientAuthenticatorType', is('client-secret-jwt'), {
     clientAuthenticatorType: 'client-secret-jwt',
   }),
   ofClient('clientAuthenticatorType', is('client-x509'), {
     clientAuthenticatorType: 'client-x509',
   }),
-  ofClient('clientAuthenticatorType', `${is('publicClient')} is on`, { publicClient: true }),
+  ofClient('clientAuthenticatorType', `${is('publicClient')} is on`, {
+    publicClient: true,
+  }),
   ofClient('secret', `the client signs in with ${is('client-secret')}`, {}),
   ofClient('secret', `${is('publicClient')} is on`, { publicClient: true }),
   ofClient('secret', OWN_KEY, {
@@ -596,11 +808,20 @@ const CLIENT_CASES: readonly Case[] = [
     { redirectUris: ['https://orders.example.com/*'] },
     'redirectUris[0]'
   ),
-  ofClient('redirectUris', `${is('standardFlowEnabled')} is off`, MACHINE, 'redirectUris[0]'),
+  ofClient(
+    'redirectUris',
+    `${is('standardFlowEnabled')} is off`,
+    MACHINE,
+    'redirectUris[0]'
+  ),
   ofClient('standardFlowEnabled', 'with a redirect URI that carries over', {}),
-  ofClient('standardFlowEnabled', `with one, and ${is('use.refresh.tokens')} is off`, {
-    attributes: { 'use.refresh.tokens': 'false' },
-  }),
+  ofClient(
+    'standardFlowEnabled',
+    `with one, and ${is('use.refresh.tokens')} is off`,
+    {
+      attributes: { 'use.refresh.tokens': 'false' },
+    }
+  ),
   ofClient('standardFlowEnabled', 'with no redirect URI that carries over', {
     redirectUris: ['https://orders.example.com/*'],
   }),
@@ -658,16 +879,22 @@ const CLIENT_CASES: readonly Case[] = [
       SCOPE_OF_A_ROLE
     )
   ),
-  ofClient('serviceAccount.roles', '', { serviceAccountsEnabled: true }, 'serviceAccount.roles', {
-    roles: { realm: [{ name: 'auditor' }] },
-    users: [
-      {
-        username: 'service-account-orders',
-        serviceAccountClientId: 'orders',
-        realmRoles: ['auditor'],
-      },
-    ],
-  }),
+  ofClient(
+    'serviceAccount.roles',
+    '',
+    { serviceAccountsEnabled: true },
+    'serviceAccount.roles',
+    {
+      roles: { realm: [{ name: 'auditor' }] },
+      users: [
+        {
+          username: 'service-account-orders',
+          serviceAccountClientId: 'orders',
+          realmRoles: ['auditor'],
+        },
+      ],
+    }
+  ),
 ];
 
 const DEVICE = 'oauth2.device.authorization.grant.enabled';
@@ -679,11 +906,19 @@ const BACK_CHANNEL: Members = {
 };
 
 const clientAttributeCases = (): readonly Case[] => [
-  ofAttribute('jwks.url', `${is('use.jwks.url')} is on, and ${OWN_KEY}`, URL_KEYS, KEY_CLIENT),
+  ofAttribute(
+    'jwks.url',
+    `${is('use.jwks.url')} is on, and ${OWN_KEY}`,
+    URL_KEYS,
+    KEY_CLIENT
+  ),
   ofAttribute(
     'jwks.string',
     `${is('use.jwks.string')} is on, and ${OWN_KEY}`,
-    { 'use.jwks.string': 'true', 'jwks.string': JSON.stringify({ keys: [PUBLIC_KEY] }) },
+    {
+      'use.jwks.string': 'true',
+      'jwks.string': JSON.stringify({ keys: [PUBLIC_KEY] }),
+    },
     KEY_CLIENT
   ),
   ofAttribute(
@@ -696,7 +931,10 @@ const clientAttributeCases = (): readonly Case[] => [
     'jwt.credential.public.key',
     OWN_KEY,
     {
-      'jwt.credential.public.key': createPublicKey({ key: PUBLIC_KEY, format: 'jwk' })
+      'jwt.credential.public.key': createPublicKey({
+        key: PUBLIC_KEY,
+        format: 'jwk',
+      })
         .export({ type: 'spki', format: 'der' })
         .toString('base64'),
     },
@@ -709,7 +947,9 @@ const clientAttributeCases = (): readonly Case[] => [
   ofAttribute(PKCE, is('S256'), { [PKCE]: 'S256' }),
   ofAttribute(PKCE, 'not set', {}),
   ofAttribute(PKCE, is('plain'), { [PKCE]: 'plain' }),
-  ofAttribute(POST_LOGOUT, 'a URI', { [POST_LOGOUT]: 'https://orders.example.com/bye' }),
+  ofAttribute(POST_LOGOUT, 'a URI', {
+    [POST_LOGOUT]: 'https://orders.example.com/bye',
+  }),
   ofAttribute(POST_LOGOUT, is('+'), { [POST_LOGOUT]: '+' }),
   ofAttribute(POST_LOGOUT, is('-'), { [POST_LOGOUT]: '-' }),
   ofAttribute(POST_LOGOUT, 'not set', {}),
@@ -720,10 +960,16 @@ const clientAttributeCases = (): readonly Case[] => [
     `${is('backchannel.logout.url')} is not set, or does not carry over`,
     { 'backchannel.logout.session.required': 'true' }
   ),
-  ofAttribute('dpop.bound.access.tokens', '', { 'dpop.bound.access.tokens': 'true' }),
-  ofAttribute('id.token.signed.response.alg', is(...ID_TOKEN_SIGNED_RESPONSE_ALGS), {
-    'id.token.signed.response.alg': ID_TOKEN_SIGNED_RESPONSE_ALGS[0],
+  ofAttribute('dpop.bound.access.tokens', '', {
+    'dpop.bound.access.tokens': 'true',
   }),
+  ofAttribute(
+    'id.token.signed.response.alg',
+    is(...ID_TOKEN_SIGNED_RESPONSE_ALGS),
+    {
+      'id.token.signed.response.alg': ID_TOKEN_SIGNED_RESPONSE_ALGS[0],
+    }
+  ),
   ofAttribute('id.token.signed.response.alg', 'any other', {
     'id.token.signed.response.alg': 'HS256',
   }),
@@ -735,10 +981,14 @@ async function caseOutcomes(cases: readonly Case[]): Promise<Outcome[]> {
     cases.map(async ({ setting, when, realm, element }) => {
       const { realm: ofTheRealm, clients } = (await convertRealm(realm)).report;
       const lines: readonly ReportLine[] =
-        realm['clients'] === undefined ? ofTheRealm : clients.flatMap((client) => client.lines);
+        realm['clients'] === undefined
+          ? ofTheRealm
+          : clients.flatMap((client) => client.lines);
       const finding = lines.find((line) => line.element === element);
       if (finding === undefined) {
-        throw new Error(`The report has no line for ${element} (${when || 'set'}).`);
+        throw new Error(
+          `The report has no line for ${element} (${when || 'set'}).`
+        );
       }
       return { setting, when, finding };
     })
@@ -753,7 +1003,10 @@ const ANY = 'a value of its own';
  * only when no case holds. A rule that says of every value that it is off has
  * none.
  */
-export function ruleOutcomes(rules: RuleTable, cases: readonly Outcome[] = []): Outcome[] {
+export function ruleOutcomes(
+  rules: RuleTable,
+  cases: readonly Outcome[] = []
+): Outcome[] {
   const inCode = new Set(cases.map(({ setting }) => setting));
   return Object.entries(rules)
     .flatMap(([setting, rule]): Outcome[] => {
@@ -763,16 +1016,22 @@ export function ruleOutcomes(rules: RuleTable, cases: readonly Outcome[] = []): 
         finding: rule(value),
       });
       const same = (rule.same ?? []).filter((value) => !isOff(value));
-      if (inCode.has(setting)) return [outcome('any other case', same[0] ?? ANY)];
+      if (inCode.has(setting))
+        return [outcome('any other case', same[0] ?? ANY)];
       if (same.length === 0) return [outcome('', ANY)];
-      return [outcome(is(...same), same[0]), outcome(`other than ${is(...same)}`, ANY)];
+      return [
+        outcome(is(...same), same[0]),
+        outcome(`other than ${is(...same)}`, ANY),
+      ];
     })
     .filter(({ finding }) => finding.detail !== OFF.detail);
 }
 
 /** `rules`, each setting named as a member of a provider's `config`. */
 const inConfig = (rules: RuleTable): RuleTable =>
-  Object.fromEntries(Object.entries(rules).map(([name, rule]) => [`config.${name}`, rule]));
+  Object.fromEntries(
+    Object.entries(rules).map(([name, rule]) => [`config.${name}`, rule])
+  );
 
 /** What becomes of each setting of an export, by where the export holds it. */
 export async function mappingSections(): Promise<MappingSection[]> {
@@ -786,12 +1045,17 @@ export async function mappingSections(): Promise<MappingSection[]> {
     return {
       heading,
       intro,
-      outcomes: [...own, ...tables.flatMap((table) => ruleOutcomes(table, own))],
+      outcomes: [
+        ...own,
+        ...tables.flatMap((table) => ruleOutcomes(table, own)),
+      ],
     };
   };
   // `realm-file.md` has a table of the protocol mappers.
   const clientRules = Object.fromEntries(
-    Object.entries(CLIENT_RULES).filter(([member]) => member !== 'protocolMappers')
+    Object.entries(CLIENT_RULES).filter(
+      ([member]) => member !== 'protocolMappers'
+    )
   );
   return Promise.all([
     section(
@@ -814,7 +1078,12 @@ export async function mappingSections(): Promise<MappingSection[]> {
       PASSWORD_CASES,
       PASSWORD_POLICY_RULES
     ),
-    section('Mail server', 'The members of the realm’s `smtpServer`.', MAIL_CASES, SMTP_RULES),
+    section(
+      'Mail server',
+      'The members of the realm’s `smtpServer`.',
+      MAIL_CASES,
+      SMTP_RULES
+    ),
     section(
       'Providers, flows and other lists',
       'The report has a line for each entry of these.',
@@ -828,7 +1097,12 @@ export async function mappingSections(): Promise<MappingSection[]> {
       inConfig(PROVIDER_CONFIG_RULES),
       inConfig(PROVIDER_CONFIG_PATTERN_RULES)
     ),
-    section('Settings of a client', 'The members of each client.', CLIENT_CASES, clientRules),
+    section(
+      'Settings of a client',
+      'The members of each client.',
+      CLIENT_CASES,
+      clientRules
+    ),
     section(
       'Attributes of a client',
       'What a client’s `attributes` hold.',
@@ -839,7 +1113,10 @@ export async function mappingSections(): Promise<MappingSection[]> {
   ]);
 }
 
-function groupedBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string, T[]> {
+function groupedBy<T>(
+  items: readonly T[],
+  keyOf: (item: T) => string
+): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const key = keyOf(item);
@@ -864,7 +1141,9 @@ function rowsOf(outcomes: readonly Outcome[]): Outcome[][] {
 const settingsOf = (row: readonly Outcome[]): string =>
   [...groupedBy(row, ({ when }) => when)]
     .map(([when, outcomes]) => {
-      const settings = outcomes.map(({ setting }) => codeSpan(setting)).join(', ');
+      const settings = outcomes
+        .map(({ setting }) => codeSpan(setting))
+        .join(', ');
       return when === '' ? settings : `${settings}: ${when}`;
     })
     .join('; ');
@@ -881,9 +1160,13 @@ export function renderMapping(sections: readonly MappingSection[]): string {
           '| --- | --- | --- |',
           ...rowsOf(outcomes).map((row) => {
             const [first] = row;
-            if (first === undefined) throw new Error('A row of the mapping has no outcome');
+            if (first === undefined)
+              throw new Error('A row of the mapping has no outcome');
             const { finding } = first;
-            const target = finding.target === undefined ? '' : `${codeSpan(finding.target)}: `;
+            const target =
+              finding.target === undefined
+                ? ''
+                : `${codeSpan(finding.target)}: `;
             return `| ${settingsOf(row)} | ${finding.status} | ${target}${meaningOf(finding)} |`;
           }),
         ].join('\n'),
@@ -906,7 +1189,9 @@ export function withMapping(page: string, mapping: string): string {
   const [between = ''] = after;
   const note = between.indexOf('-->');
   if (parts.length !== 2 || after.length !== 2 || note === -1) {
-    throw new Error(`The page needs one "${START} … -->" and, after it, one "${END}".`);
+    throw new Error(
+      `The page needs one "${START} … -->" and, after it, one "${END}".`
+    );
   }
   return `${parts[0]}${START}${between.slice(0, note)}-->\n\n${mapping}\n\n${END}${after[1]}`;
 }

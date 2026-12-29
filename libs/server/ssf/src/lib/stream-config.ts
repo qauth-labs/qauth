@@ -54,7 +54,9 @@ export const deliveryRequestSchema = z
       .min(1)
       .max(SSF_ENDPOINT_URL_MAX)
       .optional()
-      .describe('Where QAuth POSTs each SET: an `https` URL on a public address.'),
+      .describe(
+        'Where QAuth POSTs each SET: an `https` URL on a public address.'
+      ),
     authorization_header: z
       .string()
       .min(1)
@@ -87,10 +89,19 @@ export const streamConfigRequestSchema = z
       .describe('The receiver’s description, cut to 1024 characters.'),
     iss: z.string().max(SSF_ISSUER_MAX).optional(),
     aud: z
-      .union([z.string().max(255), z.array(z.string().max(255)).max(SSF_AUDIENCES_MAX)])
+      .union([
+        z.string().max(255),
+        z.array(z.string().max(255)).max(SSF_AUDIENCES_MAX),
+      ])
       .optional(),
-    events_supported: z.array(eventUriSchema).max(SSF_EVENTS_LISTED_MAX).optional(),
-    events_delivered: z.array(eventUriSchema).max(SSF_EVENTS_LISTED_MAX).optional(),
+    events_supported: z
+      .array(eventUriSchema)
+      .max(SSF_EVENTS_LISTED_MAX)
+      .optional(),
+    events_delivered: z
+      .array(eventUriSchema)
+      .max(SSF_EVENTS_LISTED_MAX)
+      .optional(),
     min_verification_interval: z.number().int().optional(),
     inactivity_timeout: z.number().int().optional(),
   })
@@ -162,8 +173,13 @@ export function streamConfiguration(
     aud: stream.audience,
     events_supported: [...eventsSupported],
     events_requested: [...stream.eventsRequested],
-    events_delivered: stream.eventsRequested.filter((uri) => supported.has(uri)),
-    delivery: { method: stream.deliveryMethod, endpoint_url: stream.endpointUrl },
+    events_delivered: stream.eventsRequested.filter((uri) =>
+      supported.has(uri)
+    ),
+    delivery: {
+      method: stream.deliveryMethod,
+      endpoint_url: stream.endpointUrl,
+    },
     min_verification_interval: SSF_MIN_VERIFICATION_INTERVAL,
     ...(stream.description === null ? {} : { description: stream.description }),
   };
@@ -206,7 +222,9 @@ export function assertTransmitterMembers(
         ? canonical([...sent].sort()) === canonical([...held].sort())
         : canonical(sent) === canonical(held);
     if (!same) {
-      throw new SsfRequestError(`${name} is supplied by the transmitter and does not match`);
+      throw new SsfRequestError(
+        `${name} is supplied by the transmitter and does not match`
+      );
     }
   }
   if (request.inactivity_timeout !== undefined) {
@@ -232,12 +250,18 @@ export interface CheckedDelivery {
  * @throws SsfRequestError when the method is not push, or the URL is missing
  *   or not an absolute `https` URL
  */
-export function checkDelivery(delivery: StreamConfigRequest['delivery']): CheckedDelivery {
+export function checkDelivery(
+  delivery: StreamConfigRequest['delivery']
+): CheckedDelivery {
   if (delivery === undefined || delivery.method === SSF_POLL_METHOD) {
-    throw new SsfRequestError('poll delivery is not offered: use push (urn:ietf:rfc:8935)');
+    throw new SsfRequestError(
+      'poll delivery is not offered: use push (urn:ietf:rfc:8935)'
+    );
   }
   if (delivery.method !== SSF_PUSH_METHOD) {
-    throw new SsfRequestError('the delivery method is not supported: use push (urn:ietf:rfc:8935)');
+    throw new SsfRequestError(
+      'the delivery method is not supported: use push (urn:ietf:rfc:8935)'
+    );
   }
   if (delivery.endpoint_url === undefined) {
     throw new SsfRequestError('push delivery needs an endpoint_url');
@@ -256,7 +280,10 @@ export function checkDelivery(delivery: StreamConfigRequest['delivery']): Checke
     throw new SsfRequestError('endpoint_url must not carry a fragment');
   }
   const header = delivery.authorization_header;
-  if (header !== undefined && !/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(header)) {
+  if (
+    header !== undefined &&
+    !/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(header)
+  ) {
     throw new SsfRequestError('authorization_header must be printable ASCII');
   }
   return {
@@ -267,7 +294,9 @@ export function checkDelivery(delivery: StreamConfigRequest['delivery']): Checke
 }
 
 /** A description cut to what QAuth keeps (§8.1.1 lets the transmitter cut it). */
-export function keptDescription(description: string | undefined): string | null {
+export function keptDescription(
+  description: string | undefined
+): string | null {
   if (description === undefined) return null;
   const cut = description.slice(0, SSF_DESCRIPTION_MAX);
   // Never end on half a surrogate pair.
@@ -280,7 +309,9 @@ export const STREAM_STATUSES = ['enabled', 'paused', 'disabled'] as const;
 /** The body of a status update (§8.1.2.2). */
 export const statusUpdateRequestSchema = z.object({
   stream_id: streamIdSchema,
-  status: z.enum(STREAM_STATUSES).describe('`enabled`, `paused` or `disabled`.'),
+  status: z
+    .enum(STREAM_STATUSES)
+    .describe('`enabled`, `paused` or `disabled`.'),
   reason: z.string().min(1).max(SSF_STATUS_REASON_MAX).optional(),
 });
 
@@ -291,21 +322,32 @@ export const streamStatusSchema = z.object({
   reason: z.string().optional(),
   delivery_status: z
     .object({
-      pending: z.number().int().describe('Deliveries waiting for an attempt or a retry.'),
+      pending: z
+        .number()
+        .int()
+        .describe('Deliveries waiting for an attempt or a retry.'),
       last_failure: z
         .object({
-          event_id: z.string().describe('The `jti` of the SET whose delivery failed.'),
+          event_id: z
+            .string()
+            .describe('The `jti` of the SET whose delivery failed.'),
           attempts: z.number().int(),
           status_code: z.number().int().optional(),
-          error: z.string().describe('Why it failed, such as `http_status` or `timeout`.'),
-          time: z.string().describe('When the attempt was recorded (RFC 3339).'),
+          error: z
+            .string()
+            .describe('Why it failed, such as `http_status` or `timeout`.'),
+          time: z
+            .string()
+            .describe('When the attempt was recorded (RFC 3339).'),
           state: z.enum(['retrying', 'failed']),
           next_attempt_at: z.string().optional(),
         })
         .optional()
         .describe('The latest failed attempt of a delivery to this stream.'),
     })
-    .describe('QAuth’s extension: how deliveries to this stream go, from the delivery history.'),
+    .describe(
+      'QAuth’s extension: how deliveries to this stream go, from the delivery history.'
+    ),
 });
 
 /** The body of add subject (§8.1.3.2). */

@@ -12,7 +12,9 @@ import {
 /** What `input` is refused for: each problem's member and code. */
 function refusals(input: unknown): unknown {
   const check = checkUpstreamClaimMapper(input);
-  return check.ok ? [] : check.problems.map(({ path, code }) => ({ path, code }));
+  return check.ok
+    ? []
+    : check.problems.map(({ path, code }) => ({ path, code }));
 }
 
 const CLAIMS = {
@@ -35,14 +37,23 @@ describe('upstream claim mappers, the language in the other direction (#703)', (
       })
     ).toEqual({
       ok: true,
-      mapper: { claim: ['address', 'locality'], attribute: 'city', transform: 'trim' },
+      mapper: {
+        claim: ['address', 'locality'],
+        attribute: 'city',
+        transform: 'trim',
+      },
     });
   });
 
   it('refuses a bad mapper', () => {
     expect(refusals('x')).toEqual([{ path: [], code: 'not_a_mapper' }]);
     expect(
-      refusals({ claim: 'name', attribute: 'Full Name', transform: 'eval', code: 'x' })
+      refusals({
+        claim: 'name',
+        attribute: 'Full Name',
+        transform: 'eval',
+        code: 'x',
+      })
     ).toEqual([
       { path: ['code'], code: 'unknown_member' },
       { path: ['claim'], code: 'invalid_claim' },
@@ -76,19 +87,25 @@ describe('upstream claim mappers, the language in the other direction (#703)', (
       'verifiedAt',
     ]) {
       expect(isReservedAttribute(attribute), attribute).toBe(true);
-      expect(refusals({ claim: ['department'], attribute }), attribute).toEqual([
-        { path: ['attribute'], code: 'reserved_attribute' },
-      ]);
+      expect(refusals({ claim: ['department'], attribute }), attribute).toEqual(
+        [{ path: ['attribute'], code: 'reserved_attribute' }]
+      );
     }
   });
 
   it("refuses an attribute outside the realm's profile schema, when it is given (#713)", () => {
     const mapper = { claim: ['department'], attribute: 'department' };
-    expect(checkUpstreamClaimMapper(mapper, { profileFields: new Set(['department']) })).toEqual({
+    expect(
+      checkUpstreamClaimMapper(mapper, {
+        profileFields: new Set(['department']),
+      })
+    ).toEqual({
       ok: true,
       mapper,
     });
-    const check = checkUpstreamClaimMapper(mapper, { profileFields: new Set(['locale']) });
+    const check = checkUpstreamClaimMapper(mapper, {
+      profileFields: new Set(['locale']),
+    });
     expect(check).toMatchObject({
       ok: false,
       problems: [{ path: ['attribute'], code: 'unknown_attribute' }],
@@ -103,7 +120,10 @@ describe('upstream claim mappers, the language in the other direction (#703)', (
   });
 
   it('reads a claim, with each transform, and gives nothing for a missing claim', () => {
-    const read = (claim: string[], transform?: 'trim' | 'lowercase' | 'uppercase' | 'first') =>
+    const read = (
+      claim: string[],
+      transform?: 'trim' | 'lowercase' | 'uppercase' | 'first'
+    ) =>
       applyUpstreamClaimMapper(CLAIMS, {
         claim,
         attribute: 'x',
@@ -116,22 +136,39 @@ describe('upstream claim mappers, the language in the other direction (#703)', (
     expect(read(['groups'], 'first')).toBe('engineering');
     expect(read(['employee_number'])).toBe('4711');
     expect(read(['verified_member'])).toBe('true');
-    for (const transform of [undefined, 'trim', 'lowercase', 'uppercase', 'first'] as const) {
+    for (const transform of [
+      undefined,
+      'trim',
+      'lowercase',
+      'uppercase',
+      'first',
+    ] as const) {
       expect(read(['missing'], transform), String(transform)).toBeUndefined();
-      expect(read(['address', 'missing'], transform), String(transform)).toBeUndefined();
+      expect(
+        read(['address', 'missing'], transform),
+        String(transform)
+      ).toBeUndefined();
     }
   });
 
   it('gives nothing for a list, an object, an empty string or a value too long to store', () => {
-    expect(applyUpstreamClaimMapper(CLAIMS, { claim: ['groups'], attribute: 'x' })).toBeUndefined();
+    expect(
+      applyUpstreamClaimMapper(CLAIMS, { claim: ['groups'], attribute: 'x' })
+    ).toBeUndefined();
     expect(
       applyUpstreamClaimMapper(CLAIMS, { claim: ['address'], attribute: 'x' })
     ).toBeUndefined();
-    expect(applyUpstreamClaimMapper(CLAIMS, { claim: ['empty'], attribute: 'x' })).toBeUndefined();
+    expect(
+      applyUpstreamClaimMapper(CLAIMS, { claim: ['empty'], attribute: 'x' })
+    ).toBeUndefined();
     const long = { v: 'x'.repeat(MAX_UPSTREAM_VALUE_LENGTH + 1) };
-    expect(applyUpstreamClaimMapper(long, { claim: ['v'], attribute: 'x' })).toBeUndefined();
+    expect(
+      applyUpstreamClaimMapper(long, { claim: ['v'], attribute: 'x' })
+    ).toBeUndefined();
     const fits = { v: 'x'.repeat(MAX_UPSTREAM_VALUE_LENGTH) };
-    expect(applyUpstreamClaimMapper(fits, { claim: ['v'], attribute: 'x' })).toBe(fits.v);
+    expect(
+      applyUpstreamClaimMapper(fits, { claim: ['v'], attribute: 'x' })
+    ).toBe(fits.v);
   });
 });
 
@@ -154,23 +191,34 @@ describe("a provider's mappers over one sign-in's claims (#713)", () => {
       { attribute: 'locale', value: 'en-GB' },
     ]);
     for (const mapper of DEFAULT_UPSTREAM_CLAIM_MAPPERS) {
-      expect(checkUpstreamClaimMapper(mapper), mapper.attribute).toEqual({ ok: true, mapper });
+      expect(checkUpstreamClaimMapper(mapper), mapper.attribute).toEqual({
+        ok: true,
+        mapper,
+      });
     }
   });
 
   it('gives only what the realm takes', () => {
-    expect(mapUpstreamClaims(STANDARD, [], (attribute) => attribute === 'locale')).toEqual([
-      { attribute: 'locale', value: 'en-GB' },
-    ]);
+    expect(
+      mapUpstreamClaims(STANDARD, [], (attribute) => attribute === 'locale')
+    ).toEqual([{ attribute: 'locale', value: 'en-GB' }]);
   });
 
   it("puts a provider's own mapper in a default's place, its missing claim included", () => {
     const own = [{ claim: ['preferred_locale'], attribute: 'locale' }];
-    const mapped = mapUpstreamClaims({ ...STANDARD, preferred_locale: 'fr' }, own, any);
+    const mapped = mapUpstreamClaims(
+      { ...STANDARD, preferred_locale: 'fr' },
+      own,
+      any
+    );
     expect(mapped[0]).toEqual({ attribute: 'locale', value: 'fr' });
-    expect(mapped.filter(({ attribute }) => attribute === 'locale')).toHaveLength(1);
     expect(
-      mapUpstreamClaims(STANDARD, own, any).some(({ attribute }) => attribute === 'locale')
+      mapped.filter(({ attribute }) => attribute === 'locale')
+    ).toHaveLength(1);
+    expect(
+      mapUpstreamClaims(STANDARD, own, any).some(
+        ({ attribute }) => attribute === 'locale'
+      )
     ).toBe(false);
   });
 

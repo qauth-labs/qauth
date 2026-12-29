@@ -42,7 +42,10 @@ const AAD: KeyAad = Object.freeze({
 });
 
 function provider() {
-  return createKekProvider({ env: { KEK_AWS_KMS_KEY_ID: keyArn }, warn: () => undefined });
+  return createKekProvider({
+    env: { KEK_AWS_KMS_KEY_ID: keyArn },
+    warn: () => undefined,
+  });
 }
 
 runKekProviderContract({
@@ -67,7 +70,10 @@ live('aws-kms against a real KMS key', () => {
     const kek = await provider();
     const { wrapped, kekRef } = await kek.wrap(randomBytes(32), AAD);
     const client = new KMSClient(
-      kmsClientConfig(readAwsKmsSettings({ KEK_AWS_KMS_KEY_ID: keyArn }, () => undefined).region)
+      kmsClientConfig(
+        readAwsKmsSettings({ KEK_AWS_KMS_KEY_ID: keyArn }, () => undefined)
+          .region
+      )
     );
 
     try {
@@ -76,21 +82,29 @@ live('aws-kms against a real KMS key', () => {
           new DecryptCommand({
             CiphertextBlob: wrapped,
             KeyId: keyArn,
-            EncryptionContext: encryptionContextOf({ ...AAD, realmId: 'another-realm' }),
+            EncryptionContext: encryptionContextOf({
+              ...AAD,
+              realmId: 'another-realm',
+            }),
           })
         )
       ).rejects.toMatchObject({ name: 'InvalidCiphertextException' });
     } finally {
       client.destroy();
     }
-    const error = await kek.unwrap(wrapped, { ...AAD, kid: 'another-kid' }, kekRef).then(
-      () => undefined,
-      (reason: unknown) => reason
-    );
+    const error = await kek
+      .unwrap(wrapped, { ...AAD, kid: 'another-kid' }, kekRef)
+      .then(
+        () => undefined,
+        (reason: unknown) => reason
+      );
     expect(isKeyCustodyError(error, 'KEY_DECRYPTION_FAILED')).toBe(true);
   });
 
   it('reports itself healthy', async () => {
-    expect(await (await provider()).health()).toMatchObject({ ok: true, provider: 'aws-kms' });
+    expect(await (await provider()).health()).toMatchObject({
+      ok: true,
+      provider: 'aws-kms',
+    });
   });
 });

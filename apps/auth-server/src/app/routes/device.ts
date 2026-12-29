@@ -7,8 +7,15 @@ import { accountCeremonies } from '../helpers/account-interaction';
 import { createBackgroundTasks } from '../helpers/background-tasks';
 import { resolveBrowserSession } from '../helpers/browser-session';
 import { normalizeUserCode } from '../helpers/device-authorization';
-import { answerDeviceStatus, DEVICE_RESULTS, startDeviceEntry } from '../helpers/device-entry';
-import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
+import {
+  answerDeviceStatus,
+  DEVICE_RESULTS,
+  startDeviceEntry,
+} from '../helpers/device-entry';
+import {
+  realmRateLimitKey,
+  resolveRealmRateLimitMax,
+} from '../helpers/realm-rate-limit';
 
 /**
  * GET /device and GET /device/status (#660; RFC 8628 §3.3, ADR-020 §3): the
@@ -59,12 +66,15 @@ export default async function (fastify: FastifyInstance) {
           result: z
             .string()
             .optional()
-            .describe(`How the code entry ended: ${DEVICE_RESULTS.join(', ')}.`),
+            .describe(
+              `How the code entry ended: ${DEVICE_RESULTS.join(', ')}.`
+            ),
         }),
       },
       config,
     },
-    async (request, reply) => answerDeviceStatus(fastify, request, reply, request.query.result)
+    async (request, reply) =>
+      answerDeviceStatus(fastify, request, reply, request.query.result)
   );
 
   app.get(
@@ -83,7 +93,9 @@ export default async function (fastify: FastifyInstance) {
             .string()
             .max(64)
             .optional()
-            .describe('The user code `verification_uri_complete` carries, as `XXXX-XXXX`.'),
+            .describe(
+              'The user code `verification_uri_complete` carries, as `XXXX-XXXX`.'
+            ),
         }),
       },
       attachValidation: true,
@@ -91,7 +103,8 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const typed =
-        request.validationError === undefined && typeof request.query.user_code === 'string'
+        request.validationError === undefined &&
+        typeof request.query.user_code === 'string'
           ? request.query.user_code
           : undefined;
       const session = await resolveBrowserSession(fastify, request, reply);

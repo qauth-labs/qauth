@@ -6,30 +6,51 @@ import { render } from 'vitest-browser-react';
 import { ErrorPage } from '../primitives/error-page';
 import { holdNavigations } from '../testing/navigation';
 import { I18nProvider, useTranslator } from './context';
-import { LANGUAGE_PICKER_FIELD, languageName, LanguagePicker } from './language-picker';
+import {
+  LANGUAGE_PICKER_FIELD,
+  languageName,
+  LanguagePicker,
+} from './language-picker';
 import { installedLocales, PSEUDO_LOCALE } from './locales';
 
-const ACTION = '/interaction/v1-rc.0/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU/locale';
+const ACTION =
+  '/interaction/v1-rc.0/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU/locale';
 const FIELDS = { csrf: 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0' };
 const props = { action: ACTION, fields: FIELDS };
 
 describe('LanguagePicker', () => {
   it('renders nothing while one locale is installed: no form, no button', () => {
     expect(renderToString(<LanguagePicker current="en" {...props} />)).toBe('');
-    expect(renderToString(<LanguagePicker current="en" {...props} locales={['en']} />)).toBe('');
-    expect(renderToString(<LanguagePicker current="en" {...props} locales={[]} />)).toBe('');
+    expect(
+      renderToString(
+        <LanguagePicker current="en" {...props} locales={['en']} />
+      )
+    ).toBe('');
+    expect(
+      renderToString(<LanguagePicker current="en" {...props} locales={[]} />)
+    ).toBe('');
   });
 
   it('renders a form that posts each locale with the hidden fields, on the server, without a script', () => {
     const html = renderToString(
-      <LanguagePicker current="en" {...props} locales={installedLocales({ pseudo: true })} />
+      <LanguagePicker
+        current="en"
+        {...props}
+        locales={installedLocales({ pseudo: true })}
+      />
     );
-    const form = new DOMParser().parseFromString(html, 'text/html').querySelector('form');
+    const form = new DOMParser()
+      .parseFromString(html, 'text/html')
+      .querySelector('form');
     expect(form?.getAttribute('method')).toBe('post');
     expect(form?.getAttribute('action')).toBe(ACTION);
-    expect(form?.getAttribute('enctype')).toBe('application/x-www-form-urlencoded');
+    expect(form?.getAttribute('enctype')).toBe(
+      'application/x-www-form-urlencoded'
+    );
     expect(form?.getAttribute('aria-label')).toBe('Language');
-    expect(html).toContain(`<input type="hidden" name="csrf" value="${FIELDS.csrf}"/>`);
+    expect(html).toContain(
+      `<input type="hidden" name="csrf" value="${FIELDS.csrf}"/>`
+    );
     expect(html.match(/<form /g)).toHaveLength(1);
     expect(html.match(/<button /g)).toHaveLength(2);
     expect(html.match(/<input /g)).toHaveLength(1);
@@ -39,7 +60,13 @@ describe('LanguagePicker', () => {
 
   it('names each language in itself, posts it as locale, and marks the current one', async () => {
     const held = holdNavigations();
-    await render(<LanguagePicker current="de" {...props} locales={['en', 'de', 'fr', 'ar']} />);
+    await render(
+      <LanguagePicker
+        current="de"
+        {...props}
+        locales={['en', 'de', 'fr', 'ar']}
+      />
+    );
     const form = page.getByRole('form', { name: 'Language' });
     await expect.element(form).toBeVisible();
     const buttons = form.getByRole('button').elements();
@@ -57,13 +84,18 @@ describe('LanguagePicker', () => {
       expect(button.getAttribute('lang')).toBe(locale);
     }
     expect(LANGUAGE_PICKER_FIELD).toBe('locale');
-    expect(buttons.filter((button) => button.getAttribute('aria-current') === 'true')).toEqual([
-      buttons[1],
-    ]);
+    expect(
+      buttons.filter((button) => button.getAttribute('aria-current') === 'true')
+    ).toEqual([buttons[1]]);
     // The post a button makes: the hidden fields and its own locale, nothing else.
     await userEvent.click(form.getByRole('button', { name: 'Français' }));
     await expect
-      .poll(() => held.map(({ url, formData }) => [url, formData && [...formData.entries()]]))
+      .poll(() =>
+        held.map(({ url, formData }) => [
+          url,
+          formData && [...formData.entries()],
+        ])
+      )
       .toEqual([
         [
           ACTION,
@@ -84,7 +116,12 @@ describe('LanguagePicker', () => {
     expect(pseudo).toContain('aria-label="[Ļáñĝûáĝé öñé]"');
     expect(
       renderToString(
-        <LanguagePicker current="en" {...props} locales={['en', 'de']} label="Sprache" />
+        <LanguagePicker
+          current="en"
+          {...props}
+          locales={['en', 'de']}
+          label="Sprache"
+        />
       )
     ).toContain('aria-label="Sprache"');
   });
@@ -104,13 +141,18 @@ describe('the translator of a page', () => {
   }
 
   it('is English outside a provider', () => {
-    expect(renderToString(<Probe />)).toBe('<span data-locale="en">Sign in</span>');
+    expect(renderToString(<Probe />)).toBe(
+      '<span data-locale="en">Sign in</span>'
+    );
   });
 
   it('is the provider’s locale with the realm’s overrides', () => {
     expect(
       renderToString(
-        <I18nProvider locale="en" overrides={{ 'ceremony.title': 'Sign in to <b>Example</b>' }}>
+        <I18nProvider
+          locale="en"
+          overrides={{ 'ceremony.title': 'Sign in to <b>Example</b>' }}
+        >
           <Probe />
         </I18nProvider>
       )
@@ -125,7 +167,9 @@ describe('the translator of a page', () => {
     );
     expect(html).toContain('[Ţŕáçé ÎÐ öñé]');
     expect(
-      renderToString(<ErrorPage title="t" description="d" action="a" traceId="x" />)
+      renderToString(
+        <ErrorPage title="t" description="d" action="a" traceId="x" />
+      )
     ).toContain('Trace ID');
   });
 });

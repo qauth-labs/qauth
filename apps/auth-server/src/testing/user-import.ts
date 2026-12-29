@@ -35,16 +35,24 @@ let files = 0;
 export async function runUserImport(
   records: readonly Readonly<Record<string, unknown>>[],
   environ: Record<string, string | undefined>,
-  options: { readonly directory?: string; readonly flags?: readonly string[] } = {}
+  options: {
+    readonly directory?: string;
+    readonly flags?: readonly string[];
+  } = {}
 ): Promise<UserImportRun> {
   // Imported after the boot, as the harness imports the app.
-  const { runImportProcess } = await import('../app/helpers/import-users-command');
-  const directory = options.directory ?? mkdtempSync(path.join(tmpdir(), 'qauth-import-'));
+  const { runImportProcess } =
+    await import('../app/helpers/import-users-command');
+  const directory =
+    options.directory ?? mkdtempSync(path.join(tmpdir(), 'qauth-import-'));
   files += 1;
   const file = path.join(directory, `users-${files}.jsonl`);
   const reportPath = path.join(directory, `report-${files}.jsonl`);
   try {
-    writeFileSync(file, records.map((record) => `${JSON.stringify(record)}\n`).join(''));
+    writeFileSync(
+      file,
+      records.map((record) => `${JSON.stringify(record)}\n`).join('')
+    );
     const output: string[] = [];
     const print = (line: string) => output.push(line);
     const code = await runImportProcess(
@@ -64,6 +72,7 @@ export async function runUserImport(
       .map((line) => JSON.parse(line) as unknown);
     return { code, output: output.join('\n'), reportPath, report };
   } finally {
-    if (options.directory === undefined) rmSync(directory, { recursive: true, force: true });
+    if (options.directory === undefined)
+      rmSync(directory, { recursive: true, force: true });
   }
 }

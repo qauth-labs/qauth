@@ -23,7 +23,9 @@ describe('the experimental-feature registry', () => {
   });
 
   it('marks only the FiPA challenge endpoint, the first-party subpath, the oid4vp-1.0-base verifier profile and the plugin API as built', () => {
-    expect(EXPERIMENTAL_ITEMS.filter((item) => item.built).map((item) => item.id)).toEqual([
+    expect(
+      EXPERIMENTAL_ITEMS.filter((item) => item.built).map((item) => item.id)
+    ).toEqual([
       'fipa-challenge-endpoint',
       'node-first-party',
       'oid4vp-1.0-base',
@@ -36,7 +38,9 @@ describe('the experimental-feature registry', () => {
   });
 
   it('switches the pilot on with OID4VP_VERIFIER_PROFILE=oid4vp-1.0-base under wallet sign-in', () => {
-    const pilot = EXPERIMENTAL_ITEMS.find((item) => item.id === 'oid4vp-1.0-base');
+    const pilot = EXPERIMENTAL_ITEMS.find(
+      (item) => item.id === 'oid4vp-1.0-base'
+    );
     expect(pilot).toMatchObject({
       surface: 'server',
       switchKey: 'OID4VP_VERIFIER_PROFILE',

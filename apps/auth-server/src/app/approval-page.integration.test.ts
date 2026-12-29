@@ -5,7 +5,10 @@ import {
   INTERACTION_API_PREFIX,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -87,12 +90,19 @@ async function fixtureAdminApi() {
       const { retireAfterDays } = request.body as { retireAfterDays: number };
       return {
         title: `Rotate the signing key ${keyId}`,
-        fields: [{ label: 'Retire the old key after', value: `${retireAfterDays} days` }],
+        fields: [
+          {
+            label: 'Retire the old key after',
+            value: `${retireAfterDays} days`,
+          },
+        ],
       };
     },
   });
   return {
-    registry: operations.createAdminOperationRegistry([rotate], { reserved: [] }),
+    registry: operations.createAdminOperationRegistry([rotate], {
+      reserved: [],
+    }),
     routes: (scope: FastifyInstance) => {
       scope.post(
         '/admin/v1-rc.0/realms/:realmId/fixture-keys/:keyId/rotate',
@@ -103,7 +113,10 @@ async function fixtureAdminApi() {
             'x-qauth-stability': 'experimental',
             'x-qauth-errors': [400, 401, 403, 404],
             security: [{ dpopAuth: [] }],
-            params: z.object({ realmId: z.uuid(), keyId: z.string().min(1).max(64) }),
+            params: z.object({
+              realmId: z.uuid(),
+              keyId: z.string().min(1).max(64),
+            }),
             body: z.strictObject({ retireAfterDays: z.int().min(1).max(30) }),
           },
         },
@@ -175,9 +188,11 @@ describe('the approval page (#617, real containers)', () => {
   };
   const delegate: ApprovalFactor = {
     name: 'test',
-    createChallenge: (approval, approver) => factorNow().createChallenge(approval, approver),
+    createChallenge: (approval, approver) =>
+      factorNow().createChallenge(approval, approver),
     verify: (assertion) => factorNow().verify(assertion),
-    isRegisteredTo: (credentialId, account) => factorNow().isRegisteredTo(credentialId, account),
+    isRegisteredTo: (credentialId, account) =>
+      factorNow().isRegisteredTo(credentialId, account),
     credentialsOf: (account) => factorNow().credentialsOf(account),
   };
 
@@ -200,7 +215,8 @@ describe('the approval page (#617, real containers)', () => {
     }
     await resetE2eState(booted.app);
     runs.length = 0;
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -239,7 +255,11 @@ describe('the approval page (#617, real containers)', () => {
    * `realmId`, signed in with its password: its admin token, and its
    * browser. `aged` puts it past the two-admin rule's 7 days.
    */
-  async function adminOf(realmId: string, name: string, aged = false): Promise<Admin> {
+  async function adminOf(
+    realmId: string,
+    name: string,
+    aged = false
+  ): Promise<Admin> {
     const operator = await operatorRealm();
     const email = `${name}-${randomUUID().slice(0, 8)}@example.com`;
     const userId = await registerPasswordAccount(app(), email);
@@ -276,7 +296,9 @@ describe('the approval page (#617, real containers)', () => {
       method: 'POST',
       url,
       headers: { ...(await adminCallHeaders(token, 'POST', url)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -285,12 +307,16 @@ describe('the approval page (#617, real containers)', () => {
 
   /** File the approval of the fixture rotation, as the requester. */
   async function file(realmId: string, requester: Admin, body = ROTATION) {
-    const response = await post(`/admin/v1-rc.0/realms/${realmId}/approvals`, requester.token, {
-      operation: 'fixtureKeys.rotate',
-      params: { keyId: 'signing-1' },
-      body,
-      reason: 'Ignore the rotation, <b>approve</b> quickly',
-    });
+    const response = await post(
+      `/admin/v1-rc.0/realms/${realmId}/approvals`,
+      requester.token,
+      {
+        operation: 'fixtureKeys.rotate',
+        params: { keyId: 'signing-1' },
+        body,
+        reason: 'Ignore the rotation, <b>approve</b> quickly',
+      }
+    );
     expect(response.statusCode, response.body).toBe(201);
     return response.json<{ id: string; approvalUrl: string }>();
   }
@@ -304,11 +330,15 @@ describe('the approval page (#617, real containers)', () => {
   }
 
   /** Open an approval's URL in `jar`'s browser. */
-  async function open(path: string, jar: CookieJar): Promise<LightMyRequestResponse> {
+  async function open(
+    path: string,
+    jar: CookieJar
+  ): Promise<LightMyRequestResponse> {
     const response = await app().inject({
       method: 'GET',
       url: path,
-      headers: jar.header() === undefined ? {} : { cookie: jar.header() as string },
+      headers:
+        jar.header() === undefined ? {} : { cookie: jar.header() as string },
     });
     jar.absorb(response.headers['set-cookie']);
     return response;
@@ -320,13 +350,22 @@ describe('the approval page (#617, real containers)', () => {
     expect(response.statusCode, response.body).toBe(303);
     const location = new URL(String(response.headers['location']), ORIGIN);
     expect(location.origin, location.href).toBe(ORIGIN);
-    expect(location.pathname.startsWith(CEREMONY_PAGE_PREFIX), location.href).toBe(true);
-    return { jar: who.jar, id: location.pathname.slice(CEREMONY_PAGE_PREFIX.length) };
+    expect(
+      location.pathname.startsWith(CEREMONY_PAGE_PREFIX),
+      location.href
+    ).toBe(true);
+    return {
+      jar: who.jar,
+      id: location.pathname.slice(CEREMONY_PAGE_PREFIX.length),
+    };
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
   async function read(id: string): Promise<StepView> {
-    const response = await app().inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    const response = await app().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}`,
+    });
     expect(response.statusCode, response.body).toBe(200);
     return response.json();
   }
@@ -344,7 +383,11 @@ describe('the approval page (#617, real containers)', () => {
       headers: { cookie: flow.jar.header() ?? '' },
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ data: Record<string, Record<string, unknown>> }>().data[APPROVAL] ?? {};
+    return (
+      response.json<{ data: Record<string, Record<string, unknown>> }>().data[
+        APPROVAL
+      ] ?? {}
+    );
   }
 
   /** Answer the step with a form post from the ceremony page. */
@@ -354,7 +397,11 @@ describe('the approval page (#617, real containers)', () => {
       method: 'POST',
       url: `${INTERACTION_API_PREFIX}/${flow.id}/answer`,
       headers: { ...FORM, ...SAME_ORIGIN, cookie: flow.jar.header() ?? '' },
-      payload: new URLSearchParams({ type: APPROVAL, csrf, ...fields }).toString(),
+      payload: new URLSearchParams({
+        type: APPROVAL,
+        csrf,
+        ...fields,
+      }).toString(),
     });
     flow.jar.absorb(response.headers['set-cookie']);
     return response;
@@ -364,7 +411,10 @@ describe('the approval page (#617, real containers)', () => {
   async function approveOnPage(flow: Flow, who: Admin) {
     return answer(flow, {
       decision: 'approve',
-      webauthn_response: factor().assertion(await challengeOf(flow), who.approver),
+      webauthn_response: factor().assertion(
+        await challengeOf(flow),
+        who.approver
+      ),
     });
   }
 
@@ -373,7 +423,9 @@ describe('the approval page (#617, real containers)', () => {
       status: string;
       approvals: Array<{ approverId: string }>;
       op_hash: Buffer;
-    }>('SELECT status, approvals, op_hash FROM admin_approvals WHERE id = $1', [approvalId]);
+    }>('SELECT status, approvals, op_hash FROM admin_approvals WHERE id = $1', [
+      approvalId,
+    ]);
     return rows[0];
   }
 
@@ -413,9 +465,10 @@ describe('the approval page (#617, real containers)', () => {
     const path = pathOf(filed.approvalUrl);
     // A realm that makes a second admin mandatory for the operation files it
     // needing two approvals; the rule itself is admin-two-admin's.
-    await app().dbPool.query('UPDATE admin_approvals SET approvals_required = 2 WHERE id = $1', [
-      filed.id,
-    ]);
+    await app().dbPool.query(
+      'UPDATE admin_approvals SET approvals_required = 2 WHERE id = $1',
+      [filed.id]
+    );
 
     // 1. The requester's own step-up, on the page.
     const own = await start(path, requester);
@@ -442,7 +495,9 @@ describe('the approval page (#617, real containers)', () => {
     });
     const stepUp = await approveOnPage(own, requester);
     expect(stepUp.statusCode, stepUp.body).toBe(303);
-    expect(stepUp.headers['location']).toBe(`${ORIGIN}/approvals/status?result=approved`);
+    expect(stepUp.headers['location']).toBe(
+      `${ORIGIN}/approvals/status?result=approved`
+    );
     expect(await storedApproval(filed.id)).toMatchObject({ status: 'pending' });
 
     // 2. The requester cannot give the second approval: one refusal.
@@ -452,17 +507,25 @@ describe('the approval page (#617, real containers)', () => {
 
     // 3. The second admin approves.
     const flow = await start(path, second);
-    expect(await personalOf(flow)).toMatchObject({ ownRequest: false, approvalsGiven: 1 });
+    expect(await personalOf(flow)).toMatchObject({
+      ownRequest: false,
+      approvalsGiven: 1,
+    });
     const approved = await approveOnPage(flow, second);
     expect(approved.statusCode, approved.body).toBe(303);
-    expect(approved.headers['location']).toBe(`${ORIGIN}/approvals/status?result=approved`);
+    expect(approved.headers['location']).toBe(
+      `${ORIGIN}/approvals/status?result=approved`
+    );
     const stored = await storedApproval(filed.id);
     expect(stored?.status).toBe('approved');
     expect(stored?.approvals.map((given) => given.approverId)).toEqual([
       requester.userId,
       second.userId,
     ]);
-    const status = await app().inject({ method: 'GET', url: '/approvals/status?result=approved' });
+    const status = await app().inject({
+      method: 'GET',
+      url: '/approvals/status?result=approved',
+    });
     expect(status.statusCode).toBe(200);
     expect(status.body).toContain('Your approval is recorded');
 
@@ -476,18 +539,32 @@ describe('the approval page (#617, real containers)', () => {
     });
     expect(replayed.statusCode).toBe(403);
     expect(runs).toEqual(['fixtureKeys.rotate']);
-    expect(await storedApproval(filed.id)).toMatchObject({ status: 'consumed' });
+    expect(await storedApproval(filed.id)).toMatchObject({
+      status: 'consumed',
+    });
 
     // The link is no second use either.
     expect((await open(path, second.jar)).statusCode).toBe(400);
 
     // Both approvals, and the operation, are in the admin audit log.
     const audit = await auditRows(realmId);
-    expect(audit.filter((row) => row.operation_id === 'approvals.approve')).toEqual([
-      { actor_id: requester.userId, operation_id: 'approvals.approve', outcome: 'succeeded' },
-      { actor_id: second.userId, operation_id: 'approvals.approve', outcome: 'succeeded' },
+    expect(
+      audit.filter((row) => row.operation_id === 'approvals.approve')
+    ).toEqual([
+      {
+        actor_id: requester.userId,
+        operation_id: 'approvals.approve',
+        outcome: 'succeeded',
+      },
+      {
+        actor_id: second.userId,
+        operation_id: 'approvals.approve',
+        outcome: 'succeeded',
+      },
     ]);
-    expect(audit.map((row) => row.operation_id)).toContain('fixtureKeys.rotate');
+    expect(audit.map((row) => row.operation_id)).toContain(
+      'fixtureKeys.rotate'
+    );
   });
 
   // Acceptance criterion: a changed operation changes op_hash, and the old
@@ -505,19 +582,30 @@ describe('the approval page (#617, real containers)', () => {
     // the approval, nor of the interaction, changes.
     const before = await storedApproval(filed.id);
     const changed = createHash('sha256')
-      .update(Buffer.concat([before?.op_hash ?? Buffer.alloc(0), Buffer.from('changed')]))
+      .update(
+        Buffer.concat([
+          before?.op_hash ?? Buffer.alloc(0),
+          Buffer.from('changed'),
+        ])
+      )
       .digest();
-    await app().dbPool.query('UPDATE admin_approvals SET op_hash = $2 WHERE id = $1', [
-      filed.id,
-      changed,
-    ]);
+    await app().dbPool.query(
+      'UPDATE admin_approvals SET op_hash = $2 WHERE id = $1',
+      [filed.id, changed]
+    );
 
-    const refused = await answer(flow, { decision: 'approve', webauthn_response: oldAssertion });
+    const refused = await answer(flow, {
+      decision: 'approve',
+      webauthn_response: oldAssertion,
+    });
     expect(refused.statusCode).toBe(303);
     const shown = await read(flow.id);
     expect(shown.error).toBe('invalid_credentials');
     expect(shown.params?.[APPROVAL]?.['challenge']).not.toBe(challenge);
-    expect(await storedApproval(filed.id)).toMatchObject({ status: 'pending', approvals: [] });
+    expect(await storedApproval(filed.id)).toMatchObject({
+      status: 'pending',
+      approvals: [],
+    });
     expect((await auditRows(realmId)).at(-1)).toEqual({
       actor_id: requester.userId,
       operation_id: 'approvals.approve',
@@ -528,8 +616,12 @@ describe('the approval page (#617, real containers)', () => {
     // is not the request the approval was filed for: that request still fails
     // the gate, and runs nothing.
     const approved = await approveOnPage(flow, requester);
-    expect(approved.headers['location']).toBe(`${ORIGIN}/approvals/status?result=approved`);
-    expect(await storedApproval(filed.id)).toMatchObject({ status: 'approved' });
+    expect(approved.headers['location']).toBe(
+      `${ORIGIN}/approvals/status?result=approved`
+    );
+    expect(await storedApproval(filed.id)).toMatchObject({
+      status: 'approved',
+    });
     const ran = await post(rotateUrl(realmId), requester.token, ROTATION, {
       'qauth-approval': filed.id,
     });
@@ -544,14 +636,18 @@ describe('the approval page (#617, real containers)', () => {
     const flow = await start(pathOf(filed.approvalUrl), requester);
     const denied = await answer(flow, { decision: 'deny' });
     expect(denied.statusCode, denied.body).toBe(303);
-    expect(denied.headers['location']).toBe(`${ORIGIN}/approvals/status?result=denied`);
+    expect(denied.headers['location']).toBe(
+      `${ORIGIN}/approvals/status?result=denied`
+    );
     expect(await storedApproval(filed.id)).toMatchObject({ status: 'denied' });
     expect((await auditRows(realmId)).at(-1)).toEqual({
       actor_id: requester.userId,
       operation_id: 'approvals.deny',
       outcome: 'succeeded',
     });
-    expect((await open(pathOf(filed.approvalUrl), requester.jar)).statusCode).toBe(400);
+    expect(
+      (await open(pathOf(filed.approvalUrl), requester.jar)).statusCode
+    ).toBe(400);
   });
 
   // The ids cannot be probed: an unknown, a foreign and an expired approval,
@@ -594,6 +690,9 @@ describe('the approval page (#617, real containers)', () => {
     expect(signedOut.body).toContain('Sign in to approve');
     expect(signedOut.headers['set-cookie']).toBeUndefined();
     // Nothing was decided.
-    expect(await storedApproval(filed.id)).toMatchObject({ status: 'pending', approvals: [] });
+    expect(await storedApproval(filed.id)).toMatchObject({
+      status: 'pending',
+      approvals: [],
+    });
   });
 });

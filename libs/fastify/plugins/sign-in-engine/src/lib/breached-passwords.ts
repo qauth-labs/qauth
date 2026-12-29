@@ -2,7 +2,10 @@ import type {
   BreachCheckResult,
   BreachedPasswordChecker,
 } from '@qauth-labs/server-breached-passwords';
-import type { BreachCheckVerdict, BreachedPasswordCheck } from '@qauth-labs/server-sign-in-engine';
+import type {
+  BreachCheckVerdict,
+  BreachedPasswordCheck,
+} from '@qauth-labs/server-sign-in-engine';
 
 // What the auth server builds its breach check from (#635), from the library
 // it may not import.
@@ -51,9 +54,17 @@ export function createRealmBreachCheck(deps: {
   readonly settingOf: (realmId: string) => Promise<RealmBreachListSetting>;
 }): BreachedPasswordCheck {
   return Object.freeze({
-    async check({ realmId, password }: { readonly realmId: string; readonly password: string }) {
+    async check({
+      realmId,
+      password,
+    }: {
+      readonly realmId: string;
+      readonly password: string;
+    }) {
       const { source, name } = await deps.settingOf(realmId);
-      return breachVerdictOf(await deps.checker.check({ source, password, realm: name }));
+      return breachVerdictOf(
+        await deps.checker.check({ source, password, realm: name })
+      );
     },
   });
 }

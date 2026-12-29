@@ -11,7 +11,9 @@ import { installedLocales, PSEUDO_LOCALE } from '@qauth-labs/ui/i18n';
  * @throws Error for any other value; `node-entry.ts` then stops before
  *   listening.
  */
-export function parseCeremonyLocales(raw: string | undefined): readonly string[] {
+export function parseCeremonyLocales(
+  raw: string | undefined
+): readonly string[] {
   const value = raw?.trim() ?? '';
   if (value === '' || value === 'off') return installedLocales();
   if (value === 'on') return installedLocales({ pseudo: true });

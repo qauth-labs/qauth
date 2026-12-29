@@ -1,8 +1,16 @@
-import { parseRealmFile, type RealmFileGroup, type RealmFileRole } from '@qauth-labs/realm-file';
+import {
+  parseRealmFile,
+  type RealmFileGroup,
+  type RealmFileRole,
+} from '@qauth-labs/realm-file';
 import { describe, expect, it } from 'vitest';
 
 import { exportRealmFile } from '../exports/realm-file';
-import { applyPlan, type ApplyPlanDependencies, type ImportTransaction } from './apply';
+import {
+  applyPlan,
+  type ApplyPlanDependencies,
+  type ImportTransaction,
+} from './apply';
 import { PlanChangedError } from './errors';
 import { GROUPS_SECTION } from './groups-section';
 import { type ImportPlan, planImport } from './plan';
@@ -19,7 +27,10 @@ import { realmFileGroupOf, realmFileRoleOf } from './state';
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const TX = { transaction: true } as unknown as ImportTransaction;
-const ACTOR = { type: 'user', id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa' } as const;
+const ACTOR = {
+  type: 'user',
+  id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa',
+} as const;
 
 const APP = {
   client_id: 'app',
@@ -64,19 +75,24 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
 const fileOf = (sections: Record<string, unknown>) =>
   parseRealmFile({ realm: 'acme', ...sections });
 
-const planOf = (state: ImportState, sections: Record<string, unknown>, prune = false) =>
-  planImport(state, fileOf(sections), { prune });
+const planOf = (
+  state: ImportState,
+  sections: Record<string, unknown>,
+  prune = false
+) => planImport(state, fileOf(sections), { prune });
 
 const summary = (plan: ImportPlan) =>
-  plan.changes.map(({ section, key, path, op, class: cls, permissions, direction }) => [
-    section,
-    key,
-    path,
-    op,
-    cls,
-    permissions,
-    direction,
-  ]);
+  plan.changes.map(
+    ({ section, key, path, op, class: cls, permissions, direction }) => [
+      section,
+      key,
+      path,
+      op,
+      cls,
+      permissions,
+      direction,
+    ]
+  );
 
 const ADMIN: RealmFileRole = { role: 'admin', description: 'Runs the shop' };
 const VIEWER: RealmFileRole = { role: 'viewer' };
@@ -93,20 +109,43 @@ describe('the roles section (#1324)', () => {
     const state = stateOf({ roles: [ADMIN, VIEWER] });
     const plan = planOf(
       state,
-      { roles: [{ role: 'admin', description: 'Runs everything' }, { role: 'auditor' }] },
+      {
+        roles: [
+          { role: 'admin', description: 'Runs everything' },
+          { role: 'auditor' },
+        ],
+      },
       true
     );
     expect(summary(plan)).toEqual([
-      ['roles', 'admin', 'description', 'update', 'security', ['roles.security'], 'neutral'],
+      [
+        'roles',
+        'admin',
+        'description',
+        'update',
+        'security',
+        ['roles.security'],
+        'neutral',
+      ],
       ['roles', 'auditor', '', 'create', 'write', ['roles.write'], 'neutral'],
-      ['roles', 'viewer', '', 'delete', 'security', ['roles.security'], 'tightening'],
+      [
+        'roles',
+        'viewer',
+        '',
+        'delete',
+        'security',
+        ['roles.security'],
+        'tightening',
+      ],
     ]);
     expect(plan.changes[2]?.effects).toEqual(['token-content']);
     expect(plan.class).toBe('security');
   });
 
   it('keeps a role the file leaves out unless the import prunes', () => {
-    const plan = planOf(stateOf({ roles: [ADMIN, VIEWER] }), { roles: [ADMIN] });
+    const plan = planOf(stateOf({ roles: [ADMIN, VIEWER] }), {
+      roles: [ADMIN],
+    });
     expect(plan.changes).toEqual([]);
   });
 
@@ -122,7 +161,15 @@ describe('the roles section (#1324)', () => {
       roles: [{ role: 'editor' }, DESK_EDITOR],
     });
     expect(summary(plan)).toEqual([
-      ['roles', 'desk/editor', '', 'create', 'write', ['roles.write'], 'neutral'],
+      [
+        'roles',
+        'desk/editor',
+        '',
+        'create',
+        'write',
+        ['roles.write'],
+        'neutral',
+      ],
     ]);
   });
 
@@ -131,24 +178,28 @@ describe('the roles section (#1324)', () => {
       clients: [APP],
       roles: [DESK_EDITOR, { role: 'reader', client_id: 'app' }],
     });
-    expect(plan.changes.filter((change) => change.section === 'roles').map((c) => c.key)).toEqual([
-      'app/reader',
-      'desk/editor',
-    ]);
+    expect(
+      plan.changes
+        .filter((change) => change.section === 'roles')
+        .map((c) => c.key)
+    ).toEqual(['app/reader', 'desk/editor']);
   });
 
   it('refuses a client role of a client the realm does not hold', () => {
-    expect(() => planOf(stateOf(), { roles: [{ role: 'editor', client_id: 'nobody' }] })).toThrow(
-      ImportPlanError
-    );
+    expect(() =>
+      planOf(stateOf(), { roles: [{ role: 'editor', client_id: 'nobody' }] })
+    ).toThrow(ImportPlanError);
     try {
-      planOf(stateOf(), { roles: [VIEWER, { role: 'editor', client_id: 'nobody' }] });
+      planOf(stateOf(), {
+        roles: [VIEWER, { role: 'editor', client_id: 'nobody' }],
+      });
       expect.unreachable();
     } catch (error) {
       expect((error as ImportPlanError).issues).toEqual([
         {
           pointer: '/roles/1/client_id',
-          message: 'names no client of the realm, and the file creates none of this client_id',
+          message:
+            'names no client of the realm, and the file creates none of this client_id',
         },
       ]);
     }
@@ -176,11 +227,15 @@ describe('the roles section (#1324)', () => {
       roles: [{ role: 'reader', client_id: 'app' }],
     });
     const plan = planOf(state, { clients: [], roles: [] }, true);
-    expect(summary(plan).map(([section, key, , op]) => [section, key, op])).toEqual([
-      ['clients', 'app', 'delete'],
-    ]);
+    expect(
+      summary(plan).map(([section, key, , op]) => [section, key, op])
+    ).toEqual([['clients', 'app', 'delete']]);
     expect(() =>
-      planOf(state, { clients: [], roles: [{ role: 'reader', client_id: 'app' }] }, true)
+      planOf(
+        state,
+        { clients: [], roles: [{ role: 'reader', client_id: 'app' }] },
+        true
+      )
     ).toThrow('names a client the import deletes');
   });
 });
@@ -189,26 +244,75 @@ describe('the groups section (#1324)', () => {
   it('creates, changes member by member and deletes groups, each a security change', () => {
     const state = stateOf({
       roles: [ADMIN, VIEWER],
-      groups: [STAFF, { group: 'Old', default: false, attributes: {}, roles: [] }],
+      groups: [
+        STAFF,
+        { group: 'Old', default: false, attributes: {}, roles: [] },
+      ],
     });
     const plan = planOf(
       state,
       {
         groups: [
-          { group: 'Staff', default: true, roles: [{ role: 'admin' }, { role: 'viewer' }] },
+          {
+            group: 'Staff',
+            default: true,
+            roles: [{ role: 'admin' }, { role: 'viewer' }],
+          },
           { group: 'New', description: 'Fresh' },
         ],
       },
       true
     );
     expect(summary(plan)).toEqual([
-      ['groups', 'New', '', 'create', 'security', ['groups.security'], 'neutral'],
-      ['groups', 'Old', '', 'delete', 'security', ['groups.security'], 'tightening'],
-      ['groups', 'Staff', 'default', 'update', 'security', ['groups.security'], 'loosening'],
-      ['groups', 'Staff', 'attributes', 'update', 'security', ['groups.security'], 'loosening'],
-      ['groups', 'Staff', 'roles', 'update', 'security', ['groups.security'], 'loosening'],
+      [
+        'groups',
+        'New',
+        '',
+        'create',
+        'security',
+        ['groups.security'],
+        'neutral',
+      ],
+      [
+        'groups',
+        'Old',
+        '',
+        'delete',
+        'security',
+        ['groups.security'],
+        'tightening',
+      ],
+      [
+        'groups',
+        'Staff',
+        'default',
+        'update',
+        'security',
+        ['groups.security'],
+        'loosening',
+      ],
+      [
+        'groups',
+        'Staff',
+        'attributes',
+        'update',
+        'security',
+        ['groups.security'],
+        'loosening',
+      ],
+      [
+        'groups',
+        'Staff',
+        'roles',
+        'update',
+        'security',
+        ['groups.security'],
+        'loosening',
+      ],
     ]);
-    expect(plan.changes.every((change) => change.effects.includes('token-content'))).toBe(true);
+    expect(
+      plan.changes.every((change) => change.effects.includes('token-content'))
+    ).toBe(true);
     expect(plan.changes[4]).toMatchObject({
       before: [{ role: 'viewer' }],
       after: [{ role: 'admin' }, { role: 'viewer' }],
@@ -222,7 +326,13 @@ describe('the groups section (#1324)', () => {
         { group: 'Everyone', default: true },
       ],
     });
-    expect(summary(plan).map(([, key, path, , , , direction]) => [key, path, direction])).toEqual([
+    expect(
+      summary(plan).map(([, key, path, , , , direction]) => [
+        key,
+        path,
+        direction,
+      ])
+    ).toEqual([
       ['Everyone', '', 'loosening'],
       ['Staff', 'roles', 'tightening'],
     ]);
@@ -232,19 +342,24 @@ describe('the groups section (#1324)', () => {
     try {
       planOf(stateOf({ roles: [VIEWER] }), {
         roles: [VIEWER],
-        groups: [{ group: 'Staff', roles: [{ role: 'viewer' }, { role: 'ghost' }] }],
+        groups: [
+          { group: 'Staff', roles: [{ role: 'viewer' }, { role: 'ghost' }] },
+        ],
       });
       expect.unreachable();
     } catch (error) {
-      expect((error as ImportPlanError).issues.map((issue) => issue.pointer)).toEqual([
-        '/groups/0/roles/1',
-      ]);
+      expect(
+        (error as ImportPlanError).issues.map((issue) => issue.pointer)
+      ).toEqual(['/groups/0/roles/1']);
     }
     // A role the pruning import deletes is no role the group can carry.
     expect(() =>
       planOf(
         stateOf({ roles: [ADMIN, VIEWER] }),
-        { roles: [VIEWER], groups: [{ group: 'Staff', roles: [{ role: 'admin' }] }] },
+        {
+          roles: [VIEWER],
+          groups: [{ group: 'Staff', roles: [{ role: 'admin' }] }],
+        },
         true
       )
     ).toThrow(ImportPlanError);
@@ -252,19 +367,33 @@ describe('the groups section (#1324)', () => {
     expect(
       planOf(stateOf(), {
         roles: [DESK_EDITOR],
-        groups: [{ group: 'Staff', roles: [{ role: 'editor', client_id: 'desk' }] }],
+        groups: [
+          { group: 'Staff', roles: [{ role: 'editor', client_id: 'desk' }] },
+        ],
       }).changes.map((change) => change.op)
     ).toEqual(['create', 'create']);
   });
 
   it('the format refuses a group that lists a role twice, or names another group', () => {
     expect(() =>
-      fileOf({ groups: [{ group: 'Staff', roles: [{ role: 'viewer' }, { role: 'viewer' }] }] })
+      fileOf({
+        groups: [
+          { group: 'Staff', roles: [{ role: 'viewer' }, { role: 'viewer' }] },
+        ],
+      })
     ).toThrow('listed already');
-    expect(() => fileOf({ groups: [{ group: 'Staff', parent: 'All' }] })).toThrow();
-    expect(() => fileOf({ groups: [{ group: 'Staff', members: ['someone'] }] })).toThrow();
-    expect(() => fileOf({ roles: [{ role: 'admin', composites: ['viewer'] }] })).toThrow();
-    expect(() => fileOf({ roles: [{ role: 'admin', users: ['someone'] }] })).toThrow();
+    expect(() =>
+      fileOf({ groups: [{ group: 'Staff', parent: 'All' }] })
+    ).toThrow();
+    expect(() =>
+      fileOf({ groups: [{ group: 'Staff', members: ['someone'] }] })
+    ).toThrow();
+    expect(() =>
+      fileOf({ roles: [{ role: 'admin', composites: ['viewer'] }] })
+    ).toThrow();
+    expect(() =>
+      fileOf({ roles: [{ role: 'admin', users: ['someone'] }] })
+    ).toThrow();
   });
 });
 
@@ -273,11 +402,20 @@ describe("a realm's roles and groups exported", () => {
     const state = stateOf({
       roles: [
         realmFileRoleOf({ name: 'viewer', clientId: null, description: null }),
-        realmFileRoleOf({ name: 'editor', clientId: 'desk', description: 'Edits' }),
+        realmFileRoleOf({
+          name: 'editor',
+          clientId: 'desk',
+          description: 'Edits',
+        }),
       ],
       groups: [
         realmFileGroupOf(
-          { name: 'Staff', description: null, isDefault: true, attributes: { b: '2', a: '1' } },
+          {
+            name: 'Staff',
+            description: null,
+            isDefault: true,
+            attributes: { b: '2', a: '1' },
+          },
           [
             { name: 'editor', clientId: 'desk' },
             { name: 'viewer', clientId: null },
@@ -324,7 +462,8 @@ interface FakeGroup {
 }
 
 let ids = 0;
-const nextId = () => `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
+const nextId = () =>
+  `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
 
 /** An in-memory realm of roles and groups, and the one client `desk`. */
 class FakeRealm {
@@ -332,7 +471,11 @@ class FakeRealm {
   readonly groups = new Map<string, FakeGroup>();
   readonly writes: string[] = [];
 
-  role(name: string, clientId: string | null = null, description: string | null = null) {
+  role(
+    name: string,
+    clientId: string | null = null,
+    description: string | null = null
+  ) {
     const id = nextId();
     this.roles.set(id, {
       id,
@@ -373,13 +516,20 @@ class FakeRealm {
   }
 
   dependencies(): ApplyPlanDependencies {
-    const check = (realmId: string, tx: unknown) => expect([realmId, tx]).toEqual([REALM, TX]);
+    const check = (realmId: string, tx: unknown) =>
+      expect([realmId, tx]).toEqual([REALM, TX]);
     return {
       repositories: {
         oauthClients: {
-          findByClientId: async (realmId: string, clientId: string, tx: unknown) => {
+          findByClientId: async (
+            realmId: string,
+            clientId: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
-            return clientId === 'desk' ? { id: 'desk-row', clientId } : undefined;
+            return clientId === 'desk'
+              ? { id: 'desk-row', clientId }
+              : undefined;
           },
         },
         roles: {
@@ -387,13 +537,21 @@ class FakeRealm {
             check(realmId, tx);
             return [...this.roles.values()];
           },
-          findByIdForUpdate: async (realmId: string, id: string, tx: unknown) => {
+          findByIdForUpdate: async (
+            realmId: string,
+            id: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             return this.roles.get(id);
           },
           create: async (
             realmId: string,
-            data: { name: string; description: string | null; oauthClientId: string | null },
+            data: {
+              name: string;
+              description: string | null;
+              oauthClientId: string | null;
+            },
             tx: unknown
           ) => {
             check(realmId, tx);
@@ -414,12 +572,18 @@ class FakeRealm {
           ) => {
             check(realmId, tx);
             const role = this.roles.get(id);
-            if (role === undefined || role.version !== version) return undefined;
+            if (role === undefined || role.version !== version)
+              return undefined;
             Object.assign(role, settings, { version: version + 1 });
             this.writes.push(`role.update ${role.name}`);
             return role;
           },
-          delete: async (realmId: string, id: string, version: number, tx: unknown) => {
+          delete: async (
+            realmId: string,
+            id: string,
+            version: number,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             const role = this.roles.get(id);
             if (role === undefined || role.version !== version) return false;
@@ -434,7 +598,11 @@ class FakeRealm {
             check(realmId, tx);
             return [...this.groups.values()];
           },
-          findByIdForUpdate: async (realmId: string, id: string, tx: unknown) => {
+          findByIdForUpdate: async (
+            realmId: string,
+            id: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             return this.groups.get(id);
           },
@@ -462,12 +630,18 @@ class FakeRealm {
           ) => {
             check(realmId, tx);
             const group = this.groups.get(id);
-            if (group === undefined || group.version !== version) return undefined;
+            if (group === undefined || group.version !== version)
+              return undefined;
             Object.assign(group, settings, { version: version + 1 });
             this.writes.push(`group.update ${group.name}`);
             return group;
           },
-          delete: async (realmId: string, id: string, version: number, tx: unknown) => {
+          delete: async (
+            realmId: string,
+            id: string,
+            version: number,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             const group = this.groups.get(id);
             if (group === undefined || group.version !== version) return false;
@@ -475,18 +649,32 @@ class FakeRealm {
             this.writes.push(`group.delete ${group.name}`);
             return true;
           },
-          addRole: async (realmId: string, groupId: string, roleId: string, tx: unknown) => {
+          addRole: async (
+            realmId: string,
+            groupId: string,
+            roleId: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             const group = this.groups.get(groupId) as FakeGroup;
             group.roles.add(roleId);
-            this.writes.push(`group.addRole ${group.name} ${this.roles.get(roleId)?.name}`);
+            this.writes.push(
+              `group.addRole ${group.name} ${this.roles.get(roleId)?.name}`
+            );
             return true;
           },
-          removeRole: async (realmId: string, groupId: string, roleId: string, tx: unknown) => {
+          removeRole: async (
+            realmId: string,
+            groupId: string,
+            roleId: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             const group = this.groups.get(groupId) as FakeGroup;
             group.roles.delete(roleId);
-            this.writes.push(`group.removeRole ${group.name} ${this.roles.get(roleId)?.name}`);
+            this.writes.push(
+              `group.removeRole ${group.name} ${this.roles.get(roleId)?.name}`
+            );
             return true;
           },
         },
@@ -554,7 +742,9 @@ describe('applying roles and groups (#1324)', () => {
     };
     const plan = planOf(realm.state(), sections, true);
     expect(
-      plan.changes.map(({ section, key, path, op }) => `${op} ${section} ${key} ${path}`)
+      plan.changes.map(
+        ({ section, key, path, op }) => `${op} ${section} ${key} ${path}`
+      )
     ).toEqual(
       expect.arrayContaining([
         'delete roles legacy ',
@@ -572,16 +762,22 @@ describe('applying roles and groups (#1324)', () => {
   it('refuses a plan whose role or group moved since it was made, and writes nothing more', async () => {
     const realm = new FakeRealm();
     const viewer = realm.role('viewer');
-    const plan = planOf(realm.state(), { roles: [{ role: 'viewer', description: 'Reads' }] });
+    const plan = planOf(realm.state(), {
+      roles: [{ role: 'viewer', description: 'Reads' }],
+    });
     (realm.roles.get(viewer) as FakeRole).description = 'Changed meanwhile';
     await expect(realm.apply(plan)).rejects.toBeInstanceOf(PlanChangedError);
     expect(realm.writes).toEqual([]);
 
     const groups = new FakeRealm();
     const staff = groups.group('Staff');
-    const groupPlan = planOf(groups.state(), { groups: [{ group: 'Staff', default: true }] });
+    const groupPlan = planOf(groups.state(), {
+      groups: [{ group: 'Staff', default: true }],
+    });
     (groups.groups.get(staff) as FakeGroup).isDefault = true;
-    await expect(groups.apply(groupPlan)).rejects.toBeInstanceOf(PlanChangedError);
+    await expect(groups.apply(groupPlan)).rejects.toBeInstanceOf(
+      PlanChangedError
+    );
     expect(groups.writes).toEqual([]);
 
     // A role the group came to carry since the plan is no role the import deleted.
@@ -594,7 +790,9 @@ describe('applying roles and groups (#1324)', () => {
       groups: [{ group: 'Team', roles: [] }],
     });
     (carried.groups.get(team) as FakeGroup).roles.add(writer);
-    await expect(carried.apply(carriedPlan)).rejects.toBeInstanceOf(PlanChangedError);
+    await expect(carried.apply(carriedPlan)).rejects.toBeInstanceOf(
+      PlanChangedError
+    );
     expect(carried.writes).toEqual([]);
   });
 });

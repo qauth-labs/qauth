@@ -12,7 +12,10 @@ import {
 const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
 const OPERATOR = 'import-operator';
 
-const account = (index: number, format = 'pbkdf2-sha256'): ImportedHashAccount => ({
+const account = (
+  index: number,
+  format = 'pbkdf2-sha256'
+): ImportedHashAccount => ({
   id: `credential-${index}`,
   userId: `user-${index}`,
   passwordHash: `$${format}$i=27500$c2FsdA$aGFzaC0${index}`,
@@ -21,12 +24,21 @@ const account = (index: number, format = 'pbkdf2-sha256'): ImportedHashAccount =
 /** The walk over `accounts`, in their order. */
 const pagesOf = (accounts: readonly ImportedHashAccount[]) =>
   vi.fn(async ({ after, limit }: { after?: string; limit: number }) => {
-    const start = after === undefined ? 0 : accounts.findIndex(({ id }) => id === after) + 1;
+    const start =
+      after === undefined
+        ? 0
+        : accounts.findIndex(({ id }) => id === after) + 1;
     return accounts.slice(start, start + limit);
   });
 
 describe('retireImportedHashes (#1342)', () => {
-  const accounts = [account(1), account(2, 'pbkdf2-sha512'), account(3), account(4), account(5)];
+  const accounts = [
+    account(1),
+    account(2, 'pbkdf2-sha512'),
+    account(3),
+    account(4),
+    account(5),
+  ];
 
   it('retires every hash in batches, and counts them by format', async () => {
     const imported = pagesOf(accounts);
@@ -44,7 +56,9 @@ describe('retireImportedHashes (#1342)', () => {
       batchSize: 2,
       progress,
     });
-    expect(retire.mock.calls.map(([batch]) => batch.map(({ id }) => id))).toEqual([
+    expect(
+      retire.mock.calls.map(([batch]) => batch.map(({ id }) => id))
+    ).toEqual([
       ['credential-1', 'credential-2'],
       ['credential-3', 'credential-4'],
       ['credential-5'],
@@ -58,7 +72,10 @@ describe('retireImportedHashes (#1342)', () => {
 
   it('counts only what it retired: a hash a sign-in replaced meanwhile is not one', async () => {
     const counts = await retireImportedHashes({
-      store: { imported: pagesOf(accounts), retire: async () => ['pbkdf2-sha256'] },
+      store: {
+        imported: pagesOf(accounts),
+        retire: async () => ['pbkdf2-sha256'],
+      },
       dryRun: false,
       batchSize: 5,
     });
@@ -98,12 +115,17 @@ describe('createRetirementStore (#1342)', () => {
     let made = 0;
     const server = {
       db: {
-        transaction: async (work: (tx: unknown) => Promise<unknown>, options: unknown) => {
+        transaction: async (
+          work: (tx: unknown) => Promise<unknown>,
+          options: unknown
+        ) => {
           calls.push(`begin:${JSON.stringify(options)}`);
           return work('tx-1');
         },
       },
-      passwordHasher: { unmatchableHash: () => `$argon2id$random-${(made += 1)}` },
+      passwordHasher: {
+        unmatchableHash: () => `$argon2id$random-${(made += 1)}`,
+      },
       repositories: {
         userCredentials: {
           replacePasswordHash: async (
@@ -113,7 +135,9 @@ describe('createRetirementStore (#1342)', () => {
             replacement: unknown,
             tx: unknown
           ) => {
-            calls.push(`replace:${realmId}:${userId}:${expected}:${String(tx)}`);
+            calls.push(
+              `replace:${realmId}:${userId}:${expected}:${String(tx)}`
+            );
             written.push(replacement);
             return replaced(userId);
           },
@@ -132,7 +156,9 @@ describe('createRetirementStore (#1342)', () => {
   it('replaces each hash it listed with one of its own, then records them, in one transaction', async () => {
     const { server, calls, events, written } = stubServer(() => true);
     const accounts = [account(1), account(2, 'pbkdf2-sha1')];
-    const formats = await createRetirementStore(server, REALM, OPERATOR).retire(accounts);
+    const formats = await createRetirementStore(server, REALM, OPERATOR).retire(
+      accounts
+    );
     expect(formats).toEqual(['pbkdf2-sha256', 'pbkdf2-sha1']);
     expect(calls).toEqual([
       'begin:{"isolationLevel":"read committed"}',
@@ -157,10 +183,9 @@ describe('createRetirementStore (#1342)', () => {
 
   it('records nothing for a hash that was replaced since it was listed', async () => {
     const { server, events } = stubServer((userId) => userId !== 'user-1');
-    const formats = await createRetirementStore(server, REALM, OPERATOR).retire([
-      account(1),
-      account(2),
-    ]);
+    const formats = await createRetirementStore(server, REALM, OPERATOR).retire(
+      [account(1), account(2)]
+    );
     expect(formats).toEqual(['pbkdf2-sha256']);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ subject: { id: 'user-2' } });

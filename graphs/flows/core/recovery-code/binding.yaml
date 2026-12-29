@@ -76,7 +76,10 @@ events:
     - goto: '{ceremonyApp}/ui/interaction/cmVjb3ZlcnktY29kZS1zdGVwLWludGVyYWN0aW9uLTM'
 
 states:
-  codeRefused: { url: '{ceremonyApp}/ui/interaction/cmVjb3ZlcnktY29kZS1yZWZ1c2VkLWludGVyYWN0aW8' }
+  codeRefused:
+    {
+      url: '{ceremonyApp}/ui/interaction/cmVjb3ZlcnktY29kZS1yZWZ1c2VkLWludGVyYWN0aW8',
+    }
   completed: { url: '{client}/**' }
 
 nodes:

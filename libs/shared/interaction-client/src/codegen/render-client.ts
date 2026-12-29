@@ -75,20 +75,25 @@ const SCHEMA_REF = '#/components/schemas/';
 
 /** A TypeScript identifier for a component: already PascalCase in the document. */
 function typeName(ref: string): string {
-  if (!ref.startsWith(SCHEMA_REF)) throw new Error(`unsupported reference ${ref}`);
+  if (!ref.startsWith(SCHEMA_REF))
+    throw new Error(`unsupported reference ${ref}`);
   const name = ref.slice(SCHEMA_REF.length);
-  if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) throw new Error(`not a type name: ${name}`);
+  if (!/^[A-Z][A-Za-z0-9]*$/.test(name))
+    throw new Error(`not a type name: ${name}`);
   return name;
 }
 
 const literal = (value: unknown): string => {
-  if (typeof value === 'string') return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value === 'string')
+    return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return String(value);
   throw new Error(`unsupported literal ${JSON.stringify(value)}`);
 };
 
 /** A property key: bare when it is an identifier, quoted otherwise. */
-const key = (name: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : literal(name));
+const key = (name: string) =>
+  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : literal(name);
 
 /** A doc comment for `description`, or nothing. */
 function docComment(description: unknown, indent = ''): string {
@@ -100,7 +105,9 @@ function docComment(description: unknown, indent = ''): string {
 function assertKnownKeywords(schema: Schema, at: string): void {
   for (const keyword of Object.keys(schema)) {
     if (!TYPE_KEYWORDS.has(keyword) && !NON_TYPE_KEYWORDS.has(keyword)) {
-      throw new Error(`${at}: the generator does not know the keyword ${keyword}`);
+      throw new Error(
+        `${at}: the generator does not know the keyword ${keyword}`
+      );
     }
   }
   const rules = schema['allOf'];
@@ -111,7 +118,9 @@ function assertKnownKeywords(schema: Schema, at: string): void {
   for (const [index, rule] of (rules as Schema[]).entries()) {
     for (const keyword of Object.keys(rule)) {
       if (!RULE_KEYWORDS.has(keyword)) {
-        throw new Error(`${at}.allOf[${index}]: a rule may hold only if/then/else, not ${keyword}`);
+        throw new Error(
+          `${at}.allOf[${index}]: a rule may hold only if/then/else, not ${keyword}`
+        );
       }
     }
   }
@@ -122,7 +131,9 @@ const isNever = (schema: Schema) =>
   typeof schema['not'] === 'object' &&
   schema['not'] !== null &&
   Object.keys(schema['not'] as object).length === 0 &&
-  Object.keys(schema).every((keyword) => keyword === 'not' || keyword === 'description');
+  Object.keys(schema).every(
+    (keyword) => keyword === 'not' || keyword === 'description'
+  );
 
 /** A union of `members`; a member that is itself a union is parenthesised. */
 const union = (members: string[]) => {
@@ -130,7 +141,9 @@ const union = (members: string[]) => {
   const [only] = unique;
   if (only !== undefined && unique.length === 1) return only;
   return unique
-    .map((member) => (member.includes('|') && !member.startsWith('{') ? `(${member})` : member))
+    .map((member) =>
+      member.includes('|') && !member.startsWith('{') ? `(${member})` : member
+    )
     .join(' | ');
 };
 
@@ -140,7 +153,8 @@ export function typeOf(schema: Schema, at: string): string {
   if (isNever(schema)) return 'never';
   if (typeof schema['$ref'] === 'string') return typeName(schema['$ref']);
   if ('const' in schema) return literal(schema['const']);
-  if (Array.isArray(schema['enum'])) return schema['enum'].map(literal).join(' | ');
+  if (Array.isArray(schema['enum']))
+    return schema['enum'].map(literal).join(' | ');
   if (Array.isArray(schema['x-extensible-enum'])) {
     return `${schema['x-extensible-enum'].map(literal).join(' | ')} | (string & {})`;
   }
@@ -169,7 +183,9 @@ export function typeOf(schema: Schema, at: string): string {
     case 'object':
       return objectType(schema, at, '');
     default:
-      throw new Error(`${at}: the generator cannot type ${JSON.stringify(schema)}`);
+      throw new Error(
+        `${at}: the generator cannot type ${JSON.stringify(schema)}`
+      );
   }
 }
 
@@ -187,7 +203,9 @@ function objectType(schema: Schema, at: string, indent: string): string {
     );
   }
   if (typeof additional === 'object' && additional !== null) {
-    lines.push(`${indent}  [key: string]: ${typeOf(additional as Schema, `${at}[key]`)};`);
+    lines.push(
+      `${indent}  [key: string]: ${typeOf(additional as Schema, `${at}[key]`)};`
+    );
   }
   if (lines.length === 0) return 'Record<string, never>';
   return `{\n${lines.join('\n')}\n${indent}}`;
@@ -227,10 +245,18 @@ interface OperationEntry {
 
 function operationsOf(document: Schema): OperationEntry[] {
   const entries: OperationEntry[] = [];
-  const paths = document['paths'] as Record<string, Record<string, OperationObject>>;
+  const paths = document['paths'] as Record<
+    string,
+    Record<string, OperationObject>
+  >;
   for (const [path, item] of Object.entries(paths)) {
     for (const [method, operation] of Object.entries(item)) {
-      entries.push({ id: operation.operationId, method: method.toUpperCase(), path, operation });
+      entries.push({
+        id: operation.operationId,
+        method: method.toUpperCase(),
+        path,
+        operation,
+      });
     }
   }
   return entries;
@@ -239,25 +265,40 @@ function operationsOf(document: Schema): OperationEntry[] {
 /** `interactions.personal.get` → `interactionsPersonalGet`. */
 export function methodName(operationId: string): string {
   const [first, ...rest] = operationId.split('.');
-  return first + rest.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+  return (
+    first +
+    rest.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('')
+  );
 }
 
-function operationType({ id, method, path, operation }: OperationEntry): string {
-  const pathParams = (operation.parameters ?? []).filter((parameter) => parameter.in === 'path');
+function operationType({
+  id,
+  method,
+  path,
+  operation,
+}: OperationEntry): string {
+  const pathParams = (operation.parameters ?? []).filter(
+    (parameter) => parameter.in === 'path'
+  );
   const params =
     pathParams.length === 0
       ? 'Record<string, never>'
       : `{ ${pathParams.map((parameter) => `${key(parameter.name)}: ${typeOf(parameter.schema, `${id}.${parameter.name}`)}`).join('; ')} }`;
   const json = operation.requestBody?.content['application/json'];
-  const body = json === undefined ? 'never' : typeOf(json.schema, `${id}.requestBody`);
-  const responses = Object.entries(operation.responses).map(([status, response]) => {
-    const media = Object.values(response.content ?? {});
-    const data =
-      media.length === 0
-        ? 'undefined'
-        : union(media.map((entry) => typeOf(entry.schema, `${id}.${status}`)));
-    return `${status}: ${data};`;
-  });
+  const body =
+    json === undefined ? 'never' : typeOf(json.schema, `${id}.requestBody`);
+  const responses = Object.entries(operation.responses).map(
+    ([status, response]) => {
+      const media = Object.values(response.content ?? {});
+      const data =
+        media.length === 0
+          ? 'undefined'
+          : union(
+              media.map((entry) => typeOf(entry.schema, `${id}.${status}`))
+            );
+      return `${status}: ${data};`;
+    }
+  );
   return [
     `  ${literal(id)}: {`,
     `    method: ${literal(method)};`,
@@ -279,10 +320,13 @@ function pathPatterns(
     .filter((parameter) => parameter.in === 'path')
     .map((parameter) => {
       const ref = parameter.schema['$ref'];
-      const schema = typeof ref === 'string' ? components[typeName(ref)] : parameter.schema;
+      const schema =
+        typeof ref === 'string' ? components[typeName(ref)] : parameter.schema;
       const pattern = schema?.['pattern'];
       if (typeof pattern !== 'string') {
-        throw new Error(`${id}: the path parameter ${parameter.name} has no pattern`);
+        throw new Error(
+          `${id}: the path parameter ${parameter.name} has no pattern`
+        );
       }
       return `${key(parameter.name)}: ${literal(pattern)}`;
     });
@@ -316,7 +360,9 @@ function clientMethod({ id, operation }: OperationEntry): string {
 /** The generated module, before Oxfmt. */
 export function renderClient(document: Schema, source: string): string {
   const info = document['info'] as { title: string; version: string };
-  const components = (document['components'] as { schemas: Record<string, Schema> }).schemas;
+  const components = (
+    document['components'] as { schemas: Record<string, Schema> }
+  ).schemas;
   const operations = operationsOf(document);
   return `${[
     `/**

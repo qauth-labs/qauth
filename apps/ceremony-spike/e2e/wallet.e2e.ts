@@ -11,10 +11,16 @@ test('the poller loads as a file from the origin and finishes the sign-in', asyn
 }, testInfo) => {
   const violations = violationsOf(page, 'static');
   await violations.start();
-  const poller = page.waitForResponse((r) => /\/ui\/assets\/wallet-poll-[\w-]+\.js$/.test(r.url()));
+  const poller = page.waitForResponse((r) =>
+    /\/ui\/assets\/wallet-poll-[\w-]+\.js$/.test(r.url())
+  );
   await page.goto(`${ORIGINS.static}/authorize?start=wallet`);
-  await expect(page.getByRole('heading', { name: 'Present a credential' })).toBeVisible();
-  await expect(page.getByRole('img', { name: 'QR code for your wallet' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Present a credential' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'QR code for your wallet' })
+  ).toBeVisible();
   const script = await poller;
   expect(script.status()).toBe(200);
   expect(new URL(script.url()).origin).toBe(ORIGINS.static);
@@ -24,7 +30,9 @@ test('the poller loads as a file from the origin and finishes the sign-in', asyn
   await page.waitForResponse((r) => r.url().endsWith('/wallet-status'));
   const id = new URL(page.url()).pathname.split('/').pop() ?? '';
   await page.request.post(`${ORIGINS.static}/stub/wallet/${id}/complete`);
-  await expect(page).toHaveURL(new RegExp(`^${CLIENT_ORIGIN}/callback\\?code=`));
+  await expect(page).toHaveURL(
+    new RegExp(`^${CLIENT_ORIGIN}/callback\\?code=`)
+  );
   const seen = await violations.read();
   await record(testInfo, 'violations', seen);
   expect(seen).toEqual([]);
@@ -36,7 +44,9 @@ test.describe('JavaScript off', () => {
   test('the page offers the link to check by hand', async ({ page }) => {
     await page.goto(`${ORIGINS.static}/authorize?start=wallet`);
     await expect(
-      page.getByRole('link', { name: 'Check whether your wallet has responded' })
+      page.getByRole('link', {
+        name: 'Check whether your wallet has responded',
+      })
     ).toBeVisible();
   });
 });

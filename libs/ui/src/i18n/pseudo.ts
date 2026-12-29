@@ -10,25 +10,45 @@ import {
 
 /** Each ASCII letter's accented twin: still readable, plainly not the catalog's English. */
 const ACCENTED: Readonly<Record<string, string>> = Object.fromEntries(
-  Array.from('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ').map((letter, index) => [
-    letter,
-    Array.from('áƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ')[index] as string,
-  ])
+  Array.from('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ').map(
+    (letter, index) => [
+      letter,
+      Array.from('áƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÅƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ')[
+        index
+      ] as string,
+    ]
+  )
 );
 
 /** The words that make a message longer, as a translation into a longer language would. */
-const PADDING = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const PADDING = [
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+];
 
 /** How much longer a pseudo-localized message is than its English. */
 const GROWTH = 0.3;
 
-const accent = (text: string) => text.replace(/[A-Za-z]/g, (letter) => ACCENTED[letter] ?? letter);
+const accent = (text: string) =>
+  text.replace(/[A-Za-z]/g, (letter) => ACCENTED[letter] ?? letter);
 
 /** The message with each literal accented: arguments, plural and select keys, tags kept. */
-function accented(elements: readonly MessageFormatElement[]): MessageFormatElement[] {
+function accented(
+  elements: readonly MessageFormatElement[]
+): MessageFormatElement[] {
   return elements.map((element) => {
-    if (isLiteralElement(element)) return { ...element, value: accent(element.value) };
-    if (isTagElement(element)) return { ...element, children: accented(element.children) };
+    if (isLiteralElement(element))
+      return { ...element, value: accent(element.value) };
+    if (isTagElement(element))
+      return { ...element, children: accented(element.children) };
     if (isPluralElement(element) || isSelectElement(element)) {
       return {
         ...element,
@@ -52,7 +72,12 @@ function textLength(elements: readonly MessageFormatElement[]): number {
     if (isPluralElement(element) || isSelectElement(element)) {
       return (
         sum +
-        Math.max(0, ...Object.values(element.options).map((option) => textLength(option.value)))
+        Math.max(
+          0,
+          ...Object.values(element.options).map((option) =>
+            textLength(option.value)
+          )
+        )
       );
     }
     return sum;

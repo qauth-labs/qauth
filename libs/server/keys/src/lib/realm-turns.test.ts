@@ -37,14 +37,23 @@ describe('the turns of the realms', () => {
   });
 
   it('refuses a call past the queue and one that waits too long, and frees a place once', async () => {
-    const turns = createRealmTurns({ total: 1, perRealm: 1, queuePerRealm: 1, maxWaitMs: 20 });
+    const turns = createRealmTurns({
+      total: 1,
+      perRealm: 1,
+      queuePerRealm: 1,
+      maxWaitMs: 20,
+    });
     const leave = await turns.enter('a');
     const waiting = turns.enter('a');
-    await expect(turns.enter('a')).rejects.toBeInstanceOf(RealmTurnRefusedError);
+    await expect(turns.enter('a')).rejects.toBeInstanceOf(
+      RealmTurnRefusedError
+    );
     await expect(waiting).rejects.toBeInstanceOf(RealmTurnRefusedError);
     leave();
     leave();
     await turns.enter('a');
-    await expect(turns.enter('b')).rejects.toBeInstanceOf(RealmTurnRefusedError);
+    await expect(turns.enter('b')).rejects.toBeInstanceOf(
+      RealmTurnRefusedError
+    );
   });
 });

@@ -1,5 +1,8 @@
 import { Argon2QueueFullError } from '@qauth-labs/fastify-plugin-password';
-import { InvalidClientError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { isCimdClientId } from './cimd';
@@ -72,9 +75,14 @@ export async function authenticateClient(
   fastify: FastifyInstance,
   realmId: string,
   creds: ExtractedClientCredentials,
-  options: { beforeSecretCheck?: (client: OAuthClientLike) => Promise<void> } = {}
+  options: {
+    beforeSecretCheck?: (client: OAuthClientLike) => Promise<void>;
+  } = {}
 ): Promise<OAuthClientLike> {
-  const client = await fastify.repositories.oauthClients.findByClientId(realmId, creds.clientId);
+  const client = await fastify.repositories.oauthClients.findByClientId(
+    realmId,
+    creds.clientId
+  );
   // A disabled or operator-suspended client authenticates nothing.
   if (!client || !isClientUsable(client)) {
     throw new InvalidClientError();
@@ -86,10 +94,21 @@ export async function authenticateClient(
   // The client's secrets, one or two (#606), newest first: the one a client
   // that rotates moved to is checked first, and the check stops at the
   // first that matches.
-  const secrets = await fastify.repositories.oauthClientSecrets.listByClient(realmId, client.id);
+  const secrets = await fastify.repositories.oauthClientSecrets.listByClient(
+    realmId,
+    client.id
+  );
   let matched: { readonly id: string } | undefined;
   for (const secret of secrets) {
-    if (await verifyClientSecret(fastify, realmId, client, secret.secretHash, creds.clientSecret)) {
+    if (
+      await verifyClientSecret(
+        fastify,
+        realmId,
+        client,
+        secret.secretHash,
+        creds.clientSecret
+      )
+    ) {
       matched = secret;
       break;
     }
@@ -122,13 +141,16 @@ async function verifyClientSecret(
     if (!(error instanceof Argon2QueueFullError)) throw error;
     fastify.metrics.clientSecretChecksShed.inc();
     // The error handler logs `details` on the request's line, with its id.
-    throw new TemporarilyUnavailableError(SHED_CLIENT_SECRET_RETRY_AFTER_SECONDS, {
-      reason: 'argon2_queue_full',
-      realmId,
-      clientId: client.clientId,
-      queued: error.queued,
-      queueLimit: error.queueLimit,
-    });
+    throw new TemporarilyUnavailableError(
+      SHED_CLIENT_SECRET_RETRY_AFTER_SECONDS,
+      {
+        reason: 'argon2_queue_full',
+        realmId,
+        clientId: client.clientId,
+        queued: error.queued,
+        queueLimit: error.queueLimit,
+      }
+    );
   }
 }
 
@@ -138,11 +160,20 @@ async function verifyClientSecret(
  * writes it at most once a minute per secret. Best-effort: a failed write
  * must not refuse an authentication that succeeded.
  */
-async function recordClientSecretUse(fastify: FastifyInstance, secretId: string): Promise<void> {
+async function recordClientSecretUse(
+  fastify: FastifyInstance,
+  secretId: string
+): Promise<void> {
   try {
-    await fastify.repositories.oauthClientSecrets.touchLastUsed(secretId, Date.now());
+    await fastify.repositories.oauthClientSecrets.touchLastUsed(
+      secretId,
+      Date.now()
+    );
   } catch (err) {
-    fastify.log.warn({ err, secretId }, 'Failed to touch oauth_client_secrets.last_used_at');
+    fastify.log.warn(
+      { err, secretId },
+      'Failed to touch oauth_client_secrets.last_used_at'
+    );
   }
 }
 
@@ -172,7 +203,11 @@ export async function authenticateClientPublicOrConfidential(
   // authentication path — mixing auth modes must remain rejected.
   const hasBasic = /^Basic\s/i.test(request.headers.authorization ?? '');
   if (hasBasic || bodyClientSecret) {
-    const creds = extractClientCredentials(request, bodyClientId, bodyClientSecret);
+    const creds = extractClientCredentials(
+      request,
+      bodyClientId,
+      bodyClientSecret
+    );
     return authenticateClient(fastify, realm.id, creds);
   }
 
@@ -189,7 +224,8 @@ export async function authenticateClientPublicOrConfidential(
   if (options.storedClientsOnly) {
     // A stored client only: no CIMD document is fetched or materialised.
     const stored = await findStoredClient(fastify, realm, bodyClientId);
-    if (!stored || stored.tokenEndpointAuthMethod !== 'none') throw new InvalidClientError();
+    if (!stored || stored.tokenEndpointAuthMethod !== 'none')
+      throw new InvalidClientError();
     return stored;
   }
   const { client, failure } = await resolveClient(fastify, realm, bodyClientId);
@@ -249,7 +285,10 @@ export interface ClientAuthenticationOptions {
    * all three (ADR-017 Decisions 2 and 7, #646). A secret, or a public
    * client's bare `client_id`, is not affected.
    */
-  assertion?: Pick<ClientAssertionOptions, 'maxLifetimeSeconds' | 'requireIat' | 'onAccepted'>;
+  assertion?: Pick<
+    ClientAssertionOptions,
+    'maxLifetimeSeconds' | 'requireIat' | 'onAccepted'
+  >;
 }
 
 /**
@@ -299,7 +338,11 @@ export async function authenticateClientRequest(
   }
 
   if (method === 'secret') {
-    const creds = extractClientCredentials(request, params.client_id, params.client_secret);
+    const creds = extractClientCredentials(
+      request,
+      params.client_id,
+      params.client_secret
+    );
     return authenticateClient(fastify, realm.id, creds, {
       beforeSecretCheck: options.beforeCredentialCheck,
     });

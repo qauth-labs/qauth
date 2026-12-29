@@ -40,9 +40,12 @@ export const COOKIE_DERIVED_KEY_LABELS = Object.freeze([
 export type CookieDerivedKeyLabel = (typeof COOKIE_DERIVED_KEY_LABELS)[number];
 
 /** Whether `value` is a label of {@link COOKIE_DERIVED_KEY_LABELS}. */
-export function isCookieDerivedKeyLabel(value: unknown): value is CookieDerivedKeyLabel {
+export function isCookieDerivedKeyLabel(
+  value: unknown
+): value is CookieDerivedKeyLabel {
   return (
-    typeof value === 'string' && (COOKIE_DERIVED_KEY_LABELS as readonly string[]).includes(value)
+    typeof value === 'string' &&
+    (COOKIE_DERIVED_KEY_LABELS as readonly string[]).includes(value)
   );
 }
 
@@ -54,7 +57,9 @@ export const COOKIE_DERIVED_KEY_BYTES = 32;
  * label as `info`. A fresh buffer, which belongs to the caller.
  */
 export function deriveCookieKey(secret: Uint8Array, label: string): Buffer {
-  return Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), label, COOKIE_DERIVED_KEY_BYTES));
+  return Buffer.from(
+    hkdfSync('sha256', secret, Buffer.alloc(0), label, COOKIE_DERIVED_KEY_BYTES)
+  );
 }
 
 /** The format of a cookie's MAC input, first in it, so another use of the key cannot collide. */
@@ -79,9 +84,13 @@ export interface CookieMacFields {
  * are tokens, and a payload comes from a cookie value.
  */
 export function cookieMacInput(fields: CookieMacFields): string {
-  return [COOKIE_MAC_LABEL, fields.cookieName, fields.realmId, fields.kid, fields.payload].join(
-    '\u0000'
-  );
+  return [
+    COOKIE_MAC_LABEL,
+    fields.cookieName,
+    fields.realmId,
+    fields.kid,
+    fields.payload,
+  ].join('\u0000');
 }
 
 /** A `kid` a signed cookie carries: base64url, as every generated and imported cookie key's. */

@@ -53,7 +53,8 @@ const RELEASE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
  * such as `realms.read` or `realms.policies.security`. The same shape as an
  * operation id (`api-conventions/openapi-conventions.ts`).
  */
-export const PERMISSION_ID_PATTERN = /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/;
+export const PERMISSION_ID_PATTERN =
+  /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/;
 
 /** A resource: one or more lower camelCase segments, such as `realms` or `realms.policies`. */
 const RESOURCE_PATTERN = /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*$/;
@@ -114,7 +115,10 @@ function assertPermission(permission: AdminPermission): void {
   // declared as `write` would read as a security permission on the page and in
   // the role editor while `qauth:admin:write` reached it.
   const action = id.slice(id.lastIndexOf('.') + 1);
-  if ((PERMISSION_CLASSES as readonly string[]).includes(action) && action !== permission.class) {
+  if (
+    (PERMISSION_CLASSES as readonly string[]).includes(action) &&
+    action !== permission.class
+  ) {
     throw new PermissionDefinitionError(
       `${where}: an id that ends in .${action} must have the class ${action}`
     );
@@ -125,7 +129,9 @@ function assertPermission(permission: AdminPermission): void {
     description.trim() !== description ||
     /[\r\n]/.test(description)
   ) {
-    throw new PermissionDefinitionError(`${where}: the description is one line of text`);
+    throw new PermissionDefinitionError(
+      `${where}: the description is one line of text`
+    );
   }
   if (retiredIn !== undefined && !RELEASE_TAG.test(retiredIn)) {
     throw new PermissionDefinitionError(
@@ -136,7 +142,9 @@ function assertPermission(permission: AdminPermission): void {
     permission.operatorRealmOnly !== undefined &&
     typeof permission.operatorRealmOnly !== 'boolean'
   ) {
-    throw new PermissionDefinitionError(`${where}: operatorRealmOnly is true or false`);
+    throw new PermissionDefinitionError(
+      `${where}: operatorRealmOnly is true or false`
+    );
   }
 }
 
@@ -194,11 +202,15 @@ export function createPermissionRegistry(
   }
 
   const all = Object.freeze([...byId.values()]);
-  const active = Object.freeze(all.filter((permission) => permission.retiredIn === undefined));
+  const active = Object.freeze(
+    all.filter((permission) => permission.retiredIn === undefined)
+  );
   const byClass = new Map<PermissionClass, readonly AdminPermission[]>(
     PERMISSION_CLASSES.map((permissionClass) => [
       permissionClass,
-      Object.freeze(active.filter((permission) => permission.class === permissionClass)),
+      Object.freeze(
+        active.filter((permission) => permission.class === permissionClass)
+      ),
     ])
   );
 
@@ -210,8 +222,10 @@ export function createPermissionRegistry(
       const permission = byId.get(id);
       return permission !== undefined && permission.retiredIn === undefined;
     },
-    ofClass: (permissionClass: PermissionClass) => byClass.get(permissionClass) ?? [],
-    isOperatorRealmOnly: (id: string) => byId.get(id)?.operatorRealmOnly === true,
+    ofClass: (permissionClass: PermissionClass) =>
+      byClass.get(permissionClass) ?? [],
+    isOperatorRealmOnly: (id: string) =>
+      byId.get(id)?.operatorRealmOnly === true,
   });
 }
 
@@ -229,7 +243,9 @@ export function withinCallerRealm(
   registry: Pick<PermissionRegistry, 'isOperatorRealmOnly'>
 ): ReadonlySet<string> {
   if (operator) return permissions;
-  return new Set([...permissions].filter((id) => !registry.isOperatorRealmOnly(id)));
+  return new Set(
+    [...permissions].filter((id) => !registry.isOperatorRealmOnly(id))
+  );
 }
 
 /**
@@ -251,7 +267,8 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     id: 'realms.read',
     class: 'read',
     resource: 'realms',
-    description: "Read a realm's representation, with its settings and policies.",
+    description:
+      "Read a realm's representation, with its settings and policies.",
   }),
   definePermission({
     id: 'realms.write',
@@ -273,7 +290,8 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     id: 'realms.export',
     class: 'read',
     resource: 'realms',
-    description: "Export a realm's configuration as a realm file, which holds no secret value.",
+    description:
+      "Export a realm's configuration as a realm file, which holds no secret value.",
   }),
   definePermission({
     id: 'realms.import.plan',
@@ -399,7 +417,8 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     id: 'adminRoles.read',
     class: 'read',
     resource: 'adminRoles',
-    description: "List a realm's custom admin roles and the permissions each lists (#1320).",
+    description:
+      "List a realm's custom admin roles and the permissions each lists (#1320).",
   }),
   definePermission({
     id: 'adminRoles.security',
@@ -507,7 +526,8 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     id: 'upstreamProviders.mappers.read',
     class: 'read',
     resource: 'upstreamProviders.mappers',
-    description: "List and read the claim mappers of a realm's upstream providers (#713).",
+    description:
+      "List and read the claim mappers of a realm's upstream providers (#713).",
   }),
   definePermission({
     id: 'upstreamProviders.mappers.security',
@@ -584,15 +604,18 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     id: 'approvals.read',
     class: 'read',
     resource: 'approvals',
-    description: 'Read the approval requests of security operations and where each one stands.',
+    description:
+      'Read the approval requests of security operations and where each one stands.',
   }),
   definePermission({
     id: 'approvals.approve',
     class: 'security',
     resource: 'approvals',
-    description: "Approve another admin's security operation, with a fresh passkey.",
+    description:
+      "Approve another admin's security operation, with a fresh passkey.",
   }),
 ]);
 
 /** The catalog the auth server authorizes against. */
-export const PERMISSION_REGISTRY: PermissionRegistry = createPermissionRegistry(ADMIN_PERMISSIONS);
+export const PERMISSION_REGISTRY: PermissionRegistry =
+  createPermissionRegistry(ADMIN_PERMISSIONS);

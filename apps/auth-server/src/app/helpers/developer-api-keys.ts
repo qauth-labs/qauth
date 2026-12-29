@@ -1,7 +1,11 @@
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { assertNoAdminAudience, assertStaticApiKeysAllowed, generateApiKey } from './api-key';
+import {
+  assertNoAdminAudience,
+  assertStaticApiKeysAllowed,
+  generateApiKey,
+} from './api-key';
 import { resolveOwnedClient } from './developer-clients';
 import { emitUserEvent } from './user-events';
 
@@ -51,7 +55,12 @@ export async function mintDeveloperApiKey(
   clientId: string,
   name: string
 ): Promise<{ apiKey: ApiKeyRow; key: string }> {
-  const client = await resolveOwnedClient(fastify, request, developerId, clientId);
+  const client = await resolveOwnedClient(
+    fastify,
+    request,
+    developerId,
+    clientId
+  );
 
   // ENVIRONMENT GATE (ADR-008 §6): resolve the client's effective policy and
   // refuse minting (403) unless static API keys are allowed.
@@ -60,7 +69,10 @@ export async function mintDeveloperApiKey(
   // No static admin key (#522), whatever the environment allows.
   assertNoAdminAudience(client);
 
-  const working = await fastify.repositories.apiKeys.countActiveByClient(client.realmId, client.id);
+  const working = await fastify.repositories.apiKeys.countActiveByClient(
+    client.realmId,
+    client.id
+  );
   if (working >= MAX_ACTIVE_API_KEYS_PER_CLIENT) {
     throw new ForbiddenError(
       `API key limit reached: a client may hold at most ${MAX_ACTIVE_API_KEYS_PER_CLIENT} keys that work; revoke one first`
@@ -96,7 +108,10 @@ export async function mintDeveloperApiKey(
       }
     );
   } catch (err) {
-    fastify.log.warn({ err, apiKeyId: created.id }, 'Failed to record the api_key.created event');
+    fastify.log.warn(
+      { err, apiKeyId: created.id },
+      'Failed to record the api_key.created event'
+    );
   }
 
   return { apiKey: created, key: generated.key };
@@ -114,14 +129,25 @@ export async function revokeDeveloperApiKey(
   clientId: string,
   keyId: string
 ): Promise<ApiKeyRow> {
-  const client = await resolveOwnedClient(fastify, request, developerId, clientId);
+  const client = await resolveOwnedClient(
+    fastify,
+    request,
+    developerId,
+    clientId
+  );
 
-  const existing = await fastify.repositories.apiKeys.findById(client.realmId, keyId);
+  const existing = await fastify.repositories.apiKeys.findById(
+    client.realmId,
+    keyId
+  );
   if (!existing || existing.clientId !== client.id) {
     throw new NotFoundError('ApiKey', keyId);
   }
 
-  const revoked = await fastify.repositories.apiKeys.revoke(client.realmId, keyId);
+  const revoked = await fastify.repositories.apiKeys.revoke(
+    client.realmId,
+    keyId
+  );
   if (!revoked) {
     // Concurrent hard-delete or vanished row — treat as not found.
     throw new NotFoundError('ApiKey', keyId);
@@ -141,7 +167,10 @@ export async function revokeDeveloperApiKey(
       }
     );
   } catch (err) {
-    fastify.log.warn({ err, apiKeyId: revoked.id }, 'Failed to record the api_key.revoked event');
+    fastify.log.warn(
+      { err, apiKeyId: revoked.id },
+      'Failed to record the api_key.revoked event'
+    );
   }
 
   return revoked;

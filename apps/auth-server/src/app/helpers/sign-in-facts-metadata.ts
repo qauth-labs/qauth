@@ -24,7 +24,8 @@ import {
  */
 
 /** The generated file, from the repository root. */
-export const SIGN_IN_FACTS_METADATA_PATH = 'libs/shared/admin-settings/src/lib/sign-in-facts.json';
+export const SIGN_IN_FACTS_METADATA_PATH =
+  'libs/shared/admin-settings/src/lib/sign-in-facts.json';
 
 /** The file's content: the shape `SignInFactsFile` of `@qauth-labs/shared-admin-settings` declares. */
 export function signInFactsMetadata() {

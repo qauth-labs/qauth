@@ -73,7 +73,9 @@ export function SecretReveal({
       ) : secret ? (
         <Alert variant="warning">
           <p>
-            {rich('ui.secret-reveal.warning', { strong: (chunks) => <strong>{chunks}</strong> })}
+            {rich('ui.secret-reveal.warning', {
+              strong: (chunks) => <strong>{chunks}</strong>,
+            })}
           </p>
         </Alert>
       ) : (
@@ -81,7 +83,9 @@ export function SecretReveal({
       )}
 
       <CopyField label={t('ui.secret-reveal.client-id')} value={clientId} />
-      {secret ? <CopyField label={t('ui.secret-reveal.client-secret')} value={secret} /> : null}
+      {secret ? (
+        <CopyField label={t('ui.secret-reveal.client-secret')} value={secret} />
+      ) : null}
     </Dialog>
   );
 }

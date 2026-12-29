@@ -95,7 +95,10 @@ export interface SignerKeyStore {
     filter: { readonly purpose: string; readonly scopeId: string | null }
   ): Promise<readonly SignerKeyRecord[]>;
   /** One key with its sealed material, or `undefined`. */
-  getWrappedKey(realmId: string, kid: string): Promise<WrappedSignerKey | undefined>;
+  getWrappedKey(
+    realmId: string,
+    kid: string
+  ): Promise<WrappedSignerKey | undefined>;
   /** Every published key of the realm, whatever its status or window. */
   listPublicKeys(realmId: string): Promise<readonly PublicKeyRecord[]>;
   /**

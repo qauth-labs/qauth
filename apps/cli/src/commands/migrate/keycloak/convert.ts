@@ -7,7 +7,12 @@ import {
 import { DEFAULT_DISPLAY_NAME_FIELD } from '@qauth-labs/shared-user-profile';
 
 import { CliError } from '../../../errors';
-import { BUILT_IN_CLIENTS, clientSecrets, convertClient, type ConvertedClient } from './clients';
+import {
+  BUILT_IN_CLIENTS,
+  clientSecrets,
+  convertClient,
+  type ConvertedClient,
+} from './clients';
 import type { KeycloakRealm } from './export-model';
 import { convertIdentityProviders } from './identity-providers';
 import { convertMappers } from './mappers';
@@ -52,7 +57,8 @@ const attributeRuleOf =
     Object.hasOwn(raw, name)
       ? () => ({
           status: 'dropped',
-          detail: 'Keycloak writes this setting twice: see the realm’s own member of this name.',
+          detail:
+            'Keycloak writes this setting twice: see the realm’s own member of this name.',
         })
       : realmAttributeRule(name);
 
@@ -83,7 +89,10 @@ function realmFileOf(document: unknown): RealmFile {
 function secretsOf(realm: KeycloakRealm): string[] {
   const clients = realm.clients ?? [];
   const ids = new Set(clients.map((client) => client.clientId));
-  const all = clearSecrets([...realmSecrets(realm), ...clients.flatMap(clientSecrets)]);
+  const all = clearSecrets([
+    ...realmSecrets(realm),
+    ...clients.flatMap(clientSecrets),
+  ]);
   return [...new Set(all)].filter((secret) => !ids.has(secret));
 }
 
@@ -99,7 +108,9 @@ function convertClients(
     keptSubs,
     secrets,
   };
-  const rawClients = Array.isArray(raw['clients']) ? (raw['clients'] as unknown[]) : [];
+  const rawClients = Array.isArray(raw['clients'])
+    ? (raw['clients'] as unknown[])
+    : [];
   const converted = new Map<string, ConvertedClient>();
   (realm.clients ?? []).forEach((client, index) => {
     if (converted.has(client.clientId)) {
@@ -110,7 +121,12 @@ function convertClients(
     const rawClient = rawClients[index];
     converted.set(
       client.clientId,
-      convertClient(client, isRecord(rawClient) ? rawClient : client, index, context)
+      convertClient(
+        client,
+        isRecord(rawClient) ? rawClient : client,
+        index,
+        context
+      )
     );
   });
   return converted;
@@ -150,7 +166,9 @@ export async function convertKeycloakRealm(
   );
   const clients = [...converted.values()];
   const idsOf = (is: (client: ConvertedClient) => boolean): string[] =>
-    [...converted].filter(([, client]) => is(client)).map(([clientId]) => clientId);
+    [...converted]
+      .filter(([, client]) => is(client))
+      .map(([clientId]) => clientId);
   const { roles, groups, assignmentsOf } = convertRolesAndGroups(
     realm,
     ledger,
@@ -169,12 +187,24 @@ export async function convertKeycloakRealm(
 
   // A scope is open to the clients in the file, and a mapper reads both.
   const scopes = convertScopes(realm, clients, ledger, secrets);
-  const mappers = convertMappers(realm, clients, scopes.outcomes, groups ?? [], ledger, {
-    ofPeople: count.attributes,
-    secrets,
-  });
+  const mappers = convertMappers(
+    realm,
+    clients,
+    scopes.outcomes,
+    groups ?? [],
+    ledger,
+    {
+      ofPeople: count.attributes,
+      secrets,
+    }
+  );
   // Their mappers write profile fields, beside the ones the token mappers read.
-  const identityProviders = convertIdentityProviders(realm, mappers.fields, ledger, secrets);
+  const identityProviders = convertIdentityProviders(
+    realm,
+    mappers.fields,
+    ledger,
+    secrets
+  );
   const users = await convertUsers(source, count, ledger, secrets, options, {
     assignmentsOf,
     hasGroups: groups !== undefined,
@@ -194,7 +224,9 @@ export async function convertKeycloakRealm(
       ...policies,
       // A converted realm is a new one: it asks people for their display name
       // (#1094), beside the fields its mappers read.
-      userProfile: { fields: [DEFAULT_DISPLAY_NAME_FIELD, ...mappers.fields.all] },
+      userProfile: {
+        fields: [DEFAULT_DISPLAY_NAME_FIELD, ...mappers.fields.all],
+      },
     },
     ...(scopes.entries.length === 0 ? {} : { scopes: scopes.entries }),
     clients: clients.flatMap(({ entry }) => {
@@ -219,7 +251,9 @@ export async function convertKeycloakRealm(
         export: partial ? 'partial' : 'full',
       },
       ledger.settle(raw, realmRule).map(withholding(secrets)),
-      [...converted].map(([clientId, { report }]) => report(clientLines.of(clientId)))
+      [...converted].map(([clientId, { report }]) =>
+        report(clientLines.of(clientId))
+      )
     ),
     assignmentsOf,
   };

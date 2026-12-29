@@ -108,7 +108,9 @@ export interface LimitsHook {
    * starts"): the first code a registration mails, new address or not.
    * Absent, no start is capped.
    */
-  reserveRegistrationStart?(round: RegistrationStartRound): Promise<LimitVerdict>;
+  reserveRegistrationStart?(
+    round: RegistrationStartRound
+  ): Promise<LimitVerdict>;
 }
 
 /** The answer of the transport's request checks. */
@@ -126,7 +128,9 @@ export type RequestVerdict =
  * the `captcha` step for a transport that serves it, once per credential
  * round; the delay and the hard 429 alone for one that does not.
  */
-export type BotChallengeVerdict = { readonly kind: 'not_due' } | { readonly kind: 'due' };
+export type BotChallengeVerdict =
+  | { readonly kind: 'not_due' }
+  | { readonly kind: 'due' };
 
 /** What settling a reserved attempt found. */
 export interface LadderSettlement {
@@ -140,7 +144,9 @@ export interface LadderSettlement {
 }
 
 /** A settlement that fires nothing. */
-export const NOTHING_DUE: LadderSettlement = Object.freeze({ ceilingReached: false });
+export const NOTHING_DUE: LadderSettlement = Object.freeze({
+  ceilingReached: false,
+});
 
 /** How a success settles: whether it makes the attempt's end-user IP known. */
 export interface LadderSuccessOptions {

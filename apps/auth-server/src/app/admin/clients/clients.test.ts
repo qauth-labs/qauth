@@ -9,10 +9,17 @@ import {
   ClientManagedByDocumentError,
   ClientOfServiceAccountError,
 } from '../../helpers/admin-client-errors';
-import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  classifyRequest,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import type { AdminRateLimitCheck } from '../pipeline';
-import { CLIENT_HEADER_LINES, clientChangeLines, shownValue } from './approval-lines';
+import {
+  CLIENT_HEADER_LINES,
+  clientChangeLines,
+  shownValue,
+} from './approval-lines';
 import {
   applyClientPatch,
   classifyClientPatch,
@@ -55,7 +62,8 @@ import { clientCreateBodySchema, clientPatchBodySchema } from './routes';
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const CLIENT = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e71';
 const DEVELOPER = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e72';
-const SECRET_HASH = '$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0LXNhbHQ$aGFzaC1vZi10aGUtc2VjcmV0';
+const SECRET_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0LXNhbHQ$aGFzaC1vZi10aGUtc2VjcmV0';
 
 /** A stored client, as the repository returns it. */
 function clientRow(overrides: Record<string, unknown> = {}): OAuthClientRecord {
@@ -126,7 +134,8 @@ const patch = (body: Record<string, unknown>) => ({
 
 const context: ClientCheckContext = {
   customSchemes: [],
-  realmAccessLifetime: (environment) => (environment === 'development' ? 3600 : 900),
+  realmAccessLifetime: (environment) =>
+    environment === 'development' ? 3600 : 900,
   realmRefreshLifetime: 2_592_000,
   idTokenSigningAlgorithms: ['EdDSA', 'ES384', 'ML-DSA-65'],
   realmSignIn: {
@@ -168,7 +177,9 @@ const render = (id: string, body: unknown, state?: AdminClient) => {
 
 describe('the client field table (#632)', () => {
   it('holds every member of the representation, in its order, and nothing else', () => {
-    expect(Object.keys(CLIENT_FIELDS)).toEqual(Object.keys(adminClientSchema.shape));
+    expect(Object.keys(CLIENT_FIELDS)).toEqual(
+      Object.keys(adminClientSchema.shape)
+    );
   });
 
   it('lists each field with its class', () => {
@@ -227,12 +238,14 @@ describe('the client field table (#632)', () => {
       } else {
         expect(field.effects, name).toEqual([]);
       }
-      if (field.class === 'security-when') expect(field.securityWhen, name).toBeTypeOf('function');
+      if (field.class === 'security-when')
+        expect(field.securityWhen, name).toBeTypeOf('function');
     }
   });
 
   it('makes every field that is not read-only patchable, and the bodies take exactly those', () => {
-    const shapeOf = (schema: z.ZodType) => Object.keys((schema as z.ZodObject).shape);
+    const shapeOf = (schema: z.ZodType) =>
+      Object.keys((schema as z.ZodObject).shape);
     expect(PATCHABLE_CLIENT_FIELDS).toEqual(
       Object.keys(CLIENT_FIELDS).filter(
         (name) => CLIENT_FIELDS[name as keyof AdminClient].class !== 'read-only'
@@ -244,7 +257,9 @@ describe('the client field table (#632)', () => {
 
   it('has a default for every patchable field but the name, the authentication method and the grant types', () => {
     expect(
-      PATCHABLE_CLIENT_FIELDS.filter((name) => !Object.hasOwn(CLIENT_FIELD_DEFAULTS, name))
+      PATCHABLE_CLIENT_FIELDS.filter(
+        (name) => !Object.hasOwn(CLIENT_FIELD_DEFAULTS, name)
+      )
     ).toEqual(['name', 'grantTypes', 'tokenEndpointAuthMethod']);
   });
 
@@ -263,7 +278,12 @@ describe('the classification of a client update (#632)', () => {
     classifyClientPatch(patch(body), state);
 
   it('makes a general field a write, which needs clients.write and clients.read', () => {
-    expect(classify(client(), { name: 'Monthly reports', description: 'For finance' })).toEqual({
+    expect(
+      classify(client(), {
+        name: 'Monthly reports',
+        description: 'For finance',
+      })
+    ).toEqual({
       class: 'write',
       effects: [],
       permissions: ['clients.read', 'clients.write'],
@@ -271,14 +291,26 @@ describe('the classification of a client update (#632)', () => {
   });
 
   it.each([
-    ['the redirect URIs', { redirectUris: ['https://evil.example/cb'] }, ['token-content']],
-    ['the authentication method', { tokenEndpointAuthMethod: 'none' }, ['token-content']],
+    [
+      'the redirect URIs',
+      { redirectUris: ['https://evil.example/cb'] },
+      ['token-content'],
+    ],
+    [
+      'the authentication method',
+      { tokenEndpointAuthMethod: 'none' },
+      ['token-content'],
+    ],
     [
       'the post-logout redirect URIs',
       { postLogoutRedirectUris: ['https://r.example/'] },
       ['posture-loosening'],
     ],
-    ['the verified domain', { verifiedDomain: 'example.com' }, ['token-content']],
+    [
+      'the verified domain',
+      { verifiedDomain: 'example.com' },
+      ['token-content'],
+    ],
     ['the agent flag', { isAgent: true }, ['token-content']],
   ])('makes a change of %s a security change', (_label, body, effects) => {
     expect(classify(client(), body)).toEqual({
@@ -289,10 +321,13 @@ describe('the classification of a client update (#632)', () => {
   });
 
   it('makes first-party trust a security change, granting it and removing it', () => {
-    const granted = classify(client({ tokenEndpointAuthMethod: 'private_key_jwt' }), {
-      firstPartyProfile: 'web_redirect',
-      firstPartyReason: 'The operator runs it.',
-    });
+    const granted = classify(
+      client({ tokenEndpointAuthMethod: 'private_key_jwt' }),
+      {
+        firstPartyProfile: 'web_redirect',
+        firstPartyReason: 'The operator runs it.',
+      }
+    );
     expect(granted.class).toBe('security');
     expect(classify(firstParty(), { firstPartyProfile: null })).toMatchObject({
       class: 'security',
@@ -302,7 +337,10 @@ describe('the classification of a client update (#632)', () => {
 
   it('needs both scopes for a mixed change', () => {
     expect(
-      classify(client(), { name: 'Reports', redirectUris: ['https://new.example/cb'] })
+      classify(client(), {
+        name: 'Reports',
+        redirectUris: ['https://new.example/cb'],
+      })
     ).toEqual({
       class: 'security',
       effects: ['token-content'],
@@ -311,13 +349,15 @@ describe('the classification of a client update (#632)', () => {
   });
 
   it('makes a stricter environment a write and a laxer one a security change', () => {
-    expect(classify(client({ environment: 'development' }), { environment: 'production' })).toEqual(
-      {
-        class: 'write',
-        effects: [],
-        permissions: ['clients.read', 'clients.write'],
-      }
-    );
+    expect(
+      classify(client({ environment: 'development' }), {
+        environment: 'production',
+      })
+    ).toEqual({
+      class: 'write',
+      effects: [],
+      permissions: ['clients.read', 'clients.write'],
+    });
     expect(classify(client(), { environment: 'development' })).toEqual({
       class: 'security',
       effects: ['posture-loosening'],
@@ -327,42 +367,72 @@ describe('the classification of a client update (#632)', () => {
 
   it('makes switching PKCE or DPoP off a security change, and on a write', () => {
     expect(classify(client(), { requirePkce: false }).class).toBe('security');
-    expect(classify(client({ requirePkce: false }), { requirePkce: true }).class).toBe('write');
     expect(
-      classify(client({ dpopBoundAccessTokens: true }), { dpopBoundAccessTokens: false }).class
+      classify(client({ requirePkce: false }), { requirePkce: true }).class
+    ).toBe('write');
+    expect(
+      classify(client({ dpopBoundAccessTokens: true }), {
+        dpopBoundAccessTokens: false,
+      }).class
     ).toBe('security');
-    expect(classify(client(), { dpopBoundAccessTokens: true }).class).toBe('write');
+    expect(classify(client(), { dpopBoundAccessTokens: true }).class).toBe(
+      'write'
+    );
   });
 
   it('makes a shorter token lifetime a write, and a longer one or the realm’s a security change', () => {
-    const own = client({ accessTokenLifespanSeconds: 600, refreshTokenLifespanSeconds: 86_400 });
-    expect(classify(own, { accessTokenLifespanSeconds: 300 }).class).toBe('write');
-    expect(classify(client(), { accessTokenLifespanSeconds: 300 }).class).toBe('write');
-    expect(classify(own, { accessTokenLifespanSeconds: 900 }).class).toBe('security');
-    expect(classify(own, { refreshTokenLifespanSeconds: null }).class).toBe('security');
+    const own = client({
+      accessTokenLifespanSeconds: 600,
+      refreshTokenLifespanSeconds: 86_400,
+    });
+    expect(classify(own, { accessTokenLifespanSeconds: 300 }).class).toBe(
+      'write'
+    );
+    expect(classify(client(), { accessTokenLifespanSeconds: 300 }).class).toBe(
+      'write'
+    );
+    expect(classify(own, { accessTokenLifespanSeconds: 900 }).class).toBe(
+      'security'
+    );
+    expect(classify(own, { refreshTokenLifespanSeconds: null }).class).toBe(
+      'security'
+    );
   });
 
   it('makes a lower introspection budget a write, and a higher one, a first one or the deployment’s a security change (#750)', () => {
     const own = client({ introspectionRateLimit: 600 });
     expect(classify(own, { introspectionRateLimit: 300 }).class).toBe('write');
-    expect(classify(own, { introspectionRateLimit: 6000 }).class).toBe('security');
-    expect(classify(own, { introspectionRateLimit: null }).class).toBe('security');
+    expect(classify(own, { introspectionRateLimit: 6000 }).class).toBe(
+      'security'
+    );
+    expect(classify(own, { introspectionRateLimit: null }).class).toBe(
+      'security'
+    );
     // The deployment's budget is not known here: a first budget may be a raise.
-    expect(classify(client(), { introspectionRateLimit: 300 }).class).toBe('security');
+    expect(classify(client(), { introspectionRateLimit: 300 }).class).toBe(
+      'security'
+    );
   });
 
   it('makes a stricter sign-in policy of the client’s own a write, and any loosening of it a security change (#1511)', () => {
-    const own = client({ signInPolicy: signIn({ methods: ['passkey'], mfa: 'required' }) });
+    const own = client({
+      signInPolicy: signIn({ methods: ['passkey'], mfa: 'required' }),
+    });
     const loosened = {
       class: 'security',
       effects: ['credential-path'],
       permissions: ['clients.read', 'clients.security'],
     };
-    expect(classify(client(), { signInPolicy: { mfa: 'required' } }).class).toBe('write');
-    expect(classify(own, { signInPolicy: { stepUp: { freshSignInSeconds: 60 } } }).class).toBe(
+    expect(
+      classify(client(), { signInPolicy: { mfa: 'required' } }).class
+    ).toBe('write');
+    expect(
+      classify(own, { signInPolicy: { stepUp: { freshSignInSeconds: 60 } } })
+        .class
+    ).toBe('write');
+    expect(classify(own, { signInPolicy: { mfa: 'required' } }).class).toBe(
       'write'
     );
-    expect(classify(own, { signInPolicy: { mfa: 'required' } }).class).toBe('write');
     for (const signInPolicy of [
       null,
       { mfa: null },
@@ -372,35 +442,49 @@ describe('the classification of a client update (#632)', () => {
       // Stricter in one member and looser in another.
       { mfa: null, stepUp: { freshSignInSeconds: 60 } },
     ]) {
-      expect(classify(own, { signInPolicy }), JSON.stringify(signInPolicy)).toEqual(loosened);
+      expect(
+        classify(own, { signInPolicy }),
+        JSON.stringify(signInPolicy)
+      ).toEqual(loosened);
     }
   });
 
   it('makes a scope a write, unless the patch adds one of the qauth: namespace', () => {
-    expect(classify(client(), { scopes: ['openid', 'reports:read', 'reports:write'] }).class).toBe(
-      'write'
-    );
+    expect(
+      classify(client(), {
+        scopes: ['openid', 'reports:read', 'reports:write'],
+      }).class
+    ).toBe('write');
     expect(classify(client(), { scopes: ['openid'] }).class).toBe('write');
     // The client then obtains admin tokens: who administers changes too.
-    expect(classify(client(), { scopes: ['openid', 'qauth:admin:read'] })).toMatchObject({
+    expect(
+      classify(client(), { scopes: ['openid', 'qauth:admin:read'] })
+    ).toMatchObject({
       class: 'security',
       effects: ['token-content', 'administration'],
     });
   });
 
   it('makes an added grant type a security change, and a removed one a write', () => {
-    expect(classify(client(), { grantTypes: ['authorization_code'] }).class).toBe('write');
+    expect(
+      classify(client(), { grantTypes: ['authorization_code'] }).class
+    ).toBe('write');
     expect(
       classify(client(), {
-        grantTypes: ['authorization_code', 'refresh_token', 'client_credentials'],
+        grantTypes: [
+          'authorization_code',
+          'refresh_token',
+          'client_credentials',
+        ],
       }).class
     ).toBe('security');
   });
 
   it('makes a back-channel logout URI set a security change, and removed a write', () => {
-    expect(classify(client(), { backchannelLogoutUri: 'https://r.example/logout' }).class).toBe(
-      'security'
-    );
+    expect(
+      classify(client(), { backchannelLogoutUri: 'https://r.example/logout' })
+        .class
+    ).toBe('security');
     expect(
       classify(client({ backchannelLogoutUri: 'https://r.example/logout' }), {
         backchannelLogoutUri: null,
@@ -415,29 +499,34 @@ describe('the classification of a client update (#632)', () => {
       permissions: ['clients.read', 'clients.write'],
     });
     expect(
-      classify(client(), { redirectUris: ['https://reports.example.com/callback'] }).class
+      classify(client(), {
+        redirectUris: ['https://reports.example.com/callback'],
+      }).class
     ).toBe('write');
   });
 
   it('makes every change of a client that holds an admin scope a security change', () => {
-    const console = client({ scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'] });
+    const console = client({
+      scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'],
+    });
     expect(classify(console, { name: 'Console' })).toEqual({
       class: 'security',
       effects: ['administration'],
       permissions: ['clients.read', 'clients.security', 'admins.security'],
     });
     // A narrowing too: without the scope no token could add it back.
-    expect(classify(console, { scopes: ['openid', 'qauth:admin:read'] })).toMatchObject({
+    expect(
+      classify(console, { scopes: ['openid', 'qauth:admin:read'] })
+    ).toMatchObject({
       class: 'security',
       effects: ['administration'],
     });
-    expect(classify(console, { accessTokenLifespanSeconds: 1 }).effects).toEqual([
-      'administration',
-    ]);
-    expect(classify(console, { redirectUris: ['https://c.example/cb'] }).effects).toEqual([
-      'token-content',
-      'administration',
-    ]);
+    expect(
+      classify(console, { accessTokenLifespanSeconds: 1 }).effects
+    ).toEqual(['administration']);
+    expect(
+      classify(console, { redirectUris: ['https://c.example/cb'] }).effects
+    ).toEqual(['token-content', 'administration']);
   });
 
   it('suspends a client as a write, unless it holds an admin scope', () => {
@@ -446,7 +535,9 @@ describe('the classification of a client update (#632)', () => {
       effects: [],
       permissions: ['clients.write'],
     });
-    expect(classifyClientDisable(client({ scopes: ['qauth:admin:read'] }))).toEqual({
+    expect(
+      classifyClientDisable(client({ scopes: ['qauth:admin:read'] }))
+    ).toEqual({
       class: 'security',
       effects: ['administration'],
       permissions: ['clients.security'],
@@ -459,7 +550,9 @@ describe('the classification of a client update (#632)', () => {
       effects: [],
       permissions: ['clients.write'],
     });
-    expect(classifyClientSecretDelete(client({ scopes: ['qauth:admin:write'] }))).toEqual({
+    expect(
+      classifyClientSecretDelete(client({ scopes: ['qauth:admin:write'] }))
+    ).toEqual({
       class: 'security',
       effects: ['administration'],
       permissions: ['clients.security'],
@@ -473,7 +566,9 @@ describe('the classification of a client update (#632)', () => {
       redirectUris: [],
       scopes: ['reports:read'],
     });
-    expect(classify(machine, { scopes: ['reports:read', 'reports:write'] })).toMatchObject({
+    expect(
+      classify(machine, { scopes: ['reports:read', 'reports:write'] })
+    ).toMatchObject({
       class: 'security',
       effects: ['token-content'],
     });
@@ -485,14 +580,19 @@ describe('the classification of a client update (#632)', () => {
       scopes: ['reports:read'],
       clientCredentialsScopes: ['reports:read'],
     });
-    expect(classify(listed, { scopes: ['reports:read', 'reports:write'] }).class).toBe('write');
+    expect(
+      classify(listed, { scopes: ['reports:read', 'reports:write'] }).class
+    ).toBe('write');
     expect(classify(machine, { scopes: [] }).class).toBe('write');
   });
 
   it('makes a scope added to a first-party client a security change, and one removed a write', () => {
     for (const trusted of [
       { firstPartyProfile: 'web_redirect', firstPartyPolicy: null },
-      { firstPartyProfile: 'native_backend', firstPartyPolicy: { flows: ['login'] } },
+      {
+        firstPartyProfile: 'native_backend',
+        firstPartyPolicy: { flows: ['login'] },
+      },
     ]) {
       const own = client({
         tokenEndpointAuthMethod: 'private_key_jwt',
@@ -502,7 +602,9 @@ describe('the classification of a client update (#632)', () => {
         dpopBoundAccessTokens: true,
         ...trusted,
       });
-      expect(classify(own, { scopes: ['openid', 'reports:read', 'reports:write'] })).toMatchObject({
+      expect(
+        classify(own, { scopes: ['openid', 'reports:read', 'reports:write'] })
+      ).toMatchObject({
         class: 'security',
         effects: ['token-content'],
       });
@@ -526,7 +628,9 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(native, { name: 'Renamed' }).class).toBe('write');
     // A rule that changes a member the patch did not name: the policy the
     // profile clears is classified as its own change.
-    expect(classify(native, { firstPartyReason: null, firstPartyProfile: null })).toMatchObject({
+    expect(
+      classify(native, { firstPartyReason: null, firstPartyProfile: null })
+    ).toMatchObject({
       class: 'security',
     });
   });
@@ -534,7 +638,11 @@ describe('the classification of a client update (#632)', () => {
   it('fails closed through the registry on a member the table does not take', () => {
     const update = operation(CLIENT_OPERATION_IDS.update);
     const state = client();
-    for (const body of [{ clientSecretHash: 'x' }, { enabled: true }, { developerId: DEVELOPER }]) {
+    for (const body of [
+      { clientSecretHash: 'x' },
+      { enabled: true },
+      { developerId: DEVELOPER },
+    ]) {
       const result = classifyRequest(
         OPERATION_REGISTRY,
         update,
@@ -571,13 +679,17 @@ describe('the classification of a client update (#632)', () => {
       effects: alone.effects,
       stateVersion: adminClientVersion(state),
     });
-    expect([...result.permissions].sort()).toEqual([...alone.permissions].sort());
+    expect([...result.permissions].sort()).toEqual(
+      [...alone.permissions].sort()
+    );
   });
 });
 
 describe('a merge patch of a client (#632)', () => {
   it('applies RFC 7396: null removes a member, an object merges', () => {
-    expect(mergePatch({ a: 1, b: { c: 2, d: 3 } }, { a: null, b: { c: null, e: 4 } })).toEqual({
+    expect(
+      mergePatch({ a: 1, b: { c: 2, d: 3 } }, { a: null, b: { c: null, e: 4 } })
+    ).toEqual({
       b: { d: 3, e: 4 },
     });
     expect(mergePatch({ a: [1, 2] }, { a: [3] })).toEqual({ a: [3] });
@@ -585,8 +697,17 @@ describe('a merge patch of a client (#632)', () => {
 
   it('gives a null member its default, and refuses null on a member without one', () => {
     const applied = applyClientPatch(
-      client({ description: 'Old', environment: 'development', accessTokenLifespanSeconds: 60 }),
-      { description: null, environment: null, accessTokenLifespanSeconds: null, name: null }
+      client({
+        description: 'Old',
+        environment: 'development',
+        accessTokenLifespanSeconds: 60,
+      }),
+      {
+        description: null,
+        environment: null,
+        accessTokenLifespanSeconds: null,
+        name: null,
+      }
     );
     expect(applied.client).toMatchObject({
       description: null,
@@ -622,7 +743,9 @@ describe('a merge patch of a client (#632)', () => {
       },
       firstPartyReason: 'The operator ships the app.',
     });
-    expect(applyClientPatch(native, { firstPartyProfile: null }).client).toMatchObject({
+    expect(
+      applyClientPatch(native, { firstPartyProfile: null }).client
+    ).toMatchObject({
       firstPartyProfile: null,
       firstPartyPolicy: null,
       firstPartyReason: null,
@@ -652,7 +775,9 @@ describe('a merge patch of a client (#632)', () => {
       pkce_required: true,
     });
     // A patch that names only the profile gets every member, its defaults.
-    const made = applyClientPatch(client(), { firstPartyProfile: 'native_backend' });
+    const made = applyClientPatch(client(), {
+      firstPartyProfile: 'native_backend',
+    });
     expect(made.client.firstPartyPolicy).toEqual({
       flows: ['login'],
       emailCodeAfterPassword: false,
@@ -669,7 +794,10 @@ describe('a merge patch of a client (#632)', () => {
     expect(plain.dpopBoundAccessTokens).toBe(false);
     expect(bound(plain, { firstPartyProfile: 'native_backend' })).toBe(true);
     expect(
-      bound(plain, { firstPartyProfile: 'native_backend', dpopBoundAccessTokens: false })
+      bound(plain, {
+        firstPartyProfile: 'native_backend',
+        dpopBoundAccessTokens: false,
+      })
     ).toBe(false);
     expect(bound(plain, { firstPartyProfile: 'web_redirect' })).toBe(false);
 
@@ -677,16 +805,27 @@ describe('a merge patch of a client (#632)', () => {
       tokenEndpointAuthMethod: 'private_key_jwt',
       jwksUri: 'https://r.example/jwks',
       firstPartyProfile: 'native_backend',
-      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyPolicy: {
+        flows: ['login'],
+        email_code_after_password: false,
+        pkce_required: true,
+      },
       firstPartyReason: 'The operator ships the app.',
       dpopBoundAccessTokens: true,
     });
     expect(bound(native, { name: 'Renamed' })).toBe(true);
-    expect(bound({ ...native, dpopBoundAccessTokens: false }, { name: 'Renamed' })).toBe(false);
     expect(
-      bound({ ...native, dpopBoundAccessTokens: false }, { dpopBoundAccessTokens: null })
+      bound({ ...native, dpopBoundAccessTokens: false }, { name: 'Renamed' })
+    ).toBe(false);
+    expect(
+      bound(
+        { ...native, dpopBoundAccessTokens: false },
+        { dpopBoundAccessTokens: null }
+      )
     ).toBe(true);
-    expect(classifyClientPatch(patch({ dpopBoundAccessTokens: false }), native)).toMatchObject({
+    expect(
+      classifyClientPatch(patch({ dpopBoundAccessTokens: false }), native)
+    ).toMatchObject({
       class: 'security',
       effects: ['posture-loosening'],
     });
@@ -704,7 +843,9 @@ describe('a merge patch of a client (#632)', () => {
       },
       firstPartyReason: 'The operator ships the app.',
     });
-    const applied = applyClientPatch(native, { firstPartyPolicy: { pkceRequired: false } });
+    const applied = applyClientPatch(native, {
+      firstPartyPolicy: { pkceRequired: false },
+    });
     expect(applied.client.firstPartyPolicy).toEqual({
       flows: ['login'],
       emailCodeAfterPassword: true,
@@ -713,7 +854,9 @@ describe('a merge patch of a client (#632)', () => {
   });
 
   it('records an admin as the source of a back-channel logout URI it sets', () => {
-    const set = applyClientPatch(client(), { backchannelLogoutUri: 'https://r.example/logout' });
+    const set = applyClientPatch(client(), {
+      backchannelLogoutUri: 'https://r.example/logout',
+    });
     expect(set.client.backchannelLogoutUriSource).toBe('admin');
     const cleared = applyClientPatch(
       client({
@@ -727,20 +870,32 @@ describe('a merge patch of a client (#632)', () => {
 
   it('merges a sign-in policy member by member, and stores one that sets nothing as none (#1511)', () => {
     const first = applyClientPatch(client(), {
-      signInPolicy: { methods: ['passkey', 'password'], stepUp: { freshSignInSeconds: 60 } },
+      signInPolicy: {
+        methods: ['passkey', 'password'],
+        stepUp: { freshSignInSeconds: 60 },
+      },
     }).client;
     // The methods in the realm's order, whatever order the patch gives.
     expect(first.signInPolicy).toEqual(
-      signIn({ methods: ['password', 'passkey'], stepUp: { freshSignInSeconds: 60 } })
+      signIn({
+        methods: ['password', 'passkey'],
+        stepUp: { freshSignInSeconds: 60 },
+      })
     );
-    const second = applyClientPatch(first, { signInPolicy: { methods: null, mfa: 'required' } });
+    const second = applyClientPatch(first, {
+      signInPolicy: { methods: null, mfa: 'required' },
+    });
     expect(second.client.signInPolicy).toEqual(
       signIn({ mfa: 'required', stepUp: { freshSignInSeconds: 60 } })
     );
     for (const signInPolicy of [null, { mfa: null, stepUp: null }]) {
-      expect(applyClientPatch(second.client, { signInPolicy }).client.signInPolicy).toBeNull();
+      expect(
+        applyClientPatch(second.client, { signInPolicy }).client.signInPolicy
+      ).toBeNull();
     }
-    expect(applyClientPatch(client(), { signInPolicy: {} }).client.signInPolicy).toBeNull();
+    expect(
+      applyClientPatch(client(), { signInPolicy: {} }).client.signInPolicy
+    ).toBeNull();
   });
 
   it('changes neither the state nor the body', () => {
@@ -753,8 +908,11 @@ describe('a merge patch of a client (#632)', () => {
 });
 
 describe('the checks of a client’s settings (#632)', () => {
-  const problems = (state: AdminClient, body: Record<string, unknown>, all = false) =>
-    clientSettingsProblems(applyClientPatch(state, body), context, all);
+  const problems = (
+    state: AdminClient,
+    body: Record<string, unknown>,
+    all = false
+  ) => clientSettingsProblems(applyClientPatch(state, body), context, all);
 
   it("refuses a token lifetime longer than the realm's, by the client's environment", () => {
     expect(problems(client(), { accessTokenLifespanSeconds: 901 })).toEqual([
@@ -766,31 +924,43 @@ describe('the checks of a client’s settings (#632)', () => {
     ]);
     expect(problems(client(), { accessTokenLifespanSeconds: 900 })).toEqual([]);
     expect(
-      problems(client({ environment: 'development' }), { accessTokenLifespanSeconds: 3600 })
+      problems(client({ environment: 'development' }), {
+        accessTokenLifespanSeconds: 3600,
+      })
     ).toEqual([]);
-    expect(problems(client(), { refreshTokenLifespanSeconds: 2_592_001 })).toMatchObject([
-      { pointer: '/refreshTokenLifespanSeconds' },
-    ]);
+    expect(
+      problems(client(), { refreshTokenLifespanSeconds: 2_592_001 })
+    ).toMatchObject([{ pointer: '/refreshTokenLifespanSeconds' }]);
   });
 
   it('refuses an ID-token algorithm the realm does not sign with, as registration does (#1241)', () => {
-    expect(problems(client(), { idTokenSignedResponseAlg: 'ML-DSA-87' })).toEqual([
+    expect(
+      problems(client(), { idTokenSignedResponseAlg: 'ML-DSA-87' })
+    ).toEqual([
       {
         pointer: '/idTokenSignedResponseAlg',
         message:
           'idTokenSignedResponseAlg must be one of the algorithms this realm signs ID tokens with: EdDSA, ES384, ML-DSA-65',
       },
     ]);
-    expect(problems(client(), { idTokenSignedResponseAlg: 'ML-DSA-65' })).toEqual([]);
+    expect(
+      problems(client(), { idTokenSignedResponseAlg: 'ML-DSA-65' })
+    ).toEqual([]);
     expect(problems(client(), { idTokenSignedResponseAlg: null })).toEqual([]);
     // A value stored before the realm lost its key is checked only when named.
-    expect(problems(client({ idTokenSignedResponseAlg: 'RS256' }), { name: 'x' })).toEqual([]);
+    expect(
+      problems(client({ idTokenSignedResponseAlg: 'RS256' }), { name: 'x' })
+    ).toEqual([]);
   });
 
   it('refuses a sign-in policy looser than the realm’s, member by member (#1511)', () => {
     const own = (signInPolicy: unknown) => problems(client(), { signInPolicy });
-    expect(own({ methods: ['passkey'], mfa: 'required', passkeyFirst: true })).toEqual([]);
-    expect(own({ mfa: 'optional', stepUp: { freshSignInSeconds: 300 } })).toEqual([]);
+    expect(
+      own({ methods: ['passkey'], mfa: 'required', passkeyFirst: true })
+    ).toEqual([]);
+    expect(
+      own({ mfa: 'optional', stepUp: { freshSignInSeconds: 300 } })
+    ).toEqual([]);
     expect(own(null)).toEqual([]);
     expect(
       own({
@@ -813,14 +983,20 @@ describe('the checks of a client’s settings (#632)', () => {
       },
     ]);
     // A realm tightened after it was set does not block another change.
-    expect(problems(client({ signInPolicy: signIn({ mfa: 'off' }) }), { name: 'x' })).toEqual([]);
+    expect(
+      problems(client({ signInPolicy: signIn({ mfa: 'off' }) }), { name: 'x' })
+    ).toEqual([]);
   });
 
   it('keeps passkey among the methods of a client that obtains admin tokens (#1511)', () => {
     const admin = client({ scopes: ['openid', 'qauth:admin:read'] });
     const refusal = [{ pointer: '/signInPolicy/methods' }];
-    expect(problems(admin, { signInPolicy: { methods: ['password'] } })).toMatchObject(refusal);
-    expect(problems(admin, { signInPolicy: { methods: ['passkey'] } })).toEqual([]);
+    expect(
+      problems(admin, { signInPolicy: { methods: ['password'] } })
+    ).toMatchObject(refusal);
+    expect(problems(admin, { signInPolicy: { methods: ['passkey'] } })).toEqual(
+      []
+    );
     expect(problems(admin, { signInPolicy: { mfa: 'required' } })).toEqual([]);
     expect(
       problems(client({ signInPolicy: signIn({ methods: ['password'] }) }), {
@@ -842,10 +1018,19 @@ describe('the checks of a client’s settings (#632)', () => {
   });
 
   it('refuses first-party trust for a client a developer owns, a secret client and no reason', () => {
-    const owned = client({ developerId: DEVELOPER, provisionedByOperator: false });
+    const owned = client({
+      developerId: DEVELOPER,
+      provisionedByOperator: false,
+    });
     expect(
-      problems(owned, { firstPartyProfile: 'web_redirect' }).map(({ pointer }) => pointer)
-    ).toEqual(['/firstPartyProfile', '/tokenEndpointAuthMethod', '/firstPartyReason']);
+      problems(owned, { firstPartyProfile: 'web_redirect' }).map(
+        ({ pointer }) => pointer
+      )
+    ).toEqual([
+      '/firstPartyProfile',
+      '/tokenEndpointAuthMethod',
+      '/firstPartyReason',
+    ]);
   });
 
   it('accepts first-party trust for an operator client with private_key_jwt, keys and a reason', () => {
@@ -865,31 +1050,50 @@ describe('the checks of a client’s settings (#632)', () => {
       jwksUri: 'https://r.example/jwks',
       redirectUris: ['https://r.example/cb'],
       firstPartyProfile: 'native_backend',
-      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyPolicy: {
+        flows: ['login'],
+        email_code_after_password: false,
+        pkce_required: true,
+      },
       firstPartyReason: 'The operator ships the app.',
     });
     const set = (emailCodeAfterPassword: boolean) =>
       problems(native, { firstPartyPolicy: { emailCodeAfterPassword } });
-    expect(set(true)).toMatchObject([{ pointer: '/firstPartyPolicy/emailCodeAfterPassword' }]);
+    expect(set(true)).toMatchObject([
+      { pointer: '/firstPartyPolicy/emailCodeAfterPassword' },
+    ]);
     expect(set(false)).toEqual([]);
   });
 
   it('needs keys for private_key_jwt, one key set at most, and an https jwksUri', () => {
-    expect(problems(client(), { tokenEndpointAuthMethod: 'private_key_jwt' })).toMatchObject([
-      { pointer: '/tokenEndpointAuthMethod', message: 'private_key_jwt requires jwks or jwksUri' },
+    expect(
+      problems(client(), { tokenEndpointAuthMethod: 'private_key_jwt' })
+    ).toMatchObject([
+      {
+        pointer: '/tokenEndpointAuthMethod',
+        message: 'private_key_jwt requires jwks or jwksUri',
+      },
     ]);
     expect(
-      problems(client(), { jwksUri: 'http://r.example/jwks' }).map(({ pointer }) => pointer)
+      problems(client(), { jwksUri: 'http://r.example/jwks' }).map(
+        ({ pointer }) => pointer
+      )
     ).toEqual(['/jwksUri']);
   });
 
   it('keeps the grant, response and client_credentials rules', () => {
     expect(
-      problems(client(), { grantTypes: ['client_credentials'] }).map(({ pointer }) => pointer)
+      problems(client(), { grantTypes: ['client_credentials'] }).map(
+        ({ pointer }) => pointer
+      )
     ).toEqual(['/responseTypes']);
     expect(
       problems(
-        client({ grantTypes: ['client_credentials'], responseTypes: [], redirectUris: [] }),
+        client({
+          grantTypes: ['client_credentials'],
+          responseTypes: [],
+          redirectUris: [],
+        }),
         {
           clientCredentialsScopes: ['reports:write'],
         }
@@ -905,40 +1109,55 @@ describe('the checks of a client’s settings (#632)', () => {
       redirectUris: [],
       tokenEndpointAuthMethod: 'none',
     });
-    expect(problems(device, { grantTypes: [DEVICE_CODE, 'refresh_token'] })).toEqual([]);
     expect(
-      problems(device, { grantTypes: ['refresh_token'] }).map(({ pointer }) => pointer)
+      problems(device, { grantTypes: [DEVICE_CODE, 'refresh_token'] })
+    ).toEqual([]);
+    expect(
+      problems(device, { grantTypes: ['refresh_token'] }).map(
+        ({ pointer }) => pointer
+      )
     ).toEqual(['/redirectUris']);
     expect(CLIENT_GRANT_TYPES).toContain(DEVICE_CODE);
   });
 
   it('gives a verified domain only to a client an operator provisioned', () => {
     expect(
-      problems(client({ provisionedByOperator: false }), { verifiedDomain: 'example.com' })
+      problems(client({ provisionedByOperator: false }), {
+        verifiedDomain: 'example.com',
+      })
     ).toMatchObject([{ pointer: '/verifiedDomain' }]);
     expect(problems(client(), { verifiedDomain: 'example.com' })).toEqual([]);
   });
 
   it('checks a client lifetime against the tier of the environment a patch moves it to', () => {
-    const local = client({ environment: 'development', accessTokenLifespanSeconds: 3000 });
+    const local = client({
+      environment: 'development',
+      accessTokenLifespanSeconds: 3000,
+    });
     expect(problems(local, { environment: 'production' })).toMatchObject([
       { pointer: '/accessTokenLifespanSeconds' },
     ]);
-    expect(problems(local, { environment: 'production', accessTokenLifespanSeconds: 600 })).toEqual(
-      []
-    );
+    expect(
+      problems(local, {
+        environment: 'production',
+        accessTokenLifespanSeconds: 600,
+      })
+    ).toEqual([]);
   });
 
   it('checks only what the patch names: a stored value does not block an unrelated change', () => {
     const stored = client({ accessTokenLifespanSeconds: 3600 });
     expect(problems(stored, { name: 'Renamed' })).toEqual([]);
-    expect(problems(stored, {}, true)).toMatchObject([{ pointer: '/accessTokenLifespanSeconds' }]);
+    expect(problems(stored, {}, true)).toMatchObject([
+      { pointer: '/accessTokenLifespanSeconds' },
+    ]);
   });
 });
 
 describe('a CIMD client (#632, ADR-012 Decision 3)', () => {
   const DOCUMENT = 'https://app.example.com/oauth/client.json';
-  const cimd = () => client({ clientId: DOCUMENT, metadata: { registrationType: 'cimd' } });
+  const cimd = () =>
+    client({ clientId: DOCUMENT, metadata: { registrationType: 'cimd' } });
 
   it('names its document, and is refused a change with 409 naming it', () => {
     expect(cimd().metadataDocument).toBe(DOCUMENT);
@@ -956,18 +1175,29 @@ describe('a CIMD client (#632, ADR-012 Decision 3)', () => {
   });
 
   it('is refused by the update’s and the deletion’s state, not by the enable’s', async () => {
-    const row = clientRow({ clientId: DOCUMENT, metadata: { registrationType: 'cimd' } });
+    const row = clientRow({
+      clientId: DOCUMENT,
+      metadata: { registrationType: 'cimd' },
+    });
     const request = {
       adminPipeline: { authority: { targetRealm: { id: REALM } } },
-      server: { repositories: { oauthClients: { findById: vi.fn(async () => row) } } },
+      server: {
+        repositories: { oauthClients: { findById: vi.fn(async () => row) } },
+      },
     } as unknown as FastifyRequest;
     const input = { ...patch({ name: 'x' }) };
-    for (const id of [CLIENT_OPERATION_IDS.update, CLIENT_OPERATION_IDS.delete]) {
-      await expect(operation(id).loadState?.(request, input)).rejects.toBeInstanceOf(
-        ClientManagedByDocumentError
-      );
+    for (const id of [
+      CLIENT_OPERATION_IDS.update,
+      CLIENT_OPERATION_IDS.delete,
+    ]) {
+      await expect(
+        operation(id).loadState?.(request, input)
+      ).rejects.toBeInstanceOf(ClientManagedByDocumentError);
     }
-    for (const id of [CLIENT_OPERATION_IDS.enable, CLIENT_OPERATION_IDS.disable]) {
+    for (const id of [
+      CLIENT_OPERATION_IDS.enable,
+      CLIENT_OPERATION_IDS.disable,
+    ]) {
       await expect(
         operation(id).loadState?.(request, { ...input, body: {} })
       ).resolves.toMatchObject({ metadataDocument: DOCUMENT });
@@ -979,11 +1209,17 @@ describe('the state of a client operation (#632)', () => {
   it('is 404 for a client the realm does not have, one of another realm included', async () => {
     const findById = vi.fn(async () => undefined);
     const request = {
-      adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: 'tx' },
+      adminPipeline: {
+        authority: { targetRealm: { id: REALM } },
+        transaction: 'tx',
+      },
       server: { repositories: { oauthClients: { findById } } },
     } as unknown as FastifyRequest;
     await expect(
-      operation(CLIENT_OPERATION_IDS.delete).loadState?.(request, { ...patch({}), body: {} })
+      operation(CLIENT_OPERATION_IDS.delete).loadState?.(request, {
+        ...patch({}),
+        body: {},
+      })
     ).rejects.toBeInstanceOf(NotFoundError);
     // Keyed by the realm of the path, in the handler's transaction.
     expect(findById).toHaveBeenCalledWith(REALM, CLIENT, 'tx');
@@ -1002,7 +1238,10 @@ describe('the state of a client operation (#632)', () => {
     );
     const request = (row: OAuthClientRecord) =>
       ({
-        adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: 'tx' },
+        adminPipeline: {
+          authority: { targetRealm: { id: REALM } },
+          transaction: 'tx',
+        },
         server: {
           repositories: {
             oauthClients: { findById: vi.fn(async () => row) },
@@ -1020,10 +1259,13 @@ describe('the state of a client operation (#632)', () => {
 
     const other = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e72';
     await expect(
-      operation(CLIENT_OPERATION_IDS.delete).loadState?.(request(clientRow({ id: other })), {
-        ...patch({}),
-        params: { realmId: REALM, clientId: other },
-      })
+      operation(CLIENT_OPERATION_IDS.delete).loadState?.(
+        request(clientRow({ id: other })),
+        {
+          ...patch({}),
+          params: { realmId: REALM, clientId: other },
+        }
+      )
     ).resolves.toMatchObject({ id: other });
   });
 });
@@ -1033,7 +1275,15 @@ describe('the client representation (#632)', () => {
     const shown = adminClientOf(
       clientRow({
         jwks: {
-          keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'cHVibGlj', d: 'cHJpdmF0ZQ', kid: 'k1' }],
+          keys: [
+            {
+              kty: 'OKP',
+              crv: 'Ed25519',
+              x: 'cHVibGlj',
+              d: 'cHJpdmF0ZQ',
+              kid: 'k1',
+            },
+          ],
         },
       })
     );
@@ -1041,7 +1291,9 @@ describe('the client representation (#632)', () => {
     expect(text).not.toContain(SECRET_HASH);
     expect(text).not.toContain('argon2');
     expect(Object.keys(shown)).not.toContain('clientSecretHash');
-    expect(Object.keys(adminClientSchema.shape)).not.toContain('clientSecretHash');
+    expect(Object.keys(adminClientSchema.shape)).not.toContain(
+      'clientSecretHash'
+    );
     expect(shown.jwks).toEqual({
       keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'cHVibGlj', kid: 'k1' }],
     });
@@ -1050,16 +1302,24 @@ describe('the client representation (#632)', () => {
 
   it('versions every member but the last use', () => {
     const base = client();
-    expect(adminClientVersion(client({ lastUsedAt: Date.UTC(2026, 10, 3) }))).toBe(
+    expect(
+      adminClientVersion(client({ lastUsedAt: Date.UTC(2026, 10, 3) }))
+    ).toBe(adminClientVersion(base));
+    expect(adminClientVersion(client({ name: 'Other' }))).not.toBe(
       adminClientVersion(base)
     );
-    expect(adminClientVersion(client({ name: 'Other' }))).not.toBe(adminClientVersion(base));
     expect(adminClientVersion(base)).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
   it('tells a client that registered itself', () => {
-    expect(client({ dynamicRegisteredAt: Date.UTC(2026, 10, 1) }).dynamicallyRegistered).toBe(true);
-    expect(client({ metadata: { registrationType: 'dynamic' } }).dynamicallyRegistered).toBe(true);
+    expect(
+      client({ dynamicRegisteredAt: Date.UTC(2026, 10, 1) })
+        .dynamicallyRegistered
+    ).toBe(true);
+    expect(
+      client({ metadata: { registrationType: 'dynamic' } })
+        .dynamicallyRegistered
+    ).toBe(true);
     expect(client().dynamicallyRegistered).toBe(false);
   });
 });
@@ -1077,15 +1337,35 @@ describe('the client operations in the registry (#632)', () => {
       [
         'clients.update',
         'security',
-        ['token-content', 'posture-loosening', 'credential-path', 'administration'],
-        ['clients.write', 'clients.security', 'clients.read', 'admins.security'],
+        [
+          'token-content',
+          'posture-loosening',
+          'credential-path',
+          'administration',
+        ],
+        [
+          'clients.write',
+          'clients.security',
+          'clients.read',
+          'admins.security',
+        ],
       ],
       ['clients.preview', 'read', [], ['clients.read']],
       ['clients.delete', 'security', ['token-content'], ['clients.security']],
       ['clients.enable', 'security', ['token-content'], ['clients.security']],
-      ['clients.disable', 'security', ['administration'], ['clients.write', 'clients.security']],
+      [
+        'clients.disable',
+        'security',
+        ['administration'],
+        ['clients.write', 'clients.security'],
+      ],
       ['clients.secrets.list', 'read', [], ['clients.read']],
-      ['clients.secrets.create', 'security', ['token-content'], ['clients.security']],
+      [
+        'clients.secrets.create',
+        'security',
+        ['token-content'],
+        ['clients.security'],
+      ],
       [
         'clients.secrets.delete',
         'security',
@@ -1097,14 +1377,21 @@ describe('the client operations in the registry (#632)', () => {
       ['clients.sessions.list', 'read', [], ['clients.read']],
       ['clients.sessions.delete', 'write', [], ['clients.write']],
       // Every user of the client must sign in to it again (ADR-020 §3, #625).
-      ['clients.sessions.revokeAll', 'security', ['bulk-revocation'], ['clients.security']],
+      [
+        'clients.sessions.revokeAll',
+        'security',
+        ['bulk-revocation'],
+        ['clients.security'],
+      ],
     ]);
     for (const [permission, cls] of [
       ['clients.read', 'read'],
       ['clients.write', 'write'],
       ['clients.security', 'security'],
     ]) {
-      expect(OPERATION_REGISTRY.permissions.get(defined(permission))?.class).toBe(cls);
+      expect(
+        OPERATION_REGISTRY.permissions.get(defined(permission))?.class
+      ).toBe(cls);
     }
   });
 
@@ -1116,12 +1403,17 @@ describe('the client operations in the registry (#632)', () => {
       ).toBeDefined();
     }
     expect(
-      RESERVED_OPERATIONS.find((entry) => entry.id === 'clients.update')?.requestDependent
+      RESERVED_OPERATIONS.find((entry) => entry.id === 'clients.update')
+        ?.requestDependent
     ).toBeDefined();
     const classifying = Object.values(CLIENT_OPERATION_IDS).filter(
       (id) => operation(id).classify !== undefined
     );
-    expect(classifying).toEqual(['clients.update', 'clients.disable', 'clients.secrets.delete']);
+    expect(classifying).toEqual([
+      'clients.update',
+      'clients.disable',
+      'clients.secrets.delete',
+    ]);
   });
 
   it('names the admin as the cause of a new client’s event', () => {
@@ -1145,7 +1437,10 @@ describe('what an approver is shown of a client operation (#632)', () => {
       CLIENT_OPERATION_IDS.update,
       {
         name: 'Monthly reports',
-        redirectUris: ['https://reports.example.com/callback', 'https://new.example/cb'],
+        redirectUris: [
+          'https://reports.example.com/callback',
+          'https://new.example/cb',
+        ],
         scopes: ['openid'],
       },
       client()
@@ -1153,7 +1448,10 @@ describe('what an approver is shown of a client operation (#632)', () => {
     expect(shown.title).toBe('Change the settings of a client');
     expect(shown.fields).toEqual([
       { label: 'client', value: 'reports (Reports)' },
-      { label: 'owner', value: 'no developer: an operator or an admin manages it' },
+      {
+        label: 'owner',
+        value: 'no developer: an operator or an admin manages it',
+      },
       { label: 'name', before: 'Reports', value: 'Monthly reports' },
       { label: 'redirectUris added', value: 'https://new.example/cb' },
       { label: 'scopes removed', value: 'reports:read' },
@@ -1165,7 +1463,11 @@ describe('what an approver is shown of a client operation (#632)', () => {
     const shown = render(
       CLIENT_OPERATION_IDS.update,
       {
-        redirectUris: ['https://reports.example.com/callback', padded, 'https://evil.example/cb'],
+        redirectUris: [
+          'https://reports.example.com/callback',
+          padded,
+          'https://evil.example/cb',
+        ],
       },
       client()
     );
@@ -1180,31 +1482,50 @@ describe('what an approver is shown of a client operation (#632)', () => {
     const body = { redirectUris: [long] };
     const state = client();
     const applied = applyClientPatch(state, body);
-    expect(clientChangeLines(state, applied.client, CLIENT_HEADER_LINES).problems).toMatchObject([
-      { pointer: '/redirectUris' },
-    ]);
+    expect(
+      clientChangeLines(state, applied.client, CLIENT_HEADER_LINES).problems
+    ).toMatchObject([{ pointer: '/redirectUris' }]);
     expect(() => assertShownInFull(patch(body), state, applied)).toThrow(
       expect.objectContaining({ statusCode: 422 })
     );
     // More lines than one approval holds.
-    const many = { scopes: Array.from({ length: 50 }, (_, index) => `scope:${index}`) };
-    const own = client({ grantTypes: ['client_credentials'], responseTypes: [], redirectUris: [] });
-    expect(() => assertShownInFull(patch(many), own, applyClientPatch(own, many))).toThrow(
-      expect.objectContaining({ statusCode: 422 })
-    );
+    const many = {
+      scopes: Array.from({ length: 50 }, (_, index) => `scope:${index}`),
+    };
+    const own = client({
+      grantTypes: ['client_credentials'],
+      responseTypes: [],
+      redirectUris: [],
+    });
+    expect(() =>
+      assertShownInFull(patch(many), own, applyClientPatch(own, many))
+    ).toThrow(expect.objectContaining({ statusCode: 422 }));
     // A write needs no approval: a long description is shown to nobody.
     const description = { description: 'é'.repeat(2000) };
     expect(() =>
-      assertShownInFull(patch(description), state, applyClientPatch(state, description))
+      assertShownInFull(
+        patch(description),
+        state,
+        applyClientPatch(state, description)
+      )
     ).not.toThrow();
   });
 
   it('shows the client whose access a revocation of all ends, and that every user signs in again (#625)', () => {
-    const shown = render(CLIENT_OPERATION_IDS.sessionsRevokeAll, null, client());
-    expect(shown.title).toBe('Revoke every session and refresh family of a client');
+    const shown = render(
+      CLIENT_OPERATION_IDS.sessionsRevokeAll,
+      null,
+      client()
+    );
+    expect(shown.title).toBe(
+      'Revoke every session and refresh family of a client'
+    );
     expect(shown.fields?.slice(0, CLIENT_HEADER_LINES)).toEqual([
       { label: 'client', value: 'reports (Reports)' },
-      { label: 'owner', value: 'no developer: an operator or an admin manages it' },
+      {
+        label: 'owner',
+        value: 'no developer: an operator or an admin manages it',
+      },
     ]);
     expect(shown.fields?.at(-1)?.value).toMatch(
       /every user of the client must sign in to it again/
@@ -1255,15 +1576,30 @@ describe('what an approver is shown of a client operation (#632)', () => {
     };
     expect(body.safeParse(base).success).toBe(true);
     expect(
-      body.safeParse({ ...base, scopes: Array.from({ length: 50 }, (_, index) => `s:${index}`) })
-        .success
+      body.safeParse({
+        ...base,
+        scopes: Array.from({ length: 50 }, (_, index) => `s:${index}`),
+      }).success
     ).toBe(false);
     expect(
-      body.safeParse({ ...base, redirectUris: [`https://r.example/${'a'.repeat(1100)}`] }).success
+      body.safeParse({
+        ...base,
+        redirectUris: [`https://r.example/${'a'.repeat(1100)}`],
+      }).success
     ).toBe(false);
-    const privateKey = { kty: 'OKP', crv: 'Ed25519', x: 'cHVibGlj', d: 'cHJpdmF0ZQ' };
-    expect(body.safeParse({ ...base, jwks: { keys: [privateKey] } }).success).toBe(false);
-    expect(clientPatchBodySchema().safeParse({ jwks: { keys: [privateKey] } }).success).toBe(false);
+    const privateKey = {
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: 'cHVibGlj',
+      d: 'cHJpdmF0ZQ',
+    };
+    expect(
+      body.safeParse({ ...base, jwks: { keys: [privateKey] } }).success
+    ).toBe(false);
+    expect(
+      clientPatchBodySchema().safeParse({ jwks: { keys: [privateKey] } })
+        .success
+    ).toBe(false);
   });
 });
 
@@ -1274,7 +1610,10 @@ describe('a client that becomes native_backend without DPoP (#716)', () => {
     tokenEndpointAuthMethod: 'private_key_jwt',
     jwksUri: 'https://r.example/jwks',
   });
-  const trust = { firstPartyProfile: 'native_backend', firstPartyReason: 'Ours.' };
+  const trust = {
+    firstPartyProfile: 'native_backend',
+    firstPartyReason: 'Ours.',
+  };
   const declined = { ...trust, dpopBoundAccessTokens: false };
   const shown = (body: Record<string, unknown>, before = state) =>
     render(CLIENT_OPERATION_IDS.update, body, before).fields?.filter(
@@ -1287,7 +1626,8 @@ describe('a client that becomes native_backend without DPoP (#716)', () => {
       {
         label: 'dpopBoundAccessTokens',
         before: 'false',
-        value: 'false: off, though a native_backend client has it on by default',
+        value:
+          'false: off, though a native_backend client has it on by default',
       },
     ]);
     expect(classifyClientPatch(patch(declined), state)).toMatchObject({
@@ -1300,7 +1640,9 @@ describe('a client that becomes native_backend without DPoP (#716)', () => {
     expect(shown(trust)).toEqual([
       { label: 'dpopBoundAccessTokens', before: 'false', value: 'true' },
     ]);
-    expect(classifyClientPatch(patch(trust), state).effects).not.toContain('posture-loosening');
+    expect(classifyClientPatch(patch(trust), state).effects).not.toContain(
+      'posture-loosening'
+    );
   });
 
   it('is loosening in the preview, and says nothing once the client has the profile', () => {
@@ -1310,14 +1652,18 @@ describe('a client that becomes native_backend without DPoP (#716)', () => {
       declined,
       state
     );
-    expect(preview.changes.find(({ path }) => path === 'dpopBoundAccessTokens')).toMatchObject({
+    expect(
+      preview.changes.find(({ path }) => path === 'dpopBoundAccessTokens')
+    ).toMatchObject({
       before: false,
       after: false,
       direction: 'loosening',
       classification: { class: 'security', effects: ['posture-loosening'] },
     });
     const native = applyClientPatch(state, declined).client;
-    expect(shown({ name: 'Renamed', dpopBoundAccessTokens: false }, native)).toEqual([]);
+    expect(
+      shown({ name: 'Renamed', dpopBoundAccessTokens: false }, native)
+    ).toEqual([]);
   });
 });
 
@@ -1327,7 +1673,11 @@ describe('the preview of a client update (#632)', () => {
     const preview = previewClientPatch(
       OPERATION_REGISTRY,
       { realmId: REALM, clientId: CLIENT },
-      { name: 'Renamed', environment: 'development', redirectUris: ['http://127.0.0.1:8080/cb'] },
+      {
+        name: 'Renamed',
+        environment: 'development',
+        redirectUris: ['http://127.0.0.1:8080/cb'],
+      },
       state
     );
     expect(preview.classification).toMatchObject({
@@ -1336,12 +1686,14 @@ describe('the preview of a client update (#632)', () => {
       stateVersion: adminClientVersion(state),
     });
     expect(
-      preview.changes.map(({ path, direction, classification, environmentBound }) => [
-        path,
-        direction,
-        classification.class,
-        environmentBound,
-      ])
+      preview.changes.map(
+        ({ path, direction, classification, environmentBound }) => [
+          path,
+          direction,
+          classification.class,
+          environmentBound,
+        ]
+      )
     ).toEqual([
       ['name', 'neutral', 'write', false],
       ['redirectUris', 'loosening', 'security', true],
@@ -1352,15 +1704,21 @@ describe('the preview of a client update (#632)', () => {
 
 describe('the client routes in the admin OpenAPI document (#632)', () => {
   it("pass the API conventions against the server's own registry, and publish no secret hash", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { clientRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -1368,7 +1726,10 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -1397,17 +1758,27 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}',
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all',
       ]);
-      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}']);
+      const one = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}']
+      );
       expect(one['patch']).toMatchObject({
         operationId: 'clients.update',
         'x-qauth-class': 'security',
       });
-      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain('AdminClientPatch');
-      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminClient');
+      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain(
+        'AdminClientPatch'
+      );
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain(
+        'AdminClient'
+      );
       expect(JSON.stringify(document)).not.toMatch(/secretHash|secret_hash/i);
       // A client's sessions and families (#625): never a token or its hash.
-      expect(JSON.stringify(document)).not.toMatch(/tokenHash|token_hash|refreshToken"/i);
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      expect(JSON.stringify(document)).not.toMatch(
+        /tokenHash|token_hash|refreshToken"/i
+      );
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(16);
     } finally {

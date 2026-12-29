@@ -5,7 +5,10 @@ import { CancelForm, StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
 import { StepError } from '../sign-in/parts';
 import { PasskeyOfferScreen } from '../sign-up/passkey-offer-screen';
-import { isPasskeyFirstRegistration, WEBAUTHN_CREATE_STEP } from '../sign-up/steps';
+import {
+  isPasskeyFirstRegistration,
+  WEBAUTHN_CREATE_STEP,
+} from '../sign-up/steps';
 import { PasskeyCreateControl } from './passkey-control';
 import { creationParams } from './steps';
 
@@ -45,10 +48,14 @@ function PasskeyEnrolScreen({ interactionId, interaction }: ScreenProps) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Heading level={1}>
-          {optional ? t('ceremony.passkey.offer.heading') : t('ceremony.passkey.required.heading')}
+          {optional
+            ? t('ceremony.passkey.offer.heading')
+            : t('ceremony.passkey.required.heading')}
         </Heading>
         <Text tone="muted">
-          {optional ? t('ceremony.passkey.offer.lead') : t('ceremony.passkey.required.lead')}
+          {optional
+            ? t('ceremony.passkey.offer.lead')
+            : t('ceremony.passkey.required.lead')}
         </Text>
       </div>
       <StepError

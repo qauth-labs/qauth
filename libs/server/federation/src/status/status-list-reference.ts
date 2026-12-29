@@ -82,20 +82,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @param status - the credential's `status` claim value, as parsed JSON.
  * @returns the reference, or `undefined` when there is not a usable one.
  */
-export function parseStatusListReference(status: unknown): StatusListReference | undefined {
+export function parseStatusListReference(
+  status: unknown
+): StatusListReference | undefined {
   if (!isRecord(status)) return undefined;
 
   const statusList = status['status_list'];
   if (!isRecord(statusList)) return undefined;
 
   const idx = statusList['idx'];
-  if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0) return undefined;
+  if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0)
+    return undefined;
 
   const uri = statusList['uri'];
   if (typeof uri !== 'string') return undefined;
 
   const trimmed = uri.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_STATUS_LIST_URI_LENGTH) return undefined;
+  if (trimmed.length === 0 || trimmed.length > MAX_STATUS_LIST_URI_LENGTH)
+    return undefined;
 
   // The TRIMMED value is what is both fetched and compared against `sub`, so
   // the two can never diverge — whitespace is removed once, here, rather than

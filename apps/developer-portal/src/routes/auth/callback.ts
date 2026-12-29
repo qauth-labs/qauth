@@ -9,7 +9,8 @@ export const Route = createFileRoute('/auth/callback')({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { answerSignInRoute } = await import('../../server/sign-in-routes');
+        const { answerSignInRoute } =
+          await import('../../server/sign-in-routes');
         return answerSignInRoute('callback', request);
       },
     },

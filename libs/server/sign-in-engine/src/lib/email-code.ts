@@ -108,7 +108,12 @@ export function emailCodeResendDue(held: HeldEmailCode, now: number): boolean {
 }
 
 /** Whole seconds until `at`, at least `min` and at most `max`. */
-function secondsUntil(at: number, now: number, min: number, max: number): number {
+function secondsUntil(
+  at: number,
+  now: number,
+  min: number,
+  max: number
+): number {
   return Math.min(max, Math.max(min, Math.ceil((at - now) / 1000)));
 }
 
@@ -118,15 +123,28 @@ function secondsUntil(at: number, now: number, min: number, max: number): number
  * code that has expired says what a new one gets: its whole lifetime, and no
  * wait for it.
  */
-export function emailCodeParams(held: HeldEmailCode, now: number): StepParams<'email_code'> {
+export function emailCodeParams(
+  held: HeldEmailCode,
+  now: number
+): StepParams<'email_code'> {
   const ttlSeconds = EMAIL_CODE_TTL_MS / 1000;
   if (emailCodeExpired(held, now)) {
-    return { purpose: held.purpose, length: held.length, expires_in: ttlSeconds, resend_after: 0 };
+    return {
+      purpose: held.purpose,
+      length: held.length,
+      expires_in: ttlSeconds,
+      resend_after: 0,
+    };
   }
   return {
     purpose: held.purpose,
     length: held.length,
-    expires_in: secondsUntil(held.issuedAt + EMAIL_CODE_TTL_MS, now, 1, ttlSeconds),
+    expires_in: secondsUntil(
+      held.issuedAt + EMAIL_CODE_TTL_MS,
+      now,
+      1,
+      ttlSeconds
+    ),
     resend_after: secondsUntil(
       held.issuedAt + EMAIL_CODE_RESEND_AFTER_MS,
       now,
@@ -141,7 +159,11 @@ export function emailCodeParams(held: HeldEmailCode, now: number): StepParams<'e
  * byte for byte. A value out of shape is no match.
  */
 export function sameEmailCodeHmac(presented: string, held: string): boolean {
-  if (!EMAIL_CODE_HMAC_PATTERN.test(presented) || !EMAIL_CODE_HMAC_PATTERN.test(held)) return false;
+  if (
+    !EMAIL_CODE_HMAC_PATTERN.test(presented) ||
+    !EMAIL_CODE_HMAC_PATTERN.test(held)
+  )
+    return false;
   const left = Buffer.from(presented, 'base64url');
   const right = Buffer.from(held, 'base64url');
   return left.length === right.length && timingSafeEqual(left, right);

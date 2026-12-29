@@ -51,7 +51,10 @@ export function isAllowedRedirectUriScheme(
   redirectUri: string,
   customSchemes: readonly string[]
 ): boolean {
-  return redirectUriSchemeAllowed(redirectUri, allowedRedirectUriSchemes(customSchemes));
+  return redirectUriSchemeAllowed(
+    redirectUri,
+    allowedRedirectUriSchemes(customSchemes)
+  );
 }
 
 /**
@@ -60,8 +63,12 @@ export function isAllowedRedirectUriScheme(
  * `REFUSED_CUSTOM_REDIRECT_URI_SCHEMES`, which boot already refuses to list.
  * The redirect URI rule of `@qauth-labs/shared-validation` (#604) takes this.
  */
-export function allowedRedirectUriSchemes(customSchemes: readonly string[]): string[] {
-  return customSchemes.filter((scheme) => !REFUSED_CUSTOM_REDIRECT_URI_SCHEMES.has(scheme));
+export function allowedRedirectUriSchemes(
+  customSchemes: readonly string[]
+): string[] {
+  return customSchemes.filter(
+    (scheme) => !REFUSED_CUSTOM_REDIRECT_URI_SCHEMES.has(scheme)
+  );
 }
 
 /**
@@ -140,7 +147,9 @@ const LOOPBACK_REDIRECT_SHAPE =
  * return null when `uri` is not a loopback redirect. Purely lexical — see
  * {@link redirectUriMatchesRegistered} for why no URI parser is involved.
  */
-function splitLoopbackRedirect(uri: string): { withoutPort: string; port?: string } | null {
+function splitLoopbackRedirect(
+  uri: string
+): { withoutPort: string; port?: string } | null {
   const [, host, port, rest = ''] = LOOPBACK_REDIRECT_SHAPE.exec(uri) ?? [];
   if (host === undefined) return null;
   if (host.startsWith('127.') && !isIpv4LoopbackHost(host)) return null;
@@ -203,7 +212,9 @@ export function redirectUriMatchesRegistered(
   if (registered.includes(requested)) return true;
   const req = splitLoopbackRedirect(requested);
   if (!req) return false;
-  return registered.some((r) => splitLoopbackRedirect(r)?.withoutPort === req.withoutPort);
+  return registered.some(
+    (r) => splitLoopbackRedirect(r)?.withoutPort === req.withoutPort
+  );
 }
 
 /**
@@ -303,7 +314,10 @@ export type AuthorizationResponseParams = (
  * `searchParams` value only applies transport-level percent-encoding, which the
  * client reverses before comparing.
  */
-export function buildRedirectUrl(redirectUri: string, params: AuthorizationResponseParams): string {
+export function buildRedirectUrl(
+  redirectUri: string,
+  params: AuthorizationResponseParams
+): string {
   const u = new URL(redirectUri);
   u.hash = '';
   const { iss, ...responseParams } = params;
@@ -329,5 +343,7 @@ export function unregisteredRedirectUriError(): InvalidRequestError {
  * and consent endpoints (#513). Which rule refused it goes to the event.
  */
 export function redirectUriNotPermittedError(): InvalidRequestError {
-  return new InvalidRequestError('redirect_uri not permitted for this environment');
+  return new InvalidRequestError(
+    'redirect_uri not permitted for this environment'
+  );
 }

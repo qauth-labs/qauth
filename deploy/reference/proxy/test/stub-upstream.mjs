@@ -26,7 +26,14 @@ const port = Number(process.env.PORT ?? '3000');
 
 const server = createServer((request, response) => {
   const marker = request.headers['x-test-marker'] ?? null;
-  console.log(JSON.stringify({ stub: name, marker, method: request.method, url: request.url }));
+  console.log(
+    JSON.stringify({
+      stub: name,
+      marker,
+      method: request.method,
+      url: request.url,
+    })
+  );
 
   if (request.headers['x-stub-hang-up'] !== undefined) {
     request.socket.destroy();
@@ -42,14 +49,16 @@ const server = createServer((request, response) => {
       'x-stub-upstream': name,
     };
     if (weak) {
-      headers['content-security-policy'] = "script-src * 'unsafe-inline' 'unsafe-eval'";
+      headers['content-security-policy'] =
+        "script-src * 'unsafe-inline' 'unsafe-eval'";
       headers['cache-control'] = 'public, max-age=3600';
       headers['referrer-policy'] = 'unsafe-url';
     }
     const setCookie = request.headers['x-stub-set-cookie'];
     if (typeof setCookie === 'string') headers['set-cookie'] = setCookie;
     const accelRedirect = request.headers['x-stub-accel-redirect'];
-    if (typeof accelRedirect === 'string') headers['x-accel-redirect'] = accelRedirect;
+    if (typeof accelRedirect === 'string')
+      headers['x-accel-redirect'] = accelRedirect;
 
     const body = JSON.stringify({
       upstream: name,

@@ -179,7 +179,10 @@ interface AuthorizationCodeBinding {
    * `sid`, no client recorded. A logout-only session (#1144) is written by the
    * mint itself, then treated as a browser session's is.
    */
-  readonly session: AuthorizationCodeSession | AuthorizationCodeLogoutOnlySession | null;
+  readonly session:
+    | AuthorizationCodeSession
+    | AuthorizationCodeLogoutOnlySession
+    | null;
 }
 
 /**
@@ -262,8 +265,15 @@ const MAX_MINT_ATTEMPTS = 3;
  * Whether QAuth mints a code for this challenge: an S256 challenge of 43 to
  * 128 unreserved characters (RFC 7636 §4.2, §4.3), in every environment.
  */
-export function isMintableCodeChallenge(challenge: unknown, method: unknown): boolean {
-  return method === 'S256' && typeof challenge === 'string' && CODE_CHALLENGE.test(challenge);
+export function isMintableCodeChallenge(
+  challenge: unknown,
+  method: unknown
+): boolean {
+  return (
+    method === 'S256' &&
+    typeof challenge === 'string' &&
+    CODE_CHALLENGE.test(challenge)
+  );
 }
 
 /**
@@ -276,14 +286,18 @@ export function isMintableCodeChallenge(challenge: unknown, method: unknown): bo
  */
 export function waivesPkce(client: FirstPartyClientFields): boolean {
   const resolved = resolveFirstPartyProfile(client);
-  return resolved?.profile === 'native_backend' && !resolved.policy.pkce_required;
+  return (
+    resolved?.profile === 'native_backend' && !resolved.policy.pkce_required
+  );
 }
 
 /**
  * Whether a challenge grant asks for a code without PKCE: no challenge and
  * no method. A grant with either is held to the S256 rule.
  */
-function withoutPkce(grant: AuthorizationCodeGrant): grant is ChallengeAuthorizationCodeGrant & {
+function withoutPkce(
+  grant: AuthorizationCodeGrant
+): grant is ChallengeAuthorizationCodeGrant & {
   readonly codeChallenge: null;
   readonly codeChallengeMethod: null;
 } {
@@ -343,7 +357,10 @@ export async function mintAuthorizationCode(
     throw new PkceChallengeRequiredError();
   }
   if (tx === undefined) {
-    return fastify.db.transaction((own) => mintIn(fastify, grant, own), MINT_TRANSACTION);
+    return fastify.db.transaction(
+      (own) => mintIn(fastify, grant, own),
+      MINT_TRANSACTION
+    );
   }
   return mintIn(fastify, grant, tx);
 }
@@ -353,8 +370,11 @@ export async function mintAuthorizationCode(
  * method or no authentication time. The column's CHECK refuses an empty list
  * and a list without an `auth_time`, so no grant can make the mint fail on it.
  */
-function storedAmr(grant: Pick<AuthorizationCodeGrant, 'authTime' | 'amr'>): string[] | null {
-  if (grant.authTime === null || grant.amr === null || grant.amr.length === 0) return null;
+function storedAmr(
+  grant: Pick<AuthorizationCodeGrant, 'authTime' | 'amr'>
+): string[] | null {
+  if (grant.authTime === null || grant.amr === null || grant.amr.length === 0)
+    return null;
   return [...grant.amr];
 }
 
@@ -390,7 +410,8 @@ async function mintIn(
       grant.oauthClientId,
       tx
     );
-    if (client === undefined || !waivesPkce(client)) throw new PkceChallengeRequiredError();
+    if (client === undefined || !waivesPkce(client))
+      throw new PkceChallengeRequiredError();
   }
   // A registration, a reset (#1144) or an app's sign-in at the authorization
   // challenge endpoint (#665): its logout-only session is written here, in
@@ -427,7 +448,11 @@ async function mintIn(
           redirectUri: null,
           challengeRedirectUri: grant.challengeRedirectUri,
         }
-      : { issuedVia: grant.issuedVia, redirectUri: grant.redirectUri, challengeRedirectUri: null };
+      : {
+          issuedVia: grant.issuedVia,
+          redirectUri: grant.redirectUri,
+          challengeRedirectUri: null,
+        };
 
   for (let attempt = 1; ; attempt++) {
     const code = randomBytes(32).toString('base64url');
@@ -440,7 +465,8 @@ async function mintIn(
       // The method of its challenge, and none without one: the row says
       // PKCE-bound only when it is (CHECK
       // `authorization_codes_code_challenge_method_paired`).
-      codeChallengeMethod: grant.codeChallenge === null ? null : ('S256' as const),
+      codeChallengeMethod:
+        grant.codeChallenge === null ? null : ('S256' as const),
       nonce: grant.nonce,
       authTime: grant.authTime,
       amr: storedAmr(grant),
@@ -462,7 +488,8 @@ async function mintIn(
       await tx.transaction((savepoint) => codes.create(row, savepoint));
       return { code, sid: session?.sid ?? null };
     } catch (err) {
-      if (!isUniqueConstraintError(err) || attempt === MAX_MINT_ATTEMPTS) throw err;
+      if (!isUniqueConstraintError(err) || attempt === MAX_MINT_ATTEMPTS)
+        throw err;
     }
   }
 }
@@ -497,7 +524,9 @@ async function logoutOnlySessionIn(
   };
   if (session.logoutOnly === 'app_sign_in') {
     if (grant.authTime === null) {
-      throw new Error('an app sign-in session is written only for a code that records a sign-in');
+      throw new Error(
+        'an app sign-in session is written only for a code that records a sign-in'
+      );
     }
     signIn = {
       authTime: grant.authTime,

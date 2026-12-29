@@ -800,7 +800,11 @@ An MCP server, or any resource server, whose clients are whoever its users bring
           "scope": "files:read",
           "text": { "en": "Read your files", "tr": "Dosyalarınızı okusun" }
         },
-        { "scope": "files:write", "text": { "en": "Change your files" }, "sensitive": true }
+        {
+          "scope": "files:write",
+          "text": { "en": "Change your files" },
+          "sensitive": true
+        }
       ],
       "clients": "any_client"
     }
@@ -938,7 +942,10 @@ mints an ID-JAG, and the MCP servers it may redeem an assertion for. Set it with
       "scopes": ["chat.read"],
       "token_endpoint_auth_method": "client_secret_basic",
       "is_agent": true,
-      "id_jag_targets": ["https://auth.partner.example", "https://mcp.partner.example/mcp"]
+      "id_jag_targets": [
+        "https://auth.partner.example",
+        "https://mcp.partner.example/mcp"
+      ]
     },
     {
       "client_id": "enterprise-mcp-client",
@@ -1273,7 +1280,11 @@ amendments of 2026-10-24 and 2026-10-27.
 {
   "entries": [
     { "host": "idp.corp.example", "realms": ["master"] },
-    { "cidr": "10.20.0.0/16", "realms": ["master", "acme"], "note": "partner VPN" }
+    {
+      "cidr": "10.20.0.0/16",
+      "realms": ["master", "acme"],
+      "note": "partner VPN"
+    }
   ]
 }
 ```

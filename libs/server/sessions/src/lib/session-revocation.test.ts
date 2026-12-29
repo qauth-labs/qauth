@@ -61,7 +61,9 @@ let warn: Mock<SessionLogger['warn']>;
 let service: SessionService;
 let notices: SessionsEndedNotice[];
 
-function serviceWith(ports: { cache?: MemorySessionCache } = {}): SessionService {
+function serviceWith(
+  ports: { cache?: MemorySessionCache } = {}
+): SessionService {
   return createSessionService({
     store,
     cache: ports.cache ?? cache,
@@ -71,7 +73,9 @@ function serviceWith(ports: { cache?: MemorySessionCache } = {}): SessionService
   });
 }
 
-function signIn(overrides: Partial<CreateSessionInput> = {}): CreateSessionInput {
+function signIn(
+  overrides: Partial<CreateSessionInput> = {}
+): CreateSessionInput {
   return {
     realmId: REALM_A,
     userId: ALICE,
@@ -84,7 +88,9 @@ function signIn(overrides: Partial<CreateSessionInput> = {}): CreateSessionInput
 }
 
 /** Sign in, then move the clock on, so each session has its own creation time. */
-async function signInAt(overrides: Partial<CreateSessionInput> = {}): Promise<string> {
+async function signInAt(
+  overrides: Partial<CreateSessionInput> = {}
+): Promise<string> {
   const { sid } = await service.create(signIn(overrides));
   clock.advance(SECOND);
   return sid;
@@ -92,7 +98,9 @@ async function signInAt(overrides: Partial<CreateSessionInput> = {}): Promise<st
 
 /** The sids each notice carried, in order. */
 function noticedSids(): string[] {
-  return notices.flatMap((notice) => notice.sessions.map((ended) => ended.session.id));
+  return notices.flatMap((notice) =>
+    notice.sessions.map((ended) => ended.session.id)
+  );
 }
 
 beforeEach(() => {
@@ -135,8 +143,14 @@ describe('listForUser', () => {
       revokedAt: null,
       revokedReason: null,
     });
-    expect(page.items[1]?.clients.map((client) => client.clientId)).toEqual(['app', 'portal']);
-    expect(page.items[0]).toMatchObject({ userAgent: 'Phone/2.0', clients: [] });
+    expect(page.items[1]?.clients.map((client) => client.clientId)).toEqual([
+      'app',
+      'portal',
+    ]);
+    expect(page.items[0]).toMatchObject({
+      userAgent: 'Phone/2.0',
+      clients: [],
+    });
   });
 
   it('says which sessions are live, idle, expired or revoked', async () => {
@@ -155,15 +169,22 @@ describe('listForUser', () => {
     store.update(expired, { expiresAt: clock.now() - 1 });
     store.update(idle, { lastSeenAt: clock.now() - 601 * SECOND });
 
-    const { items } = await service.listForUser({ realmId: REALM_A, userId: ALICE });
+    const { items } = await service.listForUser({
+      realmId: REALM_A,
+      userId: ALICE,
+    });
 
-    expect(Object.fromEntries(items.map((item) => [item.sid, item.state]))).toEqual({
+    expect(
+      Object.fromEntries(items.map((item) => [item.sid, item.state]))
+    ).toEqual({
       [revoked]: 'revoked',
       [expired]: 'expired',
       [idle]: 'idle',
       [live]: 'live',
     });
-    expect(items.find((item) => item.sid === revoked)?.revokedReason).toBe('admin');
+    expect(items.find((item) => item.sid === revoked)?.revokedReason).toBe(
+      'admin'
+    );
   });
 
   it('keeps the idle or expired state of a session the purge job marked', async () => {
@@ -172,9 +193,15 @@ describe('listForUser', () => {
     clock.advance(11 * MINUTE);
     await service.endLapsed();
 
-    const [item] = (await service.listForUser({ realmId: REALM_A, userId: ALICE })).items;
+    const [item] = (
+      await service.listForUser({ realmId: REALM_A, userId: ALICE })
+    ).items;
 
-    expect(item).toMatchObject({ sid: idle, state: 'idle', revokedReason: 'idle' });
+    expect(item).toMatchObject({
+      sid: idle,
+      state: 'idle',
+      revokedReason: 'idle',
+    });
   });
 
   it('pages through the list with the cursor, and reads no further than the last page', async () => {
@@ -198,9 +225,9 @@ describe('listForUser', () => {
       page: { limit: 2, cursor: second.nextCursor ?? '' },
     });
 
-    expect([...first.items, ...second.items, ...third.items].map((item) => item.sid)).toEqual(
-      newestFirst
-    );
+    expect(
+      [...first.items, ...second.items, ...third.items].map((item) => item.sid)
+    ).toEqual(newestFirst);
     expect(first.nextCursor).not.toBeNull();
     expect(third.nextCursor).toBeNull();
   });
@@ -230,9 +257,13 @@ describe('listForUser', () => {
     const mine = await signInAt();
 
     expect(
-      (await service.listForUser({ realmId: REALM_A, userId: ALICE })).items.map((i) => i.sid)
+      (
+        await service.listForUser({ realmId: REALM_A, userId: ALICE })
+      ).items.map((i) => i.sid)
     ).toEqual([mine]);
-    expect((await service.listForUser({ realmId: REALM_B, userId: BOB })).items).toEqual([]);
+    expect(
+      (await service.listForUser({ realmId: REALM_B, userId: BOB })).items
+    ).toEqual([]);
   });
 
   it('refuses a cursor of another list, and one that does not parse', async () => {
@@ -241,7 +272,11 @@ describe('listForUser', () => {
     await signInAt({ userId: BOB });
     store.recordClient((await service.create(signIn())).sid, APP);
     const cursor = (
-      await service.listForUser({ realmId: REALM_A, userId: ALICE, page: { limit: 1 } })
+      await service.listForUser({
+        realmId: REALM_A,
+        userId: ALICE,
+        page: { limit: 1 },
+      })
     ).nextCursor;
     if (cursor === null) throw new Error('no cursor');
 
@@ -249,9 +284,9 @@ describe('listForUser', () => {
       { realmId: REALM_A, userId: BOB },
       { realmId: REALM_B, userId: ALICE },
     ]) {
-      await expect(service.listForUser({ ...input, page: { cursor } })).rejects.toBeInstanceOf(
-        InvalidSessionCursorError
-      );
+      await expect(
+        service.listForUser({ ...input, page: { cursor } })
+      ).rejects.toBeInstanceOf(InvalidSessionCursorError);
     }
     await expect(
       service.listForClient({
@@ -262,7 +297,11 @@ describe('listForUser', () => {
     ).rejects.toBeInstanceOf(InvalidSessionCursorError);
     for (const bad of ['not a cursor', 'e30', 'x'.repeat(513), `${cursor}A`]) {
       await expect(
-        service.listForUser({ realmId: REALM_A, userId: ALICE, page: { cursor: bad } })
+        service.listForUser({
+          realmId: REALM_A,
+          userId: ALICE,
+          page: { cursor: bad },
+        })
       ).rejects.toBeInstanceOf(InvalidSessionCursorError);
     }
   });
@@ -276,7 +315,11 @@ describe('listForUser', () => {
     expect(page.nextCursor).not.toBeNull();
     for (const limit of [0, -1, 1.5, MAX_SESSION_PAGE_LIMIT + 1]) {
       await expect(
-        service.listForUser({ realmId: REALM_A, userId: ALICE, page: { limit } })
+        service.listForUser({
+          realmId: REALM_A,
+          userId: ALICE,
+          page: { limit },
+        })
       ).rejects.toThrow(RangeError);
     }
   });
@@ -284,11 +327,15 @@ describe('listForUser', () => {
   it('lists nothing for a malformed id, without asking Postgres', async () => {
     const reads = store.calls.reads;
 
-    expect(await service.listForUser({ realmId: REALM_A, userId: 'nobody' })).toEqual({
+    expect(
+      await service.listForUser({ realmId: REALM_A, userId: 'nobody' })
+    ).toEqual({
       items: [],
       nextCursor: null,
     });
-    expect(await service.listForUser({ realmId: 'nowhere', userId: ALICE })).toEqual({
+    expect(
+      await service.listForUser({ realmId: 'nowhere', userId: ALICE })
+    ).toEqual({
       items: [],
       nextCursor: null,
     });
@@ -318,13 +365,21 @@ describe('listLiveForUser (#1110)', () => {
     store.update(used, { lastSeenAt: clock.now() });
     store.recordClient(used, { ...APP, firstSeenAt: clock.now() - 500 });
 
-    const page = await service.listLiveForUser({ realmId: REALM_A, userId: ALICE });
+    const page = await service.listLiveForUser({
+      realmId: REALM_A,
+      userId: ALICE,
+    });
 
     expect(page.nextCursor).toBeNull();
     expect(page.items.map((item) => item.sid)).toEqual([used, newest]);
     expect(page.items.every((item) => item.state === 'live')).toBe(true);
-    expect(page.items[0]?.clients.map((client) => client.clientId)).toEqual(['app']);
-    expect(page.items[1]).toMatchObject({ userAgent: 'Phone/2.0', clients: [] });
+    expect(page.items[0]?.clients.map((client) => client.clientId)).toEqual([
+      'app',
+    ]);
+    expect(page.items[1]).toMatchObject({
+      userAgent: 'Phone/2.0',
+      clients: [],
+    });
   });
 
   it('pages through the list with its own cursor, ties broken by id, and refuses another list’s', async () => {
@@ -346,11 +401,17 @@ describe('listLiveForUser (#1110)', () => {
       page: { limit: 2, cursor: first.nextCursor ?? '' },
     });
 
-    expect([...first.items, ...second.items].map((item) => item.sid)).toEqual(expected);
+    expect([...first.items, ...second.items].map((item) => item.sid)).toEqual(
+      expected
+    );
     expect(first.nextCursor).not.toBeNull();
     expect(second.nextCursor).toBeNull();
     const full = (
-      await service.listForUser({ realmId: REALM_A, userId: ALICE, page: { limit: 1 } })
+      await service.listForUser({
+        realmId: REALM_A,
+        userId: ALICE,
+        page: { limit: 1 },
+      })
     ).nextCursor;
     for (const [input, cursor] of [
       [{ realmId: REALM_A, userId: ALICE }, full],
@@ -375,16 +436,26 @@ describe('listLiveForUser (#1110)', () => {
     const mine = await signInAt();
 
     expect(
-      (await service.listLiveForUser({ realmId: REALM_A, userId: ALICE })).items.map((i) => i.sid)
+      (
+        await service.listLiveForUser({ realmId: REALM_A, userId: ALICE })
+      ).items.map((i) => i.sid)
     ).toEqual([mine]);
-    expect((await service.listLiveForUser({ realmId: REALM_B, userId: BOB })).items).toEqual([]);
+    expect(
+      (await service.listLiveForUser({ realmId: REALM_B, userId: BOB })).items
+    ).toEqual([]);
     for (const limit of [0, 1.5, MAX_SESSION_PAGE_LIMIT + 1]) {
       await expect(
-        service.listLiveForUser({ realmId: REALM_A, userId: ALICE, page: { limit } })
+        service.listLiveForUser({
+          realmId: REALM_A,
+          userId: ALICE,
+          page: { limit },
+        })
       ).rejects.toThrow(RangeError);
     }
     const reads = store.calls.reads;
-    expect(await service.listLiveForUser({ realmId: REALM_A, userId: 'nobody' })).toEqual({
+    expect(
+      await service.listLiveForUser({ realmId: REALM_A, userId: 'nobody' })
+    ).toEqual({
       items: [],
       nextCursor: null,
     });
@@ -408,9 +479,17 @@ describe('listForClient', () => {
     });
 
     expect(items.map((item) => item.sid)).toEqual([appOnly, both]);
-    expect(items[1]?.clients.map((client) => client.clientId)).toEqual(['app', 'portal']);
+    expect(items[1]?.clients.map((client) => client.clientId)).toEqual([
+      'app',
+      'portal',
+    ]);
     expect(
-      (await service.listForClient({ realmId: REALM_B, oauthClientId: APP.oauthClientId })).items
+      (
+        await service.listForClient({
+          realmId: REALM_B,
+          oauthClientId: APP.oauthClientId,
+        })
+      ).items
     ).toEqual([]);
   });
 
@@ -421,9 +500,16 @@ describe('listForClient', () => {
     store.update(sid, { revokedAt: clock.now(), revokedReason: 'sign_out' });
 
     expect(
-      (await service.listForClient({ realmId: REALM_A, oauthClientId: APP.oauthClientId })).items
+      (
+        await service.listForClient({
+          realmId: REALM_A,
+          oauthClientId: APP.oauthClientId,
+        })
+      ).items
     ).toEqual([]);
-    const [item] = (await service.listForUser({ realmId: REALM_A, userId: ALICE })).items;
+    const [item] = (
+      await service.listForUser({ realmId: REALM_A, userId: ALICE })
+    ).items;
     expect(item).toMatchObject({ sid, state: 'revoked', clients: [] });
   });
 
@@ -439,7 +525,12 @@ describe('listForClient', () => {
     });
 
     expect(
-      (await service.listForClient({ realmId: REALM_A, oauthClientId: APP.oauthClientId })).items
+      (
+        await service.listForClient({
+          realmId: REALM_A,
+          oauthClientId: APP.oauthClientId,
+        })
+      ).items
     ).toEqual([]);
   });
 });
@@ -550,12 +641,22 @@ describe('revoke', () => {
     const sid = await signInAt();
 
     await expect(
-      service.revoke({ realmId: REALM_A, sid, reason: 'sign_out', actor: ALICE_ACTOR })
+      service.revoke({
+        realmId: REALM_A,
+        sid,
+        reason: 'sign_out',
+        actor: ALICE_ACTOR,
+      })
     ).rejects.toThrow(RangeError);
     expect(store.calls.revokes).toBe(0);
 
     expect(
-      await service.revoke({ realmId: REALM_A, sid, reason: 'admin', actor: { type: 'system' } })
+      await service.revoke({
+        realmId: REALM_A,
+        sid,
+        reason: 'admin',
+        actor: { type: 'system' },
+      })
     ).toMatchObject({ outcome: 'ended', session: { id: sid, userId: ALICE } });
   });
 
@@ -572,9 +673,11 @@ describe('revoke', () => {
     ];
     for (const input of bad) {
       await expect(
-        service.revoke({ realmId: REALM_A, sid, ...input } as unknown as Parameters<
-          SessionService['revoke']
-        >[0])
+        service.revoke({
+          realmId: REALM_A,
+          sid,
+          ...input,
+        } as unknown as Parameters<SessionService['revoke']>[0])
       ).rejects.toThrow(RangeError);
     }
     expect(store.calls.revokes).toBe(0);
@@ -603,9 +706,13 @@ describe('revokeAllForUser', () => {
       expect.objectContaining({ clientId: 'app' }),
     ]);
     for (const survivor of [kept, bobs]) {
-      expect(await service.get({ realmId: REALM_A, sid: survivor })).not.toBeNull();
+      expect(
+        await service.get({ realmId: REALM_A, sid: survivor })
+      ).not.toBeNull();
     }
-    expect(await service.get({ realmId: REALM_B, sid: elsewhere })).not.toBeNull();
+    expect(
+      await service.get({ realmId: REALM_B, sid: elsewhere })
+    ).not.toBeNull();
     expect(await service.get({ realmId: REALM_A, sid: a })).toBeNull();
     expect(await cache.read(REALM_A, b)).toEqual({ kind: 'revoked' });
   });
@@ -646,11 +753,16 @@ describe('revokeAllForUser', () => {
     });
 
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ realmId: REALM_A, reason: 'sign_out_everywhere' });
+    expect(notices[0]).toMatchObject({
+      realmId: REALM_A,
+      reason: 'sign_out_everywhere',
+    });
     expect(notices[0]?.actor).toEqual(ALICE_ACTOR);
     expect(noticedSids()).toEqual([a, b].sort());
     expect(
-      notices[0]?.sessions.find((ended) => ended.session.id === b)?.clients.map((c) => c.clientId)
+      notices[0]?.sessions
+        .find((ended) => ended.session.id === b)
+        ?.clients.map((c) => c.clientId)
     ).toEqual(['portal']);
   });
 
@@ -694,7 +806,8 @@ describe('revokeAllForUser', () => {
 describe('revokeAllForRealm', () => {
   it('ends the realm’s sessions in batches, each session once, and leaves other realms', async () => {
     const sids: string[] = [];
-    for (let i = 0; i < 7; i++) sids.push(await signInAt({ userId: i % 2 === 0 ? ALICE : BOB }));
+    for (let i = 0; i < 7; i++)
+      sids.push(await signInAt({ userId: i % 2 === 0 ? ALICE : BOB }));
     const elsewhere = await signInAt({ realmId: REALM_B });
 
     const result = await service.revokeAllForRealm({
@@ -709,8 +822,11 @@ describe('revokeAllForRealm', () => {
     expect(notices.map((notice) => notice.sessions.length)).toEqual([3, 3, 1]);
     expect(noticedSids()).toEqual([...sids].sort());
     expect(new Set(noticedSids()).size).toBe(7);
-    for (const sid of sids) expect(store.row(sid)?.revokedReason).toBe('key_retired');
-    expect(await service.get({ realmId: REALM_B, sid: elsewhere })).not.toBeNull();
+    for (const sid of sids)
+      expect(store.row(sid)?.revokedReason).toBe('key_retired');
+    expect(
+      await service.get({ realmId: REALM_B, sid: elsewhere })
+    ).not.toBeNull();
   });
 
   it('with activeSince ends only the sessions used since then', async () => {
@@ -763,9 +879,9 @@ describe('revokeAllForRealm', () => {
         })
       ).rejects.toThrow(RangeError);
     }
-    await expect(service.purge({ endedBefore: clock.now(), batchSize: 10_000 })).rejects.toThrow(
-      RangeError
-    );
+    await expect(
+      service.purge({ endedBefore: clock.now(), batchSize: 10_000 })
+    ).rejects.toThrow(RangeError);
   });
 
   it('leaves a session created after the call began, past the skew allowance', async () => {
@@ -786,7 +902,9 @@ describe('revokeAllForRealm', () => {
 
     expect(result.ended).toBe(4);
     expect(signedInDuring).toBeDefined();
-    expect(await service.get({ realmId: REALM_A, sid: signedInDuring ?? '' })).not.toBeNull();
+    expect(
+      await service.get({ realmId: REALM_A, sid: signedInDuring ?? '' })
+    ).not.toBeNull();
   });
 
   it('ends a session another node stamped up to the skew allowance ahead of this one', async () => {
@@ -794,12 +912,20 @@ describe('revokeAllForRealm', () => {
     // Created before the call on a node whose clock runs ahead: its
     // created_at is later than this node's clock when the call begins.
     const { sid: ahead } = await service.create(signIn());
-    store.update(ahead, { createdAt: clock.now() + SESSION_CLOCK_SKEW_ALLOWANCE_MS });
+    store.update(ahead, {
+      createdAt: clock.now() + SESSION_CLOCK_SKEW_ALLOWANCE_MS,
+    });
     const { sid: tooFar } = await service.create(signIn());
-    store.update(tooFar, { createdAt: clock.now() + SESSION_CLOCK_SKEW_ALLOWANCE_MS + 1 });
+    store.update(tooFar, {
+      createdAt: clock.now() + SESSION_CLOCK_SKEW_ALLOWANCE_MS + 1,
+    });
 
     expect(
-      await service.revokeAllForRealm({ realmId: REALM_A, reason: 'admin', actor: ADMIN_ACTOR })
+      await service.revokeAllForRealm({
+        realmId: REALM_A,
+        reason: 'admin',
+        actor: ADMIN_ACTOR,
+      })
     ).toEqual({ ended: 2, batches: 1 });
     expect(store.row(before)?.revokedAt).not.toBeNull();
     expect(store.row(ahead)?.revokedAt).not.toBeNull();
@@ -808,10 +934,18 @@ describe('revokeAllForRealm', () => {
 
   it('ends nothing more when repeated', async () => {
     await signInAt();
-    await service.revokeAllForRealm({ realmId: REALM_A, reason: 'admin', actor: ADMIN_ACTOR });
+    await service.revokeAllForRealm({
+      realmId: REALM_A,
+      reason: 'admin',
+      actor: ADMIN_ACTOR,
+    });
 
     expect(
-      await service.revokeAllForRealm({ realmId: REALM_A, reason: 'admin', actor: ADMIN_ACTOR })
+      await service.revokeAllForRealm({
+        realmId: REALM_A,
+        reason: 'admin',
+        actor: ADMIN_ACTOR,
+      })
     ).toEqual({ ended: 0, batches: 0 });
     expect(notices).toHaveLength(1);
   });
@@ -832,7 +966,10 @@ describe('endLapsed', () => {
     expect(await service.endLapsed()).toEqual({ ended: 2 });
 
     // Marked at the time of the run: retention counts from it.
-    expect(store.row(idleA)).toMatchObject({ revokedReason: 'idle', revokedAt: clock.now() });
+    expect(store.row(idleA)).toMatchObject({
+      revokedReason: 'idle',
+      revokedAt: clock.now(),
+    });
     expect(store.row(expiredB)).toMatchObject({
       revokedReason: 'expired',
       revokedAt: clock.now(),
@@ -840,19 +977,24 @@ describe('endLapsed', () => {
     expect(store.row(liveA)?.revokedAt).toBeNull();
     expect(store.clientsOf(idleA)).toEqual([]);
     expect(
-      notices.map((notice) => [notice.realmId, notice.reason, notice.actor.type]).sort()
+      notices
+        .map((notice) => [notice.realmId, notice.reason, notice.actor.type])
+        .sort()
     ).toEqual([
       [REALM_A, 'idle', 'system'],
       [REALM_B, 'expired', 'system'],
     ]);
-    expect(notices.find((notice) => notice.reason === 'idle')?.sessions[0]?.clients).toEqual([
-      expect.objectContaining({ clientId: 'app' }),
-    ]);
+    expect(
+      notices.find((notice) => notice.reason === 'idle')?.sessions[0]?.clients
+    ).toEqual([expect.objectContaining({ clientId: 'app' })]);
     expect(await service.endLapsed()).toEqual({ ended: 0 });
   });
 
   it('marks only sessions the service already treats as absent', async () => {
-    store.putRealm(REALM_A, { idleTimeoutSeconds: 600, maxLifespanSeconds: 3600 });
+    store.putRealm(REALM_A, {
+      idleTimeoutSeconds: 600,
+      maxLifespanSeconds: 3600,
+    });
     const sids: string[] = [];
     for (let i = 0; i < 6; i++) {
       sids.push(await signInAt());
@@ -864,14 +1006,19 @@ describe('endLapsed', () => {
       const row = store.row(sid);
       if (row === undefined) continue;
       const idleEnd = row.lastSeenAt + 600 * SECOND;
-      const absoluteEnd = Math.min(row.expiresAt, row.createdAt + 3600 * SECOND);
+      const absoluteEnd = Math.min(
+        row.expiresAt,
+        row.createdAt + 3600 * SECOND
+      );
       if (clock.now() >= Math.min(idleEnd, absoluteEnd)) absentBefore.add(sid);
     }
 
     await service.endLapsed({ batchSize: 2 });
 
     for (const sid of sids) {
-      expect(store.row(sid)?.revokedAt !== null, sid).toBe(absentBefore.has(sid));
+      expect(store.row(sid)?.revokedAt !== null, sid).toBe(
+        absentBefore.has(sid)
+      );
     }
   });
 
@@ -891,7 +1038,10 @@ describe('endLapsed', () => {
     expect(await service.endLapsed()).toEqual({ ended: 6 });
 
     expect(tombstonesAtFirstNotice[0]).toBe(6);
-    expect(notices.map((notice) => notice.realmId).sort()).toEqual([REALM_A, REALM_B]);
+    expect(notices.map((notice) => notice.realmId).sort()).toEqual([
+      REALM_A,
+      REALM_B,
+    ]);
   });
 
   it('stops between batches when its signal is aborted', async () => {
@@ -901,9 +1051,9 @@ describe('endLapsed', () => {
     const controller = new AbortController();
     service.onSessionsEnded(() => controller.abort(new Error('stop')));
 
-    await expect(service.endLapsed({ batchSize: 2, signal: controller.signal })).rejects.toThrow(
-      'stop'
-    );
+    await expect(
+      service.endLapsed({ batchSize: 2, signal: controller.signal })
+    ).rejects.toThrow('stop');
     expect(noticedSids()).toHaveLength(2);
   });
 });
@@ -930,7 +1080,10 @@ describe('purge', () => {
     });
     const live = await signInAt();
 
-    const result = await service.purge({ endedBefore: clock.now() - 30 * DAY, batchSize: 1 });
+    const result = await service.purge({
+      endedBefore: clock.now() - 30 * DAY,
+      batchSize: 1,
+    });
 
     expect(result).toEqual({ deleted: 1 });
     expect(store.row(longEnded)).toBeUndefined();
@@ -949,16 +1102,24 @@ describe('purge', () => {
     store.recordClient(lapsed, APP);
     clock.advance(40 * DAY);
 
-    expect(await service.purge({ endedBefore: clock.now() - 30 * DAY })).toEqual({ deleted: 0 });
+    expect(
+      await service.purge({ endedBefore: clock.now() - 30 * DAY })
+    ).toEqual({ deleted: 0 });
     expect(store.clientsOf(lapsed)).toHaveLength(1);
 
     await service.endLapsed();
     expect(noticedSids()).toEqual([lapsed]);
-    expect(notices[0]?.sessions[0]?.clients.map((client) => client.clientId)).toEqual(['app']);
-    expect(await service.purge({ endedBefore: clock.now() - 30 * DAY })).toEqual({ deleted: 0 });
+    expect(
+      notices[0]?.sessions[0]?.clients.map((client) => client.clientId)
+    ).toEqual(['app']);
+    expect(
+      await service.purge({ endedBefore: clock.now() - 30 * DAY })
+    ).toEqual({ deleted: 0 });
 
     clock.advance(31 * DAY);
-    expect(await service.purge({ endedBefore: clock.now() - 30 * DAY })).toEqual({ deleted: 1 });
+    expect(
+      await service.purge({ endedBefore: clock.now() - 30 * DAY })
+    ).toEqual({ deleted: 1 });
     expect(store.row(lapsed)).toBeUndefined();
   });
 
@@ -1012,7 +1173,11 @@ describe('onSessionsEnded', () => {
     expect(late).toHaveBeenCalledTimes(1);
     expect(notices).toHaveLength(1);
     expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ realmId: REALM_A, reason: 'sign_out', sessions: 1 }),
+      expect.objectContaining({
+        realmId: REALM_A,
+        reason: 'sign_out',
+        sessions: 1,
+      }),
       expect.stringContaining('listener failed')
     );
   });

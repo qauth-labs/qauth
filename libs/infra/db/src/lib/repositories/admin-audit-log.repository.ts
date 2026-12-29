@@ -33,7 +33,8 @@ import { returnedRow } from './returned-row';
  * hyphens, but prints only this form, lower case; the hash covers the id as
  * Postgres prints it, so anything else is refused here.
  */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DEFAULT_VERIFY_BATCH_SIZE = 500;
 
@@ -56,7 +57,10 @@ function canonicalUuid(value: string, field: string): string {
  * the same key, from the same expression, so neither interleaves with the
  * other.
  */
-async function lockRealmChain(tx: DbTransaction, realmId: string): Promise<void> {
+async function lockRealmChain(
+  tx: DbTransaction,
+  realmId: string
+): Promise<void> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended('qauth:admin-audit:' || (${realmId})::uuid::text, 0))`
   );
@@ -83,7 +87,10 @@ async function readNewestCheckpoint(
   realmId: string
 ): Promise<{ seq: number; rowHash: Buffer } | undefined> {
   const [checkpoint] = await tx
-    .select({ seq: adminAuditLogCheckpoints.seq, rowHash: adminAuditLogCheckpoints.rowHash })
+    .select({
+      seq: adminAuditLogCheckpoints.seq,
+      rowHash: adminAuditLogCheckpoints.rowHash,
+    })
     .from(adminAuditLogCheckpoints)
     .where(eq(adminAuditLogCheckpoints.realmId, realmId))
     .orderBy(desc(adminAuditLogCheckpoints.seq))
@@ -91,10 +98,15 @@ async function readNewestCheckpoint(
   return checkpoint;
 }
 
-function checkLength(field: keyof typeof MAX_LENGTH, value: string | null | undefined): void {
+function checkLength(
+  field: keyof typeof MAX_LENGTH,
+  value: string | null | undefined
+): void {
   // A JavaScript length counts UTF-16 units, at least the characters Postgres counts.
   if (value != null && value.length > MAX_LENGTH[field]) {
-    throw new TypeError(`appendAdminAudit: ${field} is longer than ${MAX_LENGTH[field]}`);
+    throw new TypeError(
+      `appendAdminAudit: ${field} is longer than ${MAX_LENGTH[field]}`
+    );
   }
 }
 
@@ -105,7 +117,9 @@ function checkLength(field: keyof typeof MAX_LENGTH, value: string | null | unde
  */
 function storedActClaim(claim: AdminAuditActClaim): AdminAuditActClaim {
   if (typeof claim.sub !== 'string' || claim.sub === '') {
-    throw new TypeError('appendAdminAudit: every actor of the act chain needs a sub');
+    throw new TypeError(
+      'appendAdminAudit: every actor of the act chain needs a sub'
+    );
   }
   return {
     sub: claim.sub,
@@ -115,10 +129,14 @@ function storedActClaim(claim: AdminAuditActClaim): AdminAuditActClaim {
   };
 }
 
-function storedActChain(chain: AdminAuditActChain | null | undefined): AdminAuditActChain | null {
+function storedActChain(
+  chain: AdminAuditActChain | null | undefined
+): AdminAuditActChain | null {
   if (!chain) return null;
   if (typeof chain.sub !== 'string' || chain.sub === '' || !chain.act) {
-    throw new TypeError('appendAdminAudit: an act chain needs the user acted for and an actor');
+    throw new TypeError(
+      'appendAdminAudit: an act chain needs the user acted for and an actor'
+    );
   }
   return { sub: chain.sub, act: storedActClaim(chain.act) };
 }
@@ -144,14 +162,17 @@ function buildAdminAuditRowContent(
   entry: AdminAuditEntry
 ): Omit<AdminAuditRowContent, 'seq' | 'createdAt'> {
   const hostSide =
-    entry.actorKind === 'break_glass_operator' || entry.actorKind === 'host_operator';
+    entry.actorKind === 'break_glass_operator' ||
+    entry.actorKind === 'host_operator';
   if (hostSide !== (entry.actorRealmId === null)) {
     throw new TypeError(
       'appendAdminAudit: actorRealmId is required for an account actor and null for a host-side actor'
     );
   }
   if (entry.requestDigest && entry.requestDigest.length !== 32) {
-    throw new TypeError('appendAdminAudit: requestDigest is not a SHA-256 digest');
+    throw new TypeError(
+      'appendAdminAudit: requestDigest is not a SHA-256 digest'
+    );
   }
   checkLength('actorId', entry.actorId);
   checkLength('operationId', entry.operationId);
@@ -161,19 +182,28 @@ function buildAdminAuditRowContent(
     actorKind: entry.actorKind,
     actorId: entry.actorId,
     actorRealmId:
-      entry.actorRealmId === null ? null : canonicalUuid(entry.actorRealmId, 'actorRealmId'),
+      entry.actorRealmId === null
+        ? null
+        : canonicalUuid(entry.actorRealmId, 'actorRealmId'),
     actChain: storedActChain(entry.actChain),
     operationId: entry.operationId,
     operationClass: entry.operationClass,
     effects: [...(entry.effects ?? [])],
     outcome: entry.outcome,
-    maskedDiff: entry.diff ? maskSecrets(entry.diff.change, entry.diff.annotations) : null,
+    maskedDiff: entry.diff
+      ? maskSecrets(entry.diff.change, entry.diff.annotations)
+      : null,
     approvals: (entry.approvals ?? []).map(storedApproval),
     requestDigest: entry.requestDigest ?? null,
     traceId: entry.traceId ?? null,
   };
   // Every JSON column must canonicalize, or the row cannot be hashed.
-  canonicalizeJson([content.actChain, content.effects, content.maskedDiff, content.approvals]);
+  canonicalizeJson([
+    content.actChain,
+    content.effects,
+    content.maskedDiff,
+    content.approvals,
+  ]);
   return content;
 }
 
@@ -272,13 +302,20 @@ export function createAdminAuditLogRepository(
   }
 
   return {
-    async appendAdminAudit(tx: DbTransaction, entry: AdminAuditEntry): Promise<AdminAuditRecord> {
+    async appendAdminAudit(
+      tx: DbTransaction,
+      entry: AdminAuditEntry
+    ): Promise<AdminAuditRecord> {
       // Built and checked before the lock is taken, so a bad entry never waits for it.
       const draft = buildAdminAuditRowContent(entry);
 
       await lockRealmChain(tx, draft.realmId);
       const head = await readChainHead(tx, draft.realmId);
-      const content: AdminAuditRowContent = { ...draft, seq: head.seq + 1, createdAt: now() };
+      const content: AdminAuditRowContent = {
+        ...draft,
+        seq: head.seq + 1,
+        createdAt: now(),
+      };
       const rowHash = computeAdminAuditRowHash(head.rowHash, content);
 
       const record = returnedRow(
@@ -302,11 +339,18 @@ export function createAdminAuditLogRepository(
       tx: DbTransaction,
       entry: AdminActChainCallEntry
     ): Promise<AdminAuditRecord> {
-      if (typeof entry.operationId !== 'string' || !entry.operationId.startsWith('account.')) {
-        throw new TypeError('appendActChainCall: the call is not an account API operation');
+      if (
+        typeof entry.operationId !== 'string' ||
+        !entry.operationId.startsWith('account.')
+      ) {
+        throw new TypeError(
+          'appendActChainCall: the call is not an account API operation'
+        );
       }
       if (typeof entry.tokenJti !== 'string' || entry.tokenJti === '') {
-        throw new TypeError('appendActChainCall: the call names no act-chain token');
+        throw new TypeError(
+          'appendActChainCall: the call names no act-chain token'
+        );
       }
       const draft = buildAdminAuditRowContent({
         realmId: entry.realmId,
@@ -336,7 +380,8 @@ export function createAdminAuditLogRepository(
       }>(
         sql`select o_seq, o_row_hash, o_now from admin_audit_act_chain_head(${draft.realmId}::uuid)`
       );
-      if (head === undefined) throw new Error('appendActChainCall: the chain head was not read');
+      if (head === undefined)
+        throw new Error('appendActChainCall: the chain head was not read');
       const content: AdminAuditRowContent = {
         ...draft,
         seq: Number(head.o_seq) + 1,
@@ -376,8 +421,13 @@ export function createAdminAuditLogRepository(
       tx: DbTransaction,
       entry: AdminApprovalDecisionEntry
     ): Promise<AdminAuditRecord> {
-      if (entry.operationId !== 'approvals.approve' && entry.operationId !== 'approvals.deny') {
-        throw new TypeError('appendApprovalDecision: the row is not a decision on an approval');
+      if (
+        entry.operationId !== 'approvals.approve' &&
+        entry.operationId !== 'approvals.deny'
+      ) {
+        throw new TypeError(
+          'appendApprovalDecision: the row is not a decision on an approval'
+        );
       }
       const approvalId = canonicalUuid(entry.approvalId, 'approvalId');
       const draft = buildAdminAuditRowContent({
@@ -448,12 +498,16 @@ export function createAdminAuditLogRepository(
       return record;
     },
 
-    async verifyAdminAuditChain(realmId: string): Promise<AdminAuditChainReport> {
+    async verifyAdminAuditChain(
+      realmId: string
+    ): Promise<AdminAuditChainReport> {
       const realm = canonicalUuid(realmId, 'realmId');
       return defaultDb.transaction(
         async (tx) => {
           const anchor = await readNewestCheckpoint(tx, realm);
-          const checkpoint = anchor ? { seq: anchor.seq, rowHash: hex(anchor.rowHash) } : null;
+          const checkpoint = anchor
+            ? { seq: anchor.seq, rowHash: hex(anchor.rowHash) }
+            : null;
 
           let expectedSeq = anchor ? anchor.seq + 1 : 1;
           let expectedPrev = anchor ? anchor.rowHash : ADMIN_AUDIT_GENESIS_HASH;
@@ -467,7 +521,12 @@ export function createAdminAuditLogRepository(
             const rows = await tx
               .select()
               .from(adminAuditLog)
-              .where(and(eq(adminAuditLog.realmId, realm), gt(adminAuditLog.seq, after)))
+              .where(
+                and(
+                  eq(adminAuditLog.realmId, realm),
+                  gt(adminAuditLog.seq, after)
+                )
+              )
               .orderBy(asc(adminAuditLog.seq))
               .limit(batchSize);
 

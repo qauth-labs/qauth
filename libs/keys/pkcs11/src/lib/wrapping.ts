@@ -53,18 +53,27 @@ const DIGEST_BYTES = 32;
 const KEY_WRAP_OVERHEAD = 8;
 
 export const AES_GCM_WRAPPED_BYTES = 1 + IV_BYTES + DATA_KEY_BYTES + TAG_BYTES;
-export const AES_KEY_WRAP_WRAPPED_BYTES = 1 + DATA_KEY_BYTES + DIGEST_BYTES + KEY_WRAP_OVERHEAD;
+export const AES_KEY_WRAP_WRAPPED_BYTES =
+  1 + DATA_KEY_BYTES + DIGEST_BYTES + KEY_WRAP_OVERHEAD;
 
 /** The format of `wrapped`, or `undefined` when its first byte and length match neither. */
 export function formatOf(wrapped: Uint8Array): Pkcs11Mechanism | undefined {
-  if (wrapped.length === AES_GCM_WRAPPED_BYTES && wrapped[0] === FORMAT_AES_GCM) return 'aes-gcm';
-  if (wrapped.length === AES_KEY_WRAP_WRAPPED_BYTES && wrapped[0] === FORMAT_AES_KEY_WRAP) {
+  if (wrapped.length === AES_GCM_WRAPPED_BYTES && wrapped[0] === FORMAT_AES_GCM)
+    return 'aes-gcm';
+  if (
+    wrapped.length === AES_KEY_WRAP_WRAPPED_BYTES &&
+    wrapped[0] === FORMAT_AES_KEY_WRAP
+  ) {
     return 'aes-key-wrap';
   }
   return undefined;
 }
 
-function gcmMechanism(context: SessionContext, iv: Buffer, encodedAad: Buffer): Mechanism {
+function gcmMechanism(
+  context: SessionContext,
+  iv: Buffer,
+  encodedAad: Buffer
+): Mechanism {
   const { binding } = context;
   // `CK_GCM_PARAMS` of PKCS#11 2.40 and later, with `ulIvBits`.
   const parameter: AesGCM = {
@@ -105,7 +114,9 @@ function destroy(context: SessionContext, handle: Buffer): void {
   try {
     context.pkcs11.C_DestroyObject(context.session, handle);
   } catch (error) {
-    throw new Pkcs11SessionRetiredError(pkcs11CallError('C_DestroyObject', error));
+    throw new Pkcs11SessionRetiredError(
+      pkcs11CallError('C_DestroyObject', error)
+    );
   }
 }
 
@@ -123,13 +134,24 @@ export async function wrapDataKey(
     const plaintext = Buffer.from(dataKey);
     try {
       call('C_EncryptInit', () =>
-        pkcs11.C_EncryptInit(session, gcmMechanism(context, iv, encodedAad), key.handle)
+        pkcs11.C_EncryptInit(
+          session,
+          gcmMechanism(context, iv, encodedAad),
+          key.handle
+        )
       );
       const sealed = await callAsync('C_Encrypt', () =>
-        pkcs11.C_EncryptAsync(session, plaintext, Buffer.alloc(DATA_KEY_BYTES + TAG_BYTES + 16))
+        pkcs11.C_EncryptAsync(
+          session,
+          plaintext,
+          Buffer.alloc(DATA_KEY_BYTES + TAG_BYTES + 16)
+        )
       );
       if (sealed.length !== DATA_KEY_BYTES + TAG_BYTES) {
-        throw pkcs11CallError('C_Encrypt', new Error('returned an unexpected length'));
+        throw pkcs11CallError(
+          'C_Encrypt',
+          new Error('returned an unexpected length')
+        );
       }
       return Buffer.concat([Buffer.from([FORMAT_AES_GCM]), iv, sealed]);
     } finally {
@@ -157,7 +179,10 @@ export async function wrapDataKey(
       )
     );
     if (wrapped.length !== AES_KEY_WRAP_WRAPPED_BYTES - 1) {
-      throw pkcs11CallError('C_WrapKey', new Error('returned an unexpected length'));
+      throw pkcs11CallError(
+        'C_WrapKey',
+        new Error('returned an unexpected length')
+      );
     }
     return Buffer.concat([Buffer.from([FORMAT_AES_KEY_WRAP]), wrapped]);
   } finally {
@@ -179,7 +204,10 @@ function refusal(context: SessionContext, failure: Pkcs11CallError): Error {
     const lost = pkcs11CallError('C_GetSessionInfo', error);
     return isSessionLost(lost) ? lost : failure;
   }
-  return new KeyDecryptionError({ detail: 'the HSM refused the wrapped data key', cause: failure });
+  return new KeyDecryptionError({
+    detail: 'the HSM refused the wrapped data key',
+    cause: failure,
+  });
 }
 
 /**
@@ -196,13 +224,18 @@ export async function unwrapDataKey(
 ): Promise<Uint8Array> {
   const { pkcs11, session, binding } = context;
   const format = formatOf(wrapped);
-  if (format === undefined) throw new KeyDecryptionError({ detail: 'malformed wrapped data key' });
+  if (format === undefined)
+    throw new KeyDecryptionError({ detail: 'malformed wrapped data key' });
   const bytes = Buffer.from(wrapped);
 
   if (format === 'aes-gcm') {
     const iv = bytes.subarray(1, 1 + IV_BYTES);
     call('C_DecryptInit', () =>
-      pkcs11.C_DecryptInit(session, gcmMechanism(context, iv, encodedAad), key.handle)
+      pkcs11.C_DecryptInit(
+        session,
+        gcmMechanism(context, iv, encodedAad),
+        key.handle
+      )
     );
     let opened: Buffer;
     try {
@@ -216,7 +249,9 @@ export async function unwrapDataKey(
     }
     if (opened.length !== DATA_KEY_BYTES) {
       opened.fill(0);
-      throw new KeyDecryptionError({ detail: 'the HSM returned a data key of the wrong length' });
+      throw new KeyDecryptionError({
+        detail: 'the HSM returned a data key of the wrong length',
+      });
     }
     return opened;
   }
@@ -238,7 +273,8 @@ export async function unwrapDataKey(
     const [value] = call('C_GetAttributeValue', () =>
       pkcs11.C_GetAttributeValue(session, object, [{ type: binding.CKA_VALUE }])
     );
-    if (value === undefined) throw new Pkcs11CallError('C_GetAttributeValue', undefined);
+    if (value === undefined)
+      throw new Pkcs11CallError('C_GetAttributeValue', undefined);
     payload = value.value;
   } catch (error) {
     destroy(context, object);
@@ -256,7 +292,9 @@ export async function unwrapDataKey(
       payload.length !== DATA_KEY_BYTES + DIGEST_BYTES ||
       !timingSafeEqual(payload.subarray(DATA_KEY_BYTES), expected)
     ) {
-      throw new KeyDecryptionError({ detail: 'the associated data does not match' });
+      throw new KeyDecryptionError({
+        detail: 'the associated data does not match',
+      });
     }
     return Buffer.from(payload.subarray(0, DATA_KEY_BYTES));
   } finally {

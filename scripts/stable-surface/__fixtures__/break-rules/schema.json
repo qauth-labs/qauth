@@ -12,7 +12,10 @@
     "Subject": {
       "type": "object",
       "required": ["id"],
-      "properties": { "id": { "type": "string" }, "realm": { "type": "string" } }
+      "properties": {
+        "id": { "type": "string" },
+        "realm": { "type": "string" }
+      }
     }
   }
 }

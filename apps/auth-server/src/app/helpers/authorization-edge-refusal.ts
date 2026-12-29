@@ -1,10 +1,21 @@
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 
 import { redactLoggedUrl } from '../../config/logger';
-import { oauthErrorBody, projectValidationDetails } from '../plugins/error-handler';
+import {
+  oauthErrorBody,
+  projectValidationDetails,
+} from '../plugins/error-handler';
 import { authorizeQuerySchema } from '../schemas/oauth';
 import { sendAuthorizationError } from './authorization-error';
-import { type AuthorizationClientTarget, checkAuthorizationClient } from './authorization-request';
+import {
+  type AuthorizationClientTarget,
+  checkAuthorizationClient,
+} from './authorization-request';
 import {
   type AuthorizationRefusalReason,
   ceremonyErrorPageOf,
@@ -74,7 +85,9 @@ function isValidationError(error: FastifyError | Error): error is FastifyError {
  */
 function edgeRefusalOf(error: FastifyError | Error): EdgeRefusal | undefined {
   if (isValidationError(error)) return 'schema';
-  return (error as { statusCode?: unknown }).statusCode === 429 ? 'rate_limited' : undefined;
+  return (error as { statusCode?: unknown }).statusCode === 429
+    ? 'rate_limited'
+    : undefined;
 }
 
 /**
@@ -83,7 +96,9 @@ function edgeRefusalOf(error: FastifyError | Error): EdgeRefusal | undefined {
  */
 function sentParameters(request: FastifyRequest): Record<string, unknown> {
   const sent = request.method === 'POST' ? request.body : request.query;
-  return typeof sent === 'object' && sent !== null ? (sent as Record<string, unknown>) : {};
+  return typeof sent === 'object' && sent !== null
+    ? (sent as Record<string, unknown>)
+    : {};
 }
 
 /** Where the answer to a request the schema refused may go. */
@@ -114,9 +129,14 @@ async function checkSchemaRefusal(
   request: FastifyRequest
 ): Promise<SchemaRefusal> {
   const sent = sentParameters(request);
-  const clientId = authorizeQuerySchema.shape.client_id.safeParse(sent['client_id']);
-  const redirectUri = authorizeQuerySchema.shape.redirect_uri.safeParse(sent['redirect_uri']);
-  if (!clientId.success || !redirectUri.success) return { to: 'error_page', reason: 'request' };
+  const clientId = authorizeQuerySchema.shape.client_id.safeParse(
+    sent['client_id']
+  );
+  const redirectUri = authorizeQuerySchema.shape.redirect_uri.safeParse(
+    sent['redirect_uri']
+  );
+  if (!clientId.success || !redirectUri.success)
+    return { to: 'error_page', reason: 'request' };
   try {
     const target = await checkAuthorizationClient(fastify, request, {
       client_id: clientId.data,
@@ -189,7 +209,12 @@ export function authorizeErrorHandler(fastify: FastifyInstance) {
     const edge = edgeRefusalOf(error);
     // A request the realm resolver refused carries no realm, and is no
     // refusal of this endpoint.
-    if (edge === undefined || request.realm === null || request.realm === undefined) throw error;
+    if (
+      edge === undefined ||
+      request.realm === null ||
+      request.realm === undefined
+    )
+      throw error;
 
     if (edge === 'rate_limited') {
       const page = errorPageOf(fastify, request, request.realm);
@@ -199,7 +224,13 @@ export function authorizeErrorHandler(fastify: FastifyInstance) {
       // says to try again later.
       reply.removeHeader('retry-after');
       sendToCeremonyErrorPage(request, reply, page, 'too_many_requests');
-      return logged(request, reply, error, edge, 'Authorization request sent to the error page');
+      return logged(
+        request,
+        reply,
+        error,
+        edge,
+        'Authorization request sent to the error page'
+      );
     }
 
     const refusal = await checkSchemaRefusal(fastify, request);
@@ -213,14 +244,28 @@ export function authorizeErrorHandler(fastify: FastifyInstance) {
         state,
         iss: target.iss,
       });
-      return logged(request, reply, error, edge, 'Authorization request refused to its client');
+      return logged(
+        request,
+        reply,
+        error,
+        edge,
+        'Authorization request refused to its client'
+      );
     }
     if (refusal.to === 'error_page') {
       const page = errorPageOf(fastify, request, request.realm);
       if (page !== null) {
         const { reason } = refusal;
-        sendToCeremonyErrorPage(request, reply, page, 'authorization_refused', { reason });
-        return logged(request, reply, error, edge, 'Authorization request sent to the error page');
+        sendToCeremonyErrorPage(request, reply, page, 'authorization_refused', {
+          reason,
+        });
+        return logged(
+          request,
+          reply,
+          error,
+          edge,
+          'Authorization request sent to the error page'
+        );
       }
     }
     throw error;

@@ -118,7 +118,10 @@ export interface FlowTestRealm {
   /** Whether the realm is a paired sandbox (ADR-019 Decision 11). */
   readonly sandbox: boolean;
   /** The other realm of the pair, or `null`. */
-  readonly pairedRealm: { readonly name: string; readonly issuer: string | null } | null;
+  readonly pairedRealm: {
+    readonly name: string;
+    readonly issuer: string | null;
+  } | null;
   /** The effective environments whose clients the console runs in this realm. */
   readonly flowTestEnvironments: readonly string[];
 }
@@ -147,13 +150,19 @@ export interface FlowTestRunView {
   /** The authorization request the browser is sent to. */
   readonly authorizationUrl: string;
   /** Its parameters, for the page to list. */
-  readonly parameters: readonly { readonly name: string; readonly value: string }[];
+  readonly parameters: readonly {
+    readonly name: string;
+    readonly value: string;
+  }[];
   readonly step: FlowTestStep;
   /**
    * The checks of the realm's answer, once it came back with a code: `state`
    * matched, and `iss` matched or the realm does not send it.
    */
-  readonly checks: { readonly state: 'matched'; readonly iss: 'matched' | 'not-sent' } | null;
+  readonly checks: {
+    readonly state: 'matched';
+    readonly iss: 'matched' | 'not-sent';
+  } | null;
   readonly failure: FlowTestFailure | null;
   /** Whether the exchange needs a client secret pasted for this run. */
   readonly needsSecret: boolean;
@@ -224,7 +233,9 @@ export interface FlowTestConsole {
     secret: string | undefined
   ): Promise<FlowTestExchangeAnswer>;
   /** Drop the session's run. */
-  discard(request: Request): Promise<'discarded' | 'unauthenticated' | 'forbidden'>;
+  discard(
+    request: Request
+  ): Promise<'discarded' | 'unauthenticated' | 'forbidden'>;
 }
 
 /**
@@ -239,18 +250,25 @@ export function admitClient(
   callbackUrl: string,
   scopes: readonly string[] = []
 ): FlowTestFailure | undefined {
-  const refuse = (error: string): FlowTestFailure => ({ stage: 'console', error });
+  const refuse = (error: string): FlowTestFailure => ({
+    stage: 'console',
+    error,
+  });
   if (!realm.flowTestEnvironments.includes(client.environment)) {
     return refuse('environment_refused');
   }
   if (!client.enabled || client.suspended) return refuse('client_disabled');
-  if (!client.grantTypes.includes('authorization_code') || !client.responseTypes.includes('code')) {
+  if (
+    !client.grantTypes.includes('authorization_code') ||
+    !client.responseTypes.includes('code')
+  ) {
     return refuse('grant_missing');
   }
   if (!RUNNABLE_AUTH_METHODS.has(client.tokenEndpointAuthMethod)) {
     return refuse('client_authentication_unsupported');
   }
-  if (!client.redirectUris.includes(callbackUrl)) return refuse('redirect_uri_missing');
+  if (!client.redirectUris.includes(callbackUrl))
+    return refuse('redirect_uri_missing');
   if (scopes.some((scope) => !client.scopes.includes(scope))) {
     return refuse('scope_not_registered');
   }
@@ -273,7 +291,11 @@ function sameText(a: string, b: string): boolean {
 function seeOther(location: string): Response {
   return new Response(null, {
     status: 303,
-    headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+    headers: {
+      location,
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    },
   });
 }
 
@@ -291,12 +313,16 @@ function descriptionOf(value: unknown): string | undefined {
 
 /** The run as the page shows it. */
 function viewOf(run: FlowTestRun): FlowTestRunView {
-  const parameters = [...new URL(run.authorizationUrl).searchParams].map(([name, value]) => ({
-    name,
-    value,
-  }));
+  const parameters = [...new URL(run.authorizationUrl).searchParams].map(
+    ([name, value]) => ({
+      name,
+      value,
+    })
+  );
   const answered =
-    run.step === 'code_received' || run.step === 'exchanging' || run.step === 'finished';
+    run.step === 'code_received' ||
+    run.step === 'exchanging' ||
+    run.step === 'finished';
   return {
     client: run.client,
     scope: run.scope,
@@ -305,7 +331,9 @@ function viewOf(run: FlowTestRun): FlowTestRunView {
     authorizationUrl: run.authorizationUrl,
     parameters,
     step: run.step,
-    checks: answered ? { state: 'matched', iss: run.issChecked ? 'matched' : 'not-sent' } : null,
+    checks: answered
+      ? { state: 'matched', iss: run.issChecked ? 'matched' : 'not-sent' }
+      : null,
     failure: run.failure ?? null,
     needsSecret: run.client.authMethod !== 'none',
     expiresAt: run.expiresAt,
@@ -313,11 +341,14 @@ function viewOf(run: FlowTestRun): FlowTestRunView {
 }
 
 /** The console's server, as `options` configure it. */
-export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTestConsole {
+export function createFlowTestConsole(
+  options: FlowTestConsoleOptions
+): FlowTestConsole {
   const runs = options.runs ?? flowTestRuns;
   const log = options.log ?? portalLogger;
   const now = options.now ?? (() => Math.floor(Date.now() / 1000));
-  const send: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
+  const send: FetchLike =
+    options.fetch ?? ((input, init) => fetch(input, init));
   const callbackUrl = `${options.publicOrigin}${FLOW_TEST_CALLBACK_PATH}`;
 
   /** Stop `run` with `failure`: its code and verifier go, and the stage and error are logged. */
@@ -326,7 +357,10 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
     run.code = undefined;
     run.codeVerifier = undefined;
     run.failure = failure;
-    log('warn', 'a flow test run stopped', { stage: failure.stage, error: failure.error });
+    log('warn', 'a flow test run stopped', {
+      stage: failure.stage,
+      error: failure.error,
+    });
   }
 
   /** The client and the realm, read together; a failure of either as the console names it. */
@@ -338,7 +372,10 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
     | { ok: false; unauthenticated: true }
     | { ok: false; unauthenticated: false; failure: FlowTestFailure }
   > {
-    const [client, realm] = await Promise.all([api.client(clientId), api.realm()]);
+    const [client, realm] = await Promise.all([
+      api.client(clientId),
+      api.realm(),
+    ]);
     for (const answer of [client, realm]) {
       if (!answer.ok && answer.reason === 'unauthenticated') {
         return { ok: false, unauthenticated: true };
@@ -350,7 +387,10 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
         unauthenticated: false,
         failure: {
           stage: 'console',
-          error: client.reason === 'not_found' ? 'client_not_found' : 'realm_unavailable',
+          error:
+            client.reason === 'not_found'
+              ? 'client_not_found'
+              : 'realm_unavailable',
         },
       };
     }
@@ -385,14 +425,17 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
     },
 
     async start(request, api, input) {
-      if (!isOwnOriginPost(request, options.publicOrigin)) return { kind: 'forbidden' };
+      if (!isOwnOriginPost(request, options.publicOrigin))
+        return { kind: 'forbidden' };
       const sessionId = await options.sessionId(request);
       if (sessionId === undefined) return { kind: 'unauthenticated' };
 
       const read = await readClientAndRealm(api, input.clientId);
       if (!read.ok) {
         if (read.unauthenticated) return { kind: 'unauthenticated' };
-        log('warn', 'a flow test run was refused', { error: read.failure.error });
+        log('warn', 'a flow test run was refused', {
+          error: read.failure.error,
+        });
         return { kind: 'refused', failure: read.failure };
       }
       const { client, realm } = read;
@@ -406,7 +449,10 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
       try {
         metadata = await options.metadata();
       } catch {
-        return { kind: 'refused', failure: { stage: 'console', error: 'realm_unavailable' } };
+        return {
+          kind: 'refused',
+          failure: { stage: 'console', error: 'realm_unavailable' },
+        };
       }
 
       const state = randomState();
@@ -416,12 +462,15 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
         ['response_type', 'code'],
         ['client_id', client.clientId],
         ['redirect_uri', callbackUrl],
-        ...(input.scopes.length > 0 ? [['scope', input.scopes.join(' ')] as [string, string]] : []),
+        ...(input.scopes.length > 0
+          ? [['scope', input.scopes.join(' ')] as [string, string]]
+          : []),
         ['state', state],
         ['code_challenge', await codeChallengeS256(codeVerifier)],
         ['code_challenge_method', 'S256'],
       ];
-      for (const [name, value] of parameters) authorization.searchParams.set(name, value);
+      for (const [name, value] of parameters)
+        authorization.searchParams.set(name, value);
 
       const startedAt = now();
       const run: FlowTestRun = {
@@ -429,12 +478,14 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
           id: client.id,
           clientId: client.clientId,
           name: client.name,
-          authMethod: client.tokenEndpointAuthMethod as FlowTestRunClient['authMethod'],
+          authMethod:
+            client.tokenEndpointAuthMethod as FlowTestRunClient['authMethod'],
           environment: client.environment,
         },
         scope: input.scopes.join(' '),
         issuer: metadata.issuer,
-        issRequired: metadata.authorization_response_iss_parameter_supported === true,
+        issRequired:
+          metadata.authorization_response_iss_parameter_supported === true,
         tokenEndpoint: metadata.token_endpoint,
         redirectUri: callbackUrl,
         authorizationUrl: authorization.href,
@@ -502,7 +553,8 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
     },
 
     async exchange(request, api, secret) {
-      if (!isOwnOriginPost(request, options.publicOrigin)) return { kind: 'forbidden' };
+      if (!isOwnOriginPost(request, options.publicOrigin))
+        return { kind: 'forbidden' };
       const sessionId = await options.sessionId(request);
       if (sessionId === undefined) return { kind: 'unauthenticated' };
       const run = runs.get(sessionId);
@@ -516,7 +568,8 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
       }
       const confidential = run.client.authMethod !== 'none';
       const pasted = secret ?? '';
-      if (confidential && pasted === '') return { kind: 'needs-secret', run: viewOf(run) };
+      if (confidential && pasted === '')
+        return { kind: 'needs-secret', run: viewOf(run) };
 
       // The code and the verifier leave the run before anything is awaited,
       // so a second exchange finds neither: each is sent once.
@@ -559,10 +612,12 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
       if (run.client.authMethod === 'client_secret_basic') {
         // rfc6749@rfc6749 §2.3.1: each part form-encoded, then Basic.
         const credentials = `${formEncoded(run.client.clientId)}:${formEncoded(pasted)}`;
-        headers['authorization'] = `Basic ${Buffer.from(credentials, 'utf8').toString('base64')}`;
+        headers['authorization'] =
+          `Basic ${Buffer.from(credentials, 'utf8').toString('base64')}`;
       } else {
         body.set('client_id', run.client.clientId);
-        if (run.client.authMethod === 'client_secret_post') body.set('client_secret', pasted);
+        if (run.client.authMethod === 'client_secret_post')
+          body.set('client_secret', pasted);
       }
 
       let answer: Response;
@@ -604,7 +659,11 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
       }
       const response: Record<string, TokenResponseMember> = {};
       for (const [name, value] of Object.entries(parsed)) {
-        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+        if (
+          typeof value === 'string' ||
+          typeof value === 'number' ||
+          typeof value === 'boolean'
+        ) {
           response[name] = value;
         }
       }
@@ -623,7 +682,9 @@ export function createFlowTestConsole(options: FlowTestConsoleOptions): FlowTest
 }
 
 /** The JSON object an answer holds, read up to its limit, or `undefined`. */
-async function readJsonObject(answer: Response): Promise<Record<string, unknown> | undefined> {
+async function readJsonObject(
+  answer: Response
+): Promise<Record<string, unknown> | undefined> {
   const reader = answer.body?.getReader();
   if (reader === undefined) return undefined;
   const chunks: Uint8Array[] = [];
@@ -760,7 +821,11 @@ export function developerApiOver(
     try {
       answer = await send(`${baseUrl}${DEVELOPER_API}${path}`, {
         method: 'GET',
-        headers: { ...headers, authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+        headers: {
+          ...headers,
+          authorization: `Bearer ${accessToken}`,
+          accept: 'application/json',
+        },
         redirect: 'manual',
       });
     } catch {
@@ -776,10 +841,13 @@ export function developerApiOver(
       return { ok: false, reason: 'unavailable' };
     }
     const data = parse(wire);
-    return data === undefined ? { ok: false, reason: 'unavailable' } : { ok: true, data };
+    return data === undefined
+      ? { ok: false, reason: 'unavailable' }
+      : { ok: true, data };
   }
   return {
     realm: () => read('/realm', flowTestRealmOf),
-    client: (id) => read(`/clients/${encodeURIComponent(id)}`, flowTestClientOf),
+    client: (id) =>
+      read(`/clients/${encodeURIComponent(id)}`, flowTestClientOf),
   };
 }

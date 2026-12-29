@@ -17,7 +17,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -166,46 +169,80 @@ describe('realm scoping of id lookups (real Postgres, #489)', () => {
 
     // Found in realm A: the refusals below are the realm's.
     expect((await users.findById(a.realm.id, a.user.id))?.id).toBe(a.user.id);
-    expect((await clients.findById(a.realm.id, a.client.id))?.id).toBe(a.client.id);
-    expect((await consents.findActive(a.realm.id, a.user.id, a.client.id))?.id).toBe(a.consent.id);
-    expect((await apiKeys.findById(a.realm.id, a.apiKey.id))?.id).toBe(a.apiKey.id);
-    expect((await apiKeys.findByPrefix(a.realm.id, a.apiKey.prefix))?.id).toBe(a.apiKey.id);
-    expect((await credentials.findById(a.realm.id, a.credential.id))?.id).toBe(a.credential.id);
-    expect(await refreshTokens.findByTokenHash(a.realm.id, a.refreshTokenHash)).toBeDefined();
+    expect((await clients.findById(a.realm.id, a.client.id))?.id).toBe(
+      a.client.id
+    );
     expect(
-      await refreshTokens.findByTokenHashIncludingRevoked(a.realm.id, a.refreshTokenHash)
+      (await consents.findActive(a.realm.id, a.user.id, a.client.id))?.id
+    ).toBe(a.consent.id);
+    expect((await apiKeys.findById(a.realm.id, a.apiKey.id))?.id).toBe(
+      a.apiKey.id
+    );
+    expect((await apiKeys.findByPrefix(a.realm.id, a.apiKey.prefix))?.id).toBe(
+      a.apiKey.id
+    );
+    expect((await credentials.findById(a.realm.id, a.credential.id))?.id).toBe(
+      a.credential.id
+    );
+    expect(
+      await refreshTokens.findByTokenHash(a.realm.id, a.refreshTokenHash)
+    ).toBeDefined();
+    expect(
+      await refreshTokens.findByTokenHashIncludingRevoked(
+        a.realm.id,
+        a.refreshTokenHash
+      )
     ).toBeDefined();
     expect(await codes.findByCode(a.realm.id, a.code)).toBeDefined();
     expect(
-      await verificationTokens.findByTokenHash(a.realm.id, a.verificationTokenHash)
+      await verificationTokens.findByTokenHash(
+        a.realm.id,
+        a.verificationTokenHash
+      )
     ).toBeDefined();
 
     // Realm A's rows asked for at realm B: unknown, as a random id is.
     expect(await users.findById(b.realm.id, a.user.id)).toBeUndefined();
-    await expect(users.findByIdOrThrow(b.realm.id, a.user.id)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      users.findByIdOrThrow(b.realm.id, a.user.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
     expect(await clients.findById(b.realm.id, a.client.id)).toBeUndefined();
-    await expect(clients.findByIdOrThrow(b.realm.id, a.client.id)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      clients.findByIdOrThrow(b.realm.id, a.client.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
     expect(await clients.listByDeveloper(b.realm.id, a.user.id)).toEqual([]);
     expect(await clients.countByDeveloper(b.realm.id, a.user.id)).toBe(0);
-    expect(await consents.findActive(b.realm.id, a.user.id, a.client.id)).toBeUndefined();
+    expect(
+      await consents.findActive(b.realm.id, a.user.id, a.client.id)
+    ).toBeUndefined();
     expect(await consents.listActiveForUser(b.realm.id, a.user.id)).toEqual([]);
-    expect(await consents.listActiveForUserWithClient(b.realm.id, a.user.id)).toEqual([]);
+    expect(
+      await consents.listActiveForUserWithClient(b.realm.id, a.user.id)
+    ).toEqual([]);
     expect(await apiKeys.findById(b.realm.id, a.apiKey.id)).toBeUndefined();
-    expect(await apiKeys.findByPrefix(b.realm.id, a.apiKey.prefix)).toBeUndefined();
+    expect(
+      await apiKeys.findByPrefix(b.realm.id, a.apiKey.prefix)
+    ).toBeUndefined();
     expect(await apiKeys.listByClient(b.realm.id, a.client.id, 10)).toEqual([]);
     expect(await apiKeys.countActiveByClient(b.realm.id, a.client.id)).toBe(0);
-    expect(await credentials.findById(b.realm.id, a.credential.id)).toBeUndefined();
-    expect(await refreshTokens.findByTokenHash(b.realm.id, a.refreshTokenHash)).toBeUndefined();
     expect(
-      await refreshTokens.findByTokenHashIncludingRevoked(b.realm.id, a.refreshTokenHash)
+      await credentials.findById(b.realm.id, a.credential.id)
+    ).toBeUndefined();
+    expect(
+      await refreshTokens.findByTokenHash(b.realm.id, a.refreshTokenHash)
+    ).toBeUndefined();
+    expect(
+      await refreshTokens.findByTokenHashIncludingRevoked(
+        b.realm.id,
+        a.refreshTokenHash
+      )
     ).toBeUndefined();
     expect(await codes.findByCode(b.realm.id, a.code)).toBeUndefined();
     expect(
-      await verificationTokens.findByTokenHash(b.realm.id, a.verificationTokenHash)
+      await verificationTokens.findByTokenHash(
+        b.realm.id,
+        a.verificationTokenHash
+      )
     ).toBeUndefined();
   });
 
@@ -219,23 +256,31 @@ describe('realm scoping of id lookups (real Postgres, #489)', () => {
     await expect(
       users.update(b.realm.id, a.user.id, { firstName: 'Mallory' })
     ).rejects.toBeInstanceOf(NotFoundError);
-    await expect(users.updateLastLogin(b.realm.id, a.user.id)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      users.updateLastLogin(b.realm.id, a.user.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
     expect(await users.delete(b.realm.id, a.user.id)).toBe(false);
     await expect(
       clients.update(b.realm.id, a.client.id, { name: 'Mallory' })
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(await clients.delete(b.realm.id, a.client.id)).toBe(false);
-    await expect(consents.revoke(b.realm.id, a.consent.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      consents.revoke(b.realm.id, a.consent.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
     expect(await apiKeys.revoke(b.realm.id, a.apiKey.id)).toBeUndefined();
 
     // Realm A's rows are as they were.
     const user = await users.findById(a.realm.id, a.user.id);
     expect(user?.firstName).toBeNull();
     expect(user?.lastLoginAt).toBeNull();
-    expect((await clients.findById(a.realm.id, a.client.id))?.name).toBe('Client a');
-    expect(await consents.findActive(a.realm.id, a.user.id, a.client.id)).toBeDefined();
-    expect((await apiKeys.findById(a.realm.id, a.apiKey.id))?.revokedAt).toBeNull();
+    expect((await clients.findById(a.realm.id, a.client.id))?.name).toBe(
+      'Client a'
+    );
+    expect(
+      await consents.findActive(a.realm.id, a.user.id, a.client.id)
+    ).toBeDefined();
+    expect(
+      (await apiKeys.findById(a.realm.id, a.apiKey.id))?.revokedAt
+    ).toBeNull();
   });
 });

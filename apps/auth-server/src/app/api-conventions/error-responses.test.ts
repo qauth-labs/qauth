@@ -39,7 +39,10 @@ const OAUTH_PROTOCOL_ENDPOINTS = new Set([
 ]);
 
 interface Operation {
-  responses?: Record<string, { content?: Record<string, { schema?: unknown }> }>;
+  responses?: Record<
+    string,
+    { content?: Record<string, { schema?: unknown }> }
+  >;
 }
 
 function operationsOf(path: string): [string, Operation][] {
@@ -48,7 +51,8 @@ function operationsOf(path: string): [string, Operation][] {
   };
   return Object.entries(document.paths).flatMap(([url, item]) =>
     Object.entries(item).map(
-      ([method, operation]) => [`${method.toUpperCase()} ${url}`, operation] as [string, Operation]
+      ([method, operation]) =>
+        [`${method.toUpperCase()} ${url}`, operation] as [string, Operation]
     )
   );
 }
@@ -66,7 +70,11 @@ describe.each(Object.entries(DOCUMENTS))(
       const wrong: string[] = [];
       for (const [operation, { responses = {} }] of operations) {
         const expected = OAUTH_PROTOCOL_ENDPOINTS.has(operation)
-          ? { [OAUTH_ERROR_MEDIA_TYPE]: { schema: { $ref: OAUTH_ERROR_SCHEMA_REF } } }
+          ? {
+              [OAUTH_ERROR_MEDIA_TYPE]: {
+                schema: { $ref: OAUTH_ERROR_SCHEMA_REF },
+              },
+            }
           : { [PROBLEM_MEDIA_TYPE]: { schema: { $ref: PROBLEM_SCHEMA_REF } } };
         for (const [status, response] of Object.entries(responses)) {
           if (Number(status) < 400) continue;
@@ -83,7 +91,9 @@ describe.each(Object.entries(DOCUMENTS))(
       // add members, and a client ignores those it does not know. A published
       // `additionalProperties: false` would tell a client to reject them.
       const { components } = JSON.parse(readFileSync(path, 'utf8')) as {
-        components: { schemas: Record<string, { additionalProperties?: unknown }> };
+        components: {
+          schemas: Record<string, { additionalProperties?: unknown }>;
+        };
       };
       for (const name of ['Problem', 'OAuthError']) {
         const schema = components.schemas[name];
@@ -130,6 +140,8 @@ describe('by-design error statuses in the maximal OpenAPI document (#513)', () =
     const responses = operations.get(operation)?.responses;
 
     expect(responses, operation).toBeDefined();
-    expect(Object.keys(responses ?? {})).toEqual(expect.arrayContaining(statuses));
+    expect(Object.keys(responses ?? {})).toEqual(
+      expect.arrayContaining(statuses)
+    );
   });
 });

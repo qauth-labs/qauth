@@ -1,4 +1,7 @@
-import { type EventEnvelope, EventValidationError } from '@qauth-labs/shared-events';
+import {
+  type EventEnvelope,
+  EventValidationError,
+} from '@qauth-labs/shared-events';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
@@ -46,23 +49,42 @@ interface CapturedQuery {
  */
 function createRecordingDb(
   rows: Record<string, unknown>[] = [],
-  respond?: (query: CapturedQuery, queries: CapturedQuery[]) => Record<string, unknown>[]
+  respond?: (
+    query: CapturedQuery,
+    queries: CapturedQuery[]
+  ) => Record<string, unknown>[]
 ): {
   db: Database;
   queries: CapturedQuery[];
 } {
   const queries: CapturedQuery[] = [];
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       queries.push({ text, values: params });
       const read = text.trim().toLowerCase().startsWith('select');
-      const result = read ? (respond?.({ text, values: params }, queries) ?? rows) : [];
-      return Promise.resolve({ rows: result, rowCount: result.length, fields: [], command: '' });
+      const result = read
+        ? (respond?.({ text, values: params }, queries) ?? rows)
+        : [];
+      return Promise.resolve({
+        rows: result,
+        rowCount: result.length,
+        fields: [],
+        command: '',
+      });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as Database, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as Database,
+    queries,
+  };
 }
 
 /** The recording database, typed as the transaction `emit` takes. */
@@ -84,13 +106,19 @@ const SIGNED_IN: EmitEvent<'urn:qauth:event:user.signed_in:v1-rc.0'> = {
 };
 
 function insertOf(queries: CapturedQuery[]): CapturedQuery {
-  const insert = queries.find((q) => q.text.toLowerCase().startsWith('insert into "events"'));
+  const insert = queries.find((q) =>
+    q.text.toLowerCase().startsWith('insert into "events"')
+  );
   if (!insert) throw new Error('no INSERT into events');
   return insert;
 }
 
 /** A row as node-postgres returns the read's: `bigint` and `xid8` as text. */
-function readRow(xid: number, seq: number, overrides: Record<string, unknown> = {}) {
+function readRow(
+  xid: number,
+  seq: number,
+  overrides: Record<string, unknown> = {}
+) {
   return {
     horizon: '900',
     seq: String(seq),
@@ -172,16 +200,28 @@ describe('emit', () => {
   it('rejects an unknown type and writes nothing', async () => {
     const { db, queries } = createRecordingDb();
     const repo = createEventsRepository(db);
-    const unknown = { ...SIGNED_IN, type: 'urn:qauth:event:user.teleported:v1' } as never;
+    const unknown = {
+      ...SIGNED_IN,
+      type: 'urn:qauth:event:user.teleported:v1',
+    } as never;
 
-    await expect(repo.emit(asTransaction(db), unknown)).rejects.toThrow(EventValidationError);
-    await expect(repo.emit(asTransaction(db), unknown)).rejects.toThrow(/unknown event type/);
-    await expect(repo.emitInOwnTransaction(unknown)).rejects.toThrow(EventValidationError);
+    await expect(repo.emit(asTransaction(db), unknown)).rejects.toThrow(
+      EventValidationError
+    );
+    await expect(repo.emit(asTransaction(db), unknown)).rejects.toThrow(
+      /unknown event type/
+    );
+    await expect(repo.emitInOwnTransaction(unknown)).rejects.toThrow(
+      EventValidationError
+    );
     expect(queries).toHaveLength(0);
   });
 
   it.each([
-    ['a member its schema does not declare', { method: 'password', secret: 'x' }],
+    [
+      'a member its schema does not declare',
+      { method: 'password', secret: 'x' },
+    ],
     ['a value outside its enum', { method: 'telepathy' }],
     ['a missing required member', {}],
   ])('rejects a payload with %s and writes nothing', async (_label, data) => {
@@ -189,7 +229,9 @@ describe('emit', () => {
     const repo = createEventsRepository(db);
     const bad = { ...SIGNED_IN, data } as never;
 
-    await expect(repo.emit(asTransaction(db), bad)).rejects.toThrow(EventValidationError);
+    await expect(repo.emit(asTransaction(db), bad)).rejects.toThrow(
+      EventValidationError
+    );
     await expect(repo.emit(asTransaction(db), bad)).rejects.toThrow(
       /not a valid urn:qauth:event:user\.signed_in:v1-rc\.0 event/
     );
@@ -201,11 +243,14 @@ describe('emit', () => {
     const repo = createEventsRepository(db);
 
     await expect(
-      repo.emit(asTransaction(db), { ...SIGNED_IN, subject: { type: 'client', id: 'portal' } })
+      repo.emit(asTransaction(db), {
+        ...SIGNED_IN,
+        subject: { type: 'client', id: 'portal' },
+      })
     ).rejects.toThrow(EventValidationError);
-    await expect(repo.emit(asTransaction(db), { ...SIGNED_IN, realm: 'master' })).rejects.toThrow(
-      EventValidationError
-    );
+    await expect(
+      repo.emit(asTransaction(db), { ...SIGNED_IN, realm: 'master' })
+    ).rejects.toThrow(EventValidationError);
     expect(queries).toHaveLength(0);
   });
 
@@ -230,9 +275,9 @@ describe('emitInOwnTransaction', () => {
 
     const id = await repo.emitInOwnTransaction(SIGNED_IN);
 
-    expect(queries.map((q) => q.text.split(' ').slice(0, 3).join(' ').toLowerCase())).toEqual([
-      'insert into "events"',
-    ]);
+    expect(
+      queries.map((q) => q.text.split(' ').slice(0, 3).join(' ').toLowerCase())
+    ).toEqual(['insert into "events"']);
     expect(insertOf(queries).values).toContain(id);
   });
 });
@@ -241,19 +286,27 @@ describe('emitInOwnTransaction', () => {
 function recordingSink(queries: readonly CapturedQuery[]) {
   const handed: Array<{ event: EventEnvelope; statements: string[] }> = [];
   const sink: EventTelemetrySink = {
-    record: (event) => handed.push({ event, statements: queries.map((q) => q.text.toLowerCase()) }),
+    record: (event) =>
+      handed.push({
+        event,
+        statements: queries.map((q) => q.text.toLowerCase()),
+      }),
   };
   return { sink, handed };
 }
 
 /** A JWS in compact form: the shape the payload scanner refuses anywhere in an event. */
-const JWS_SHAPED = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXZhbHVl';
+const JWS_SHAPED =
+  'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXZhbHVl';
 
 describe('telemetry (issue #541)', () => {
   it('hands the stored envelope to the sink once the transaction has committed, never inside it', async () => {
     const { db, queries } = createRecordingDb();
     const { sink, handed } = recordingSink(queries);
-    const repo = createEventsRepository(db, { now: () => NOW, telemetry: sink });
+    const repo = createEventsRepository(db, {
+      now: () => NOW,
+      telemetry: sink,
+    });
 
     const id = await db.transaction(async (tx) => {
       const emitted = await repo.emit(tx, SIGNED_IN);
@@ -313,10 +366,12 @@ describe('telemetry (issue #541)', () => {
       },
     });
 
-    await expect(repo.emitInOwnTransaction(SIGNED_IN)).resolves.toEqual(expect.any(String));
-    await expect(db.transaction((tx) => repo.emit(tx, SIGNED_IN))).resolves.toEqual(
+    await expect(repo.emitInOwnTransaction(SIGNED_IN)).resolves.toEqual(
       expect.any(String)
     );
+    await expect(
+      db.transaction((tx) => repo.emit(tx, SIGNED_IN))
+    ).resolves.toEqual(expect.any(String));
   });
 
   it('an event with a secret-shaped value fails the scanner and reaches neither the table nor the sink', async () => {
@@ -328,10 +383,12 @@ describe('telemetry (issue #541)', () => {
     await expect(repo.emitInOwnTransaction(leaking)).rejects.toThrow(
       /\/request\/userAgent: the value is shaped like a token/
     );
-    await expect(db.transaction((tx) => repo.emit(tx, leaking))).rejects.toThrow(
-      EventValidationError
-    );
-    expect(queries.filter((q) => q.text.toLowerCase().startsWith('insert'))).toEqual([]);
+    await expect(
+      db.transaction((tx) => repo.emit(tx, leaking))
+    ).rejects.toThrow(EventValidationError);
+    expect(
+      queries.filter((q) => q.text.toLowerCase().startsWith('insert'))
+    ).toEqual([]);
     expect(handed).toEqual([]);
   });
 
@@ -348,17 +405,25 @@ describe('readAfter', () => {
     const repo = createEventsRepository(db);
     const start = eventStreamStart(REALM_ID);
 
-    await expect(repo.readAfter('master', start, 10)).rejects.toThrow(TypeError);
+    await expect(repo.readAfter('master', start, 10)).rejects.toThrow(
+      TypeError
+    );
     await expect(repo.readAfter('', start, 10)).rejects.toThrow(TypeError);
-    await expect(repo.readAfter(OTHER_REALM_ID, start, 10)).rejects.toThrow(EventPositionError);
+    await expect(repo.readAfter(OTHER_REALM_ID, start, 10)).rejects.toThrow(
+      EventPositionError
+    );
     await expect(
       repo.readAfter(REALM_ID, 'cDE6bm90LWEtcG9zaXRpb24' as EventPosition, 10)
     ).rejects.toThrow(EventPositionError);
     for (const limit of [0, -1, 1.5, EVENT_READ_LIMIT_MAX + 1, Number.NaN]) {
-      await expect(repo.readAfter(REALM_ID, start, limit)).rejects.toThrow(TypeError);
+      await expect(repo.readAfter(REALM_ID, start, limit)).rejects.toThrow(
+        TypeError
+      );
     }
     await expect(
-      repo.readAfter(REALM_ID, start, 10, { fromTime: Number.POSITIVE_INFINITY })
+      repo.readAfter(REALM_ID, start, 10, {
+        fromTime: Number.POSITIVE_INFINITY,
+      })
     ).rejects.toThrow(TypeError);
     expect(queries).toHaveLength(0);
   });
@@ -366,7 +431,11 @@ describe('readAfter', () => {
   it('reads one realm after the position, below the snapshot horizon, in (xid, seq) order, in one statement', async () => {
     const { db, queries } = createRecordingDb([horizonOnly('900')]);
     const repo = createEventsRepository(db);
-    const from = encodeEventPosition({ realmId: REALM_ID, xid: 758n, seq: 12n });
+    const from = encodeEventPosition({
+      realmId: REALM_ID,
+      xid: 758n,
+      seq: 12n,
+    });
 
     await repo.readAfter(REALM_ID.toUpperCase(), from, 50, {
       types: ['urn:qauth:event:user.signed_in:v1-rc.0'],
@@ -382,7 +451,9 @@ describe('readAfter', () => {
     const text = read.text.replace(/\s+/g, ' ');
     expect(text).toContain('pg_snapshot_xmin(pg_current_snapshot())');
     expect(text).toContain('"events"."xid" < "horizon"."xmin"');
-    expect(text).toMatch(/\("events"\."xid", "events"\."seq"\) > \(\$\d+::xid8, \$\d+::bigint\)/);
+    expect(text).toMatch(
+      /\("events"\."xid", "events"\."seq"\) > \(\$\d+::xid8, \$\d+::bigint\)/
+    );
     expect(text).toContain('order by "events"."xid", "events"."seq"');
     expect(read.values).toEqual(
       expect.arrayContaining([
@@ -427,7 +498,11 @@ describe('readAfter', () => {
         time: new Date(NOW).toISOString(),
         realm: REALM_ID,
         category: 'user',
-        actor: { type: 'client', id: 'agent-1', delegationChain: ['agent-1', 'portal'] },
+        actor: {
+          type: 'client',
+          id: 'agent-1',
+          delegationChain: ['agent-1', 'portal'],
+        },
         subject: { type: 'user', id: USER_ID },
         client: { id: 'agent-1' },
         data: { method: 'password' },
@@ -443,7 +518,9 @@ describe('readAfter', () => {
         data: { method: 'password' },
       },
     ]);
-    expect(page.events.map((stored) => decodeEventPosition(stored.position))).toEqual([
+    expect(
+      page.events.map((stored) => decodeEventPosition(stored.position))
+    ).toEqual([
       { realmId: REALM_ID, xid: 800n, seq: 3n },
       { realmId: REALM_ID, xid: 801n, seq: 7n },
     ]);
@@ -459,7 +536,11 @@ describe('readAfter', () => {
       eventStreamStart(REALM_ID),
       10
     );
-    expect(decodeEventPosition(short.next)).toEqual({ realmId: REALM_ID, xid: 900n, seq: 0n });
+    expect(decodeEventPosition(short.next)).toEqual({
+      realmId: REALM_ID,
+      xid: 900n,
+      seq: 0n,
+    });
 
     const empty = await repoWith([horizonOnly('900')]).readAfter(
       REALM_ID,
@@ -467,10 +548,22 @@ describe('readAfter', () => {
       10
     );
     expect(empty.events).toEqual([]);
-    expect(decodeEventPosition(empty.next)).toEqual({ realmId: REALM_ID, xid: 900n, seq: 0n });
+    expect(decodeEventPosition(empty.next)).toEqual({
+      realmId: REALM_ID,
+      xid: 900n,
+      seq: 0n,
+    });
 
-    const ahead = encodeEventPosition({ realmId: REALM_ID, xid: 950n, seq: 4n });
-    const behind = await repoWith([horizonOnly('900')]).readAfter(REALM_ID, ahead, 10);
+    const ahead = encodeEventPosition({
+      realmId: REALM_ID,
+      xid: 950n,
+      seq: 4n,
+    });
+    const behind = await repoWith([horizonOnly('900')]).readAfter(
+      REALM_ID,
+      ahead,
+      10
+    );
     expect(behind.next).toBe(ahead);
   });
 
@@ -478,20 +571,24 @@ describe('readAfter', () => {
     const { db } = createRecordingDb([readRow(800, 3, { schema_version: 2 })]);
     const repo = createEventsRepository(db);
 
-    await expect(repo.readAfter(REALM_ID, eventStreamStart(REALM_ID), 10)).rejects.toThrow(
-      /layout 2/
-    );
+    await expect(
+      repo.readAfter(REALM_ID, eventStreamStart(REALM_ID), 10)
+    ).rejects.toThrow(/layout 2/);
   });
 });
 
 describe('oldestUnreadEventAge', () => {
   it('is 0 when no committed event is held back', async () => {
     const { db } = createRecordingDb([{ oldest: null }]);
-    await expect(createEventsRepository(db).oldestUnreadEventAge()).resolves.toBe(0);
+    await expect(
+      createEventsRepository(db).oldestUnreadEventAge()
+    ).resolves.toBe(0);
   });
 
   it('is the age in seconds of the oldest event at or above the horizon', async () => {
-    const { db, queries } = createRecordingDb([{ oldest: String(NOW - 42_500) }]);
+    const { db, queries } = createRecordingDb([
+      { oldest: String(NOW - 42_500) },
+    ]);
     const repo = createEventsRepository(db, { now: () => NOW });
 
     await expect(repo.oldestUnreadEventAge()).resolves.toBe(42.5);
@@ -503,9 +600,14 @@ describe('oldestUnreadEventAge', () => {
 /** The columns and values an INSERT into "events" bound, by column name. */
 function insertedColumns(insert: CapturedQuery): Record<string, unknown> {
   const [, columnList, valueList] =
-    /^insert into "events" \(([^)]*)\) values \((.*)\)$/i.exec(insert.text.trim()) ?? [];
-  if (!columnList || !valueList) throw new Error(`not an INSERT into events: ${insert.text}`);
-  const columns = columnList.split(', ').map((column) => column.replaceAll('"', ''));
+    /^insert into "events" \(([^)]*)\) values \((.*)\)$/i.exec(
+      insert.text.trim()
+    ) ?? [];
+  if (!columnList || !valueList)
+    throw new Error(`not an INSERT into events: ${insert.text}`);
+  const columns = columnList
+    .split(', ')
+    .map((column) => column.replaceAll('"', ''));
   const placeholders = valueList.split(', ');
   return Object.fromEntries(
     columns.flatMap((column, i) => {
@@ -524,12 +626,16 @@ const TX_XID = '900';
  * store what was inserted. `tamper` changes the stored row before it is
  * returned.
  */
-function chainResponder(tamper: (row: Record<string, unknown>) => void = () => undefined) {
+function chainResponder(
+  tamper: (row: Record<string, unknown>) => void = () => undefined
+) {
   return (query: CapturedQuery, queries: CapturedQuery[]) => {
-    if (query.text.includes('"events_admin_chain_head"')) return [{ hash: null, xid: TX_XID }];
+    if (query.text.includes('"events_admin_chain_head"'))
+      return [{ hash: null, xid: TX_XID }];
     if (!query.text.includes('"prev_hash"')) return [];
     const inserted = insertedColumns(insertOf(queries));
-    const json = (value: unknown) => (typeof value === 'string' ? JSON.parse(value) : null);
+    const json = (value: unknown) =>
+      typeof value === 'string' ? JSON.parse(value) : null;
     const row: Record<string, unknown> = {
       seq: '7',
       xid: TX_XID,
@@ -562,8 +668,14 @@ const ADMIN_CHANGE: AdminEventInput = {
   actor: { type: 'user', id: USER_ID },
   operation: 'realms.mail.write',
   target: { type: 'realm', id: REALM_ID },
-  before: { smtp: { host: 'mail.example', password: 'hunter2' }, fromName: 'QAuth' },
-  after: { smtp: { host: 'mail.example', password: 'hunter3' }, fromName: 'Ops' },
+  before: {
+    smtp: { host: 'mail.example', password: 'hunter2' },
+    fromName: 'QAuth',
+  },
+  after: {
+    smtp: { host: 'mail.example', password: 'hunter3' },
+    fromName: 'Ops',
+  },
   approvals: [
     {
       approverId: '0192f1c4-5555-7000-8000-000000000005',
@@ -579,9 +691,13 @@ describe('emitAdminEvent', () => {
     const { db, queries } = createRecordingDb([], chainResponder());
     const repo = createEventsRepository(db, { now: () => NOW });
 
-    const id = await db.transaction((tx) => repo.emitAdminEvent(tx, ADMIN_CHANGE));
+    const id = await db.transaction((tx) =>
+      repo.emitAdminEvent(tx, ADMIN_CHANGE)
+    );
 
-    expect(queries.map((q) => q.text.trim().split(/\s+/).slice(0, 2).join(' '))).toEqual([
+    expect(
+      queries.map((q) => q.text.trim().split(/\s+/).slice(0, 2).join(' '))
+    ).toEqual([
       'begin',
       'select pg_advisory_xact_lock(hashtextextended($1::text',
       'select "events_admin_chain_head"($1::uuid)',
@@ -621,7 +737,10 @@ describe('emitAdminEvent', () => {
     const { db, queries } = createRecordingDb(
       [],
       chainResponder((row) => {
-        row['data'] = { ...(row['data'] as object), operation: 'realms.delete' };
+        row['data'] = {
+          ...(row['data'] as object),
+          operation: 'realms.delete',
+        };
       })
     );
     const repo = createEventsRepository(db, { now: () => NOW });
@@ -632,7 +751,10 @@ describe('emitAdminEvent', () => {
         /does not hash as it was written; nothing was emitted/
       );
     });
-    expect(queries.slice(-2).map((q) => q.text)).toEqual(['rollback to savepoint sp1', 'commit']);
+    expect(queries.slice(-2).map((q) => q.text)).toEqual([
+      'rollback to savepoint sp1',
+      'commit',
+    ]);
   });
 
   // #827: the hash covers the row's xid, which the insert leaves to the
@@ -660,7 +782,9 @@ describe('emitAdminEvent', () => {
     const { db, queries } = createRecordingDb([], chainResponder());
     const repo = createEventsRepository(db, { now: () => NOW });
 
-    await db.transaction((tx) => repo.emitAdminEvent(tx, { ...ADMIN_CHANGE, request: {} }));
+    await db.transaction((tx) =>
+      repo.emitAdminEvent(tx, { ...ADMIN_CHANGE, request: {} })
+    );
 
     expect(queries.map((q) => q.text)).toContain('release savepoint sp1');
     expect(insertedColumns(insertOf(queries))['request_id']).toBeNull();
@@ -671,12 +795,20 @@ describe('emitAdminEvent', () => {
     // the first INSERT it recorded.
     const inTx = createRecordingDb([], chainResponder());
     const inTxSink = recordingSink(inTx.queries);
-    const inTxRepo = createEventsRepository(inTx.db, { now: () => NOW, telemetry: inTxSink.sink });
+    const inTxRepo = createEventsRepository(inTx.db, {
+      now: () => NOW,
+      telemetry: inTxSink.sink,
+    });
     const own = createRecordingDb([], chainResponder());
     const ownSink = recordingSink(own.queries);
-    const ownRepo = createEventsRepository(own.db, { now: () => NOW, telemetry: ownSink.sink });
+    const ownRepo = createEventsRepository(own.db, {
+      now: () => NOW,
+      telemetry: ownSink.sink,
+    });
 
-    const inTxId = await inTx.db.transaction((tx) => inTxRepo.emitAdminEvent(tx, ADMIN_CHANGE));
+    const inTxId = await inTx.db.transaction((tx) =>
+      inTxRepo.emitAdminEvent(tx, ADMIN_CHANGE)
+    );
     const ownId = await ownRepo.emitInOwnTransaction({
       type: 'urn:qauth:event:client.suspended:v1-rc.0',
       realm: REALM_ID,
@@ -713,7 +845,10 @@ describe('emitAdminEvent', () => {
     const repo = createEventsRepository(db);
 
     await expect(
-      repo.emitAdminEvent(asTransaction(db), { ...ADMIN_CHANGE, actor: undefined } as never)
+      repo.emitAdminEvent(asTransaction(db), {
+        ...ADMIN_CHANGE,
+        actor: undefined,
+      } as never)
     ).rejects.toThrow(/needs the actor/);
     await expect(
       repo.emitAdminEvent(asTransaction(db), {
@@ -722,7 +857,10 @@ describe('emitAdminEvent', () => {
       })
     ).rejects.toThrow(TypeError);
     await expect(
-      repo.emitAdminEvent(asTransaction(db), { ...ADMIN_CHANGE, operation: 'Not An Id' })
+      repo.emitAdminEvent(asTransaction(db), {
+        ...ADMIN_CHANGE,
+        operation: 'Not An Id',
+      })
     ).rejects.toThrow(EventValidationError);
     expect(queries).toHaveLength(0);
   });
@@ -733,7 +871,10 @@ describe('emitAdminEvent', () => {
     const [first] = ADMIN_CHANGE.approvals ?? [];
     const approval = { ...defined(first), note: 'from a decoded token' };
 
-    await repo.emitAdminEvent(asTransaction(db), { ...ADMIN_CHANGE, approvals: [approval] });
+    await repo.emitAdminEvent(asTransaction(db), {
+      ...ADMIN_CHANGE,
+      approvals: [approval],
+    });
 
     const data = JSON.parse(String(insertedColumns(insertOf(queries))['data']));
     expect(data.approvals).toEqual(ADMIN_CHANGE.approvals);
@@ -748,10 +889,12 @@ describe('verifyChain', () => {
     const repo = createEventsRepository(db);
 
     await expect(repo.verifyChain('master')).rejects.toThrow(TypeError);
-    await expect(repo.verifyChain(REALM_ID, { seq: 0n, hash: 'abc' })).rejects.toThrow(
-      /64 hex digits/
-    );
-    await expect(repo.verifyChain(REALM_ID, { seq: -1n, hash: genesis })).rejects.toThrow(/seq/);
+    await expect(
+      repo.verifyChain(REALM_ID, { seq: 0n, hash: 'abc' })
+    ).rejects.toThrow(/64 hex digits/);
+    await expect(
+      repo.verifyChain(REALM_ID, { seq: -1n, hash: genesis })
+    ).rejects.toThrow(/seq/);
     await expect(
       repo.verifyChain(REALM_ID, { seq: 1 as unknown as bigint, hash: genesis })
     ).rejects.toThrow(/bigint/);
@@ -760,8 +903,12 @@ describe('verifyChain', () => {
 
   it('refuses a batch size that is not a positive integer', () => {
     const { db } = createRecordingDb();
-    expect(() => createEventsRepository(db, { verifyBatchSize: 0 })).toThrow(TypeError);
-    expect(() => createEventsRepository(db, { verifyBatchSize: 1.5 })).toThrow(TypeError);
+    expect(() => createEventsRepository(db, { verifyBatchSize: 0 })).toThrow(
+      TypeError
+    );
+    expect(() => createEventsRepository(db, { verifyBatchSize: 1.5 })).toThrow(
+      TypeError
+    );
   });
 
   it('hashes what a reader gets back, so the stored envelope is what the chain covers', () => {
@@ -805,7 +952,11 @@ describe('types', () => {
     };
 
     expect(misuses).toBeTypeOf('function');
-    expectTypeOf<Parameters<EventsRepository['readAfter']>[0]>().toEqualTypeOf<string>();
-    expectTypeOf<Parameters<EventsRepository['emit']>[0]>().toEqualTypeOf<DbTransaction>();
+    expectTypeOf<
+      Parameters<EventsRepository['readAfter']>[0]
+    >().toEqualTypeOf<string>();
+    expectTypeOf<
+      Parameters<EventsRepository['emit']>[0]
+    >().toEqualTypeOf<DbTransaction>();
   });
 });

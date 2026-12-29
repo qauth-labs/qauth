@@ -17,7 +17,12 @@ import { TOTP_DIGITS, TOTP_STEP } from './steps';
  * plain HTML form; the page's script sends it as JSON once, so that a
  * throttled answer shows its wait here (`AnswerAlerts`).
  */
-export function TotpForm({ interactionId, interaction, idPrefix, errorId }: MethodFormProps) {
+export function TotpForm({
+  interactionId,
+  interaction,
+  idPrefix,
+  errorId,
+}: MethodFormProps) {
   const { t } = useTranslator();
   const digits = interaction.params[TOTP_STEP]?.digits ?? TOTP_DIGITS;
   return (
@@ -73,7 +78,9 @@ export function TotpCodeField({
         minLength={digits}
         maxLength={digits}
         pattern={`[0-9]{${digits}}`}
-        aria-describedby={errorId === undefined ? hintId : `${hintId} ${errorId}`}
+        aria-describedby={
+          errorId === undefined ? hintId : `${hintId} ${errorId}`
+        }
         {...(errorId === undefined ? {} : { 'aria-invalid': true })}
       />
       <Text id={hintId} size="sm" tone="muted">

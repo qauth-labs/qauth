@@ -25,7 +25,9 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
 
 /** One active consent with its client, as the repository reads it. */
 export type ConsentWithClient = Awaited<
-  ReturnType<FastifyInstance['repositories']['oauthConsents']['listActiveForUserWithClient']>
+  ReturnType<
+    FastifyInstance['repositories']['oauthConsents']['listActiveForUserWithClient']
+  >
 >[number];
 
 /** The same without the resources it remembers, which its owner's list does not show. */
@@ -67,7 +69,9 @@ export async function pageConsents<Row extends ConsentSummary, Item>(
 }
 
 /** A transaction of `fastify.db`. */
-export type ConsentTransaction = Parameters<Parameters<FastifyInstance['db']['transaction']>[0]>[0];
+export type ConsentTransaction = Parameters<
+  Parameters<FastifyInstance['db']['transaction']>[0]
+>[0];
 
 /**
  * Who revokes a consent, and in which transaction. The owner's own call
@@ -111,12 +115,13 @@ export async function revokeConsentForUser(
 ): Promise<ConsentSummary> {
   // Joined to the client in the same query: the event names the client by its
   // public `client_id`.
-  const owned = await fastify.repositories.oauthConsents.findActiveSummaryForUser(
-    realmId,
-    userId,
-    consentId,
-    options.tx
-  );
+  const owned =
+    await fastify.repositories.oauthConsents.findActiveSummaryForUser(
+      realmId,
+      userId,
+      consentId,
+      options.tx
+    );
   if (!owned) {
     throw new NotFoundError('OAuthConsent', consentId);
   }
@@ -147,12 +152,13 @@ export async function revokeConsentForUser(
       owned.oauthClientId,
       tx
     );
-    const revokedRefreshCount = await fastify.repositories.refreshTokens.revokeAllForUserAndClient(
-      userId,
-      owned.oauthClientId,
-      'consent_revoked',
-      tx
-    );
+    const revokedRefreshCount =
+      await fastify.repositories.refreshTokens.revokeAllForUserAndClient(
+        userId,
+        owned.oauthClientId,
+        'consent_revoked',
+        tx
+      );
 
     // In the same transaction: the event commits with the revocation, or
     // neither does.

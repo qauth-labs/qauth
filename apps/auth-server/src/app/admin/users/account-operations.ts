@@ -70,11 +70,14 @@ async function loadAccountState(
   // imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error('An account operation reads its account only behind the admin pipeline');
+    throw new Error(
+      'An account operation reads its account only behind the admin pipeline'
+    );
   }
   const { userId } = (input.params ?? {}) as { userId?: unknown };
   // The route's schema holds the path to a UUID; anything else names nothing.
-  if (typeof userId !== 'string') throw new NotFoundError('User', String(userId));
+  if (typeof userId !== 'string')
+    throw new NotFoundError('User', String(userId));
   const { state } = await readAccount(
     request.server,
     caller.targetRealm.id,
@@ -103,7 +106,9 @@ const MAX_RENDERED_CREDENTIALS = 40;
 function renderEnable(input: RenderInput): RenderedOperation {
   const state = input.state as AccountState | undefined;
   if (state === undefined) {
-    throw new Error('An enable is shown against the account it was filed against');
+    throw new Error(
+      'An enable is shown against the account it was filed against'
+    );
   }
   const shown = state.credentials.slice(0, MAX_RENDERED_CREDENTIALS);
   const fields: RenderedField[] = [
@@ -111,7 +116,9 @@ function renderEnable(input: RenderInput): RenderedOperation {
     { label: 'created', value: rfc3339(state.createdAt) },
     {
       label: 'now',
-      value: state.enabled ? 'enabled: nothing changes' : 'disabled: it cannot sign in',
+      value: state.enabled
+        ? 'enabled: nothing changes'
+        : 'disabled: it cannot sign in',
     },
     {
       label: 'effect',
@@ -130,7 +137,8 @@ function renderEnable(input: RenderInput): RenderedOperation {
     fields.push({
       label: 'credentials',
       value:
-        state.invitation?.address === null || state.invitation?.address === undefined
+        state.invitation?.address === null ||
+        state.invitation?.address === undefined
           ? 'none'
           : `none; invited at ${maskIdentifier(state.invitation.address)}`,
     });
@@ -144,63 +152,65 @@ function renderEnable(input: RenderInput): RenderedOperation {
   return { title: 'Enable an account', fields };
 }
 
-const stateVersion = (state: unknown) => accountStateVersion(state as AccountState);
+const stateVersion = (state: unknown) =>
+  accountStateVersion(state as AccountState);
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const ACCOUNT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: ACCOUNT_OPERATION_IDS.list,
-    class: 'read',
-    effects: [],
-    permissions: ['users.read'],
-    description:
-      "List a realm's accounts, newest first, one page at a time: searched by name, password identifier or invitation address, and filtered by attribute, switch, role, credential type, creation and last sign-in.",
-  },
-  {
-    id: ACCOUNT_OPERATION_IDS.get,
-    class: 'read',
-    effects: [],
-    permissions: ['users.read'],
-    description:
-      'Read an account of the realm, with its credentials (never a secret), its invitation (never its link) and its attributes; its ETag is the version a change names.',
-  },
-  {
-    id: ACCOUNT_OPERATION_IDS.create,
-    class: 'write',
-    effects: [],
-    permissions: ['users.write'],
-    description:
-      'Create an account by invitation: no password and no credential; with a contact address, one set-up link is mailed to that address alone, and to no one else.',
-  },
-  {
-    id: ACCOUNT_OPERATION_IDS.update,
-    class: 'write',
-    effects: [],
-    permissions: ['users.write'],
-    description:
-      "Change an account's first and last name and the profile values an admin edits; never a service account's.",
-    loadState: loadProfileState,
-    stateVersion,
-  },
-  {
-    id: ACCOUNT_OPERATION_IDS.disable,
-    class: 'write',
-    effects: [],
-    permissions: ['users.write'],
-    description:
-      "Disable an account: it signs in no more, and its sessions, refresh tokens and codes end; never a service account's or an admin's.",
-    loadState: loadSwitchState,
-    stateVersion,
-  },
-  {
-    id: ACCOUNT_OPERATION_IDS.enable,
-    class: 'security',
-    effects: ['credential-path'],
-    permissions: ['users.security'],
-    description:
-      "Enable a disabled account: its credentials authenticate it again. The approval binds the account and its credentials as they stood when it was filed; a service account's and an admin's account are refused.",
-    loadState: loadSwitchState,
-    stateVersion,
-    render: renderEnable,
-  },
-] as AdminOperationDefinition[]);
+export const ACCOUNT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: ACCOUNT_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['users.read'],
+      description:
+        "List a realm's accounts, newest first, one page at a time: searched by name, password identifier or invitation address, and filtered by attribute, switch, role, credential type, creation and last sign-in.",
+    },
+    {
+      id: ACCOUNT_OPERATION_IDS.get,
+      class: 'read',
+      effects: [],
+      permissions: ['users.read'],
+      description:
+        'Read an account of the realm, with its credentials (never a secret), its invitation (never its link) and its attributes; its ETag is the version a change names.',
+    },
+    {
+      id: ACCOUNT_OPERATION_IDS.create,
+      class: 'write',
+      effects: [],
+      permissions: ['users.write'],
+      description:
+        'Create an account by invitation: no password and no credential; with a contact address, one set-up link is mailed to that address alone, and to no one else.',
+    },
+    {
+      id: ACCOUNT_OPERATION_IDS.update,
+      class: 'write',
+      effects: [],
+      permissions: ['users.write'],
+      description:
+        "Change an account's first and last name and the profile values an admin edits; never a service account's.",
+      loadState: loadProfileState,
+      stateVersion,
+    },
+    {
+      id: ACCOUNT_OPERATION_IDS.disable,
+      class: 'write',
+      effects: [],
+      permissions: ['users.write'],
+      description:
+        "Disable an account: it signs in no more, and its sessions, refresh tokens and codes end; never a service account's or an admin's.",
+      loadState: loadSwitchState,
+      stateVersion,
+    },
+    {
+      id: ACCOUNT_OPERATION_IDS.enable,
+      class: 'security',
+      effects: ['credential-path'],
+      permissions: ['users.security'],
+      description:
+        "Enable a disabled account: its credentials authenticate it again. The approval binds the account and its credentials as they stood when it was filed; a service account's and an admin's account are refused.",
+      loadState: loadSwitchState,
+      stateVersion,
+      render: renderEnable,
+    },
+  ] as AdminOperationDefinition[]);

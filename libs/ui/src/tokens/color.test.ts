@@ -18,9 +18,22 @@ function hex(value: string): Rgb {
 
 describe('colour maths', () => {
   it('parses and formats #rrggbb, and refuses other spellings', () => {
-    expect(parseHex('#b44723')).toEqual({ r: 180 / 255, g: 71 / 255, b: 35 / 255, alpha: 1 });
+    expect(parseHex('#b44723')).toEqual({
+      r: 180 / 255,
+      g: 71 / 255,
+      b: 35 / 255,
+      alpha: 1,
+    });
     expect(toHex(hex('#B44723'))).toBe('#b44723');
-    for (const bad of ['b44723', '#b44', '#b44723ff', 'red', '#gggggg', '', ' #b44723']) {
+    for (const bad of [
+      'b44723',
+      '#b44',
+      '#b44723ff',
+      'red',
+      '#gggggg',
+      '',
+      ' #b44723',
+    ]) {
       expect(parseHex(bad)).toBeNull();
     }
   });
@@ -29,7 +42,9 @@ describe('colour maths', () => {
     expect(toHex(oklchToRgb({ l: 1, c: 0, h: 0, alpha: 1 }))).toBe('#ffffff');
     expect(toHex(oklchToRgb({ l: 0, c: 0, h: 0, alpha: 1 }))).toBe('#000000');
     // The design system's primary, as its artifact lists it.
-    expect(toHex(oklchToRgb({ l: 0.54, c: 0.15, h: 38, alpha: 1 }))).toBe('#b44723');
+    expect(toHex(oklchToRgb({ l: 0.54, c: 0.15, h: 38, alpha: 1 }))).toBe(
+      '#b44723'
+    );
   });
 
   it('computes the WCAG ratios of known pairs', () => {
@@ -46,7 +61,12 @@ describe('colour maths', () => {
   it('paints a translucent foreground over its background first', () => {
     const black = hex('#000000');
     const halfWhite = { r: 1, g: 1, b: 1, alpha: 0.5 };
-    expect(composite(halfWhite, black)).toEqual({ r: 0.5, g: 0.5, b: 0.5, alpha: 1 });
+    expect(composite(halfWhite, black)).toEqual({
+      r: 0.5,
+      g: 0.5,
+      b: 0.5,
+      alpha: 1,
+    });
     expect(contrastRatio(halfWhite, black)).toBeCloseTo(
       contrastRatio(composite(halfWhite, black), black),
       10

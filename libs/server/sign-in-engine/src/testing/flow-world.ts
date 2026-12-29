@@ -1,5 +1,13 @@
-import { STEP_NAMES, STEP_URNS, type StepName } from '@qauth-labs/server-step-grammar';
-import type { WalkEvent, WalkPath, WalkPlan } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  STEP_NAMES,
+  STEP_URNS,
+  type StepName,
+} from '@qauth-labs/server-step-grammar';
+import type {
+  WalkEvent,
+  WalkPath,
+  WalkPlan,
+} from '@qauth-labs/shared-testing/flow-walk';
 
 import type { BotChallengeProvider } from '../lib/bot-challenge';
 import {
@@ -7,9 +15,23 @@ import {
   type SignInEngine,
   type SignInEngineDependencies,
 } from '../lib/engine';
-import type { CredentialLimitVerdict, LimitVerdict, RequestVerdict } from '../lib/hooks';
-import type { BoundFactor, Clock, LadderCounter, UpstreamProviderEntry } from '../lib/ports';
-import type { RoundAnswer, RoundContext, RoundResult, UpstreamProof } from '../lib/round';
+import type {
+  CredentialLimitVerdict,
+  LimitVerdict,
+  RequestVerdict,
+} from '../lib/hooks';
+import type {
+  BoundFactor,
+  Clock,
+  LadderCounter,
+  UpstreamProviderEntry,
+} from '../lib/ports';
+import type {
+  RoundAnswer,
+  RoundContext,
+  RoundResult,
+  UpstreamProof,
+} from '../lib/round';
 import { createCaptchaStep } from '../lib/steps/captcha';
 import type { SignInTransaction } from '../lib/transaction';
 import {
@@ -32,7 +54,11 @@ import {
   recordingAudit,
 } from './fakes';
 import { createMemoryLadder } from './memory-ladder';
-import { createMemoryPasskeys, fakeAssertion, fakeRegistration } from './memory-passkeys';
+import {
+  createMemoryPasskeys,
+  fakeAssertion,
+  fakeRegistration,
+} from './memory-passkeys';
 import { createMemoryRecoveryCodes } from './memory-recovery-codes';
 import { createMemoryTotp } from './memory-totp';
 
@@ -53,13 +79,17 @@ export const IDENTIFIER = 'alice@example.com';
 export const OTHER_IDENTIFIER = 'mallory@example.com';
 export const PASSKEY = 'credential-held';
 export const NEW_PASSKEY = 'credential-new';
-export const PROVIDER: UpstreamProviderEntry = { provider: 'oidc_corp', name: 'Example Corp' };
+export const PROVIDER: UpstreamProviderEntry = {
+  provider: 'oidc_corp',
+  name: 'Example Corp',
+};
 export const MINUTE = 60_000;
 const T0 = 1_800_000_000_000;
 
 /** The FiPA endpoint has none of these: `served` without them is a transport that is not the hosted pages. */
-export const servedWithout = (...steps: readonly StepName[]): readonly StepName[] =>
-  STEP_NAMES.filter((step) => !steps.includes(step));
+export const servedWithout = (
+  ...steps: readonly StepName[]
+): readonly StepName[] => STEP_NAMES.filter((step) => !steps.includes(step));
 
 function manualClock(): Clock & { advance(ms: number): void } {
   let now = T0;
@@ -87,7 +117,8 @@ export class FakeLimits {
   }
 
   async reserve(): Promise<CredentialLimitVerdict> {
-    if (this.heldFor !== undefined) return { kind: 'throttled', retryAfterSeconds: this.heldFor };
+    if (this.heldFor !== undefined)
+      return { kind: 'throttled', retryAfterSeconds: this.heldFor };
     return {
       kind: 'reserved',
       settle: async (outcome) => {
@@ -104,7 +135,11 @@ export class FakeLimits {
 /** A bot challenge a token `solved` answers. */
 class FakeChallenge implements BotChallengeProvider {
   async params() {
-    return { provider: 'hosted' as const, name: 'turnstile', site_key: '0x4AAAAAAA' };
+    return {
+      provider: 'hosted' as const,
+      name: 'turnstile',
+      site_key: '0x4AAAAAAA',
+    };
   }
 
   async verify({ token }: { readonly token: string }) {
@@ -113,7 +148,9 @@ class FakeChallenge implements BotChallengeProvider {
 }
 
 /** The engine, its ports and one person's rounds on it. */
-export function flowWorld(accounts: Readonly<Record<string, FakeAccount>> = {}) {
+export function flowWorld(
+  accounts: Readonly<Record<string, FakeAccount>> = {}
+) {
   const clock = manualClock();
   const directory = new FakeDirectory(new Map(Object.entries(accounts)));
   /** Adds a factor to the account `userId`, as the binding's own write does. */
@@ -124,8 +161,11 @@ export function flowWorld(accounts: Readonly<Record<string, FakeAccount>> = {}) 
       directory.accounts.set(key, { ...account, others: [...others, factor] });
     }
   };
-  const passkeys = createMemoryPasskeys([{ id: PASSKEY, userId: USER, disabled: false }]);
-  passkeys.onBind = ({ userId }) => bound(userId, { type: 'passkey', disabled: false });
+  const passkeys = createMemoryPasskeys([
+    { id: PASSKEY, userId: USER, disabled: false },
+  ]);
+  passkeys.onBind = ({ userId }) =>
+    bound(userId, { type: 'passkey', disabled: false });
   // The optional offer after a sign-in is `core.passkey`'s.
   passkeys.offerAfterSignIn = async () => false;
   const totp = createMemoryTotp(clock);
@@ -210,7 +250,8 @@ export function flowWorld(accounts: Readonly<Record<string, FakeAccount>> = {}) 
     /** The account the address names. */
     get account(): FakeAccount {
       const account = directory.accounts.get(IDENTIFIER);
-      if (account === undefined) throw new Error('no account holds the address');
+      if (account === undefined)
+        throw new Error('no account holds the address');
       return account;
     },
     change(changes: Partial<FakeAccount>): void {
@@ -229,24 +270,31 @@ export function flowWorld(accounts: Readonly<Record<string, FakeAccount>> = {}) 
           ladder,
           limits,
           request: async () => settings.request,
-          botChallenge: async () => ({ kind: settings.challengeDue ? 'due' : 'not_due' }),
+          botChallenge: async () => ({
+            kind: settings.challengeDue ? 'due' : 'not_due',
+          }),
         },
       });
     },
     /** The transaction the last round kept. */
     held(): SignInTransaction | null {
       const held = world.last === undefined ? null : world.last.transaction;
-      if (world.last !== undefined && held === null) throw new Error('the transaction is over');
+      if (world.last !== undefined && held === null)
+        throw new Error('the transaction is over');
       return held;
     },
     /** One round, on that transaction. */
     async round(answer: RoundAnswer | null): Promise<RoundResult> {
-      world.last = await world.engine().advance(world.held(), answer, world.context);
+      world.last = await world
+        .engine()
+        .advance(world.held(), answer, world.context);
       return world.last;
     },
     /** The round of an upstream provider's callback. */
     async callback(proof: UpstreamProof): Promise<RoundResult> {
-      world.last = await world.engine().completeUpstream(world.held(), proof, world.context);
+      world.last = await world
+        .engine()
+        .completeUpstream(world.held(), proof, world.context);
       return world.last;
     },
     /**
@@ -264,7 +312,11 @@ export function flowWorld(accounts: Readonly<Record<string, FakeAccount>> = {}) 
               }),
             };
       for (;;) {
-        const reserved = await ladder.reserve({ realmId: REALM, ...subject, factor });
+        const reserved = await ladder.reserve({
+          realmId: REALM,
+          ...subject,
+          factor,
+        });
         if (reserved.kind === 'reserved') await reserved.settle('failure');
         else if (reserved.retryAfterSeconds > 120) return;
         else clock.advance(reserved.retryAfterSeconds * 1000);
@@ -275,7 +327,10 @@ export function flowWorld(accounts: Readonly<Record<string, FakeAccount>> = {}) 
 }
 export type FlowWorld = ReturnType<typeof flowWorld>;
 
-export const answer = (step: StepName, fields: Record<string, unknown>): RoundAnswer => ({
+export const answer = (
+  step: StepName,
+  fields: Record<string, unknown>
+): RoundAnswer => ({
   step: STEP_URNS[step],
   fields,
 });
@@ -298,14 +353,25 @@ export function currentStep({ last }: FlowWorld): StepName {
 
 export const assertion = (world: FlowWorld, credential: string): RoundAnswer =>
   answer('webauthn_get', {
-    webauthn_response: fakeAssertion(credential, offeredParams(world, 'webauthn_get')),
+    webauthn_response: fakeAssertion(
+      credential,
+      offeredParams(world, 'webauthn_get')
+    ),
   });
 
-export const creation = (world: FlowWorld, credential: string, userVerified = true): RoundAnswer =>
+export const creation = (
+  world: FlowWorld,
+  credential: string,
+  userVerified = true
+): RoundAnswer =>
   answer('webauthn_create', {
-    webauthn_response: fakeRegistration(credential, offeredParams(world, 'webauthn_create'), {
-      userVerified,
-    }),
+    webauthn_response: fakeRegistration(
+      credential,
+      offeredParams(world, 'webauthn_create'),
+      {
+        userVerified,
+      }
+    ),
   });
 
 /** A code that is not the last one mailed. */
@@ -323,7 +389,8 @@ type Played = RoundAnswer | null | void;
 /** What a person does at an event of the graph: a round's answer, or something that happens beside it. */
 export type Play = (world: FlowWorld) => Played | Promise<Played>;
 
-const nameOf = (event: WalkEvent): string => (typeof event === 'string' ? event : event.event);
+const nameOf = (event: WalkEvent): string =>
+  typeof event === 'string' ? event : event.event;
 
 export interface PlayOptions {
   /** The round before the first event, in a flow that starts inside one. */
@@ -350,16 +417,27 @@ export async function play(
 ): Promise<RoundResult> {
   const names = plan.events.map(nameOf);
   const failure = names.findIndex((name) => name.startsWith('FAIL.'));
-  const rounds: { readonly at: number; readonly run: Play; readonly then?: Given }[] = [];
+  const rounds: {
+    readonly at: number;
+    readonly run: Play;
+    readonly then?: Given;
+  }[] = [];
   if (first !== undefined) rounds.push({ at: -1, run: first });
   for (const [at, event] of plan.events.entries()) {
     const name = nameOf(event);
     if (name === 'DONE' || name.startsWith('FAIL.')) continue;
     const run = plays[name];
     if (run === undefined) throw new Error(`nobody plays ${name}`);
-    rounds.push({ at, run, ...(typeof event === 'string' ? {} : { then: event.then }) });
+    rounds.push({
+      at,
+      run,
+      ...(typeof event === 'string' ? {} : { then: event.then }),
+    });
   }
-  const beside = failure < 0 ? rounds.at(-1) : rounds.filter(({ at }) => at < failure).at(-1);
+  const beside =
+    failure < 0
+      ? rounds.at(-1)
+      : rounds.filter(({ at }) => at < failure).at(-1);
   for (const round of rounds) {
     if (round.then !== undefined) await changed?.(world, round.then);
     if (round === beside) meanwhile?.(world);
@@ -393,7 +471,11 @@ export function beforeNext<T extends object>(
 }
 
 /** Takes the store behind `method` away for one call: its next one, or the one after `skip` more. */
-export function failNext<T extends object>(owner: T, method: keyof T & string, skip = 0): void {
+export function failNext<T extends object>(
+  owner: T,
+  method: keyof T & string,
+  skip = 0
+): void {
   beforeNext(owner, method, () => {
     if (skip === 0) throw new Error('the store is down');
     failNext(owner, method, skip - 1);
@@ -401,7 +483,9 @@ export function failNext<T extends object>(owner: T, method: keyof T & string, s
 }
 
 /** A set of recovery codes the account `USER` saved. */
-export async function savedCodes({ codes }: FlowWorld): Promise<readonly string[]> {
+export async function savedCodes({
+  codes,
+}: FlowWorld): Promise<readonly string[]> {
   const account = { realmId: REALM, userId: USER };
   const { codes: set, setId } = await codes.replace(account);
   await codes.confirm({ ...account, setId });

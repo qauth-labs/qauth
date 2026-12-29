@@ -16,7 +16,9 @@ vi.mock('./interaction-engines', () => ({
   createInteractionEngines: vi.fn(),
   decisionOf: vi.fn(),
 }));
-vi.mock('./round-limits', () => ({ roundEnvironment: vi.fn(async () => 'production') }));
+vi.mock('./round-limits', () => ({
+  roundEnvironment: vi.fn(async () => 'production'),
+}));
 vi.mock('./account-policies', () => ({
   accountPoliciesOf: vi.fn(() => ({ requireVerifiedAccount: true })),
 }));
@@ -36,7 +38,11 @@ const reply = {} as FastifyReply;
 const tasks = {} as BackgroundTasks;
 
 function query(extra: Partial<AuthorizeQuery> = {}): AuthorizeQuery {
-  return { client_id: 'client-1', response_type: 'code', ...extra } as AuthorizeQuery;
+  return {
+    client_id: 'client-1',
+    response_type: 'code',
+    ...extra,
+  } as AuthorizeQuery;
 }
 
 /**
@@ -50,9 +56,14 @@ function query(extra: Partial<AuthorizeQuery> = {}): AuthorizeQuery {
 describe('passkeyFirstStarter (#651)', () => {
   const advance = vi.fn();
   const of = vi.fn(() => ({ advance }));
-  const forRequest = vi.fn(async (_request: unknown, rounds: () => Promise<unknown>) => rounds());
+  const forRequest = vi.fn(
+    async (_request: unknown, rounds: () => Promise<unknown>) => rounds()
+  );
   const warn = vi.fn();
-  const fastify = (passkeySignIn: boolean, methods?: RealmSignInPolicy['methods']) =>
+  const fastify = (
+    passkeySignIn: boolean,
+    methods?: RealmSignInPolicy['methods']
+  ) =>
     ({
       passkeySignIn,
       log: { warn },
@@ -61,7 +72,10 @@ describe('passkeyFirstStarter (#651)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(createInteractionEngines).mockReturnValue({ of, forRequest } as never);
+    vi.mocked(createInteractionEngines).mockReturnValue({
+      of,
+      forRequest,
+    } as never);
     advance.mockResolvedValue({ kind: 'step' });
     vi.mocked(decisionOf).mockReturnValue({
       kind: 'step',
@@ -76,7 +90,11 @@ describe('passkeyFirstStarter (#651)', () => {
 
     const first = await start(request, reply, REALM, query(), false);
 
-    expect(first).toEqual({ step: STEP, personal: {}, signInTransaction: TRANSACTION });
+    expect(first).toEqual({
+      step: STEP,
+      personal: {},
+      signInTransaction: TRANSACTION,
+    });
     expect(of).toHaveBeenCalledWith(true);
     expect(advance).toHaveBeenCalledTimes(1);
     const [transaction, answer, context] = defined(advance.mock.calls[0]);
@@ -93,20 +111,37 @@ describe('passkeyFirstStarter (#651)', () => {
     expect(context).not.toHaveProperty('flow');
     // The transport can start a provider, so the round offers them.
     expect(typeof context.startUpstream).toBe('function');
-    expect(roundEnvironment).toHaveBeenCalledWith(expect.anything(), REALM, 'client-1');
+    expect(roundEnvironment).toHaveBeenCalledWith(
+      expect.anything(),
+      REALM,
+      'client-1'
+    );
   });
 
   it('starts a registration with no hint at a registration’s first round (#655)', async () => {
     const start = passkeyFirstStarter(fastify(true), tasks);
 
-    const first = await start(request, reply, REALM, query({ prompt: 'create' }), false);
+    const first = await start(
+      request,
+      reply,
+      REALM,
+      query({ prompt: 'create' }),
+      false
+    );
 
-    expect(first).toEqual({ step: STEP, personal: {}, signInTransaction: TRANSACTION });
+    expect(first).toEqual({
+      step: STEP,
+      personal: {},
+      signInTransaction: TRANSACTION,
+    });
     expect(advance).toHaveBeenCalledTimes(1);
     const [transaction, answer, context] = defined(advance.mock.calls[0]);
     expect(transaction).toBeNull();
     expect(answer).toBeNull();
-    expect(context).toMatchObject({ realm: { id: REALM.id }, flow: 'register' });
+    expect(context).toMatchObject({
+      realm: { id: REALM.id },
+      flow: 'register',
+    });
     expect(context).not.toHaveProperty('freshSignIn');
   });
 
@@ -116,13 +151,20 @@ describe('passkeyFirstStarter (#651)', () => {
     await start(request, reply, REALM, query({ prompt: 'login' }), false);
     await start(request, reply, REALM, query({ max_age: 0 }), false);
 
-    for (const call of advance.mock.calls) expect(call[2]).toMatchObject({ freshSignIn: true });
+    for (const call of advance.mock.calls)
+      expect(call[2]).toMatchObject({ freshSignIn: true });
   });
 
   it('asks the first round of a set-up for a fresh sign-in that binds a passkey, with no switch to a registration (#1108)', async () => {
     const start = passkeyFirstStarter(fastify(true), tasks);
 
-    await start(request, reply, REALM, query({ qauth_action: 'setup_passkey' }), false);
+    await start(
+      request,
+      reply,
+      REALM,
+      query({ qauth_action: 'setup_passkey' }),
+      false
+    );
 
     const context = advance.mock.calls[0]?.[2];
     expect(context).toMatchObject({ freshSignIn: true, enrol: 'passkey' });
@@ -136,34 +178,63 @@ describe('passkeyFirstStarter (#651)', () => {
     await start(request, reply, REALM, query(), false);
 
     expect(createInteractionEngines).toHaveBeenCalledTimes(1);
-    expect(createInteractionEngines).toHaveBeenCalledWith(expect.anything(), { tasks });
+    expect(createInteractionEngines).toHaveBeenCalledWith(expect.anything(), {
+      tasks,
+    });
   });
 
   it.each([
     ['a login_hint', true, { login_hint: 'ada@example.com' }],
-    ['a login_hint at a registration', true, { prompt: 'create', login_hint: 'ada@example.com' }],
+    [
+      'a login_hint at a registration',
+      true,
+      { prompt: 'create', login_hint: 'ada@example.com' },
+    ],
     ['passkey sign-in off', false, {}],
     ['passkey sign-in off at a registration', false, { prompt: 'create' }],
-  ] as const)('starts at the identifier step with %s, running no round', async (_, on, extra) => {
-    const start = passkeyFirstStarter(fastify(on), tasks);
+  ] as const)(
+    'starts at the identifier step with %s, running no round',
+    async (_, on, extra) => {
+      const start = passkeyFirstStarter(fastify(on), tasks);
 
-    const asked = query(extra as Partial<AuthorizeQuery>);
-    expect(await start(request, reply, REALM, asked, asked.login_hint !== undefined)).toBeNull();
-    expect(advance).not.toHaveBeenCalled();
-    expect(createInteractionEngines).not.toHaveBeenCalled();
-  });
+      const asked = query(extra as Partial<AuthorizeQuery>);
+      expect(
+        await start(
+          request,
+          reply,
+          REALM,
+          asked,
+          asked.login_hint !== undefined
+        )
+      ).toBeNull();
+      expect(advance).not.toHaveBeenCalled();
+      expect(createInteractionEngines).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['a sign-in with a login_hint', { login_hint: 'ada@example.com' }],
     ['a sign-in that pre-selects the signed-in account', {}],
-    ['a registration with a login_hint', { prompt: 'create', login_hint: 'ada@example.com' }],
+    [
+      'a registration with a login_hint',
+      { prompt: 'create', login_hint: 'ada@example.com' },
+    ],
   ] as const)(
     'runs the first round of %s in a realm that allows no password: no address leads anywhere (#1504)',
     async (_, extra) => {
-      const start = passkeyFirstStarter(fastify(true, ['passkey', 'upstream']), tasks);
+      const start = passkeyFirstStarter(
+        fastify(true, ['passkey', 'upstream']),
+        tasks
+      );
 
       expect(
-        await start(request, reply, REALM, query(extra as Partial<AuthorizeQuery>), true)
+        await start(
+          request,
+          reply,
+          REALM,
+          query(extra as Partial<AuthorizeQuery>),
+          true
+        )
       ).toEqual({ step: STEP, personal: {}, signInTransaction: TRANSACTION });
       expect(advance).toHaveBeenCalledOnce();
     }

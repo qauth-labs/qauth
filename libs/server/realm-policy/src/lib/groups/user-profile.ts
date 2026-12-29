@@ -19,11 +19,17 @@ import { groupDocsLink } from '../docs';
 import { policyField } from '../field';
 
 const displayText = (maxLength: number) =>
-  z.string().min(1).max(maxLength).regex(new RegExp(PROFILE_DISPLAY_TEXT_PATTERN, 'u'), {
-    message: 'is one line of plain text, with no markup or control character',
-  });
+  z
+    .string()
+    .min(1)
+    .max(maxLength)
+    .regex(new RegExp(PROFILE_DISPLAY_TEXT_PATTERN, 'u'), {
+      message: 'is one line of plain text, with no markup or control character',
+    });
 
-const fullDate = z.string().regex(PROFILE_DATE_PATTERN, { message: 'is a full date, YYYY-MM-DD' });
+const fullDate = z
+  .string()
+  .regex(PROFILE_DATE_PATTERN, { message: 'is a full date, YYYY-MM-DD' });
 
 /**
  * One validator of a field (`ProfileValidator` of `@qauth-labs/shared-user-profile`).
@@ -66,7 +72,8 @@ const validatorSchema = z.union([
  */
 export const USER_PROFILE_FIELD_SCHEMA = z.strictObject({
   name: z.string().regex(PROFILE_FIELD_NAME_PATTERN, {
-    message: 'is a field name: lower camelCase, a letter first, at most 64 characters',
+    message:
+      'is a field name: lower camelCase, a letter first, at most 64 characters',
   }),
   label: displayText(PROFILE_LABEL_MAX_LENGTH),
   help: displayText(PROFILE_HELP_MAX_LENGTH).nullable(),
@@ -113,7 +120,11 @@ export const USER_PROFILE_POLICY_GROUP = {
       .max(PROFILE_MAX_FIELDS)
       .superRefine((fields, context) => {
         for (const problem of profileSchemaProblems(fields)) {
-          context.addIssue({ code: 'custom', path: [...problem.path], message: problem.message });
+          context.addIssue({
+            code: 'custom',
+            path: [...problem.path],
+            message: problem.message,
+          });
         }
       }),
     {
@@ -121,7 +132,9 @@ export const USER_PROFILE_POLICY_GROUP = {
       default: [
         {
           ...DEFAULT_DISPLAY_NAME_FIELD,
-          validators: DEFAULT_DISPLAY_NAME_FIELD.validators.map((validator) => ({ ...validator })),
+          validators: DEFAULT_DISPLAY_NAME_FIELD.validators.map(
+            (validator) => ({ ...validator })
+          ),
         },
       ],
       direction: 'opaque',

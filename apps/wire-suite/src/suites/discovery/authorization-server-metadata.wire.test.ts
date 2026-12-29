@@ -5,7 +5,10 @@ import { getJsonObject } from '../../helpers/http';
 import { call } from '../../helpers/operations';
 
 const { baseUrl } = wireConfig();
-const documentUrl = serverPath(baseUrl, '/.well-known/oauth-authorization-server');
+const documentUrl = serverPath(
+  baseUrl,
+  '/.well-known/oauth-authorization-server'
+);
 
 /** The endpoint members the metadata names, and the path each is served at. */
 const ENDPOINTS: readonly (readonly [member: string, path: string])[] = [
@@ -25,9 +28,13 @@ describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §3 — authori
     const text = await response.text();
 
     expect(response.status, text).toBe(200);
-    expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
+    expect(response.headers.get('content-type') ?? '').toMatch(
+      /^application\/json\b/i
+    );
     const body: unknown = JSON.parse(text);
-    expect(body !== null && typeof body === 'object' && !Array.isArray(body)).toBe(true);
+    expect(
+      body !== null && typeof body === 'object' && !Array.isArray(body)
+    ).toBe(true);
     expect(Object.keys(body as object).length).toBeGreaterThan(0);
   });
 
@@ -90,15 +97,19 @@ describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §2 — the met
     const { body } = await getJsonObject(documentUrl);
 
     for (const endpoint of ['revocation', 'introspection']) {
-      expect(body[`${endpoint}_endpoint_auth_methods_supported`], endpoint).toEqual(
-        expect.arrayContaining(['private_key_jwt'])
-      );
+      expect(
+        body[`${endpoint}_endpoint_auth_methods_supported`],
+        endpoint
+      ).toEqual(expect.arrayContaining(['private_key_jwt']));
       // Present whenever private_key_jwt is listed, never `none`, and the
       // token endpoint's list: one verifier checks the assertion at all three.
-      const algs = body[`${endpoint}_endpoint_auth_signing_alg_values_supported`];
+      const algs =
+        body[`${endpoint}_endpoint_auth_signing_alg_values_supported`];
       expect(Array.isArray(algs) && algs.length > 0, endpoint).toBe(true);
       expect(algs, endpoint).not.toContain('none');
-      expect(algs, endpoint).toEqual(body['token_endpoint_auth_signing_alg_values_supported']);
+      expect(algs, endpoint).toEqual(
+        body['token_endpoint_auth_signing_alg_values_supported']
+      );
     }
   });
 });
@@ -107,8 +118,12 @@ describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §2 — public 
   it('lists none at the revocation endpoint, where a public client revokes its own tokens, and not at introspection (§2)', async () => {
     const { body } = await getJsonObject(documentUrl);
 
-    expect(body['revocation_endpoint_auth_methods_supported']).toContain('none');
-    expect(body['introspection_endpoint_auth_methods_supported']).not.toContain('none');
+    expect(body['revocation_endpoint_auth_methods_supported']).toContain(
+      'none'
+    );
+    expect(body['introspection_endpoint_auth_methods_supported']).not.toContain(
+      'none'
+    );
   });
 });
 

@@ -46,14 +46,22 @@ describe('migration 0090 (realm_public_keys.pair_id)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0089', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0089_authorization_code_remembered');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0089_authorization_code_remembered'
+    );
   });
 
   it('adds a nullable column with no default, then backfills it from the key rows', () => {
-    expect(statements[0]).toBe('ALTER TABLE "realm_public_keys" ADD COLUMN "pair_id" uuid;');
-    expect(statements[1]).toMatch(/^UPDATE "realm_public_keys" AS p SET "pair_id" = k\."pair_id"/);
+    expect(statements[0]).toBe(
+      'ALTER TABLE "realm_public_keys" ADD COLUMN "pair_id" uuid;'
+    );
+    expect(statements[1]).toMatch(
+      /^UPDATE "realm_public_keys" AS p SET "pair_id" = k\."pair_id"/
+    );
   });
 
   it('creates the copying trigger after the backfill, which it would otherwise undo', () => {

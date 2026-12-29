@@ -1,4 +1,10 @@
-import { createLocalJWKSet, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import {
+  createLocalJWKSet,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { peekHeader, remoteKeySet, verifyJwt } from './jwt';
@@ -15,8 +21,14 @@ let jwksRequests = 0;
 beforeAll(async () => {
   const pair = await generateKeyPair('EdDSA', { crv: 'Ed25519' });
   privateKey = pair.privateKey;
-  publicJwk = { ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'EdDSA', use: 'sig' };
-  otherPrivateKey = (await generateKeyPair('EdDSA', { crv: 'Ed25519' })).privateKey;
+  publicJwk = {
+    ...(await exportJWK(pair.publicKey)),
+    kid: 'k1',
+    alg: 'EdDSA',
+    use: 'sig',
+  };
+  otherPrivateKey = (await generateKeyPair('EdDSA', { crv: 'Ed25519' }))
+    .privateKey;
 
   jwksServer = await startLoopbackServer((_request, response) => {
     jwksRequests++;
@@ -34,7 +46,11 @@ function sign(
   options: { key?: CryptoKey; kid?: string; typ?: string } = {}
 ) {
   return new SignJWT(claims)
-    .setProtectedHeader({ alg: 'EdDSA', kid: options.kid ?? 'k1', typ: options.typ ?? 'at+jwt' })
+    .setProtectedHeader({
+      alg: 'EdDSA',
+      kid: options.kid ?? 'k1',
+      typ: options.typ ?? 'at+jwt',
+    })
     .setIssuedAt()
     .setExpirationTime('5m')
     .sign(options.key ?? privateKey);
@@ -60,12 +76,19 @@ describe('verifyJwt', () => {
       'a token signed by a key the set does not publish',
       () => sign({ iss: ISSUER, aud: 'wire' }, { key: otherPrivateKey }),
     ],
-    ['another issuer', () => sign({ iss: 'http://localhost:3001', aud: 'wire' })],
+    [
+      'another issuer',
+      () => sign({ iss: 'http://localhost:3001', aud: 'wire' }),
+    ],
     ['another audience', () => sign({ iss: ISSUER, aud: 'someone-else' })],
     ['another typ', () => sign({ iss: ISSUER, aud: 'wire' }, { typ: 'JWT' })],
   ])('refuses %s', async (_label, makeToken) => {
     await expect(
-      verifyJwt(await makeToken(), localSet(), { issuer: ISSUER, audience: 'wire', typ: 'at+jwt' })
+      verifyJwt(await makeToken(), localSet(), {
+        issuer: ISSUER,
+        audience: 'wire',
+        typ: 'at+jwt',
+      })
     ).rejects.toThrow();
   });
 
@@ -76,7 +99,9 @@ describe('verifyJwt', () => {
       .setExpirationTime(Math.floor(Date.now() / 1000) - 300)
       .sign(privateKey);
 
-    await expect(verifyJwt(token, localSet(), { issuer: ISSUER })).rejects.toThrow(/exp/);
+    await expect(
+      verifyJwt(token, localSet(), { issuer: ISSUER })
+    ).rejects.toThrow(/exp/);
   });
 });
 
@@ -86,7 +111,9 @@ describe('remoteKeySet', () => {
     const keySet = remoteKeySet(`${jwksServer.url}/.well-known/jwks.json`);
     const token = await sign({ iss: ISSUER });
 
-    await expect(verifyJwt(token, keySet, { issuer: ISSUER })).resolves.toBeDefined();
+    await expect(
+      verifyJwt(token, keySet, { issuer: ISSUER })
+    ).resolves.toBeDefined();
     expect(jwksRequests).toBeGreaterThan(before);
   });
 
@@ -98,7 +125,10 @@ describe('remoteKeySet', () => {
 
 describe('peekHeader', () => {
   it('reads the protected header without verifying', async () => {
-    const token = await sign({ iss: ISSUER }, { key: otherPrivateKey, kid: 'unknown' });
+    const token = await sign(
+      { iss: ISSUER },
+      { key: otherPrivateKey, kid: 'unknown' }
+    );
     expect(peekHeader(token)).toMatchObject({ alg: 'EdDSA', kid: 'unknown' });
   });
 });

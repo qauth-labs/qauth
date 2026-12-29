@@ -2,8 +2,17 @@ import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import { decodeJwt, jwtVerify, SignJWT } from 'jose';
 import { assert, describe, expect, it } from 'vitest';
 
-import { signAccessToken, signIdToken, UPSTREAM_CLAIM, verifyAccessToken } from './jwt-service';
-import { generateEdDSAKeyPair, importPrivateKey, importPublicKey } from './key-management';
+import {
+  signAccessToken,
+  signIdToken,
+  UPSTREAM_CLAIM,
+  verifyAccessToken,
+} from './jwt-service';
+import {
+  generateEdDSAKeyPair,
+  importPrivateKey,
+  importPublicKey,
+} from './key-management';
 
 describe('signAccessToken', () => {
   it('should sign a token with valid payload', async () => {
@@ -15,7 +24,12 @@ describe('signAccessToken', () => {
       clientId: 'client-123',
     };
 
-    const token = await signAccessToken(payload, privateKey, 'https://auth.example.com', 900);
+    const token = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
 
     expect(token).toBeDefined();
     expect(typeof token).toBe('string');
@@ -32,7 +46,12 @@ describe('signAccessToken', () => {
       clientId: 'client-456',
     };
 
-    const token = await signAccessToken(payload, privateKey, 'https://auth.example.com', 900);
+    const token = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
 
     const decoded = await verifyAccessToken(token, publicKey);
     expect(decoded.sub).toBe(payload.sub);
@@ -56,7 +75,12 @@ describe('signAccessToken', () => {
       clientId: 'client-789',
     };
 
-    const token = await signAccessToken(payload, privateKey, 'https://auth.example.com', expiresIn);
+    const token = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      expiresIn
+    );
 
     const decoded = await verifyAccessToken(token, publicKey);
     expect(decoded.exp).toBeDefined();
@@ -78,18 +102,31 @@ describe('signAccessToken', () => {
       act: { sub: 'agent-client', act: { sub: 'prior-agent' } },
     };
 
-    const token = await signAccessToken(payload, privateKey, 'https://auth.example.com', 900);
+    const token = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
     const decoded = await verifyAccessToken(token, publicKey);
 
     expect(decoded.sub).toBe('user-deleg');
-    expect(decoded.act).toEqual({ sub: 'agent-client', act: { sub: 'prior-agent' } });
+    expect(decoded.act).toEqual({
+      sub: 'agent-client',
+      act: { sub: 'prior-agent' },
+    });
   });
 
   it('omits the act claim when not provided (non-delegated token)', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const payload = { sub: 'user-plain', clientId: 'app-client' };
 
-    const token = await signAccessToken(payload, privateKey, 'https://auth.example.com', 900);
+    const token = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
     const decoded = await verifyAccessToken(token, publicKey);
 
     expect(decoded.act).toBeUndefined();
@@ -100,7 +137,11 @@ describe('signAccessToken', () => {
     const jkt = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
     const token = await signAccessToken(
       // A member beside `jkt` is not copied: the claim names one key only.
-      { sub: 'user-bound', clientId: 'app-client', cnf: { jkt, x5t: 'other' } as { jkt: string } },
+      {
+        sub: 'user-bound',
+        clientId: 'app-client',
+        cnf: { jkt, x5t: 'other' } as { jkt: string },
+      },
       privateKey,
       'https://auth.example.com',
       900
@@ -129,13 +170,21 @@ describe('signAccessToken', () => {
     // A non-round millisecond value proves the floor to seconds.
     const authTimeMs = 1_700_000_123_456;
     const token = await signAccessToken(
-      { sub: 'user-signed-in', clientId: 'app-client', authTime: authTimeMs, amr: ['pwd'] },
+      {
+        sub: 'user-signed-in',
+        clientId: 'app-client',
+        authTime: authTimeMs,
+        amr: ['pwd'],
+      },
       privateKey,
       'https://auth.example.com',
       900
     );
 
-    expect(decodeJwt(token)).toMatchObject({ auth_time: 1_700_000_123, amr: ['pwd'] });
+    expect(decodeJwt(token)).toMatchObject({
+      auth_time: 1_700_000_123,
+      amr: ['pwd'],
+    });
     const decoded = await verifyAccessToken(token, publicKey);
     expect(decoded.authTime).toBe(1_700_000_123_000);
     expect(decoded.amr).toEqual(['pwd']);
@@ -150,7 +199,12 @@ describe('signAccessToken', () => {
       900
     );
     const noMethods = await signAccessToken(
-      { sub: 'user-old-session', clientId: 'app-client', authTime: 1_700_000_000_000, amr: [] },
+      {
+        sub: 'user-old-session',
+        clientId: 'app-client',
+        authTime: 1_700_000_000_000,
+        amr: [],
+      },
       privateKey,
       'https://auth.example.com',
       900
@@ -169,27 +223,48 @@ describe('signAccessToken', () => {
     const { privateKey } = await generateEdDSAKeyPair();
     const sign = (claims: { amr?: readonly string[]; upstream?: string }) =>
       signAccessToken(
-        { sub: 'user-upstream', clientId: 'app-client', authTime: 1_700_000_000_000, ...claims },
+        {
+          sub: 'user-upstream',
+          clientId: 'app-client',
+          authTime: 1_700_000_000_000,
+          ...claims,
+        },
         privateKey,
         'https://auth.example.com',
         900
       );
 
-    const upstreamOnly = decodeJwt(await sign({ amr: [], upstream: 'oidc_corp' }));
+    const upstreamOnly = decodeJwt(
+      await sign({ amr: [], upstream: 'oidc_corp' })
+    );
     expect(upstreamOnly[UPSTREAM_CLAIM]).toBe('oidc_corp');
     expect('amr' in upstreamOnly).toBe(false);
-    const withPasskey = decodeJwt(await sign({ amr: ['pop', 'mfa'], upstream: 'oidc_corp' }));
-    expect(withPasskey).toMatchObject({ amr: ['pop', 'mfa'], qauth_upstream: 'oidc_corp' });
+    const withPasskey = decodeJwt(
+      await sign({ amr: ['pop', 'mfa'], upstream: 'oidc_corp' })
+    );
+    expect(withPasskey).toMatchObject({
+      amr: ['pop', 'mfa'],
+      qauth_upstream: 'oidc_corp',
+    });
     // Every other sign-in names none; an empty value names none either.
-    expect(UPSTREAM_CLAIM in decodeJwt(await sign({ amr: ['pwd'] }))).toBe(false);
-    expect(UPSTREAM_CLAIM in decodeJwt(await sign({ amr: ['pwd'], upstream: '' }))).toBe(false);
+    expect(UPSTREAM_CLAIM in decodeJwt(await sign({ amr: ['pwd'] }))).toBe(
+      false
+    );
+    expect(
+      UPSTREAM_CLAIM in decodeJwt(await sign({ amr: ['pwd'], upstream: '' }))
+    ).toBe(false);
   });
 
   it('carries the browser session as sid when the caller passes one, and round-trips it (#663)', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const sid = '0199f9a1-0000-7000-8000-0000000000ab';
     const token = await signAccessToken(
-      { sub: 'user-account', clientId: 'account-console', authTime: 1_700_000_000_000, sid },
+      {
+        sub: 'user-account',
+        clientId: 'account-console',
+        authTime: 1_700_000_000_000,
+        sid,
+      },
       privateKey,
       'https://auth.example.com',
       900
@@ -212,7 +287,9 @@ describe('signAccessToken', () => {
     );
 
     expect(Object.hasOwn(decodeJwt(token), 'sid')).toBe(false);
-    expect(Object.hasOwn(await verifyAccessToken(token, publicKey), 'sid')).toBe(false);
+    expect(
+      Object.hasOwn(await verifyAccessToken(token, publicKey), 'sid')
+    ).toBe(false);
   });
 
   it('carries the client’s declared name as client_name beside client_id, and round-trips it (#1148)', async () => {
@@ -224,8 +301,13 @@ describe('signAccessToken', () => {
       900
     );
 
-    expect(decodeJwt(token)).toMatchObject({ client_id: 'b1f3…-uuid', client_name: 'Notes Agent' });
-    expect((await verifyAccessToken(token, publicKey)).clientName).toBe('Notes Agent');
+    expect(decodeJwt(token)).toMatchObject({
+      client_id: 'b1f3…-uuid',
+      client_name: 'Notes Agent',
+    });
+    expect((await verifyAccessToken(token, publicKey)).clientName).toBe(
+      'Notes Agent'
+    );
   });
 
   it.each([
@@ -293,7 +375,9 @@ describe('signIdToken', () => {
       900
     );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     // OIDC Core §2: auth_time is epoch SECONDS.
     expect(payload['auth_time']).toBe(Math.floor(authTimeMs / 1000));
   });
@@ -308,7 +392,9 @@ describe('signIdToken', () => {
       900
     );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     expect(payload['auth_time']).toBeUndefined();
   });
 
@@ -316,16 +402,27 @@ describe('signIdToken', () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const sign = (amr?: readonly string[]) =>
       signIdToken(
-        { sub: 'user-oidc-amr', audience: 'client-oidc-amr', ...(amr ? { amr } : {}) },
+        {
+          sub: 'user-oidc-amr',
+          audience: 'client-oidc-amr',
+          ...(amr ? { amr } : {}),
+        },
         privateKey,
         'https://auth.example.com',
         900
       );
 
-    const proved = await jwtVerify(await sign(['pwd', 'otp', 'mfa']), publicKey);
+    const proved = await jwtVerify(
+      await sign(['pwd', 'otp', 'mfa']),
+      publicKey
+    );
     expect(proved.payload['amr']).toEqual(['pwd', 'otp', 'mfa']);
-    expect('amr' in (await jwtVerify(await sign([]), publicKey)).payload).toBe(false);
-    expect('amr' in (await jwtVerify(await sign(), publicKey)).payload).toBe(false);
+    expect('amr' in (await jwtVerify(await sign([]), publicKey)).payload).toBe(
+      false
+    );
+    expect('amr' in (await jwtVerify(await sign(), publicKey)).payload).toBe(
+      false
+    );
   });
 
   it('emits qauth_upstream when the sign-in went through an upstream provider, and omits it otherwise (#1176)', async () => {
@@ -345,8 +442,12 @@ describe('signIdToken', () => {
     const through = await jwtVerify(await sign('oidc_corp'), publicKey);
     expect(through.payload[UPSTREAM_CLAIM]).toBe('oidc_corp');
     expect('amr' in through.payload).toBe(false);
-    expect(UPSTREAM_CLAIM in (await jwtVerify(await sign(), publicKey)).payload).toBe(false);
-    expect(UPSTREAM_CLAIM in (await jwtVerify(await sign(''), publicKey)).payload).toBe(false);
+    expect(
+      UPSTREAM_CLAIM in (await jwtVerify(await sign(), publicKey)).payload
+    ).toBe(false);
+    expect(
+      UPSTREAM_CLAIM in (await jwtVerify(await sign(''), publicKey)).payload
+    ).toBe(false);
   });
 
   it('emits acr verbatim when an assurance level was established (#237)', async () => {
@@ -363,7 +464,9 @@ describe('signIdToken', () => {
       900
     );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     // Verbatim: the eIDAS LoA → acr vocabulary is decided in the federation
     // layer, and the signer must not reshape a value an RP compares literally.
     expect(payload['acr']).toBe('http://eidas.europa.eu/LoA/high');
@@ -379,7 +482,9 @@ describe('signIdToken', () => {
       900
     );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     // ADR-003/ADR-004: `'low'` carries no `acr`. The ABSENCE is the signal an
     // RP gates on, so a placeholder value here would be a security regression,
     // not a cosmetic one.
@@ -397,7 +502,9 @@ describe('signIdToken', () => {
       900
     );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     expect(Object.hasOwn(payload, 'acr')).toBe(false);
   });
 
@@ -412,26 +519,33 @@ describe('signIdToken', () => {
       900
     );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     expect(payload['sid']).toBe(sid);
   });
 
   it.each([
     ['no session', {}],
     ['an empty session id', { sid: '' }],
-  ])('omits sid entirely for %s (#549, the legacy Bearer path)', async (_case, extra) => {
-    const { privateKey, publicKey } = await generateEdDSAKeyPair();
+  ])(
+    'omits sid entirely for %s (#549, the legacy Bearer path)',
+    async (_case, extra) => {
+      const { privateKey, publicKey } = await generateEdDSAKeyPair();
 
-    const token = await signIdToken(
-      { sub: 'user-oidc-nosid', audience: 'client-oidc-nosid', ...extra },
-      privateKey,
-      'https://auth.example.com',
-      900
-    );
+      const token = await signIdToken(
+        { sub: 'user-oidc-nosid', audience: 'client-oidc-nosid', ...extra },
+        privateKey,
+        'https://auth.example.com',
+        900
+      );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
-    expect(Object.hasOwn(payload, 'sid')).toBe(false);
-  });
+      const { payload } = await jwtVerify(token, publicKey, {
+        algorithms: ['EdDSA'],
+      });
+      expect(Object.hasOwn(payload, 'sid')).toBe(false);
+    }
+  );
 
   it('omits nonce and name when not supplied', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
@@ -443,7 +557,9 @@ describe('signIdToken', () => {
       900
     );
 
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { payload } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     expect(payload['nonce']).toBeUndefined();
     expect(payload['name']).toBeUndefined();
     expect(payload['email']).toBeUndefined();
@@ -466,7 +582,9 @@ describe('signIdToken', () => {
     // verifier refuses it outright rather than handing back claims a consumer
     // has to remember to inspect. The payload-level `token_use: 'id'` marker is
     // still there underneath as defence in depth.
-    await expect(verifyAccessToken(idToken, publicKey)).rejects.toThrow(JWTInvalidError);
+    await expect(verifyAccessToken(idToken, publicKey)).rejects.toThrow(
+      JWTInvalidError
+    );
 
     const { payload, protectedHeader } = await jwtVerify(idToken, publicKey, {
       algorithms: ['EdDSA'],
@@ -486,7 +604,12 @@ describe('verifyAccessToken', () => {
       clientId: 'client-123',
     };
 
-    const token = await signAccessToken(payload, privateKey, 'https://auth.example.com', 900);
+    const token = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
 
     const decoded = await verifyAccessToken(token, publicKey);
     expect(decoded.sub).toBe(payload.sub);
@@ -504,19 +627,28 @@ describe('verifyAccessToken', () => {
     };
 
     // Sign with very short expiration (1 second)
-    const token = await signAccessToken(payload, privateKey, 'https://auth.example.com', 1);
+    const token = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      1
+    );
 
     // Wait for token to expire
     await new Promise((resolve) => setTimeout(resolve, 1100));
 
-    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTExpiredError);
+    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+      JWTExpiredError
+    );
   }, 10000);
 
   it('should throw JWTInvalidError for invalid token format', async () => {
     const { publicKey } = await generateEdDSAKeyPair();
     const invalidToken = 'invalid.token.format';
 
-    await expect(verifyAccessToken(invalidToken, publicKey)).rejects.toThrow(JWTInvalidError);
+    await expect(verifyAccessToken(invalidToken, publicKey)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 
   it('should throw JWTInvalidError for token signed with different key', async () => {
@@ -530,10 +662,17 @@ describe('verifyAccessToken', () => {
       clientId: 'client-123',
     };
 
-    const token = await signAccessToken(payload, privateKey1, 'https://auth.example.com', 900);
+    const token = await signAccessToken(
+      payload,
+      privateKey1,
+      'https://auth.example.com',
+      900
+    );
 
     // Try to verify with different public key
-    await expect(verifyAccessToken(token, publicKey2)).rejects.toThrow(JWTInvalidError);
+    await expect(verifyAccessToken(token, publicKey2)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 
   it('should work with imported keys', async () => {
@@ -569,7 +708,12 @@ describe('verifyAccessToken', () => {
   it('rejects a token whose issuer does not match the expected issuer', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const token = await signAccessToken(
-      { sub: 'user-iss', email: 'iss@example.com', email_verified: true, clientId: 'client-iss' },
+      {
+        sub: 'user-iss',
+        email: 'iss@example.com',
+        email_verified: true,
+        clientId: 'client-iss',
+      },
       privateKey,
       'https://attacker.example.com',
       900
@@ -579,14 +723,21 @@ describe('verifyAccessToken', () => {
     // must also match. A token from a different AS (even under the same key) is
     // rejected when the expected issuer is supplied.
     await expect(
-      verifyAccessToken(token, publicKey, { issuer: 'https://auth.example.com' })
+      verifyAccessToken(token, publicKey, {
+        issuer: 'https://auth.example.com',
+      })
     ).rejects.toThrow(JWTInvalidError);
   });
 
   it('accepts a token whose issuer matches the expected issuer', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const token = await signAccessToken(
-      { sub: 'user-iss-ok', email: 'ok@example.com', email_verified: true, clientId: 'client-ok' },
+      {
+        sub: 'user-iss-ok',
+        email: 'ok@example.com',
+        email_verified: true,
+        clientId: 'client-ok',
+      },
       privateKey,
       'https://auth.example.com',
       900
@@ -623,9 +774,14 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     // `sub` is numeric — jose verifies the signature, but the claim shape is
     // invalid, so the previous `as string` cast would have silently mis-typed it.
-    const token = await signRawClaims({ sub: 12345, client_id: 'client-mal' }, privateKey);
+    const token = await signRawClaims(
+      { sub: 12345, client_id: 'client-mal' },
+      privateKey
+    );
 
-    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTInvalidError);
+    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 
   it("keeps every actor's sub, iss and client_id, and drops what an actor names beyond them (#523)", async () => {
@@ -634,10 +790,18 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
       sub: 'admin-1',
       iss: 'https://operator.example.com',
       client_id: 'admin-console',
-      act: { sub: 'agent', iss: 'https://agents.example.com', client_id: 'agent-client' },
+      act: {
+        sub: 'agent',
+        iss: 'https://agents.example.com',
+        client_id: 'agent-client',
+      },
     };
     const token = await signRawClaims(
-      { sub: 'user-1', client_id: 'admin-console', act: { ...act, extra: 'dropped' } },
+      {
+        sub: 'user-1',
+        client_id: 'admin-console',
+        act: { ...act, extra: 'dropped' },
+      },
       privateKey
     );
 
@@ -652,7 +816,9 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
       privateKey
     );
 
-    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTInvalidError);
+    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 
   it('rejects a correctly-signed token whose email is not a valid email', async () => {
@@ -662,7 +828,9 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
       privateKey
     );
 
-    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTInvalidError);
+    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 
   it.each([
@@ -679,7 +847,9 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
         privateKey
       );
 
-      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTInvalidError);
+      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+        JWTInvalidError
+      );
     }
   );
 
@@ -697,7 +867,9 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
         privateKey
       );
 
-      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTInvalidError);
+      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+        JWTInvalidError
+      );
     }
   );
 
@@ -708,7 +880,9 @@ describe('verifyAccessToken runtime claim-shape validation (F-10)', () => {
       privateKey
     );
 
-    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTInvalidError);
+    await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+      JWTInvalidError
+    );
   });
 
   it('accepts a well-formed client_credentials token without email claims', async () => {
@@ -737,8 +911,18 @@ describe('access token jti claim (RFC 7009 revocation support)', () => {
       clientId: 'client-jti',
     };
 
-    const tokenA = await signAccessToken(payload, privateKey, 'https://auth.example.com', 900);
-    const tokenB = await signAccessToken(payload, privateKey, 'https://auth.example.com', 900);
+    const tokenA = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
+    const tokenB = await signAccessToken(
+      payload,
+      privateKey,
+      'https://auth.example.com',
+      900
+    );
 
     const decodedA = await verifyAccessToken(tokenA, publicKey);
     const decodedB = await verifyAccessToken(tokenB, publicKey);
@@ -762,10 +946,9 @@ describe('RFC 9068 typ enforcement (#283)', () => {
   function decodeHeader(token: string): Record<string, unknown> {
     const [encodedHeader] = token.split('.');
     assert.isDefined(encodedHeader);
-    return JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8')) as Record<
-      string,
-      unknown
-    >;
+    return JSON.parse(
+      Buffer.from(encodedHeader, 'base64url').toString('utf-8')
+    ) as Record<string, unknown>;
   }
 
   it('stamps typ: at+jwt on access tokens (RFC 9068 §2.1)', async () => {
@@ -780,7 +963,9 @@ describe('RFC 9068 typ enforcement (#283)', () => {
 
     // Assert on the SIGNATURE-PROTECTED header, not the raw decode, so this
     // pins what a verifier actually authenticates.
-    const { protectedHeader } = await jwtVerify(token, publicKey, { algorithms: ['EdDSA'] });
+    const { protectedHeader } = await jwtVerify(token, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     expect(protectedHeader['typ']).toBe('at+jwt');
   });
 
@@ -794,7 +979,9 @@ describe('RFC 9068 typ enforcement (#283)', () => {
       900
     );
 
-    const { protectedHeader } = await jwtVerify(idToken, publicKey, { algorithms: ['EdDSA'] });
+    const { protectedHeader } = await jwtVerify(idToken, publicKey, {
+      algorithms: ['EdDSA'],
+    });
     expect(protectedHeader['typ']).toBe('JWT');
     expect(protectedHeader['typ']).not.toBe('at+jwt');
   });
@@ -803,8 +990,15 @@ describe('RFC 9068 typ enforcement (#283)', () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const now = Math.floor(Date.now() / 1000);
     const expired = (typ: string | undefined) => {
-      const jwt = new SignJWT({ sub: 'user-1', client_id: 'client-1', jti: 'jti-1' })
-        .setProtectedHeader({ alg: 'EdDSA', ...(typ === undefined ? {} : { typ }) })
+      const jwt = new SignJWT({
+        sub: 'user-1',
+        client_id: 'client-1',
+        jti: 'jti-1',
+      })
+        .setProtectedHeader({
+          alg: 'EdDSA',
+          ...(typ === undefined ? {} : { typ }),
+        })
         .setIssuer(ISSUER)
         .setIssuedAt(now - 3600)
         .setExpirationTime(now - 1800);
@@ -812,21 +1006,27 @@ describe('RFC 9068 typ enforcement (#283)', () => {
     };
 
     // A caller that accepts an expired access token (logout) learns it is one.
-    await expect(verifyAccessToken(await expired('at+jwt'), publicKey)).rejects.toThrow(
-      JWTExpiredError
-    );
+    await expect(
+      verifyAccessToken(await expired('at+jwt'), publicKey)
+    ).rejects.toThrow(JWTExpiredError);
     // An expired ID token or ID-JAG signed by the same key is not an access token.
     for (const typ of ['JWT', 'oauth-id-jag+jwt']) {
       const token = await expired(typ);
-      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(JWTInvalidError);
-      await expect(verifyAccessToken(token, publicKey)).rejects.not.toThrow(JWTExpiredError);
+      await expect(verifyAccessToken(token, publicKey)).rejects.toThrow(
+        JWTInvalidError
+      );
+      await expect(verifyAccessToken(token, publicKey)).rejects.not.toThrow(
+        JWTExpiredError
+      );
     }
     // A typ-less legacy token follows the rollout switch, as an unexpired one does.
-    await expect(verifyAccessToken(await expired(undefined), publicKey)).rejects.toThrow(
-      JWTExpiredError
-    );
     await expect(
-      verifyAccessToken(await expired(undefined), publicKey, { requireTyp: true })
+      verifyAccessToken(await expired(undefined), publicKey)
+    ).rejects.toThrow(JWTExpiredError);
+    await expect(
+      verifyAccessToken(await expired(undefined), publicKey, {
+        requireTyp: true,
+      })
     ).rejects.toThrow('missing typ header');
   });
 
@@ -854,7 +1054,10 @@ describe('RFC 9068 typ enforcement (#283)', () => {
     expect(payload.aud).toBe(RESOURCE);
 
     await expect(
-      verifyAccessToken(idToken, publicKey, { issuer: ISSUER, audience: RESOURCE })
+      verifyAccessToken(idToken, publicKey, {
+        issuer: ISSUER,
+        audience: RESOURCE,
+      })
     ).rejects.toThrow(/typ is not at\+jwt/);
   });
 
@@ -872,7 +1075,10 @@ describe('RFC 9068 typ enforcement (#283)', () => {
     );
 
     await expect(
-      verifyAccessToken(accessToken, publicKey, { issuer: ISSUER, audience: RESOURCE })
+      verifyAccessToken(accessToken, publicKey, {
+        issuer: ISSUER,
+        audience: RESOURCE,
+      })
     ).resolves.toMatchObject({ sub: 'user-1' });
   });
 
@@ -894,7 +1100,10 @@ describe('RFC 9068 typ enforcement (#283)', () => {
       .sign(privateKey);
 
     await expect(
-      verifyAccessToken(legacy, publicKey, { issuer: ISSUER, audience: RESOURCE })
+      verifyAccessToken(legacy, publicKey, {
+        issuer: ISSUER,
+        audience: RESOURCE,
+      })
     ).resolves.toMatchObject({ sub: 'user-1' });
   });
 
@@ -914,7 +1123,11 @@ describe('RFC 9068 typ enforcement (#283)', () => {
       .sign(privateKey);
 
     await expect(
-      verifyAccessToken(legacy, publicKey, { issuer: ISSUER, audience: RESOURCE, requireTyp: true })
+      verifyAccessToken(legacy, publicKey, {
+        issuer: ISSUER,
+        audience: RESOURCE,
+        requireTyp: true,
+      })
     ).rejects.toThrow(/missing typ header/);
   });
 
@@ -951,14 +1164,17 @@ describe('RFC 9068 typ enforcement (#283)', () => {
     // Splice a forged `typ: at+jwt` header onto the genuine payload+signature.
     // Because the header is part of the JWS signing input, this must fail at the
     // SIGNATURE, never reach the typ check, and certainly never be accepted.
-    const forgedHeader = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'at+jwt' })).toString(
-      'base64url'
-    );
+    const forgedHeader = Buffer.from(
+      JSON.stringify({ alg: 'EdDSA', typ: 'at+jwt' })
+    ).toString('base64url');
     const forged = `${forgedHeader}.${payload}.${signature}`;
     expect(decodeHeader(forged)['typ']).toBe('at+jwt');
 
     await expect(
-      verifyAccessToken(forged, publicKey, { issuer: ISSUER, audience: RESOURCE })
+      verifyAccessToken(forged, publicKey, {
+        issuer: ISSUER,
+        audience: RESOURCE,
+      })
     ).rejects.toThrow(JWTInvalidError);
   });
 });

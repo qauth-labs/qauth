@@ -38,7 +38,11 @@ const OTHER = 'other@example.test';
 
 /** Each removed route, with a body it used to take. */
 const REMOVED_ROUTES = [
-  { method: 'POST', url: '/auth/login', payload: { email: OWNER, password: E2E_PASSWORD } },
+  {
+    method: 'POST',
+    url: '/auth/login',
+    payload: { email: OWNER, password: E2E_PASSWORD },
+  },
   { method: 'POST', url: '/auth/logout', payload: undefined },
   {
     method: 'POST',
@@ -51,13 +55,21 @@ const REMOVED_ROUTES = [
     payload: { token: 'a'.repeat(64), password: E2E_PASSWORD },
   },
   // The link a mail of an earlier release carries, and the form its page sent.
-  { method: 'GET', url: `/auth/verify?token=${'a'.repeat(64)}`, payload: undefined },
+  {
+    method: 'GET',
+    url: `/auth/verify?token=${'a'.repeat(64)}`,
+    payload: undefined,
+  },
   {
     method: 'POST',
     url: '/auth/verify/form',
     payload: { token: 'a'.repeat(64), password: E2E_PASSWORD },
   },
-  { method: 'POST', url: '/auth/resend-verification', payload: { email: OWNER } },
+  {
+    method: 'POST',
+    url: '/auth/resend-verification',
+    payload: { email: OWNER },
+  },
 ] as const;
 
 describe('the removed password routes (#711, real containers)', () => {
@@ -69,7 +81,9 @@ describe('the removed password routes (#711, real containers)', () => {
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -91,7 +105,10 @@ describe('the removed password routes (#711, real containers)', () => {
   }
 
   /** A client with a stored consent of each user, so no consent step stands before the code. */
-  async function seedClient(app: FastifyInstance, userIds: readonly string[]): Promise<void> {
+  async function seedClient(
+    app: FastifyInstance,
+    userIds: readonly string[]
+  ): Promise<void> {
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
     const client = await app.repositories.oauthClients.create({
@@ -107,7 +124,12 @@ describe('the removed password routes (#711, real containers)', () => {
       requirePkce: true,
     });
     for (const userId of userIds) {
-      await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, ['openid']);
+      await app.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        ['openid']
+      );
     }
   }
 
@@ -136,25 +158,28 @@ describe('the removed password routes (#711, real containers)', () => {
     return rows.map((row) => row.user_id);
   }
 
-  it.each(REMOVED_ROUTES)('$method $url answers 404', async ({ method, url, payload }) => {
-    const app = server();
-    const userId = await registerPasswordAccount(app, OWNER);
-    const token = await developerPortalToken(app, userId);
+  it.each(REMOVED_ROUTES)(
+    '$method $url answers 404',
+    async ({ method, url, payload }) => {
+      const app = server();
+      const userId = await registerPasswordAccount(app, OWNER);
+      const token = await developerPortalToken(app, userId);
 
-    const response = await app.inject({
-      method,
-      url,
-      headers: { authorization: `Bearer ${token}` },
-      ...(payload === undefined ? {} : { payload }),
-    });
+      const response = await app.inject({
+        method,
+        url,
+        headers: { authorization: `Bearer ${token}` },
+        ...(payload === undefined ? {} : { payload }),
+      });
 
-    expect(response.statusCode, response.body).toBe(404);
-    expect(response.json<{ code: string }>().code).toBe('not_found');
-    // Nothing was created, signed in or signed out on the way.
-    const { rows } = await app.dbPool.query(`SELECT id FROM users`);
-    expect(rows).toEqual([{ id: userId }]);
-    expect(response.headers['set-cookie']).toBeUndefined();
-  });
+      expect(response.statusCode, response.body).toBe(404);
+      expect(response.json<{ code: string }>().code).toBe('not_found');
+      // Nothing was created, signed in or signed out on the way.
+      const { rows } = await app.dbPool.query(`SELECT id FROM users`);
+      expect(rows).toEqual([{ id: userId }]);
+      expect(response.headers['set-cookie']).toBeUndefined();
+    }
+  );
 
   it('issues no code to a Bearer token alone: the person signs in', async () => {
     const app = server();

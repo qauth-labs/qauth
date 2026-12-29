@@ -49,7 +49,9 @@ describe('ci.yml', () => {
     const jobs = jobsOf(CI);
 
     expect(jobs).toContain('ci-ok');
-    expect(needsOf(CI, 'ci-ok').sort()).toEqual(jobs.filter((job) => job !== 'ci-ok').sort());
+    expect(needsOf(CI, 'ci-ok').sort()).toEqual(
+      jobs.filter((job) => job !== 'ci-ok').sort()
+    );
   });
 
   it('lets only jobs it has be skipped', () => {
@@ -66,11 +68,15 @@ describe('ci.yml', () => {
 
   it('skips for prose the jobs the gate lets be skipped, and no other', () => {
     const condition = `    needs: ${CHANGES_JOB}\n    if: needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true'\n`;
-    const conditional = jobsOf(CI).filter((job) => jobText(CI, job).includes(condition));
+    const conditional = jobsOf(CI).filter((job) =>
+      jobText(CI, job).includes(condition)
+    );
 
     // These have no condition of their own: each needs one of the others.
     expect(jobText(CI, 'coverage')).toContain('    needs: coverage-shard\n');
-    expect(jobText(CI, 'conformance-matrix')).toContain('    needs: [coverage, wire-suite]\n');
+    expect(jobText(CI, 'conformance-matrix')).toContain(
+      '    needs: [coverage, wire-suite]\n'
+    );
     // This one also waits for the plan of the replays.
     expect(jobText(CI, 'wire-suite')).toContain(
       `    needs: [${CHANGES_JOB}, ${REPLAY_PLAN_JOB}]\n    if: needs.${CHANGES_JOB}.outputs.${DOCS_ONLY_OUTPUT} != 'true'\n`
@@ -104,23 +110,32 @@ describe('ci.yml', () => {
   it('repeats every checkout once, with the same inputs, when the first did not succeed', () => {
     const step = '      - uses: actions/checkout@v7.0.1\n';
     const inputs = (text: string) =>
-      (/^ {8}with:\n((?: {10}.*\n)+)/m.exec(text)?.[1] ?? '').replace(/^ *#.*\n/gm, '');
+      (/^ {8}with:\n((?: {10}.*\n)+)/m.exec(text)?.[1] ?? '').replace(
+        /^ *#.*\n/gm,
+        ''
+      );
 
-    for (const job of jobsOf(CI).filter((id) => jobText(CI, id).includes('actions/checkout@'))) {
+    for (const job of jobsOf(CI).filter((id) =>
+      jobText(CI, id).includes('actions/checkout@')
+    )) {
       const [, first = '', second = '', ...more] = jobText(CI, job).split(step);
 
       expect(more, job).toEqual([]);
       expect(first, job).toMatch(
         /^ {8}id: checkout\n {8}timeout-minutes: 2\n {8}continue-on-error: true\n/
       );
-      expect(second, job).toMatch(/^ {8}if: steps\.checkout\.outcome != 'success'\n/);
+      expect(second, job).toMatch(
+        /^ {8}if: steps\.checkout\.outcome != 'success'\n/
+      );
       expect(inputs(first), job).not.toBe('');
       expect(inputs(second), job).toBe(inputs(first));
     }
   });
 
   it('names tests that exist in the docs checks', () => {
-    const command = /vitest run [^\n]*\n((?: {10}\S+\n)+)/.exec(jobText(CI, 'docs-checks'))?.[1];
+    const command = /vitest run [^\n]*\n((?: {10}\S+\n)+)/.exec(
+      jobText(CI, 'docs-checks')
+    )?.[1];
     const paths = (command ?? '').trim().split(/\s+/);
 
     expect(paths).toContain('apps/docs-checks/src/');
@@ -164,7 +179,9 @@ describe('isProse', () => {
   });
 
   it('leaves out only pages that exist', () => {
-    expect(CHECKED_WITH_CODE.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
+    expect(
+      CHECKED_WITH_CODE.filter((path) => !existsSync(join(ROOT, path)))
+    ).toEqual([]);
   });
 
   // Nx runs a project's targets when a file its inputs name changes: a page
@@ -176,11 +193,15 @@ describe('isProse', () => {
     }).filter((path) => !/^apps\/docs-(?:site|checks)\//.test(path));
     const pages = projects.flatMap((path) =>
       [
-        ...readFileSync(join(ROOT, path), 'utf8').matchAll(/"\{workspaceRoot\}\/([^"]+\.mdx?)"/g),
+        ...readFileSync(join(ROOT, path), 'utf8').matchAll(
+          /"\{workspaceRoot\}\/([^"]+\.mdx?)"/g
+        ),
       ].map(([, page]) => page as string)
     );
 
-    expect(pages).toContain('apps/docs-site/src/content/docs/reference/events.md');
+    expect(pages).toContain(
+      'apps/docs-site/src/content/docs/reference/events.md'
+    );
     expect(pages.filter(isProse)).toEqual([]);
   });
 });
@@ -196,14 +217,22 @@ describe('notProse', () => {
   });
 
   it('names the one code file among the prose', () => {
-    const raw = edit('README.md') + edit('libs/server/jwt/src/index.ts') + edit('docs/docker.md');
+    const raw =
+      edit('README.md') +
+      edit('libs/server/jwt/src/index.ts') +
+      edit('docs/docker.md');
 
-    expect(notProse(raw)).toEqual(['libs/server/jwt/src/index.ts is not on the list of prose']);
+    expect(notProse(raw)).toEqual([
+      'libs/server/jwt/src/index.ts is not on the list of prose',
+    ]);
   });
 
   it.each([
     ['a deleted page', `:100644 000000 ${BLOBS} D\0docs/docker.md\0`],
-    ['a page turned into a link', `:100644 120000 ${BLOBS} T\0docs/docker.md\0`],
+    [
+      'a page turned into a link',
+      `:100644 120000 ${BLOBS} T\0docs/docker.md\0`,
+    ],
     ['a new link', `:000000 120000 ${BLOBS} A\0docs/docker.md\0`],
     ['a page made executable', `:100644 100755 ${BLOBS} M\0docs/docker.md\0`],
   ])('does not take %s', (_label, raw) => {
@@ -215,7 +244,10 @@ describe('notProse', () => {
     ['a cut-off list', edit('README.md').slice(0, -1)],
     ['an entry without its path', `:100644 100644 ${BLOBS} M\0`],
     ['another form', 'M\0README.md\0'],
-    ['a rename, which has two paths', `:100644 100644 ${BLOBS} R100\0a.md\0b.md\0`],
+    [
+      'a rename, which has two paths',
+      `:100644 100644 ${BLOBS} R100\0a.md\0b.md\0`,
+    ],
   ])('refuses %s', (_label, raw) => {
     expect(() => notProse(raw)).toThrow();
   });
@@ -253,23 +285,36 @@ describe('jobsOf', () => {
 
 describe('jobProblems', () => {
   const jobs = ['lint', 'ui-checks-project', 'ci-ok'];
-  const passed = { lint: { result: 'success' }, 'ui-checks-project': { result: 'success' } };
+  const passed = {
+    lint: { result: 'success' },
+    'ui-checks-project': { result: 'success' },
+  };
 
   it('passes when every job did', () => {
     expect(jobProblems(passed, jobs, 'ci-ok', 'pull_request')).toEqual([]);
   });
 
-  it.each(['failure', 'cancelled', 'skipped'])('refuses a job that ended as %s', (result) => {
-    expect(jobProblems({ ...passed, lint: { result } }, jobs, 'ci-ok', 'push')).toEqual([
-      `\`lint\` ended as ${result}`,
-    ]);
-  });
+  it.each(['failure', 'cancelled', 'skipped'])(
+    'refuses a job that ended as %s',
+    (result) => {
+      expect(
+        jobProblems({ ...passed, lint: { result } }, jobs, 'ci-ok', 'push')
+      ).toEqual([`\`lint\` ended as ${result}`]);
+    }
+  );
 
   it('takes a skipped ui-checks-project, and no failed one', () => {
-    const with_ = (result: string) => ({ ...passed, 'ui-checks-project': { result } });
+    const with_ = (result: string) => ({
+      ...passed,
+      'ui-checks-project': { result },
+    });
 
-    expect(jobProblems(with_('skipped'), jobs, 'ci-ok', 'pull_request')).toEqual([]);
-    expect(jobProblems(with_('cancelled'), jobs, 'ci-ok', 'pull_request')).toHaveLength(1);
+    expect(
+      jobProblems(with_('skipped'), jobs, 'ci-ok', 'pull_request')
+    ).toEqual([]);
+    expect(
+      jobProblems(with_('cancelled'), jobs, 'ci-ok', 'pull_request')
+    ).toHaveLength(1);
   });
 
   it('takes a failed graphs-coverage, and no cancelled or skipped one', () => {
@@ -283,14 +328,23 @@ describe('jobProblems', () => {
 
     expect(problems('success')).toEqual([]);
     expect(problems('failure')).toEqual([]);
-    expect(problems('cancelled')).toEqual(['`graphs-coverage` ended as cancelled']);
+    expect(problems('cancelled')).toEqual([
+      '`graphs-coverage` ended as cancelled',
+    ]);
     expect(problems('skipped')).toEqual(['`graphs-coverage` ended as skipped']);
   });
 
   it('takes a skipped graphs-coverage only on a pull request whose plan says no replay is due', () => {
-    const problems = (plan: { result: string; outputs?: Record<string, string> }, event: string) =>
+    const problems = (
+      plan: { result: string; outputs?: Record<string, string> },
+      event: string
+    ) =>
       jobProblems(
-        { ...passed, [REPLAY_PLAN_JOB]: plan, 'graphs-coverage': { result: 'skipped' } },
+        {
+          ...passed,
+          [REPLAY_PLAN_JOB]: plan,
+          'graphs-coverage': { result: 'skipped' },
+        },
         [...jobs, REPLAY_PLAN_JOB, 'graphs-coverage'],
         'ci-ok',
         event
@@ -306,28 +360,37 @@ describe('jobProblems', () => {
     expect(problems(said('true'), 'pull_request')).toEqual(refused);
     expect(problems(said(''), 'pull_request')).toEqual(refused);
     expect(problems({ result: 'success' }, 'pull_request')).toEqual(refused);
-    expect(problems({ ...said('false'), result: 'failure' }, 'pull_request')).toHaveLength(2);
+    expect(
+      problems({ ...said('false'), result: 'failure' }, 'pull_request')
+    ).toHaveLength(2);
   });
 
   it('takes a skipped gitleaks on a push, and not on a pull request', () => {
     const needs = { ...passed, gitleaks: { result: 'skipped' } };
 
-    expect(jobProblems(needs, [...jobs, 'gitleaks'], 'ci-ok', 'push')).toEqual([]);
-    expect(jobProblems(needs, [...jobs, 'gitleaks'], 'ci-ok', 'pull_request')).toEqual([
-      '`gitleaks` ended as skipped',
-    ]);
+    expect(jobProblems(needs, [...jobs, 'gitleaks'], 'ci-ok', 'push')).toEqual(
+      []
+    );
+    expect(
+      jobProblems(needs, [...jobs, 'gitleaks'], 'ci-ok', 'pull_request')
+    ).toEqual(['`gitleaks` ended as skipped']);
   });
 
   describe('with the skip of a job that reads no prose', () => {
     const all = ['changes', 'lint', 'coverage', 'ci-ok'];
     const needs = (output: string | undefined, change: object = {}) => ({
-      changes: { result: 'success', outputs: output === undefined ? {} : { 'docs-only': output } },
+      changes: {
+        result: 'success',
+        outputs: output === undefined ? {} : { 'docs-only': output },
+      },
       lint: { result: 'success' },
       coverage: { result: 'skipped' },
       ...change,
     });
-    const problems = (given: Parameters<typeof jobProblems>[0], event = 'pull_request') =>
-      jobProblems(given, all, 'ci-ok', event);
+    const problems = (
+      given: Parameters<typeof jobProblems>[0],
+      event = 'pull_request'
+    ) => jobProblems(given, all, 'ci-ok', event);
 
     it('takes it when the pull request changes prose alone', () => {
       expect(problems(needs('true'))).toEqual([]);
@@ -336,33 +399,46 @@ describe('jobProblems', () => {
     it.each([
       ['code changed', needs('false')],
       ['the deciding job said nothing', needs(undefined)],
-      ['the deciding job failed', needs('true', { changes: { result: 'failure', outputs: {} } })],
+      [
+        'the deciding job failed',
+        needs('true', { changes: { result: 'failure', outputs: {} } }),
+      ],
       [
         'the deciding job failed after it answered',
-        needs('true', { changes: { result: 'failure', outputs: { 'docs-only': 'true' } } }),
+        needs('true', {
+          changes: { result: 'failure', outputs: { 'docs-only': 'true' } },
+        }),
       ],
     ])('refuses it when %s', (_label, given) => {
       expect(problems(given)).toContain('`coverage` ended as skipped');
     });
 
     it('refuses it on a push', () => {
-      expect(problems(needs('true'), 'push')).toEqual(['`coverage` ended as skipped']);
+      expect(problems(needs('true'), 'push')).toEqual([
+        '`coverage` ended as skipped',
+      ]);
     });
 
     it('refuses the skip of any other job, and a failed one', () => {
-      expect(problems(needs('true', { lint: { result: 'skipped' } }))).toHaveLength(1);
-      expect(problems(needs('true', { coverage: { result: 'failure' } }))).toHaveLength(1);
+      expect(
+        problems(needs('true', { lint: { result: 'skipped' } }))
+      ).toHaveLength(1);
+      expect(
+        problems(needs('true', { coverage: { result: 'failure' } }))
+      ).toHaveLength(1);
     });
   });
 
   it('refuses a job the gate does not wait for', () => {
-    expect(jobProblems(passed, [...jobs, 'new-job'], 'ci-ok', 'pull_request')).toEqual([
-      '`new-job` is not in the `needs` of `ci-ok`: add it there',
-    ]);
+    expect(
+      jobProblems(passed, [...jobs, 'new-job'], 'ci-ok', 'pull_request')
+    ).toEqual(['`new-job` is not in the `needs` of `ci-ok`: add it there']);
   });
 
   it('refuses a workflow without the gate', () => {
-    expect(jobProblems(passed, ['lint'], 'ci-ok', 'pull_request')).toHaveLength(1);
+    expect(jobProblems(passed, ['lint'], 'ci-ok', 'pull_request')).toHaveLength(
+      1
+    );
   });
 });
 
@@ -392,12 +468,31 @@ describe('otherWorkflows', () => {
     const runs = [
       OWN,
       // An older CI run on the same commit.
-      { ...OWN, id: 9, run_number: 4, status: 'completed', conclusion: 'cancelled' } as never,
+      {
+        ...OWN,
+        id: 9,
+        run_number: 4,
+        status: 'completed',
+        conclusion: 'cancelled',
+      } as never,
       other({ id: 3, run_number: 1, conclusion: 'cancelled' }),
       other({ run_number: 2 }),
-      other({ workflow_id: 30, path: 'crypto-native.yml', conclusion: 'failure' }),
-      other({ workflow_id: 40, path: 'release-npm.yml', status: 'queued', conclusion: null }),
-      other({ workflow_id: 50, path: 'all-skipped.yml', conclusion: 'skipped' }),
+      other({
+        workflow_id: 30,
+        path: 'crypto-native.yml',
+        conclusion: 'failure',
+      }),
+      other({
+        workflow_id: 40,
+        path: 'release-npm.yml',
+        status: 'queued',
+        conclusion: null,
+      }),
+      other({
+        workflow_id: 50,
+        path: 'all-skipped.yml',
+        conclusion: 'skipped',
+      }),
     ];
 
     expect(otherWorkflows(runs, OWN.id)).toEqual({
@@ -407,15 +502,23 @@ describe('otherWorkflows', () => {
     });
   });
 
-  it.each(['cancelled', 'timed_out', 'action_required', 'startup_failure', 'stale', null])(
-    'counts a run that ended as %s as failed',
-    (conclusion) => {
-      expect(otherWorkflows([OWN, other({ conclusion })], OWN.id).failed).toHaveLength(1);
-    }
-  );
+  it.each([
+    'cancelled',
+    'timed_out',
+    'action_required',
+    'startup_failure',
+    'stale',
+    null,
+  ])('counts a run that ended as %s as failed', (conclusion) => {
+    expect(
+      otherWorkflows([OWN, other({ conclusion })], OWN.id).failed
+    ).toHaveLength(1);
+  });
 
   it('refuses a list without this CI run', () => {
-    expect(() => otherWorkflows([other()], OWN.id)).toThrow('does not hold this run');
+    expect(() => otherWorkflows([other()], OWN.id)).toThrow(
+      'does not hold this run'
+    );
   });
 });
 
@@ -426,7 +529,9 @@ describe('waitForOtherWorkflows', () => {
     let reads = 0;
     const problems = await waitForOtherWorkflows({
       list: async () => {
-        const answer = answers[Math.min(reads, answers.length - 1)] as (typeof OWN)[] | Error;
+        const answer = answers[Math.min(reads, answers.length - 1)] as
+          | (typeof OWN)[]
+          | Error;
         reads += 1;
         if (answer instanceof Error) throw answer;
         return answer;
@@ -449,14 +554,20 @@ describe('waitForOtherWorkflows', () => {
   });
 
   it('waits for a running workflow, and through a list it could not read', async () => {
-    expect(await wait([[OWN, running], new Error('502'), [OWN, other()]])).toEqual({
+    expect(
+      await wait([[OWN, running], new Error('502'), [OWN, other()]])
+    ).toEqual({
       problems: [],
       reads: 3,
     });
   });
 
   it('fails at the first failed workflow, while another still runs', async () => {
-    const failed = other({ workflow_id: 30, path: 'pqc-interop.yml', conclusion: 'failure' });
+    const failed = other({
+      workflow_id: 30,
+      path: 'pqc-interop.yml',
+      conclusion: 'failure',
+    });
 
     expect(await wait([[OWN, running, failed]])).toEqual({
       problems: ['pqc-interop.yml ended as failure'],
@@ -466,7 +577,11 @@ describe('waitForOtherWorkflows', () => {
 
   it.each([
     ['a workflow never ends', [OWN, running], 'upgrade-test.yml to end'],
-    ['the list cannot be read', new Error('GitHub answered 403'), 'GitHub answered 403'],
+    [
+      'the list cannot be read',
+      new Error('GitHub answered 403'),
+      'GitHub answered 403',
+    ],
   ])('fails when %s in time', async (_label, answer, named) => {
     const { problems } = await wait([answer]);
 
@@ -506,14 +621,22 @@ describe('runsToCancel', () => {
     ['a push to main', { event: 'push', head_branch: 'main' }],
     ['a push to the same branch', { event: 'push' }],
     ["another pull request's run", { head_branch: 'docs/b' }],
-    ["a fork's run on a branch of that name", { head_repository: { full_name: 'x/some-repo' } }],
+    [
+      "a fork's run on a branch of that name",
+      { head_repository: { full_name: 'x/some-repo' } },
+    ],
     ['a run of a deleted fork', { head_repository: null }],
-    ['a run started after the pull request opened again', { created_at: '2026-12-25T10:00:01Z' }],
+    [
+      'a run started after the pull request opened again',
+      { created_at: '2026-12-25T10:00:01Z' },
+    ],
   ])('leaves %s alone', (_label, change) => {
     expect(runsToCancel([run(change)], closed)).toEqual([]);
   });
 
   it('refuses a close without a time', () => {
-    expect(() => runsToCancel([run()], { ...closed, closedAt: '' })).toThrow('is no time');
+    expect(() => runsToCancel([run()], { ...closed, closedAt: '' })).toThrow(
+      'is no time'
+    );
   });
 });

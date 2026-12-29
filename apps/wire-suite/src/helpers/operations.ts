@@ -22,7 +22,10 @@ export interface CallOptions {
 }
 
 /** Split `METHOD /path` into its two parts. */
-export function parseOperation(operation: Operation): { method: HttpMethod; path: string } {
+export function parseOperation(operation: Operation): {
+  method: HttpMethod;
+  path: string;
+} {
   const space = operation.indexOf(' ');
   return {
     method: operation.slice(0, space) as HttpMethod,
@@ -35,7 +38,9 @@ export function operationUrl(
   operation: Operation,
   query?: Record<string, string> | URLSearchParams
 ): URL {
-  const url = new URL(serverPath(wireConfig().baseUrl, parseOperation(operation).path));
+  const url = new URL(
+    serverPath(wireConfig().baseUrl, parseOperation(operation).path)
+  );
   if (query) url.search = new URLSearchParams(query).toString();
   return url;
 }
@@ -50,7 +55,10 @@ export function operationUrl(
  * prove that every OAuth and discovery operation of the published document is
  * called by at least one wire test.
  */
-export function call(operation: Operation, options: CallOptions = {}): Promise<Response> {
+export function call(
+  operation: Operation,
+  options: CallOptions = {}
+): Promise<Response> {
   const { method } = parseOperation(operation);
   const headers = new Headers(options.headers);
   let body: string | undefined;

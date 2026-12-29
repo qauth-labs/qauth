@@ -46,7 +46,11 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 
 vi.mock('./egress-get', () => ({ egressGet }));
 
-import { ID_JAG_TYP, IdJagValidationError, validateIdJagAssertion } from './id-jag';
+import {
+  ID_JAG_TYP,
+  IdJagValidationError,
+  validateIdJagAssertion,
+} from './id-jag';
 
 const AS_ISSUER = 'https://auth.example.com';
 const CLIENT_ID = 'mcp-client-1';
@@ -70,7 +74,9 @@ beforeEach(async () => {
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
   egressGet.mockReset();
-  egressGet.mockImplementation((_fastify: unknown, url: string) => idp.fetch(url));
+  egressGet.mockImplementation((_fastify: unknown, url: string) =>
+    idp.fetch(url)
+  );
   ENV.ID_JAG_TRUSTED_ISSUERS = [idp.issuer];
   ENV.ID_JAG_JWKS_CACHE_TTL = 300;
   ENV.ID_JAG_JWKS_REFRESH_COOLDOWN = 30;
@@ -78,7 +84,10 @@ beforeEach(async () => {
 });
 
 /** An ID-JAG for this AS, signed by `signer` and naming its `kid`. */
-async function assertion(signer: { kid: string; privateKey: CryptoKey }): Promise<string> {
+async function assertion(signer: {
+  kid: string;
+  privateKey: CryptoKey;
+}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({
     jti: `refresh-jti-${++jtiCounter}`,
@@ -95,7 +104,10 @@ async function assertion(signer: { kid: string; privateKey: CryptoKey }): Promis
 }
 
 /** Validate one assertion; the IdJagValidationError reason, or `'accepted'`. */
-async function present(signer: { kid: string; privateKey: CryptoKey }): Promise<string> {
+async function present(signer: {
+  kid: string;
+  privateKey: CryptoKey;
+}): Promise<string> {
   try {
     await validateIdJagAssertion(
       fastify,
@@ -127,7 +139,9 @@ async function presentTogetherWhileHanging(
   const outcomes = Promise.all(signers.map((s) => present(s)));
   // Every request reads the discovery cache before it reaches the fetch.
   await vi.waitFor(() => {
-    const reads = redis.get.mock.calls.filter(([key]) => key.startsWith('id-jag:discovery:'));
+    const reads = redis.get.mock.calls.filter(([key]) =>
+      key.startsWith('id-jag:discovery:')
+    );
     expect(reads.length).toBeGreaterThanOrEqual(count);
   });
   await new Promise((resolve) => setImmediate(resolve));
@@ -157,8 +171,12 @@ describe('refresh cooldown — unknown `kid` values', () => {
     expect(await present(issuerKey())).toBe('accepted');
     idp.resetFetches();
 
-    const strangers = await Promise.all(Array.from({ length: 25 }, () => strangerKey()));
-    const outcomes = await Promise.all(strangers.map((signer) => present(signer)));
+    const strangers = await Promise.all(
+      Array.from({ length: 25 }, () => strangerKey())
+    );
+    const outcomes = await Promise.all(
+      strangers.map((signer) => present(signer))
+    );
 
     expect(new Set(outcomes)).toEqual(new Set(['unresolvable_key']));
     expect(idp.fetches).toEqual({ discovery: 1, jwks: 1 });
@@ -231,7 +249,9 @@ describe('refresh cooldown — key rotation', () => {
 
 describe('concurrent cache misses', () => {
   it('share one fetch of each document and all succeed', async () => {
-    const outcomes = await presentTogetherWhileHanging(25, async () => issuerKey());
+    const outcomes = await presentTogetherWhileHanging(25, async () =>
+      issuerKey()
+    );
 
     expect(new Set(outcomes)).toEqual(new Set(['accepted']));
     expect(idp.fetches).toEqual({ discovery: 1, jwks: 1 });
@@ -287,7 +307,9 @@ describe('negative cache — an unreachable issuer', () => {
   it('costs one attempt when the requests arrive together and the issuer hangs', async () => {
     idp.goDown();
 
-    const outcomes = await presentTogetherWhileHanging(25, async () => issuerKey());
+    const outcomes = await presentTogetherWhileHanging(25, async () =>
+      issuerKey()
+    );
 
     expect(new Set(outcomes)).toEqual(new Set(['unresolvable_key']));
     expect(idp.fetches).toEqual({ discovery: 1, jwks: 0 });

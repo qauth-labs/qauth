@@ -105,4 +105,7 @@ export const requestAccountOperationRefused = defineEventType({
   }),
 });
 
-export const REQUEST_EVENT_TYPES = [requestCsrfRejected, requestAccountOperationRefused] as const;
+export const REQUEST_EVENT_TYPES = [
+  requestCsrfRejected,
+  requestAccountOperationRefused,
+] as const;

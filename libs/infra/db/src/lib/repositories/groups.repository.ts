@@ -5,7 +5,11 @@ import type { KeysetPage } from '../../types/repository';
 import { oauthClients } from '../schema/core';
 import { groupMembers, groupRoles, groups, roles } from '../schema/roles';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
-import { REALM_ROLE_COLUMNS, REALM_ROLE_ORDER, type RealmRole } from './roles.repository';
+import {
+  REALM_ROLE_COLUMNS,
+  REALM_ROLE_ORDER,
+  type RealmRole,
+} from './roles.repository';
 
 /**
  * A realm's flat groups (ADR-020 §2 D, #1324): `groups`, their accounts
@@ -67,15 +71,27 @@ export interface GroupsRepository {
   /** Every group of the realm, by name. */
   listByRealm(realmId: string, tx?: DbClient): Promise<RealmGroup[]>;
   /** One page of the realm's groups, newest first by `created_at` and then `id`. */
-  pageByRealm(realmId: string, page: KeysetPage, tx?: DbClient): Promise<RealmGroup[]>;
+  pageByRealm(
+    realmId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<RealmGroup[]>;
   /** The group `id` of the realm, or `undefined`. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<RealmGroup | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<RealmGroup | undefined>;
   /**
    * The group `id` of the realm, locked `FOR NO KEY UPDATE` in `tx` until it
    * commits, or `undefined`. A change of its members or its roles holds it,
    * so two of one group's changes run one after the other.
    */
-  findByIdForUpdate(realmId: string, id: string, tx: DbClient): Promise<RealmGroup | undefined>;
+  findByIdForUpdate(
+    realmId: string,
+    id: string,
+    tx: DbClient
+  ): Promise<RealmGroup | undefined>;
   /** Create a group at version 1, or answer `undefined` when the realm holds one of that name. */
   create(
     realmId: string,
@@ -100,7 +116,12 @@ export interface GroupsRepository {
    * Delete the group `id` while it is at `expectedVersion`, with its
    * memberships and its roles. Answers whether it was deleted.
    */
-  delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
+  delete(
+    realmId: string,
+    id: string,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /** How many accounts belong to the group `id`. */
   countMembers(realmId: string, id: string, tx?: DbClient): Promise<number>;
   /** The roles the group `id` carries: realm roles first, then client roles; each by name. */
@@ -108,18 +129,33 @@ export interface GroupsRepository {
   /** Which group of the realm carries which role, by group and then role id. */
   listRoleLinks(realmId: string, tx?: DbClient): Promise<GroupRoleLink[]>;
   /** Whether the group `groupId` carries the role `roleId`. */
-  carries(realmId: string, groupId: string, roleId: string, tx?: DbClient): Promise<boolean>;
+  carries(
+    realmId: string,
+    groupId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Make the group carry the role, both of the realm, raising the group's
    * version: the roles it carries are part of it. Answers whether it did not
    * already.
    */
-  addRole(realmId: string, groupId: string, roleId: string, tx?: DbClient): Promise<boolean>;
+  addRole(
+    realmId: string,
+    groupId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * Make the group stop carrying the role, raising the group's version.
    * Answers whether it carried it.
    */
-  removeRole(realmId: string, groupId: string, roleId: string, tx?: DbClient): Promise<boolean>;
+  removeRole(
+    realmId: string,
+    groupId: string,
+    roleId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /** One page of the group's accounts, newest member first by `added_at` and then account id. */
   pageMembers(
     realmId: string,
@@ -138,14 +174,30 @@ export interface GroupsRepository {
     tx?: DbClient
   ): Promise<AccountGroup[]>;
   /** Whether the account `userId` belongs to the group `groupId`. */
-  isMember(realmId: string, groupId: string, userId: string, tx?: DbClient): Promise<boolean>;
+  isMember(
+    realmId: string,
+    groupId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /** Add the account to the group, both of the realm. Answers whether it was not a member. */
-  addMember(realmId: string, groupId: string, userId: string, tx?: DbClient): Promise<boolean>;
+  addMember(
+    realmId: string,
+    groupId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
   /** Take the account out of the group. Answers whether it was a member. */
-  removeMember(realmId: string, groupId: string, userId: string, tx?: DbClient): Promise<boolean>;
+  removeMember(
+    realmId: string,
+    groupId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<boolean>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -188,7 +240,11 @@ const GROUP_COLUMNS = {
  * carries changed, and an approval or an `If-Match` bound to the group as it
  * was must not pass against it (#1324).
  */
-async function raiseVersion(db: DbClient, realmId: string, groupId: string): Promise<void> {
+async function raiseVersion(
+  db: DbClient,
+  realmId: string,
+  groupId: string
+): Promise<void> {
   await db
     .update(groups)
     .set({ version: sql`${groups.version} + 1`, updatedAt: EPOCH_MS_NOW })
@@ -301,7 +357,9 @@ export function createGroupsRepository(defaultDb: DbClient): GroupsRepository {
       const [row] = await (tx ?? defaultDb)
         .select({ count: sql<number>`count(*)::int` })
         .from(groupMembers)
-        .where(and(eq(groupMembers.realmId, realmId), eq(groupMembers.groupId, id)));
+        .where(
+          and(eq(groupMembers.realmId, realmId), eq(groupMembers.groupId, id))
+        );
       return row?.count ?? 0;
     },
 
@@ -310,7 +368,10 @@ export function createGroupsRepository(defaultDb: DbClient): GroupsRepository {
       return (tx ?? defaultDb)
         .select(REALM_ROLE_COLUMNS)
         .from(groupRoles)
-        .innerJoin(roles, and(eq(roles.id, groupRoles.roleId), eq(roles.realmId, realmId)))
+        .innerJoin(
+          roles,
+          and(eq(roles.id, groupRoles.roleId), eq(roles.realmId, realmId))
+        )
         .leftJoin(oauthClients, eq(oauthClients.id, roles.oauthClientId))
         .where(and(eq(groupRoles.realmId, realmId), eq(groupRoles.groupId, id)))
         .orderBy(...REALM_ROLE_ORDER);
@@ -387,7 +448,10 @@ export function createGroupsRepository(defaultDb: DbClient): GroupsRepository {
               ? undefined
               : or(
                   lt(groupMembers.addedAt, after.at),
-                  and(eq(groupMembers.addedAt, after.at), lt(groupMembers.userId, after.id))
+                  and(
+                    eq(groupMembers.addedAt, after.at),
+                    lt(groupMembers.userId, after.id)
+                  )
                 )
           )
         )
@@ -402,9 +466,17 @@ export function createGroupsRepository(defaultDb: DbClient): GroupsRepository {
         .from(groupMembers)
         .innerJoin(
           groups,
-          and(eq(groups.id, groupMembers.groupId), eq(groups.realmId, groupMembers.realmId))
+          and(
+            eq(groups.id, groupMembers.groupId),
+            eq(groups.realmId, groupMembers.realmId)
+          )
         )
-        .where(and(eq(groupMembers.realmId, realmId), eq(groupMembers.userId, userId)))
+        .where(
+          and(
+            eq(groupMembers.realmId, realmId),
+            eq(groupMembers.userId, userId)
+          )
+        )
         .orderBy(asc(groups.name))
         .limit(limit);
     },

@@ -33,7 +33,9 @@ function importedModules(file: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const { expression } = node;
-      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      const callee = ts.isPropertyAccessExpression(expression)
+        ? expression.name
+        : expression;
       const loads =
         callee.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(callee) && callee.text === 'require');
@@ -41,7 +43,9 @@ function importedModules(file: string, text: string): string[] {
     }
     node.forEachChild(visit);
   };
-  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(addStrings);
+  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(
+    addStrings
+  );
   visit(sourceFile);
   return [...named];
 }
@@ -68,11 +72,15 @@ function reachable(entry: string): {
       const next = [`${base}.ts`, join(base, 'index.ts')].find((candidate) =>
         existsSync(candidate)
       );
-      if (next === undefined) throw new Error(`${file} imports ${specifier}, which is not a file`);
+      if (next === undefined)
+        throw new Error(`${file} imports ${specifier}, which is not a file`);
       queue.push(next);
     }
   }
-  return { files: [...seen].map((file) => relative(LIBRARY_ROOT, file)).sort(), bare };
+  return {
+    files: [...seen].map((file) => relative(LIBRARY_ROOT, file)).sort(),
+    bare,
+  };
 }
 
 const ENTRIES = {
@@ -94,7 +102,10 @@ describe('the entry points', () => {
 
   it('/testing holds the kit and its fetch guard', () => {
     expect(reachable(ENTRIES.testing).files).toEqual(
-      expect.arrayContaining(['src/testing/contract-kit.ts', 'src/testing/fetch-guard.ts'])
+      expect.arrayContaining([
+        'src/testing/contract-kit.ts',
+        'src/testing/fetch-guard.ts',
+      ])
     );
   });
 
@@ -111,7 +122,9 @@ describe('the entry points', () => {
 });
 
 describe('the package manifest', () => {
-  const manifest = JSON.parse(readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')) as {
+  const manifest = JSON.parse(
+    readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')
+  ) as {
     exports?: Record<string, string>;
     dependencies?: Record<string, string>;
     peerDependencies?: Record<string, string>;

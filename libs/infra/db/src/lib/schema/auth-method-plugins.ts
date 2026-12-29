@@ -80,9 +80,15 @@ export const realmAuthMethodPlugins = pgTable(
     /** Whether the realm offers the plugin. */
     enabled: boolean('enabled').notNull().default(false),
     /** The config's plain members, as the plugin's schema takes them. */
-    config: jsonb('config').$type<Record<string, unknown>>().notNull().default(JSONB_EMPTY_OBJECT),
+    config: jsonb('config')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(JSONB_EMPTY_OBJECT),
     /** The ciphertext of each secret member that holds a value, by its path. */
-    secrets: jsonb('secrets').$type<Record<string, string>>().notNull().default(JSONB_EMPTY_OBJECT),
+    secrets: jsonb('secrets')
+      .$type<Record<string, string>>()
+      .notNull()
+      .default(JSONB_EMPTY_OBJECT),
     /**
      * The client id the signer signs the plugin's client assertions for, or
      * `NULL` when it signs none (#1073).
@@ -106,11 +112,18 @@ export const realmAuthMethodPlugins = pgTable(
     iconSha256: varchar('icon_sha256', { length: 64 }),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    primaryKey({ columns: [t.realmId, t.pluginId], name: 'realm_auth_method_plugins_pkey' }),
+    primaryKey({
+      columns: [t.realmId, t.pluginId],
+      name: 'realm_auth_method_plugins_pkey',
+    }),
     // The AuthMethod id rule of the contract (`AUTH_METHOD_ID_PATTERN`).
     check(
       'realm_auth_method_plugins_plugin_id_form',
@@ -121,14 +134,23 @@ export const realmAuthMethodPlugins = pgTable(
       'realm_auth_method_plugins_binding_pair',
       sql`(${t.pluginPackage} IS NULL) = (${t.pluginType} IS NULL)`
     ),
-    check('realm_auth_method_plugins_plugin_package_form', sql`${t.pluginPackage} <> ''`),
+    check(
+      'realm_auth_method_plugins_plugin_package_form',
+      sql`${t.pluginPackage} <> ''`
+    ),
     // The AuthMethod type rule of the contract (`AUTH_METHOD_TYPE_PATTERN`).
     check(
       'realm_auth_method_plugins_plugin_type_form',
       sql`${t.pluginType} ~ '^[a-z][a-z0-9_]{0,62}$'`
     ),
-    check('realm_auth_method_plugins_config_object', sql`jsonb_typeof(${t.config}) = 'object'`),
-    check('realm_auth_method_plugins_secrets_object', sql`jsonb_typeof(${t.secrets}) = 'object'`),
+    check(
+      'realm_auth_method_plugins_config_object',
+      sql`jsonb_typeof(${t.config}) = 'object'`
+    ),
+    check(
+      'realm_auth_method_plugins_secrets_object',
+      sql`jsonb_typeof(${t.secrets}) = 'object'`
+    ),
     // Every secret is a data-at-rest ciphertext, `v1.<kid>.<iv>.<ciphertext>`:
     // a value of any other form would be one stored in the clear. A `secrets`
     // that is no object passes here and fails `secrets_object`: the strict
@@ -150,8 +172,14 @@ export const realmAuthMethodPlugins = pgTable(
       'realm_auth_method_plugins_assertion_issuer_client',
       sql`${t.assertionIssuer} IS NULL OR ${t.assertionClientId} IS NOT NULL`
     ),
-    check('realm_auth_method_plugins_assertion_client_id_form', sql`${t.assertionClientId} <> ''`),
-    check('realm_auth_method_plugins_assertion_issuer_form', sql`${t.assertionIssuer} <> ''`),
+    check(
+      'realm_auth_method_plugins_assertion_client_id_form',
+      sql`${t.assertionClientId} <> ''`
+    ),
+    check(
+      'realm_auth_method_plugins_assertion_issuer_form',
+      sql`${t.assertionIssuer} <> ''`
+    ),
     check(
       'realm_auth_method_plugins_assertion_algorithm_form',
       sql`${t.assertionAlgorithm} IN ('RS256', 'ES256', 'EdDSA')`

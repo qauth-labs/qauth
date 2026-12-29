@@ -1,4 +1,7 @@
-import type { Interaction, StepParams } from '@qauth-labs/shared-interaction-client';
+import type {
+  Interaction,
+  StepParams,
+} from '@qauth-labs/shared-interaction-client';
 import type { ComponentType } from 'react';
 
 import type { PageBrand } from '../brand';
@@ -127,7 +130,10 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * `registry.test.ts` holds the map to the contract: every step the
  * Interaction API serves has a screen here, save the path markers.
  */
-export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
+export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<
+  string,
+  CeremonyScreen
+>([
   [IDENTIFIER_STEP, IdentifierScreen],
   [PASSWORD_STEP, PasswordScreen],
   [CONSENT_STEP, ConsentScreen],
@@ -196,6 +202,10 @@ export function screenFor(
   step: string,
   params: StepParams | undefined
 ): CeremonyScreen | undefined {
-  if (NEEDS_PARAMS.has(step) && params?.[step as keyof StepParams] === undefined) return undefined;
+  if (
+    NEEDS_PARAMS.has(step) &&
+    params?.[step as keyof StepParams] === undefined
+  )
+    return undefined;
   return SCREENS.get(step);
 }

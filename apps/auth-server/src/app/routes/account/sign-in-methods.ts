@@ -62,7 +62,9 @@ const signInMethodsSchema = z.strictObject({
     available: z.boolean(),
   }),
   totp: z.strictObject({ enabled: z.boolean() }),
-  recoveryCodes: z.strictObject({ remaining: z.int().min(0).max(MAX_RECOVERY_CODES) }),
+  recoveryCodes: z.strictObject({
+    remaining: z.int().min(0).max(MAX_RECOVERY_CODES),
+  }),
   linkedAccounts: z.strictObject({
     count: z.int().min(0).max(MAX_LINKED_ACCOUNTS),
     providers: z
@@ -79,7 +81,11 @@ const signInMethodsSchema = z.strictObject({
 
 /** A password, as the contract bounds one in a request: write-only, never shown. */
 function passwordField(description: string) {
-  return z.string().min(1).max(256).meta({ format: 'password', writeOnly: true, description });
+  return z
+    .string()
+    .min(1)
+    .max(256)
+    .meta({ format: 'password', writeOnly: true, description });
 }
 
 /** A password change, as the contract's `PasswordChangeRequest` states it. */
@@ -92,7 +98,9 @@ const passwordChangeBodySchema = z.strictObject({
 
 type PasswordChangeBody = z.infer<typeof passwordChangeBodySchema>;
 
-export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): void {
+export function registerAccountSignInMethodRoutes(
+  fastify: FastifyInstance
+): void {
   // The "password changed" notice goes out after the answer, through the
   // engine's mail; its background tasks register a hook, so it is built at
   // registration.
@@ -139,7 +147,10 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
       return reply.send({
         password: {
           set: methods.password.set,
-          changedAt: methods.password.setAt === undefined ? null : rfc3339(methods.password.setAt),
+          changedAt:
+            methods.password.setAt === undefined
+              ? null
+              : rfc3339(methods.password.setAt),
           // The rule a change applies (`changePassword`), for a client to
           // show beside the new password.
           minLength: accountPoliciesOf(fastify, realm).passwordMinLength,
@@ -167,7 +178,9 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           count: Math.min(methods.walletCount, MAX_LINKED_ACCOUNTS),
           // What the authorization endpoint asks before it starts a
           // `qauth_action=link_wallet` (`actionRefusal`).
-          available: (await resolveWalletLoginCapabilityIn(fastify, realm)) !== undefined,
+          available:
+            (await resolveWalletLoginCapabilityIn(fastify, realm)) !==
+            undefined,
         },
         hasContactAddress,
         freshAuthenticationFactor: methods.requiredFactor,
@@ -198,10 +211,16 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
         {
           userId,
           // The session the token names stays signed in; every other ends.
-          ...(typeof claims?.sid === 'string' && claims.sid.length > 0 ? { sid: claims.sid } : {}),
+          ...(typeof claims?.sid === 'string' && claims.sid.length > 0
+            ? { sid: claims.sid }
+            : {}),
           clientId: claims?.clientId ?? null,
         },
-        { current: request.body.currentPassword, next: request.body.newPassword, mailer }
+        {
+          current: request.body.currentPassword,
+          next: request.body.newPassword,
+          mailer,
+        }
       );
       switch (result.kind) {
         case 'changed':
@@ -222,10 +241,13 @@ export function registerAccountSignInMethodRoutes(fastify: FastifyInstance): voi
           );
         case 'wait':
           reply.header('Retry-After', String(result.retryAfterSeconds));
-          throw new TooManyRequestsError('Too many wrong passwords. Try again later.');
+          throw new TooManyRequestsError(
+            'Too many wrong passwords. Try again later.'
+          );
         case 'unavailable':
           throw new TemporarilyUnavailableError(ACCOUNT_LOOKUP_RETRY_SECONDS, {
-            reason: 'account password change: sign-in failure ladder unavailable',
+            reason:
+              'account password change: sign-in failure ladder unavailable',
           });
       }
     },

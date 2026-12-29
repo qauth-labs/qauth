@@ -10,7 +10,10 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS, OAUTH_FORM_BODY_LIMIT_BYTES } from '../../constants';
+import {
+  MIN_RESPONSE_TIME_MS,
+  OAUTH_FORM_BODY_LIMIT_BYTES,
+} from '../../constants';
 import {
   accessTokenAlgorithmOf,
   AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
@@ -42,9 +45,16 @@ import {
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
-import { scopeCatalogOf, withCatalogCeiling } from '../../helpers/scope-catalog';
+import {
+  scopeCatalogOf,
+  withCatalogCeiling,
+} from '../../helpers/scope-catalog';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
-import { emitUserEvent, oauthErrorCode, type UserEventOptions } from '../../helpers/user-events';
+import {
+  emitUserEvent,
+  oauthErrorCode,
+  type UserEventOptions,
+} from '../../helpers/user-events';
 import {
   DEVICE_CODE_GRANT_TYPE,
   type DeviceAuthorizationRequest,
@@ -67,12 +77,16 @@ const clientBuckets = new WeakMap<object, string>();
  */
 function deviceAuthorizationClientRateLimitKey(request: object): string {
   const key = clientBuckets.get(request);
-  if (key === undefined) throw new Error('the device authorization client is not known');
+  if (key === undefined)
+    throw new Error('the device authorization client is not known');
   return key;
 }
 
 /** Refuse with 429, telling the caller when its count resets. */
-function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): never {
+function tooManyRequests(
+  reply: FastifyReply,
+  count: { ttlInSeconds: number }
+): never {
   reply.header('retry-after', String(count.ttlInSeconds));
   throw new TooManyRequestsError();
 }
@@ -167,17 +181,26 @@ export default async function (fastify: FastifyInstance) {
 
       let client: OAuthClientLike;
       try {
-        client = await authenticateClientRequest(fastify, realm, request, body, {
-          allowPublic: true,
-          storedClientsOnly: true,
-        });
+        client = await authenticateClientRequest(
+          fastify,
+          realm,
+          request,
+          body,
+          {
+            allowPublic: true,
+            storedClientsOnly: true,
+          }
+        );
       } catch (err) {
         // The caller did not authenticate: its claimed `client_id` is not
         // recorded as the event's client.
         await emitUserEvent(
           request,
           AUTHORIZATION_FAILED,
-          { error: oauthErrorCode(err), reason: 'client_authentication_failed' },
+          {
+            error: oauthErrorCode(err),
+            reason: 'client_authentication_failed',
+          },
           { realmId: realm.id, actor: 'client' }
         );
         await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
@@ -189,7 +212,9 @@ export default async function (fastify: FastifyInstance) {
           '/oauth/device_authorization',
           err
         );
-        throw refused instanceof InvalidClientError ? new InvalidClientError() : refused;
+        throw refused instanceof InvalidClientError
+          ? new InvalidClientError()
+          : refused;
       }
 
       // RFC 8628 §3.2: the response, and every error, is not to be cached.
@@ -197,8 +222,14 @@ export default async function (fastify: FastifyInstance) {
 
       // A public client is counted by address alone: anyone may send its
       // client_id, and so spend a count of its own.
-      if (callsByClient !== undefined && client.tokenEndpointAuthMethod !== 'none') {
-        clientBuckets.set(request, `device-authorization:client:${realm.id}:${client.id}`);
+      if (
+        callsByClient !== undefined &&
+        client.tokenEndpointAuthMethod !== 'none'
+      ) {
+        clientBuckets.set(
+          request,
+          `device-authorization:client:${realm.id}:${client.id}`
+        );
         const count = await callsByClient(request);
         if (!count.isAllowed && count.isExceeded) tooManyRequests(reply, count);
       }
@@ -208,8 +239,17 @@ export default async function (fastify: FastifyInstance) {
         clientId: client.clientId,
         actor: 'client',
       };
-      const refuse = async (error: string, reason: string, thrown: Error): Promise<never> => {
-        await emitUserEvent(request, AUTHORIZATION_FAILED, { error, reason }, clientEvent);
+      const refuse = async (
+        error: string,
+        reason: string,
+        thrown: Error
+      ): Promise<never> => {
+        await emitUserEvent(
+          request,
+          AUTHORIZATION_FAILED,
+          { error, reason },
+          clientEvent
+        );
         throw thrown;
       };
 
@@ -219,7 +259,9 @@ export default async function (fastify: FastifyInstance) {
         return refuse(
           'unauthorized_client',
           'grant_type_not_allowed',
-          new UnauthorizedClientError('the client is not allowed the device authorization grant')
+          new UnauthorizedClientError(
+            'the client is not allowed the device authorization grant'
+          )
         );
       }
 
@@ -229,7 +271,9 @@ export default async function (fastify: FastifyInstance) {
         return refuse(
           'invalid_scope',
           'agent_scope_mode_exceeded',
-          new InvalidScopeError('requested scope exceeds the agent scope mode for this client')
+          new InvalidScopeError(
+            'requested scope exceeds the agent scope mode for this client'
+          )
         );
       }
 
@@ -243,7 +287,9 @@ export default async function (fastify: FastifyInstance) {
         return refuse(
           'invalid_target',
           'reserved_audience_not_listed',
-          new InvalidTargetError('a QAuth API audience is issued only to a client that lists it')
+          new InvalidTargetError(
+            'a QAuth API audience is issued only to a client that lists it'
+          )
         );
       }
       const registered = await registeredResourcesOf(fastify, realm.id, {
@@ -260,7 +306,10 @@ export default async function (fastify: FastifyInstance) {
             new InvalidTargetError(RESOURCE_NOT_APPROVED_DESCRIPTION)
           );
         }
-        if (unlistedAlgorithmResources(client.audience, resources, registered).length > 0) {
+        if (
+          unlistedAlgorithmResources(client.audience, resources, registered)
+            .length > 0
+        ) {
           return refuse(
             'invalid_target',
             RESOURCE_NOT_LISTED_REASON,
@@ -280,8 +329,16 @@ export default async function (fastify: FastifyInstance) {
       // client may have, and a registered resource's scopes only for that
       // resource (#1087), and none the realm's scope catalog keeps from the
       // client (#702). An empty `scope` is no scope (RFC 8628 §3.1).
-      const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
-      const scopes = grantRequestedScopes(body.scope, ceiling, resources, registered);
+      const ceiling = withCatalogCeiling(
+        client,
+        await scopeCatalogOf(fastify, realm.id)
+      );
+      const scopes = grantRequestedScopes(
+        body.scope,
+        ceiling,
+        resources,
+        registered
+      );
 
       const started = await startDeviceAuthorization(fastify.redis, {
         realmId: realm.id,

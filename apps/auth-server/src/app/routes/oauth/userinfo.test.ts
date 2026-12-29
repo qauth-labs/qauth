@@ -21,9 +21,13 @@ import errorHandler, { type ErrorFormat } from '../../plugins/error-handler';
 import userinfoRoute from './userinfo';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 const emitUserEventMock = vi.mocked(emitUserEvent);
@@ -56,7 +60,10 @@ const ISSUER = 'http://localhost:3000';
  */
 const REALM = testRealm({ id: 'realm-1', issuer: ISSUER });
 
-type Handler = (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+type Handler = (
+  request: FastifyRequest,
+  reply: FastifyReply
+) => Promise<unknown>;
 
 /** One wrapper per handler, so GET and POST still share one handler reference. */
 const realmWrappers = new WeakMap<Handler, Handler>();
@@ -83,12 +90,21 @@ const OWN_AUDIENCE = { clientId: 'client-1', aud: 'client-1' };
 interface TestContext {
   handler?: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
   options?: {
-    preHandler?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    preHandler?: (
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) => Promise<void>;
     config?: { errorFormat?: ErrorFormat };
   };
-  postHandler?: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
+  postHandler?: (
+    request: FastifyRequest,
+    reply: FastifyReply
+  ) => Promise<unknown>;
   postOptions?: {
-    preHandler?: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    preHandler?: (
+      request: FastifyRequest,
+      reply: FastifyReply
+    ) => Promise<void>;
     config?: { errorFormat?: ErrorFormat };
   };
 }
@@ -127,7 +143,10 @@ function createFastifyStub() {
         get: (
           _url: string,
           opts: TestContext['options'],
-          handler: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>
+          handler: (
+            request: FastifyRequest,
+            reply: FastifyReply
+          ) => Promise<unknown>
         ) => {
           ctx.handler = withRequestRealm(handler);
           ctx.options = opts;
@@ -136,7 +155,10 @@ function createFastifyStub() {
         post: (
           _url: string,
           opts: TestContext['postOptions'],
-          handler: (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>
+          handler: (
+            request: FastifyRequest,
+            reply: FastifyReply
+          ) => Promise<unknown>
         ) => {
           ctx.postHandler = withRequestRealm(handler);
           ctx.postOptions = opts;
@@ -309,7 +331,11 @@ describe('GET /userinfo route', () => {
       request,
       'urn:qauth:event:userinfo.served:v1-rc.0',
       {},
-      expect.objectContaining({ userId: 'user-1', clientId: 'client-1', actor: 'client' })
+      expect.objectContaining({
+        userId: 'user-1',
+        clientId: 'client-1',
+        actor: 'client',
+      })
     );
   });
 
@@ -323,11 +349,21 @@ describe('GET /userinfo route', () => {
         listForToken: vi.fn().mockResolvedValue([
           {
             id: 'tier',
-            definition: { type: 'constant', claim: ['tier'], tokens: ['userinfo'], value: 'gold' },
+            definition: {
+              type: 'constant',
+              claim: ['tier'],
+              tokens: ['userinfo'],
+              value: 'gold',
+            },
           },
           {
             id: 'access-only',
-            definition: { type: 'constant', claim: ['team'], tokens: ['access_token'], value: 'x' },
+            definition: {
+              type: 'constant',
+              claim: ['team'],
+              tokens: ['access_token'],
+              value: 'x',
+            },
           },
           // A stored mapper the reserved list refuses now: it adds nothing.
           {
@@ -350,7 +386,12 @@ describe('GET /userinfo route', () => {
 
     const result = await ctx.handler?.(
       {
-        jwtPayload: { iss: ISSUER, ...OWN_AUDIENCE, sub: 'user-1', scope: 'openid email' },
+        jwtPayload: {
+          iss: ISSUER,
+          ...OWN_AUDIENCE,
+          sub: 'user-1',
+          scope: 'openid email',
+        },
         ip: '127.0.0.1',
         realm: REALM,
         headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
@@ -366,8 +407,11 @@ describe('GET /userinfo route', () => {
     });
     // The token's client's mappers, and those of the scopes it was granted.
     expect(
-      (fastify.repositories as unknown as { tokenMappers: { listForToken: Mock } }).tokenMappers
-        .listForToken
+      (
+        fastify.repositories as unknown as {
+          tokenMappers: { listForToken: Mock };
+        }
+      ).tokenMappers.listForToken
     ).toHaveBeenCalledWith(REALM.id, {
       oauthClientId: undefined,
       scopes: ['openid', 'email'],
@@ -392,7 +436,9 @@ describe('GET /userinfo route', () => {
       lastName: 'Lovelace',
     });
     // #229: the email claim is resolver-sourced from the verified attribute.
-    (fastify.repositories.userAttributes.findVerifiedByUserIdAndKey as Mock).mockResolvedValue([
+    (
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey as Mock
+    ).mockResolvedValue([
       {
         id: 'attr-3',
         userId: 'user-3',
@@ -408,7 +454,12 @@ describe('GET /userinfo route', () => {
 
     const request = {
       // `profile` releases the name claim; `email` releases the email claims.
-      jwtPayload: { sub: 'user-3', scope: 'openid profile email', iss: ISSUER, ...OWN_AUDIENCE },
+      jwtPayload: {
+        sub: 'user-3',
+        scope: 'openid profile email',
+        iss: ISSUER,
+        ...OWN_AUDIENCE,
+      },
       ip: '127.0.0.1',
       realm: REALM,
       headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
@@ -446,7 +497,12 @@ describe('GET /userinfo route', () => {
     });
 
     const request = {
-      jwtPayload: { sub: 'user-4', scope: 'openid', iss: ISSUER, ...OWN_AUDIENCE },
+      jwtPayload: {
+        sub: 'user-4',
+        scope: 'openid',
+        iss: ISSUER,
+        ...OWN_AUDIENCE,
+      },
       ip: '127.0.0.1',
       realm: REALM,
       headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
@@ -459,7 +515,9 @@ describe('GET /userinfo route', () => {
     // Only `sub` is released — no email, email_verified, or name.
     expect(result).toEqual({ sub: 'user-4' });
     // #229: without the `email` scope the resolver query is skipped entirely.
-    expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+    ).not.toHaveBeenCalled();
   });
 
   it('includes email but not name when the token grants openid email only', async () => {
@@ -476,7 +534,9 @@ describe('GET /userinfo route', () => {
       firstName: 'Katherine',
       lastName: 'Johnson',
     });
-    (fastify.repositories.userAttributes.findVerifiedByUserIdAndKey as Mock).mockResolvedValue([
+    (
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey as Mock
+    ).mockResolvedValue([
       {
         id: 'attr-5',
         userId: 'user-5',
@@ -491,7 +551,12 @@ describe('GET /userinfo route', () => {
     ]);
 
     const request = {
-      jwtPayload: { sub: 'user-5', scope: 'openid email', iss: ISSUER, ...OWN_AUDIENCE },
+      jwtPayload: {
+        sub: 'user-5',
+        scope: 'openid email',
+        iss: ISSUER,
+        ...OWN_AUDIENCE,
+      },
       ip: '127.0.0.1',
       realm: REALM,
       headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
@@ -525,7 +590,12 @@ describe('GET /userinfo route', () => {
     });
 
     const request = {
-      jwtPayload: { sub: 'user-6', scope: 'openid profile', iss: ISSUER, ...OWN_AUDIENCE },
+      jwtPayload: {
+        sub: 'user-6',
+        scope: 'openid profile',
+        iss: ISSUER,
+        ...OWN_AUDIENCE,
+      },
       ip: '127.0.0.1',
       realm: REALM,
       headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
@@ -547,8 +617,16 @@ describe('GET /userinfo route', () => {
       firstName: 'Dorothy',
       lastName: 'Vaughan',
     });
-    (fastify.repositories.userAttributes.listForAccount as unknown as Mock).mockResolvedValue([
-      { key: 'name', source: 'self_reported', value: 'Dot', verified: false, expiresAt: null },
+    (
+      fastify.repositories.userAttributes.listForAccount as unknown as Mock
+    ).mockResolvedValue([
+      {
+        key: 'name',
+        source: 'self_reported',
+        value: 'Dot',
+        verified: false,
+        expiresAt: null,
+      },
     ]);
     const call = (scope: string) =>
       ctx.handler?.(
@@ -561,7 +639,10 @@ describe('GET /userinfo route', () => {
         { send: (body: unknown) => body } as unknown as FastifyReply
       );
 
-    expect(await call('openid profile')).toEqual({ sub: 'user-6', name: 'Dot' });
+    expect(await call('openid profile')).toEqual({
+      sub: 'user-6',
+      name: 'Dot',
+    });
     expect(await call('openid')).toEqual({ sub: 'user-6' });
   });
 
@@ -601,7 +682,9 @@ describe('GET /userinfo route', () => {
 
     // A deleted user's token: not a 404, which RFC 6750 §3.1 does not define
     // for a protected resource, but the invalid-token refusal.
-    await expect(handler(request, reply)).rejects.toBeInstanceOf(JWTInvalidError);
+    await expect(handler(request, reply)).rejects.toBeInstanceOf(
+      JWTInvalidError
+    );
 
     // An unconfirmed subject is not the event's subject: it names no user.
     expect(emitUserEventMock).toHaveBeenCalledWith(
@@ -624,7 +707,12 @@ describe('GET /userinfo route', () => {
     });
 
     const request = {
-      jwtPayload: { sub: 'user-7', scope: 'openid email profile', iss: ISSUER, ...OWN_AUDIENCE },
+      jwtPayload: {
+        sub: 'user-7',
+        scope: 'openid email profile',
+        iss: ISSUER,
+        ...OWN_AUDIENCE,
+      },
       ip: '127.0.0.1',
       realm: REALM,
       headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
@@ -639,7 +727,9 @@ describe('GET /userinfo route', () => {
     if (!handler) throw new Error('Userinfo handler was not registered');
 
     await expect(handler(request, reply)).rejects.toThrow(JWTInvalidError);
-    expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+    ).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       request,
       'urn:qauth:event:userinfo.request_failed:v1-rc.0',
@@ -650,8 +740,14 @@ describe('GET /userinfo route', () => {
 
   describe('a token minted before its user was last disabled (#748)', () => {
     /** The user of every case: disabled once, `notValidBefore` ms ago. */
-    function withUser(fastify: FastifyInstance, enabled: boolean, notValidBefore: number): void {
-      (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
+    function withUser(
+      fastify: FastifyInstance,
+      enabled: boolean,
+      notValidBefore: number
+    ): void {
+      (
+        fastify.repositories.users.findById as unknown as Mock
+      ).mockResolvedValue({
         id: 'user-7',
         enabled,
         notValidBefore,
@@ -661,7 +757,13 @@ describe('GET /userinfo route', () => {
     }
 
     function tokenIssuedAt(iat: number) {
-      return { sub: 'user-7', scope: 'openid email profile', iss: ISSUER, iat, ...OWN_AUDIENCE };
+      return {
+        sub: 'user-7',
+        scope: 'openid email profile',
+        iss: ISSUER,
+        iat,
+        ...OWN_AUDIENCE,
+      };
     }
 
     async function call(enabled: boolean, notValidBefore: number, iat: number) {
@@ -676,8 +778,12 @@ describe('GET /userinfo route', () => {
         realm: REALM,
         headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
       } as unknown as FastifyRequest;
-      const reply = { send: (body: unknown) => body } as unknown as FastifyReply;
-      const outcome = await handler(request, reply).catch((error: unknown) => error);
+      const reply = {
+        send: (body: unknown) => body,
+      } as unknown as FastifyReply;
+      const outcome = await handler(request, reply).catch(
+        (error: unknown) => error
+      );
       return { fastify, request, outcome };
     }
 
@@ -699,7 +805,8 @@ describe('GET /userinfo route', () => {
         {
           config: { errorFormat: ctx.options?.config?.errorFormat },
           preHandler: async (request) => {
-            (request as unknown as { jwtPayload: unknown }).jwtPayload = tokenIssuedAt(iat);
+            (request as unknown as { jwtPayload: unknown }).jwtPayload =
+              tokenIssuedAt(iat);
           },
         },
         handler
@@ -722,12 +829,18 @@ describe('GET /userinfo route', () => {
 
       const disabled = await call(false, notValidBefore, iat);
       emitUserEventMock.mockClear();
-      const { fastify, request, outcome } = await call(true, notValidBefore, iat);
+      const { fastify, request, outcome } = await call(
+        true,
+        notValidBefore,
+        iat
+      );
 
       expect(outcome).toBeInstanceOf(JWTInvalidError);
       const { name, message, statusCode } = disabled.outcome as JWTInvalidError;
       expect(outcome).toMatchObject({ name, message, statusCode });
-      expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+      ).not.toHaveBeenCalled();
       expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
         request,
         'urn:qauth:event:userinfo.request_failed:v1-rc.0',
@@ -745,8 +858,12 @@ describe('GET /userinfo route', () => {
 
       expectInvalidTokenAnswer(stale);
       expect(stale.statusCode).toBe(disabled.statusCode);
-      expect(stale.headers['www-authenticate']).toBe(disabled.headers['www-authenticate']);
-      expect(stale.headers['content-type']).toBe(disabled.headers['content-type']);
+      expect(stale.headers['www-authenticate']).toBe(
+        disabled.headers['www-authenticate']
+      );
+      expect(stale.headers['content-type']).toBe(
+        disabled.headers['content-type']
+      );
       expect(stale.body).toBe(disabled.body);
     });
 
@@ -755,7 +872,9 @@ describe('GET /userinfo route', () => {
       const { fastify, ctx } = createFastifyStub();
       withUser(fastify, true, null as unknown as number);
       (
-        fastify.repositories as unknown as { oauthClients: { findByClientId: Mock } }
+        fastify.repositories as unknown as {
+          oauthClients: { findByClientId: Mock };
+        }
       ).oauthClients.findByClientId.mockResolvedValue({
         clientId: 'client-1',
         notValidBefore: suspendedAt,
@@ -771,8 +890,15 @@ describe('GET /userinfo route', () => {
           realm: REALM,
           headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
         } as unknown as FastifyRequest;
-        const reply = { send: (body: unknown) => body } as unknown as FastifyReply;
-        return { request, outcome: await handler(request, reply).catch((error: unknown) => error) };
+        const reply = {
+          send: (body: unknown) => body,
+        } as unknown as FastifyReply;
+        return {
+          request,
+          outcome: await handler(request, reply).catch(
+            (error: unknown) => error
+          ),
+        };
       };
 
       const before = await ask(Math.floor((suspendedAt - 60_000) / 1000));
@@ -784,8 +910,11 @@ describe('GET /userinfo route', () => {
         expect.objectContaining({ userId: 'user-7' })
       );
       expect(
-        (fastify.repositories as unknown as { oauthClients: { findByClientId: Mock } }).oauthClients
-          .findByClientId
+        (
+          fastify.repositories as unknown as {
+            oauthClients: { findByClientId: Mock };
+          }
+        ).oauthClients.findByClientId
       ).toHaveBeenCalledWith(REALM.id, 'client-1');
 
       const after = await ask(Math.floor((suspendedAt + 60_000) / 1000));
@@ -793,7 +922,11 @@ describe('GET /userinfo route', () => {
     });
 
     it('answers a token minted after the user was enabled again (#748)', async () => {
-      const { outcome } = await call(true, Date.now() - 600_000, Math.floor(Date.now() / 1000));
+      const { outcome } = await call(
+        true,
+        Date.now() - 600_000,
+        Math.floor(Date.now() / 1000)
+      );
 
       expect(outcome).toEqual({
         sub: 'user-7',
@@ -821,7 +954,9 @@ describe('GET /userinfo route', () => {
     // No verified email attribute (covers both the unverified-only and the
     // zero-attribute user — the verified=true SQL filter is proven at the
     // repository integration layer).
-    (fastify.repositories.userAttributes.findVerifiedByUserIdAndKey as Mock).mockResolvedValue([]);
+    (
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey as Mock
+    ).mockResolvedValue([]);
 
     const request = {
       jwtPayload: {
@@ -875,7 +1010,9 @@ describe('GET /userinfo route', () => {
 
     const reply = {
       send: () => {
-        throw new Error('send should not be called when jwt payload is missing');
+        throw new Error(
+          'send should not be called when jwt payload is missing'
+        );
       },
     } as unknown as FastifyReply;
 
@@ -977,7 +1114,9 @@ describe('GET /userinfo route', () => {
         config: await userinfoErrorConfig(),
         // What `requireJwt` throws for a request without a credential.
         preHandler: async () => {
-          throw new MissingAccessTokenError('Missing or malformed Authorization header');
+          throw new MissingAccessTokenError(
+            'Missing or malformed Authorization header'
+          );
         },
       },
       async () => ({ sub: 'user-1' })
@@ -1038,7 +1177,12 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     };
     (fastify.requireJwt as unknown as Mock).mockImplementation(
       async (req: { jwtPayload?: unknown }) => {
-        req.jwtPayload = { sub: 'user-1', scope: 'openid email', iss: ISSUER, ...OWN_AUDIENCE };
+        req.jwtPayload = {
+          sub: 'user-1',
+          scope: 'openid email',
+          iss: ISSUER,
+          ...OWN_AUDIENCE,
+        };
       }
     );
     withUser(fastify);
@@ -1058,7 +1202,11 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     const result = await defined(ctx.postHandler)(request, reply);
 
     expect(fastify.requireJwt).toHaveBeenCalled();
-    expect(result).toEqual({ sub: 'user-1', email: 'user@example.com', email_verified: true });
+    expect(result).toEqual({
+      sub: 'user-1',
+      email: 'user@example.com',
+      email_verified: true,
+    });
   });
 
   it('accepts a form-encoded access_token body and returns the same claims (RFC 6750 §2.2)', async () => {
@@ -1068,11 +1216,19 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
       extractCredentialFromHeader: vi.fn().mockReturnValue(null),
     };
     (fastify.requireJwt as unknown as Mock).mockImplementation(
-      async (req: { headers: Record<string, string>; jwtPayload?: unknown }) => {
+      async (req: {
+        headers: Record<string, string>;
+        jwtPayload?: unknown;
+      }) => {
         // The body token MUST be normalised to a Bearer credential so the
         // shared verification path handles it identically to the header method.
         expect(req.headers['authorization']).toBe('Bearer body.token');
-        req.jwtPayload = { sub: 'user-1', scope: 'openid email', iss: ISSUER, ...OWN_AUDIENCE };
+        req.jwtPayload = {
+          sub: 'user-1',
+          scope: 'openid email',
+          iss: ISSUER,
+          ...OWN_AUDIENCE,
+        };
       }
     );
     withUser(fastify);
@@ -1091,7 +1247,11 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     await defined(ctx.postOptions?.preHandler)(request, reply);
     const result = await defined(ctx.postHandler)(request, reply);
 
-    expect(result).toEqual({ sub: 'user-1', email: 'user@example.com', email_verified: true });
+    expect(result).toEqual({
+      sub: 'user-1',
+      email: 'user@example.com',
+      email_verified: true,
+    });
   });
 
   it('rejects when neither a header nor a body token is present (missing token → 401)', async () => {
@@ -1114,9 +1274,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
-      JWTInvalidError
-    );
+    await expect(
+      defined(ctx.postOptions?.preHandler)(request, reply)
+    ).rejects.toThrow(JWTInvalidError);
   });
 
   it('rejects the token being supplied by more than one method (RFC 6750 §2.2)', async () => {
@@ -1138,9 +1298,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
-      InvalidRequestError
-    );
+    await expect(
+      defined(ctx.postOptions?.preHandler)(request, reply)
+    ).rejects.toThrow(InvalidRequestError);
     expect(fastify.requireJwt).not.toHaveBeenCalled();
   });
 
@@ -1161,9 +1321,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
-      InvalidRequestError
-    );
+    await expect(
+      defined(ctx.postOptions?.preHandler)(request, reply)
+    ).rejects.toThrow(InvalidRequestError);
     expect(fastify.requireJwt).not.toHaveBeenCalled();
   });
 
@@ -1193,9 +1353,9 @@ describe('POST /userinfo route (OIDC Core §5.3.1)', () => {
     } as unknown as FastifyRequest;
     const reply = {} as unknown as FastifyReply;
 
-    await expect(defined(ctx.postOptions?.preHandler)(request, reply)).rejects.toThrow(
-      JWTInvalidError
-    );
+    await expect(
+      defined(ctx.postOptions?.preHandler)(request, reply)
+    ).rejects.toThrow(JWTInvalidError);
   });
 });
 
@@ -1218,7 +1378,12 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
     const handler = ctx.handler;
     if (!handler) throw new Error('Userinfo handler was not registered');
     const request = {
-      jwtPayload: { sub: 'user-1', scope: 'openid email', iss: ISSUER, ...jwtPayload },
+      jwtPayload: {
+        sub: 'user-1',
+        scope: 'openid email',
+        iss: ISSUER,
+        ...jwtPayload,
+      },
       ip: '127.0.0.1',
       headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
       realm,
@@ -1229,7 +1394,9 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
 
   function expectRefusedBeforeAnyLookup(fastify: FastifyInstance) {
     expect(fastify.repositories.users.findById).not.toHaveBeenCalled();
-    expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+    ).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:userinfo.request_failed:v1-rc.0',
@@ -1282,7 +1449,11 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
   });
 
   it('accepts a token whose `aud` is its `client_id`, for the system client too', async () => {
-    const { run } = await callWith({ clientId: 'system', aud: 'system', scope: undefined });
+    const { run } = await callWith({
+      clientId: 'system',
+      aud: 'system',
+      scope: undefined,
+    });
 
     await expect(run()).resolves.toEqual({ sub: 'user-1' });
   });
@@ -1306,7 +1477,10 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
   );
 
   it('refuses a system client token for another family', async () => {
-    const { run } = await callWith({ clientId: 'system', aud: 'urn:qauth:aud:account:v1-rc.1' });
+    const { run } = await callWith({
+      clientId: 'system',
+      aud: 'urn:qauth:aud:account:v1-rc.1',
+    });
     await expect(run()).rejects.toThrow(JWTInvalidError);
   });
 
@@ -1316,7 +1490,10 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
       aud: ['https://mcp.example.com/', USERINFO_URL],
     });
 
-    await expect(run()).resolves.toMatchObject({ sub: 'user-1', email: 'user@example.com' });
+    await expect(run()).resolves.toMatchObject({
+      sub: 'user-1',
+      email: 'user@example.com',
+    });
   });
 
   it('accepts a multi-audience token that includes the client itself', async () => {
@@ -1329,7 +1506,10 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
   });
 
   it("takes the userinfo URL from the request realm's issuer, not JWT_ISSUER (#490)", async () => {
-    const realmB = testRealm({ id: 'realm-b', issuer: 'https://b.example.com' });
+    const realmB = testRealm({
+      id: 'realm-b',
+      issuer: 'https://b.example.com',
+    });
     // A token of realm B names B's issuer, which is all userinfo admits there
     // (#489), so the audience is what the two calls differ in.
     const issuedByB = { clientId: 'client-1', iss: 'https://b.example.com' };
@@ -1385,7 +1565,8 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
 
     const preHandler = ctx.postOptions?.preHandler;
     const postHandler = ctx.postHandler;
-    if (!preHandler || !postHandler) throw new Error('POST /userinfo was not registered');
+    if (!preHandler || !postHandler)
+      throw new Error('POST /userinfo was not registered');
     await preHandler(request, reply);
     await expect(postHandler(request, reply)).rejects.toThrow(JWTInvalidError);
     expectRefusedBeforeAnyLookup(fastify);
@@ -1400,51 +1581,74 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
  */
 describe("/userinfo — the token must name the request realm's issuer (#489)", () => {
   /** A second realm, on its own host and issuer. */
-  const TENANT_REALM = testRealm({ id: 'realm-tenant', issuer: 'https://tenant.example.com' });
+  const TENANT_REALM = testRealm({
+    id: 'realm-tenant',
+    issuer: 'https://tenant.example.com',
+  });
 
   it.each([
-    { name: 'a token of realm-1 presented at the tenant realm', realm: TENANT_REALM, iss: ISSUER },
+    {
+      name: 'a token of realm-1 presented at the tenant realm',
+      realm: TENANT_REALM,
+      iss: ISSUER,
+    },
     {
       name: "a token naming the tenant realm's issuer presented at realm-1",
       realm: REALM,
       iss: 'https://tenant.example.com',
     },
-  ])('refuses $name before any user lookup (401 invalid_token)', async ({ realm, iss }) => {
-    const { fastify, ctx } = createFastifyStub();
-    // The subject exists: only the issuer refuses the token.
-    (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
-      id: 'user-1',
-      enabled: true,
-      firstName: null,
-      lastName: null,
-    });
-    await userinfoRoute(fastify);
-    const handler = ctx.handler;
-    if (!handler) throw new Error('Userinfo handler was not registered');
+  ])(
+    'refuses $name before any user lookup (401 invalid_token)',
+    async ({ realm, iss }) => {
+      const { fastify, ctx } = createFastifyStub();
+      // The subject exists: only the issuer refuses the token.
+      (
+        fastify.repositories.users.findById as unknown as Mock
+      ).mockResolvedValue({
+        id: 'user-1',
+        enabled: true,
+        firstName: null,
+        lastName: null,
+      });
+      await userinfoRoute(fastify);
+      const handler = ctx.handler;
+      if (!handler) throw new Error('Userinfo handler was not registered');
 
-    const request = {
-      jwtPayload: { sub: 'user-1', scope: 'openid email', iss, ...OWN_AUDIENCE },
-      ip: '127.0.0.1',
-      realm,
-      headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
-    } as unknown as FastifyRequest;
-    const reply = {
-      send: () => {
-        throw new Error('send should not be called for a token of another realm');
-      },
-    } as unknown as FastifyReply;
+      const request = {
+        jwtPayload: {
+          sub: 'user-1',
+          scope: 'openid email',
+          iss,
+          ...OWN_AUDIENCE,
+        },
+        ip: '127.0.0.1',
+        realm,
+        headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
+      } as unknown as FastifyRequest;
+      const reply = {
+        send: () => {
+          throw new Error(
+            'send should not be called for a token of another realm'
+          );
+        },
+      } as unknown as FastifyReply;
 
-    await expect(handler(request, reply)).rejects.toBeInstanceOf(JWTInvalidError);
-    expect(fastify.repositories.users.findById).not.toHaveBeenCalled();
-    expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
-    expect(emitUserEventMock).toHaveBeenCalledTimes(1);
-    expect(emitUserEventMock).toHaveBeenCalledWith(
-      request,
-      'urn:qauth:event:userinfo.request_failed:v1-rc.0',
-      { error: 'invalid_token', reason: 'issuer_mismatch' },
-      expect.objectContaining({ userId: null })
-    );
-  });
+      await expect(handler(request, reply)).rejects.toBeInstanceOf(
+        JWTInvalidError
+      );
+      expect(fastify.repositories.users.findById).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+      ).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledTimes(1);
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        request,
+        'urn:qauth:event:userinfo.request_failed:v1-rc.0',
+        { error: 'invalid_token', reason: 'issuer_mismatch' },
+        expect.objectContaining({ userId: null })
+      );
+    }
+  );
 
   it('answers a token of another realm 401 with a Bearer invalid_token challenge on the wire', async () => {
     const app = Fastify({ logger: false });
@@ -1515,7 +1719,9 @@ describe('/userinfo — the token subject must be a user (#754)', () => {
 
   function expectRefusedAsNoUser(fastify: FastifyInstance, tokenSub: string) {
     expect(fastify.repositories.users.findById).not.toHaveBeenCalled();
-    expect(fastify.repositories.userAttributes.findVerifiedByUserIdAndKey).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.userAttributes.findVerifiedByUserIdAndKey
+    ).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledTimes(1);
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
@@ -1539,7 +1745,11 @@ describe('/userinfo — the token subject must be a user (#754)', () => {
 
   it('refuses a client_credentials token whose client_id is a UUID (the shape cannot decide)', async () => {
     const clientId = '019a0b9e-4c2f-7d31-9f6e-2b8c4d5e6f70';
-    const { fastify, run } = await callWith({ sub: clientId, clientId, aud: clientId });
+    const { fastify, run } = await callWith({
+      sub: clientId,
+      clientId,
+      aud: clientId,
+    });
 
     await expect(run()).rejects.toThrow(JWTInvalidError);
     expectRefusedAsNoUser(fastify, clientId);
@@ -1586,7 +1796,8 @@ describe('/userinfo — the token subject must be a user (#754)', () => {
 
     const preHandler = ctx.postOptions?.preHandler;
     const postHandler = ctx.postHandler;
-    if (!preHandler || !postHandler) throw new Error('POST /userinfo was not registered');
+    if (!preHandler || !postHandler)
+      throw new Error('POST /userinfo was not registered');
     await preHandler(request, reply);
     await expect(postHandler(request, reply)).rejects.toThrow(JWTInvalidError);
     expectRefusedAsNoUser(fastify, 'reporting-service');
@@ -1647,7 +1858,9 @@ describe('/userinfo — the token subject must be a user (#754)', () => {
       lastName: null,
     });
 
-    await expect(run()).resolves.toEqual({ sub: '019a0b9e-4c2f-7d31-9f6e-2b8c4d5e6f71' });
+    await expect(run()).resolves.toEqual({
+      sub: '019a0b9e-4c2f-7d31-9f6e-2b8c4d5e6f71',
+    });
     // Looked up in the request's realm (#489).
     expect(fastify.repositories.users.findById).toHaveBeenCalledWith(
       REALM.id,

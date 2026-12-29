@@ -33,7 +33,10 @@
  * The logic lives here, apart from the entry in `service-accounts.ts`, so it
  * can be tested without a process.
  */
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
 import { switchServiceAccount } from './admin-administration';
@@ -52,7 +55,8 @@ export const SERVICE_ACCOUNT_OPERATIONS = Object.freeze({
 } as const);
 
 /** The operation the audit row of a creation names. */
-export const SERVICE_ACCOUNT_CREATE_OPERATION = SERVICE_ACCOUNT_OPERATIONS.create;
+export const SERVICE_ACCOUNT_CREATE_OPERATION =
+  SERVICE_ACCOUNT_OPERATIONS.create;
 
 /** The effects of every operation the command records (ADR-019 Decision 7). */
 const SERVICE_ACCOUNT_EFFECTS = Object.freeze(['administration'] as const);
@@ -112,7 +116,9 @@ export type ServiceAccountsCommand =
       readonly kind: 'create';
       readonly name: string;
       readonly clientId: string;
-      readonly jwks?: { readonly keys: readonly Readonly<Record<string, unknown>>[] };
+      readonly jwks?: {
+        readonly keys: readonly Readonly<Record<string, unknown>>[];
+      };
       readonly jwksUri?: string;
       readonly grants: readonly GrantArgument[];
     }
@@ -123,7 +129,9 @@ export type ServiceAccountsCommand =
 export type ReadTextFile = (path: string) => string;
 
 /** The flags each command takes; `grant` may repeat. */
-const FLAGS: Readonly<Record<ServiceAccountsCommand['kind'], readonly string[]>> = {
+const FLAGS: Readonly<
+  Record<ServiceAccountsCommand['kind'], readonly string[]>
+> = {
   create: ['name', 'client-id', 'jwks', 'jwks-uri', 'grant'],
   disable: ['name'],
   enable: ['name'],
@@ -131,13 +139,21 @@ const FLAGS: Readonly<Record<ServiceAccountsCommand['kind'], readonly string[]>>
 };
 
 /** Parse `--flag value` and `--flag=value` pairs, `grant` repeatable, every other flag once. */
-function flagsOf(argv: readonly string[], allowed: readonly string[]): Map<string, string[]> {
+function flagsOf(
+  argv: readonly string[],
+  allowed: readonly string[]
+): Map<string, string[]> {
   const values = new Map<string, string[]>();
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
-    const name = allowed.find((flag) => arg === `--${flag}` || arg.startsWith(`--${flag}=`));
-    if (name === undefined) throw new ServiceAccountsUsageError(`Unknown argument: ${arg}`);
-    const value = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : argv[++i];
+    const name = allowed.find(
+      (flag) => arg === `--${flag}` || arg.startsWith(`--${flag}=`)
+    );
+    if (name === undefined)
+      throw new ServiceAccountsUsageError(`Unknown argument: ${arg}`);
+    const value = arg.includes('=')
+      ? arg.slice(arg.indexOf('=') + 1)
+      : argv[++i];
     if (value === undefined || value === '' || value.startsWith('--')) {
       throw new ServiceAccountsUsageError(`--${name} needs a value`);
     }
@@ -185,7 +201,12 @@ export function parseServiceAccountsArguments(
   readTextFile: ReadTextFile
 ): ServiceAccountsCommand | 'help' {
   const [command, ...rest] = argv;
-  if (command === undefined || command === '--help' || command === '-h' || command === 'help') {
+  if (
+    command === undefined ||
+    command === '--help' ||
+    command === '-h' ||
+    command === 'help'
+  ) {
     return 'help';
   }
   if (!Object.hasOwn(FLAGS, command)) {
@@ -196,11 +217,13 @@ export function parseServiceAccountsArguments(
   const one = (flag: string) => flags.get(flag)?.[0];
   if (kind === 'list') return { kind };
   const name = one('name');
-  if (name === undefined) throw new ServiceAccountsUsageError('--name is required');
+  if (name === undefined)
+    throw new ServiceAccountsUsageError('--name is required');
   if (kind !== 'create') return { kind, name };
 
   const clientId = one('client-id');
-  if (clientId === undefined) throw new ServiceAccountsUsageError('--client-id is required');
+  if (clientId === undefined)
+    throw new ServiceAccountsUsageError('--client-id is required');
   const jwksFile = one('jwks');
   const jwksUri = one('jwks-uri');
   if ((jwksFile === undefined) === (jwksUri === undefined)) {
@@ -220,7 +243,9 @@ export function parseServiceAccountsArguments(
     }
     const keys = (parsed as { keys?: unknown } | null)?.keys;
     if (!Array.isArray(keys)) {
-      throw new ServiceAccountsUsageError(`--jwks ${jwksFile}: write a JWK Set, {"keys": [...]}`);
+      throw new ServiceAccountsUsageError(
+        `--jwks ${jwksFile}: write a JWK Set, {"keys": [...]}`
+      );
     }
     jwks = { keys: keys as Record<string, unknown>[] };
   }
@@ -260,7 +285,8 @@ async function grantTarget(
 ): Promise<string | null> {
   if (grant.realm === null) return null;
   const realm = await fastify.repositories.realms.findByName(grant.realm, tx);
-  if (realm === undefined) throw new Refusal(`--grant ${grant.role}@${grant.realm}: no such realm`);
+  if (realm === undefined)
+    throw new Refusal(`--grant ${grant.role}@${grant.realm}: no such realm`);
   return realm.id;
 }
 
@@ -341,7 +367,9 @@ async function create(
       `user ${account.userId}, client "${account.client.clientId}" (private_key_jwt, client_credentials, DPoP-bound).`
   );
   for (const grant of grants) {
-    deps.out(`  grant ${grant.role} on ${grant.targetRealmId ?? 'every realm'}`);
+    deps.out(
+      `  grant ${grant.role} on ${grant.targetRealmId ?? 'every realm'}`
+    );
     if (grant.role === UNATTENDED_ROLE) {
       deps.out(
         "    it deletes that realm's accounts with no approval, unless the realm makes a second admin mandatory for users.delete."
@@ -349,7 +377,9 @@ async function create(
     }
   }
   if (grants.length === 0) {
-    deps.out('  no admin grant: it gets no admin token until one is granted to its user id.');
+    deps.out(
+      '  no admin grant: it gets no admin token until one is granted to its user id.'
+    );
   }
   return 0;
 }
@@ -366,12 +396,24 @@ async function setEnabled(
     const account =
       operator === undefined
         ? undefined
-        : await repositories.serviceAccounts.findByName(operator.id, command.name, tx);
+        : await repositories.serviceAccounts.findByName(
+            operator.id,
+            command.name,
+            tx
+          );
     if (operator === undefined || account === undefined) {
-      throw new Refusal(`The operator realm holds no service account "${command.name}"`);
+      throw new Refusal(
+        `The operator realm holds no service account "${command.name}"`
+      );
     }
     // The admin API's serviceAccounts.disable and .enable switch alike (#1320).
-    const { change } = await switchServiceAccount(repositories, operator.id, account, enabled, tx);
+    const { change } = await switchServiceAccount(
+      repositories,
+      operator.id,
+      account,
+      enabled,
+      tx
+    );
     // Disabling or enabling a service account changes who administers
     // (ADR-019 Decision 7): the operator realm's chain records each run, a
     // run that changed nothing included, with who ran the command.
@@ -393,7 +435,9 @@ async function setEnabled(
     return { name: account.name, changed: change !== null };
   });
   if (!changed) {
-    deps.out(`The service account "${name}" is already ${command.kind}d; nothing changed.`);
+    deps.out(
+      `The service account "${name}" is already ${command.kind}d; nothing changed.`
+    );
     return 0;
   }
   deps.out(
@@ -408,8 +452,11 @@ async function list(deps: ServiceAccountsDependencies): Promise<number> {
   const { repositories } = deps.fastify;
   const operator = await repositories.realms.findOperator();
   const accounts =
-    operator === undefined ? [] : await repositories.serviceAccounts.list(operator.id);
-  if (accounts.length === 0) deps.out('The operator realm holds no service account.');
+    operator === undefined
+      ? []
+      : await repositories.serviceAccounts.list(operator.id);
+  if (accounts.length === 0)
+    deps.out('The operator realm holds no service account.');
   for (const account of accounts) {
     deps.out(
       `${account.name}\t${account.enabled ? 'enabled' : 'disabled'}\tuser ${account.userId}`

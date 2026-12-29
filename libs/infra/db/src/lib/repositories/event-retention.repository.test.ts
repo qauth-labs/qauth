@@ -19,13 +19,24 @@ function createRecordingDb(): { db: Database; queries: string[] } {
   const client = {
     query: (config: { text?: string } | string) => {
       queries.push(typeof config === 'string' ? config : (config.text ?? ''));
-      return Promise.resolve({ rows: [], rowCount: 0, fields: [], command: '', oid: 0 });
+      return Promise.resolve({
+        rows: [],
+        rowCount: 0,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
-  return { db: drizzle(client as unknown as Pool) as unknown as Database, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as Database,
+    queries,
+  };
 }
 
-function request(overrides: Partial<EventRetentionBatchRequest> = {}): EventRetentionBatchRequest {
+function request(
+  overrides: Partial<EventRetentionBatchRequest> = {}
+): EventRetentionBatchRequest {
   return {
     realmId: REALM,
     category: 'user',
@@ -65,9 +76,9 @@ describe('createEventRetentionRepository — refused requests', () => {
 
   it('offeredThrough refuses a realm id that is not a UUID without querying', async () => {
     const { db, queries } = createRecordingDb();
-    await expect(createEventRetentionRepository(db).offeredThrough('master')).rejects.toThrow(
-      TypeError
-    );
+    await expect(
+      createEventRetentionRepository(db).offeredThrough('master')
+    ).rejects.toThrow(TypeError);
     expect(queries).toEqual([]);
   });
 

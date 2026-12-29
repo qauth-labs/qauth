@@ -1,5 +1,13 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
-import { Button, Card, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import {
+  Button,
+  Card,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -21,8 +29,16 @@ import {
   useGrantTarget,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
-import { type AdminRow, type AdminsView, loadAdmins } from '../../server/administration';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
+import {
+  type AdminRow,
+  type AdminsView,
+  loadAdmins,
+} from '../../server/administration';
 import type { ConsoleView } from '../../server/console-data';
 import { useConsoleView } from '../_signed-in';
 
@@ -47,7 +63,11 @@ export const Route = createFileRoute('/_signed-in/admins')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.admins.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.admins.title')) },
+      ],
+    };
   },
   component: AdminsPage,
 });
@@ -67,7 +87,10 @@ function AdminsPage() {
         {data.kind === 'shown' ? (
           <AdminsScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.admins.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.admins.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -129,13 +152,17 @@ function AdminsScreen({
   /** The row of an account the admin API answered, as the list shows it. */
   const rowOf = (account: AdminSchemas.AdminAccount): AdminRow => ({
     ...account,
-    approvesNow: account.approvesFrom !== null && Date.parse(account.approvesFrom) <= Date.now(),
+    approvesNow:
+      account.approvesFrom !== null &&
+      Date.parse(account.approvesFrom) <= Date.now(),
   });
 
   const reviewAdd = (choice: GrantChoice) => {
     const expires = Number(minutes);
     const expiresInMinutes =
-      Number.isInteger(expires) && expires >= 1 && expires <= MAX_ENROLMENT_MINUTES
+      Number.isInteger(expires) &&
+      expires >= 1 &&
+      expires <= MAX_ENROLMENT_MINUTES
         ? expires
         : DEFAULT_ENROLMENT_MINUTES;
     const body = { ...grantRequestOf(choice, realmId), expiresInMinutes };
@@ -168,7 +195,9 @@ function AdminsScreen({
             path: 'enrolment',
             label: t('admin.admins.field.enrolment'),
             before: null,
-            after: t('admin.admins.enrolment-minutes', { minutes: expiresInMinutes }),
+            after: t('admin.admins.enrolment-minutes', {
+              minutes: expiresInMinutes,
+            }),
             direction: 'neutral',
           },
         ]
@@ -211,7 +240,9 @@ function AdminsScreen({
       ),
       apply: (result) => {
         const updated = rowOf(result.data as AdminSchemas.AdminAccount);
-        setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)));
+        setRows((current) =>
+          current.map((row) => (row.id === updated.id ? updated : row))
+        );
         return { kind: 'granted' };
       },
     });
@@ -252,7 +283,10 @@ function AdminsScreen({
             ? current.filter((row) => row.id !== account.id)
             : current.map((row) => (row.id === account.id ? left : row))
         );
-        return { kind: 'removed', account: remaining.length === 0 ? left : null };
+        return {
+          kind: 'removed',
+          account: remaining.length === 0 ? left : null,
+        };
       },
     });
   };
@@ -263,7 +297,10 @@ function AdminsScreen({
       heading: t('admin.admins.delete.review'),
       change: describedChange(
         'admins.delete',
-        { path: { realmId, accountId: account.id }, headers: { 'if-match': '*' } },
+        {
+          path: { realmId, accountId: account.id },
+          headers: { 'if-match': '*' },
+        },
         data.security,
         [
           {
@@ -286,7 +323,9 @@ function AdminsScreen({
           outcome={outcome}
           onForget={() =>
             setOutcome((current) =>
-              current?.kind === 'added' ? { ...current, enrolment: null } : current
+              current?.kind === 'added'
+                ? { ...current, enrolment: null }
+                : current
             )
           }
           onDelete={reviewDelete}
@@ -341,7 +380,9 @@ function AdminsScreen({
           <Heading level={2} id="admins-grant-heading">
             {t('admin.admins.grant.heading')}
           </Heading>
-          <Text>{t('admin.admins.grant.body', { accountId: editing.account.id })}</Text>
+          <Text>
+            {t('admin.admins.grant.body', { accountId: editing.account.id })}
+          </Text>
           <GrantFields
             view={view}
             customRoles={data.customRoles}
@@ -384,7 +425,13 @@ function AdminsOutcome({
   const { t } = useTranslator();
   switch (outcome.kind) {
     case 'added':
-      return <AddedAdmin admin={outcome.admin} enrolment={outcome.enrolment} onForget={onForget} />;
+      return (
+        <AddedAdmin
+          admin={outcome.admin}
+          enrolment={outcome.enrolment}
+          onForget={onForget}
+        />
+      );
     case 'granted':
       return <ChangeOutcome>{t('admin.admins.granted')}</ChangeOutcome>;
     case 'removed':
@@ -394,7 +441,11 @@ function AdminsOutcome({
             <p>{t('admin.admins.removed')}</p>
             {outcome.account === null ? null : (
               <>
-                <p>{t('admin.admins.removed-last', { accountId: outcome.account.id })}</p>
+                <p>
+                  {t('admin.admins.removed-last', {
+                    accountId: outcome.account.id,
+                  })}
+                </p>
                 <div>
                   <Button
                     type="button"
@@ -429,7 +480,10 @@ function AdminList({
   readonly busy: boolean;
   readonly nextCursor: string | null;
   readonly onGrant: (account: AdminRow) => void;
-  readonly onRemove: (account: AdminRow, grant: AdminSchemas.AdminGrant) => void;
+  readonly onRemove: (
+    account: AdminRow,
+    grant: AdminSchemas.AdminGrant
+  ) => void;
   readonly grantText: (grant: AdminSchemas.AdminGrant) => string;
 }) {
   const { t } = useTranslator();
@@ -440,7 +494,9 @@ function AdminList({
     nextCursor === null
       ? null
       : `/admins?${new URLSearchParams({
-          ...(view.selected.id === view.realm.id ? {} : { realm: view.selected.id }),
+          ...(view.selected.id === view.realm.id
+            ? {}
+            : { realm: view.selected.id }),
           cursor: nextCursor,
         }).toString()}`;
   return (
@@ -454,8 +510,14 @@ function AdminList({
           return (
             <li key={row.id}>
               <Card className="flex flex-col gap-3 p-4" data-admin={row.id}>
-                <Heading level={3} id={headingId} className="font-mono text-base break-all">
-                  {row.id === view.subject ? `${row.id} ${t('admin.admins.you')}` : row.id}
+                <Heading
+                  level={3}
+                  id={headingId}
+                  className="font-mono text-base break-all"
+                >
+                  {row.id === view.subject
+                    ? `${row.id} ${t('admin.admins.you')}`
+                    : row.id}
                 </Heading>
                 <KeyValueList
                   aria-labelledby={headingId}
@@ -471,7 +533,9 @@ function AdminList({
                     {
                       key: 'credentials',
                       label: t('admin.admins.credentials'),
-                      value: t('admin.admins.credentials.count', { count: row.credentials.length }),
+                      value: t('admin.admins.credentials.count', {
+                        count: row.credentials.length,
+                      }),
                     },
                     {
                       key: 'approves',
@@ -479,14 +543,20 @@ function AdminList({
                       value: (
                         <span
                           data-approves={
-                            row.approvesFrom === null ? 'never' : row.approvesNow ? 'now' : 'later'
+                            row.approvesFrom === null
+                              ? 'never'
+                              : row.approvesNow
+                                ? 'now'
+                                : 'later'
                           }
                         >
                           {row.approvesFrom === null
                             ? t('admin.admins.approves.never')
                             : row.approvesNow
                               ? t('admin.admins.approves.now')
-                              : t('admin.admins.approves.from', { time: time(row.approvesFrom) })}
+                              : t('admin.admins.approves.from', {
+                                  time: time(row.approvesFrom),
+                                })}
                         </span>
                       ),
                     },
@@ -502,10 +572,15 @@ function AdminList({
                   ]}
                 />
                 <div className="flex flex-col gap-2">
-                  <Text className="font-semibold">{t('admin.admins.roles')}</Text>
+                  <Text className="font-semibold">
+                    {t('admin.admins.roles')}
+                  </Text>
                   <ul className="flex flex-col gap-2">
                     {row.grants.map((grant) => (
-                      <li key={grant.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <li
+                        key={grant.id}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                      >
                         <Text as="span">{grantText(grant)}</Text>
                         <Button
                           type="button"
@@ -530,7 +605,9 @@ function AdminList({
                     variant="outline"
                     size="sm"
                     disabled={busy}
-                    aria-label={t('admin.admins.grant.label', { accountId: row.id })}
+                    aria-label={t('admin.admins.grant.label', {
+                      accountId: row.id,
+                    })}
                     onClick={() => onGrant(row)}
                   >
                     {t('admin.admins.grant.open')}

@@ -41,7 +41,11 @@ import type { ImportIdentityProvider } from './identity-providers-section';
  */
 
 /** What an import's change does to its item. */
-export const IMPORT_CHANGE_OPS = Object.freeze(['create', 'update', 'delete'] as const);
+export const IMPORT_CHANGE_OPS = Object.freeze([
+  'create',
+  'update',
+  'delete',
+] as const);
 
 export type ImportChangeOp = (typeof IMPORT_CHANGE_OPS)[number];
 
@@ -128,10 +132,12 @@ export interface ImportState {
  * A reference token of a JSON Pointer (RFC 6901 §3): `~` written `~0` and `/`
  * written `~1`.
  */
-const pointerToken = (value: string): string => value.replaceAll('~', '~0').replaceAll('/', '~1');
+const pointerToken = (value: string): string =>
+  value.replaceAll('~', '~0').replaceAll('/', '~1');
 
 /** A reference token of a JSON Pointer as the value it names (RFC 6901 §4). */
-const pointerValue = (token: string): string => token.replaceAll('~1', '/').replaceAll('~0', '~');
+const pointerValue = (token: string): string =>
+  token.replaceAll('~1', '/').replaceAll('~0', '~');
 
 /**
  * A promotion path (#555): a JSON Pointer (RFC 6901) into a realm file, in
@@ -276,7 +282,9 @@ export interface ImportSectionDefinition {
    * the import would change, as a promotion withholds it, in the section's
    * order. Empty when the file leaves the section out or none differs.
    */
-  readonly environmentBound: (context: ImportSectionContext) => readonly EnvironmentBoundPath[];
+  readonly environmentBound: (
+    context: ImportSectionContext
+  ) => readonly EnvironmentBoundPath[];
   /**
    * Its value of the file with every path of `withheld` that is the
    * section's left as the realm holds it: the realm's value in the file's
@@ -284,7 +292,10 @@ export interface ImportSectionDefinition {
    * kept. A withheld path is unchanged, never deleted, whether or not the
    * import prunes. Called only when the file holds the section.
    */
-  readonly withhold: (context: ImportSectionContext, withheld: ReadonlySet<string>) => unknown;
+  readonly withhold: (
+    context: ImportSectionContext,
+    withheld: ReadonlySet<string>
+  ) => unknown;
 }
 
 /** A section of the import plan. */
@@ -296,7 +307,9 @@ export type ImportSection = Readonly<ImportSectionDefinition>;
  * @throws {Error} when the realm file's format has no section of that name,
  *   or matches it by another natural key
  */
-export function defineSection(definition: ImportSectionDefinition): ImportSection {
+export function defineSection(
+  definition: ImportSectionDefinition
+): ImportSection {
   const format = realmFileSection(definition.name);
   if (format === undefined) {
     throw new Error(`${definition.name} is not a section of the realm file`);

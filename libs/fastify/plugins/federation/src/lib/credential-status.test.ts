@@ -57,10 +57,15 @@ const ALLOWLIST = ['https://status.issuer.example/lists'];
 describe('credentialStatusProvisioningOf (#297)', () => {
   it('reports each half independently', () => {
     expect(
-      credentialStatusProvisioningOf({ trustAnchorPems: [ANCHOR_PEM], uriAllowlist: ALLOWLIST })
+      credentialStatusProvisioningOf({
+        trustAnchorPems: [ANCHOR_PEM],
+        uriAllowlist: ALLOWLIST,
+      })
     ).toEqual({ trustAnchors: true, uriAllowlist: true });
 
-    expect(credentialStatusProvisioningOf({ trustAnchorPems: [], uriAllowlist: [] })).toEqual({
+    expect(
+      credentialStatusProvisioningOf({ trustAnchorPems: [], uriAllowlist: [] })
+    ).toEqual({
       trustAnchors: false,
       uriAllowlist: false,
     });
@@ -71,7 +76,10 @@ describe('credentialStatusProvisioningOf (#297)', () => {
     // it, and reading it as "the operator configured an allowlist" would make
     // the boot gate pass for a deployment that can fetch nothing.
     expect(
-      credentialStatusProvisioningOf({ trustAnchorPems: ['   '], uriAllowlist: ['', '\t'] })
+      credentialStatusProvisioningOf({
+        trustAnchorPems: ['   '],
+        uriAllowlist: ['', '\t'],
+      })
     ).toEqual({ trustAnchors: false, uriAllowlist: false });
   });
 });
@@ -81,7 +89,10 @@ describe('assertCredentialStatusConfigUsable — half-configured is a BOOT failu
     // The shipped `oid4vp-1.0-base` posture: no status checking, nothing
     // fetched, and `assurance.statusChecked` reports `'not-required'`.
     expect(() =>
-      assertCredentialStatusConfigUsable({ trustAnchorPems: [], uriAllowlist: [] })
+      assertCredentialStatusConfigUsable({
+        trustAnchorPems: [],
+        uriAllowlist: [],
+      })
     ).not.toThrow();
   });
 
@@ -96,14 +107,20 @@ describe('assertCredentialStatusConfigUsable — half-configured is a BOOT failu
 
   it('REFUSES anchors with no URI allowlist, naming the variable that is missing', () => {
     expect(() =>
-      assertCredentialStatusConfigUsable({ trustAnchorPems: [ANCHOR_PEM], uriAllowlist: [] })
+      assertCredentialStatusConfigUsable({
+        trustAnchorPems: [ANCHOR_PEM],
+        uriAllowlist: [],
+      })
     ).toThrow(/OID4VP_STATUS_LIST_URI_ALLOWLIST is not/);
   });
 
   it('REFUSES a URI allowlist with no anchors, naming the variables that are missing', () => {
     const error = (() => {
       try {
-        assertCredentialStatusConfigUsable({ trustAnchorPems: [], uriAllowlist: ALLOWLIST });
+        assertCredentialStatusConfigUsable({
+          trustAnchorPems: [],
+          uriAllowlist: ALLOWLIST,
+        });
       } catch (caught) {
         return caught as Error;
       }
@@ -123,7 +140,9 @@ describe('assertCredentialStatusConfigUsable — half-configured is a BOOT failu
     // not apply — and it surfaces as "every presentation is rejected".
     expect(() =>
       assertCredentialStatusConfigUsable({
-        trustAnchorPems: ['-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----'],
+        trustAnchorPems: [
+          '-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----',
+        ],
         uriAllowlist: ALLOWLIST,
       })
     ).toThrow(/not a parseable PEM-encoded X.509 certificate/);
@@ -133,7 +152,10 @@ describe('assertCredentialStatusConfigUsable — half-configured is a BOOT failu
     ['a non-HTTPS prefix', 'http://status.issuer.example/lists'],
     ['a loopback host', 'https://localhost/lists'],
     ['an IP literal', 'https://127.0.0.1/lists'],
-    ['userinfo smuggling the trusted host', 'https://status.issuer.example@evil.example/lists'],
+    [
+      'userinfo smuggling the trusted host',
+      'https://status.issuer.example@evil.example/lists',
+    ],
     ['a query string', 'https://status.issuer.example/lists?tenant=1'],
   ])('REFUSES %s in the allowlist', (_label, prefix) => {
     expect(() =>
@@ -168,7 +190,9 @@ describe('assertCredentialStatusConfigUsable — half-configured is a BOOT failu
       assertCredentialStatusConfigUsable({
         trustAnchorPems: [ANCHOR_PEM],
         uriAllowlist: ALLOWLIST,
-        signerDelegations: { 'https://cdn.example/issuer-a': 'https://status.issuer.example' },
+        signerDelegations: {
+          'https://cdn.example/issuer-a': 'https://status.issuer.example',
+        },
       })
     ).not.toThrow();
   });
@@ -178,7 +202,9 @@ describe('assertCredentialStatusConfigUsable — half-configured is a BOOT failu
       assertCredentialStatusConfigUsable({
         trustAnchorPems: [ANCHOR_PEM],
         uriAllowlist: ALLOWLIST,
-        signerDelegations: { 'https://cdn.example/issuer-a': 'status.issuer.example' },
+        signerDelegations: {
+          'https://cdn.example/issuer-a': 'status.issuer.example',
+        },
       })
     ).toThrow(/OID4VP_STATUS_LIST_SIGNERS entry is not usable/);
   });
@@ -190,7 +216,10 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
     // and a profile that mandates status never reaches here because
     // `assertCredentialStatusProvisioned` already refused the boot.
     expect(
-      createConfiguredCredentialStatusChecker({ trustAnchorPems: [], uriAllowlist: [] })
+      createConfiguredCredentialStatusChecker({
+        trustAnchorPems: [],
+        uriAllowlist: [],
+      })
     ).toBeUndefined();
   });
 
@@ -217,7 +246,10 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
 
     await expect(
       checker?.assertCredentialNotRevoked({
-        status_list: { idx: 0, uri: 'https://169.254.169.254.nip.example/latest/meta-data/' },
+        status_list: {
+          idx: 0,
+          uri: 'https://169.254.169.254.nip.example/latest/meta-data/',
+        },
       })
     ).rejects.toThrow(/Verifiable Presentation rejected/);
 
@@ -240,7 +272,9 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
       onAudit: (event) => audit.push(event),
     });
 
-    await checker?.assertCredentialNotRevoked(undefined, { statusRequired: false });
+    await checker?.assertCredentialNotRevoked(undefined, {
+      statusRequired: false,
+    });
 
     expect(audit).toEqual([expect.objectContaining({ decision: 'accepted' })]);
   });
@@ -253,7 +287,10 @@ describe('createConfiguredCredentialStatusChecker (#297, #378)', () => {
 
     for (const statusRequired of [true, false]) {
       await expect(
-        checker?.assertCredentialNotRevoked({ some_other_mechanism: {} }, { statusRequired })
+        checker?.assertCredentialNotRevoked(
+          { some_other_mechanism: {} },
+          { statusRequired }
+        )
       ).rejects.toThrow(/Verifiable Presentation rejected/);
     }
   });
@@ -270,21 +307,30 @@ describe('the config seam and the profile gate compose (#297, #378)', () => {
     expect(() =>
       assertCredentialStatusProvisioned(
         haip,
-        credentialStatusProvisioningOf({ trustAnchorPems: [], uriAllowlist: [] })
+        credentialStatusProvisioningOf({
+          trustAnchorPems: [],
+          uriAllowlist: [],
+        })
       )
     ).toThrow(/requires credential revocation checking/);
 
     expect(() =>
       assertCredentialStatusProvisioned(
         haip,
-        credentialStatusProvisioningOf({ trustAnchorPems: [ANCHOR_PEM], uriAllowlist: [] })
+        credentialStatusProvisioningOf({
+          trustAnchorPems: [ANCHOR_PEM],
+          uriAllowlist: [],
+        })
       )
     ).toThrow(/OID4VP_STATUS_LIST_URI_ALLOWLIST/);
 
     expect(() =>
       assertCredentialStatusProvisioned(
         haip,
-        credentialStatusProvisioningOf({ trustAnchorPems: [ANCHOR_PEM], uriAllowlist: ALLOWLIST })
+        credentialStatusProvisioningOf({
+          trustAnchorPems: [ANCHOR_PEM],
+          uriAllowlist: ALLOWLIST,
+        })
       )
     ).not.toThrow();
   });
@@ -296,7 +342,10 @@ describe('the config seam and the profile gate compose (#297, #378)', () => {
     expect(() =>
       assertCredentialStatusProvisioned(
         VERIFIER_PROFILES['oid4vp-1.0-base'],
-        credentialStatusProvisioningOf({ trustAnchorPems: [], uriAllowlist: [] })
+        credentialStatusProvisioningOf({
+          trustAnchorPems: [],
+          uriAllowlist: [],
+        })
       )
     ).not.toThrow();
   });

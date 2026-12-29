@@ -35,7 +35,10 @@ const newId = () => {
 };
 
 /** A record with `sid`, and `accessToken` to tell records apart. */
-function record(sid: string | undefined, accessToken = 'access-token-1'): SessionRecord {
+function record(
+  sid: string | undefined,
+  accessToken = 'access-token-1'
+): SessionRecord {
   const now = Math.floor(Date.now() / 1000);
   return {
     format: SESSION_RECORD_FORMAT,
@@ -60,7 +63,8 @@ function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`session store contract: ${message}`);
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 const sorted = (ids: readonly string[]) => [...ids].sort();
 
@@ -69,7 +73,10 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
     name: 'has nothing under an id it was never given',
     async run({ makeStore }) {
       const store = await makeStore();
-      assert((await store.get(newId())) === undefined, 'get of an unknown id returned a record');
+      assert(
+        (await store.get(newId())) === undefined,
+        'get of an unknown id returned a record'
+      );
     },
   },
   {
@@ -79,7 +86,10 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       const id = newId();
       const kept = record('sid-a');
       await store.set(id, kept, 60);
-      assert(same(await store.get(id), kept), 'get did not return the record set');
+      assert(
+        same(await store.get(id), kept),
+        'get did not return the record set'
+      );
     },
   },
   {
@@ -89,7 +99,10 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       const id = newId();
       await store.set(id, record('sid-a', 'first'), 60);
       await store.set(id, record('sid-a', 'second'), 60);
-      assert((await store.get(id))?.tokens.accessToken === 'second', 'the second set was lost');
+      assert(
+        (await store.get(id))?.tokens.accessToken === 'second',
+        'the second set was lost'
+      );
     },
   },
   {
@@ -101,11 +114,23 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
         (await store.replace(id, record('sid-a'), 60)) === false,
         'replace wrote a new record'
       );
-      assert((await store.get(id)) === undefined, 'replace left a record behind');
+      assert(
+        (await store.get(id)) === undefined,
+        'replace left a record behind'
+      );
       await store.set(id, record('sid-a', 'first'), 60);
-      assert((await store.replace(id, record('sid-a', 'second'), 60)) === true, 'replace refused');
-      assert((await store.get(id))?.tokens.accessToken === 'second', 'replace did not write');
-      assert(sorted(await store.findBySid('sid-a')).includes(id), 'replace dropped the sid index');
+      assert(
+        (await store.replace(id, record('sid-a', 'second'), 60)) === true,
+        'replace refused'
+      );
+      assert(
+        (await store.get(id))?.tokens.accessToken === 'second',
+        'replace did not write'
+      );
+      assert(
+        sorted(await store.findBySid('sid-a')).includes(id),
+        'replace dropped the sid index'
+      );
     },
   },
   {
@@ -116,7 +141,10 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       await store.set(id, record('sid-a'), 60);
       await store.delete(id);
       assert((await store.get(id)) === undefined, 'the record survived delete');
-      assert(!(await store.findBySid('sid-a')).includes(id), 'the sid index kept a deleted id');
+      assert(
+        !(await store.findBySid('sid-a')).includes(id),
+        'the sid index kept a deleted id'
+      );
       await store.delete(id);
       await store.delete(newId());
     },
@@ -128,9 +156,18 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       const id = newId();
       await store.set(id, record('sid-a'), 60);
       await store.delete(id);
-      assert((await store.replace(id, record('sid-a'), 60)) === false, 'replace wrote');
-      assert((await store.get(id)) === undefined, 'the deleted session came back');
-      assert(!(await store.findBySid('sid-a')).includes(id), 'the deleted session is indexed');
+      assert(
+        (await store.replace(id, record('sid-a'), 60)) === false,
+        'replace wrote'
+      );
+      assert(
+        (await store.get(id)) === undefined,
+        'the deleted session came back'
+      );
+      assert(
+        !(await store.findBySid('sid-a')).includes(id),
+        'the deleted session is indexed'
+      );
     },
   },
   {
@@ -142,9 +179,15 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       await store.set(b, record('sid-a'), 60);
       await store.set(c, record('sid-c'), 60);
       await store.set(d, record(undefined), 60);
-      assert(same(sorted(await store.findBySid('sid-a')), sorted([a, b])), 'findBySid sid-a');
+      assert(
+        same(sorted(await store.findBySid('sid-a')), sorted([a, b])),
+        'findBySid sid-a'
+      );
       assert(same(await store.findBySid('sid-c'), [c]), 'findBySid sid-c');
-      assert(same(await store.findBySid('sid-none'), []), 'findBySid of an unknown sid');
+      assert(
+        same(await store.findBySid('sid-none'), []),
+        'findBySid of an unknown sid'
+      );
     },
   },
   {
@@ -154,8 +197,14 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       const id = newId();
       await store.set(id, record('sid-old'), 60);
       await store.set(id, record('sid-new'), 60);
-      assert(same(await store.findBySid('sid-old'), []), 'the old sid still lists the session');
-      assert(same(await store.findBySid('sid-new'), [id]), 'the new sid does not list it');
+      assert(
+        same(await store.findBySid('sid-old'), []),
+        'the old sid still lists the session'
+      );
+      assert(
+        same(await store.findBySid('sid-new'), [id]),
+        'the new sid does not list it'
+      );
     },
   },
   {
@@ -167,13 +216,22 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       await store.set(short, record('sid-a'), 1);
       await store.set(long, record('sid-a'), 60);
       await elapse(1_500);
-      assert((await store.get(short)) === undefined, 'an expired record was returned');
-      assert(same(await store.findBySid('sid-a'), [long]), 'findBySid listed an expired session');
+      assert(
+        (await store.get(short)) === undefined,
+        'an expired record was returned'
+      );
+      assert(
+        same(await store.findBySid('sid-a'), [long]),
+        'findBySid listed an expired session'
+      );
       assert(
         (await store.replace(short, record('sid-a'), 60)) === false,
         'replace wrote an expired record'
       );
-      assert((await store.get(long)) !== undefined, 'a live record expired too soon');
+      assert(
+        (await store.get(long)) !== undefined,
+        'a live record expired too soon'
+      );
     },
   },
   {
@@ -203,7 +261,10 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
         },
       };
       await store.set(id, bound, 60);
-      assert(same(await store.get(id), bound), 'the DPoP key did not come back whole');
+      assert(
+        same(await store.get(id), bound),
+        'the DPoP key did not come back whole'
+      );
     },
   },
   {
@@ -212,12 +273,21 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       const store = await makeStore();
       if (store.markEnded === undefined || store.endedAt === undefined) return;
       const key = newId();
-      assert((await store.endedAt(key)) === undefined, 'a sid that never ended has a mark');
+      assert(
+        (await store.endedAt(key)) === undefined,
+        'a sid that never ended has a mark'
+      );
       await store.markEnded(key, 1_800_000_000, 1);
       assert((await store.endedAt(key)) === 1_800_000_000, 'the mark was lost');
-      assert((await store.endedAt(newId())) === undefined, 'marks are not per key');
+      assert(
+        (await store.endedAt(newId())) === undefined,
+        'marks are not per key'
+      );
       await elapse(1_500);
-      assert((await store.endedAt(key)) === undefined, 'the mark outlived its time');
+      assert(
+        (await store.endedAt(key)) === undefined,
+        'the mark outlived its time'
+      );
     },
   },
   {
@@ -226,14 +296,29 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
       const store = await makeStore();
       const id = newId();
       const first = await store.lock(id, 10_000);
-      assert(typeof first === 'string' && first !== '', 'the free lock was refused');
-      assert((await store.lock(id, 10_000)) === undefined, 'a held lock was taken again');
-      assert(typeof (await store.lock(newId(), 10_000)) === 'string', 'locks are not per session');
+      assert(
+        typeof first === 'string' && first !== '',
+        'the free lock was refused'
+      );
+      assert(
+        (await store.lock(id, 10_000)) === undefined,
+        'a held lock was taken again'
+      );
+      assert(
+        typeof (await store.lock(newId(), 10_000)) === 'string',
+        'locks are not per session'
+      );
       await store.unlock(id, 'not-the-holder');
-      assert((await store.lock(id, 10_000)) === undefined, 'a stranger released the lock');
+      assert(
+        (await store.lock(id, 10_000)) === undefined,
+        'a stranger released the lock'
+      );
       await store.unlock(id, first);
       const second = await store.lock(id, 10_000);
-      assert(typeof second === 'string' && second !== first, 'the released lock was refused');
+      assert(
+        typeof second === 'string' && second !== first,
+        'the released lock was refused'
+      );
     },
   },
   {
@@ -241,9 +326,15 @@ export const sessionStoreContract: readonly SessionStoreContractCase[] = [
     async run({ makeStore, elapse }) {
       const store = await makeStore();
       const id = newId();
-      assert(typeof (await store.lock(id, 300)) === 'string', 'the free lock was refused');
+      assert(
+        typeof (await store.lock(id, 300)) === 'string',
+        'the free lock was refused'
+      );
       await elapse(600);
-      assert(typeof (await store.lock(id, 300)) === 'string', 'an expired lock was still held');
+      assert(
+        typeof (await store.lock(id, 300)) === 'string',
+        'an expired lock was still held'
+      );
     },
   },
 ];

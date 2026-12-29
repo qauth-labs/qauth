@@ -3,7 +3,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 
 import type { ValidatedCredential } from '../oid4vp/validated-credential';
-import { canonicalizeIssuerIdentifier, ValidatedIssuer } from '../trust/issuer-identity';
+import {
+  canonicalizeIssuerIdentifier,
+  ValidatedIssuer,
+} from '../trust/issuer-identity';
 
 /**
  * Deriving the values subject resolution compares (issue #300, ADR-009).
@@ -90,7 +93,10 @@ export const ISSUER_SCOPED_SUBJECT_PREFIX = 'isc1:';
  * would otherwise enrol an account under someone else's future issuer-scoped
  * subject, and that person's first wallet login would land in it.
  */
-const RESERVED_DERIVED_VALUE_PREFIXES = [ISSUER_SCOPED_SUBJECT_PREFIX, WALLET_BINDING_PREFIX];
+const RESERVED_DERIVED_VALUE_PREFIXES = [
+  ISSUER_SCOPED_SUBJECT_PREFIX,
+  WALLET_BINDING_PREFIX,
+];
 
 /**
  * Longest asserted identifier accepted.
@@ -205,7 +211,11 @@ export function normalizeAssertedIdentifier(raw: unknown): string | undefined {
   if (normalized.length === 0) return undefined;
   // Checked AFTER normalization, so `  ISC1:…` cannot slip past as a
   // different string that normalizes into the reserved form.
-  if (RESERVED_DERIVED_VALUE_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+  if (
+    RESERVED_DERIVED_VALUE_PREFIXES.some((prefix) =>
+      normalized.startsWith(prefix)
+    )
+  ) {
     return undefined;
   }
   return normalized;
@@ -236,7 +246,8 @@ export function readBindingClaim(
   const value = claims[name];
 
   if (typeof value === 'string') {
-    if (value.length === 0 || value.length > MAX_BINDING_CLAIM_VALUE_LENGTH) return undefined;
+    if (value.length === 0 || value.length > MAX_BINDING_CLAIM_VALUE_LENGTH)
+      return undefined;
     return value;
   }
 
@@ -248,7 +259,8 @@ export function readBindingClaim(
   // neither round-trips through JSON as itself (`JSON.stringify(NaN)` is
   // `null`), so a binding derived from one would collide with a binding derived
   // from a null claim.
-  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : undefined;
+  if (typeof value === 'number')
+    return Number.isSafeInteger(value) ? value : undefined;
   if (typeof value === 'boolean') return value;
 
   return undefined;
@@ -256,7 +268,9 @@ export function readBindingClaim(
 
 /** `sha256` over a canonical encoding, hex. */
 function digest(parts: readonly unknown[]): string {
-  return createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify(parts), 'utf8')
+    .digest('hex');
 }
 
 /**
@@ -265,7 +279,9 @@ function digest(parts: readonly unknown[]): string {
  *
  * The run-time half of ADR-009 §2's rule. See the module JSDoc.
  */
-function validatedIssuerIdentifier(credential: ValidatedCredential): string | undefined {
+function validatedIssuerIdentifier(
+  credential: ValidatedCredential
+): string | undefined {
   const issuer: unknown = credential?.issuer;
   if (!ValidatedIssuer.isValidated(issuer)) return undefined;
 
@@ -311,7 +327,8 @@ export function deriveWalletBinding(
   if (issuer === undefined) return undefined;
 
   const credentialType = credential.credentialType;
-  if (typeof credentialType !== 'string' || credentialType.length === 0) return undefined;
+  if (typeof credentialType !== 'string' || credentialType.length === 0)
+    return undefined;
 
   const claims: (readonly [string, BindingClaimValue])[] = [];
   for (const name of claimNames) {

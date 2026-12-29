@@ -1,5 +1,10 @@
 // Configuration key registry exports (ADR-018 §5)
-export { type AliasedEnv, applyKeyAliases, KeyAliasConflictError, type RawEnv } from './aliases';
+export {
+  type AliasedEnv,
+  applyKeyAliases,
+  KeyAliasConflictError,
+  type RawEnv,
+} from './aliases';
 export { type ConfiguredEnv, readConfiguredEnv } from './configured-env';
 export {
   type ConfigurationDigest,
@@ -17,7 +22,11 @@ export {
   DEVELOPER_PORTAL_KEYS,
   SERVER_CONFIG_KEYS,
 } from './keys';
-export { CONFIGURATION_PAGE_PATH, describeDefault, renderConfigurationPage } from './page';
+export {
+  CONFIGURATION_PAGE_PATH,
+  describeDefault,
+  renderConfigurationPage,
+} from './page';
 export {
   refuseRemovedKeys,
   REMOVED_CONFIG_KEYS,

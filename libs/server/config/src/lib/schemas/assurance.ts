@@ -74,7 +74,11 @@ const MAX_REALM_NAME_LENGTH = 255;
  * vanishes. A silently dropped entry is a policy the operator wrote and the
  * server did not apply.
  */
-const PROTOTYPE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const PROTOTYPE_KEYS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /**
  * The levels an operator may configure.
@@ -138,7 +142,10 @@ const issuerAssuranceSchema = z
      */
     credentialTypes: z
       .array(z.string().min(1).max(MAX_CREDENTIAL_TYPE_LENGTH))
-      .min(1, 'credentialTypes must name at least one vct, or be omitted entirely')
+      .min(
+        1,
+        'credentialTypes must name at least one vct, or be omitted entirely'
+      )
       .max(MAX_CREDENTIAL_TYPES)
       .optional(),
     /**
@@ -162,7 +169,8 @@ const issuerAssuranceSchema = z
      * refinement below for why the `'software'` pairing is refused rather than
      * accepted and ignored.
      */
-    requiresKeyStorageAttackPotential: configuredAttackPotentialSchema.optional(),
+    requiresKeyStorageAttackPotential:
+      configuredAttackPotentialSchema.optional(),
   })
   .strict()
   .refine(
@@ -200,14 +208,20 @@ const issuerIdentifierSchema = z
   .max(MAX_ISSUER_LENGTH);
 
 /** The `{ issuer: statement }` body for a single realm. */
-const perIssuerAssuranceSchema = z.record(issuerIdentifierSchema, issuerAssuranceSchema);
+const perIssuerAssuranceSchema = z.record(
+  issuerIdentifierSchema,
+  issuerAssuranceSchema
+);
 
 /** The `{ realmName: { issuer: statement } }` body, once the raw string is JSON-parsed. */
 const perRealmAssuranceSchema = z.record(
   z
     .string()
     .min(1, 'Realm name must not be empty')
-    .max(MAX_REALM_NAME_LENGTH, `Realm name must be at most ${MAX_REALM_NAME_LENGTH} characters`),
+    .max(
+      MAX_REALM_NAME_LENGTH,
+      `Realm name must be at most ${MAX_REALM_NAME_LENGTH} characters`
+    ),
   perIssuerAssuranceSchema
 );
 
@@ -220,11 +234,15 @@ export interface ConfiguredIssuerAssuranceStatement {
   /** Minimum holder key storage demanded; absent demands none (#379). */
   readonly requiresKeyStorage?: 'software' | 'hardware';
   /** The §D.2 floor that requirement is read at; absent means the strict default (#379). */
-  readonly requiresKeyStorageAttackPotential?: z.infer<typeof configuredAttackPotentialSchema>;
+  readonly requiresKeyStorageAttackPotential?: z.infer<
+    typeof configuredAttackPotentialSchema
+  >;
 }
 
 /** Issuer identifier → what credentials from it are worth. */
-export type IssuerAssuranceMap = Readonly<Record<string, ConfiguredIssuerAssuranceStatement>>;
+export type IssuerAssuranceMap = Readonly<
+  Record<string, ConfiguredIssuerAssuranceStatement>
+>;
 
 /**
  * Realm name → the issuers that realm assures.
@@ -233,7 +251,9 @@ export type IssuerAssuranceMap = Readonly<Record<string, ConfiguredIssuerAssuran
  * `PerRealmIssuerAllowlist` is: a lookup by an attacker-influenced realm name
  * must not walk `Object.prototype`.
  */
-export type PerRealmIssuerAssurance = Readonly<Record<string, IssuerAssuranceMap>>;
+export type PerRealmIssuerAssurance = Readonly<
+  Record<string, IssuerAssuranceMap>
+>;
 
 /** No realm assures any issuer — the value of an unset variable. */
 const EMPTY_ASSURANCE: PerRealmIssuerAssurance = Object.freeze(
@@ -246,7 +266,10 @@ function harden(
 ): PerRealmIssuerAssurance {
   const result = Object.create(null) as Record<string, IssuerAssuranceMap>;
   for (const [realmName, issuers] of Object.entries(parsed)) {
-    const perIssuer = Object.create(null) as Record<string, ConfiguredIssuerAssuranceStatement>;
+    const perIssuer = Object.create(null) as Record<
+      string,
+      ConfiguredIssuerAssuranceStatement
+    >;
     for (const [issuer, statement] of Object.entries(issuers)) {
       perIssuer[issuer] = Object.freeze({
         level: statement.level,
@@ -258,7 +281,8 @@ function harden(
           : {}),
         ...(statement.requiresKeyStorageAttackPotential !== undefined
           ? {
-              requiresKeyStorageAttackPotential: statement.requiresKeyStorageAttackPotential,
+              requiresKeyStorageAttackPotential:
+                statement.requiresKeyStorageAttackPotential,
             }
           : {}),
       });
@@ -269,7 +293,10 @@ function harden(
 }
 
 /** Reject prototype-addressing keys anywhere in the two-level map. */
-function assertNoPrototypeKeys(decoded: Record<string, unknown>, ctx: z.RefinementCtx): boolean {
+function assertNoPrototypeKeys(
+  decoded: Record<string, unknown>,
+  ctx: z.RefinementCtx
+): boolean {
   for (const [realmName, issuers] of Object.entries(decoded)) {
     if (PROTOTYPE_KEYS.has(realmName)) {
       ctx.addIssue({
@@ -278,7 +305,12 @@ function assertNoPrototypeKeys(decoded: Record<string, unknown>, ctx: z.Refineme
       });
       return false;
     }
-    if (issuers === null || typeof issuers !== 'object' || Array.isArray(issuers)) continue;
+    if (
+      issuers === null ||
+      typeof issuers !== 'object' ||
+      Array.isArray(issuers)
+    )
+      continue;
     for (const issuer of Object.keys(issuers)) {
       if (PROTOTYPE_KEYS.has(issuer)) {
         ctx.addIssue({
@@ -320,7 +352,11 @@ function parseIssuerAssurance(
     return z.NEVER;
   }
 
-  if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+  if (
+    decoded === null ||
+    typeof decoded !== 'object' ||
+    Array.isArray(decoded)
+  ) {
     ctx.addIssue({
       code: 'custom',
       message:
@@ -329,7 +365,8 @@ function parseIssuerAssurance(
     return z.NEVER;
   }
 
-  if (!assertNoPrototypeKeys(decoded as Record<string, unknown>, ctx)) return z.NEVER;
+  if (!assertNoPrototypeKeys(decoded as Record<string, unknown>, ctx))
+    return z.NEVER;
 
   const result = perRealmAssuranceSchema.safeParse(decoded);
   if (!result.success) {
@@ -415,7 +452,8 @@ export const assuranceEnvSchema = z.object({
    * by `apps/auth-server`'s `src/config/env.test.ts`.
    */
   ACR_VALUE_STYLE: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z.enum(['eidas-uri', 'loa-name']).default('eidas-uri')
   ),
 });

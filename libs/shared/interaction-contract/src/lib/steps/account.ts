@@ -1,4 +1,7 @@
-import { ADMIN_ENROLMENT_PAGE_PATH, ADMIN_ENROLMENT_START_PATH } from '../identifiers';
+import {
+  ADMIN_ENROLMENT_PAGE_PATH,
+  ADMIN_ENROLMENT_START_PATH,
+} from '../identifiers';
 import {
   base64url,
   closedEnum,
@@ -76,7 +79,12 @@ export const emailCode = defineStep({
   errors: ['invalid_credentials', 'code_expired'],
   amr: [],
   example: {
-    params: { purpose: 'verify_account', length: 6, expires_in: 600, resend_after: 60 },
+    params: {
+      purpose: 'verify_account',
+      length: 6,
+      expires_in: 600,
+      resend_after: 60,
+    },
     answer: { otp: '482913' },
     personal: { identifier: 'alice@example.com' },
     next: { redirect: EXAMPLE_REDIRECT },
@@ -99,7 +107,8 @@ export const newPassword = defineStep({
         type: 'integer',
         minimum: 8,
         maximum: 256,
-        description: 'The shortest password the policy accepts, in code points.',
+        description:
+          'The shortest password the policy accepts, in code points.',
       },
       max_length: {
         type: 'integer',
@@ -117,7 +126,10 @@ export const newPassword = defineStep({
         minItems: 1,
         maxItems: 4,
         uniqueItems: true,
-        items: closedEnum(['too_short', 'too_long', 'blocklisted', 'too_weak'], 'One reason.'),
+        items: closedEnum(
+          ['too_short', 'too_long', 'blocklisted', 'too_weak'],
+          'One reason.'
+        ),
       },
     },
     ['purpose', 'min_length', 'max_length']
@@ -137,7 +149,12 @@ export const newPassword = defineStep({
   errors: ['password_rejected'],
   amr: [],
   example: {
-    params: { purpose: 'reset', min_length: 15, max_length: 256, reasons: ['too_short'] },
+    params: {
+      purpose: 'reset',
+      min_length: 15,
+      max_length: 256,
+      reasons: ['too_short'],
+    },
     error: 'password_rejected',
     answer: { new_password: 'a much longer passphrase than before' },
     personal: { identifier: 'alice@example.com' },
@@ -211,25 +228,43 @@ const passkeyCreationOptions = object(
     },
     authenticatorSelection: object(
       {
-        residentKey: { const: 'required', description: 'A passkey is discoverable.' },
+        residentKey: {
+          const: 'required',
+          description: 'A passkey is discoverable.',
+        },
         userVerification: { const: 'required' },
       },
       ['residentKey', 'userVerification']
     ),
     attestation: {
       const: 'none',
-      description: 'QAuth asks for no attestation and claims nothing about the key store.',
+      description:
+        'QAuth asks for no attestation and claims nothing about the key store.',
     },
   },
-  ['challenge', 'rp', 'pubKeyCredParams', 'authenticatorSelection', 'attestation']
+  [
+    'challenge',
+    'rp',
+    'pubKeyCredParams',
+    'authenticatorSelection',
+    'attestation',
+  ]
 );
 
 /** The user entity a passkey is created for: the account's own data, read with the flow cookie. */
 const passkeyUserEntity = object(
   {
     id: base64url(1, 86, 'The user handle: an opaque id, at most 64 bytes.'),
-    name: displayText('account', 64, 'The account name the authenticator shows.'),
-    displayName: displayText('account', 64, 'The display name the authenticator shows.'),
+    name: displayText(
+      'account',
+      64,
+      'The account name the authenticator shows.'
+    ),
+    displayName: displayText(
+      'account',
+      64,
+      'The display name the authenticator shows.'
+    ),
   },
   ['id', 'name', 'displayName']
 );
@@ -257,7 +292,8 @@ export const webauthnCreate = defineStep({
       user: passkeyUserEntity,
       excludeCredentials: {
         type: 'array',
-        description: 'The account’s passkeys, so the authenticator does not make a second one.',
+        description:
+          'The account’s passkeys, so the authenticator does not make a second one.',
         minItems: 0,
         maxItems: 32,
         items: object(
@@ -304,7 +340,10 @@ export const webauthnCreate = defineStep({
           { type: 'public-key', alg: -257 },
         ],
         timeout: 300000,
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'required',
+        },
         attestation: 'none',
       },
     },
@@ -344,8 +383,16 @@ export const totpSetup = defineStep({
   params: object(
     {
       algorithm: closedEnum(['SHA1'], 'The HMAC algorithm.'),
-      digits: { type: 'integer', enum: [6], description: 'How many digits a code has.' },
-      period: { type: 'integer', enum: [30], description: 'How many seconds a code lasts.' },
+      digits: {
+        type: 'integer',
+        enum: [6],
+        description: 'How many digits a code has.',
+      },
+      period: {
+        type: 'integer',
+        enum: [30],
+        description: 'How many seconds a code lasts.',
+      },
     },
     ['algorithm', 'digits', 'period']
   ),
@@ -357,7 +404,8 @@ export const totpSetup = defineStep({
         minLength: 32,
         maxLength: 32,
         pattern: '^[A-Z2-7]{32}$',
-        description: 'The shared secret, 160 bits in base32 (RFC 4648 §6), unpadded.',
+        description:
+          'The shared secret, 160 bits in base32 (RFC 4648 §6), unpadded.',
       },
       otpauth_uri: {
         type: 'string',
@@ -386,7 +434,8 @@ export const totpSetup = defineStep({
 });
 
 /** One recovery code as the server shows it: 80 bits of base32, in four groups. */
-const RECOVERY_CODE_PATTERN = '^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$';
+const RECOVERY_CODE_PATTERN =
+  '^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$';
 
 export const recoveryCodes = defineStep({
   name: 'recovery_codes',
@@ -396,7 +445,11 @@ export const recoveryCodes = defineStep({
     'A new recovery-code set: issued at the first enrolment of a second factor, at the registration of a passkey-only account, and when the person regenerates the set (ADR-017 Decision 8). The codes are personal data, shown once (#650): the first read with the flow cookie takes them, the personal read or the download (`GET …/{interactionId}/recovery-codes`, a text file for a page without JavaScript), and the interaction keeps them no longer. A later read, such as after a reload, gets 410 `already_shown`, and the step’s params say `shown`. The step and its CSRF value stay, so the answer that confirms the set is the same. The answer confirms the person saved them; nothing skips it.',
   params: object(
     {
-      count: { type: 'integer', enum: [10], description: 'How many codes the set holds.' },
+      count: {
+        type: 'integer',
+        enum: [10],
+        description: 'How many codes the set holds.',
+      },
       shown: {
         const: true,
         description:
@@ -428,7 +481,8 @@ export const recoveryCodes = defineStep({
     {
       acknowledged: {
         const: true,
-        description: 'The person confirms they saved the codes. In a form post: `true`.',
+        description:
+          'The person confirms they saved the codes. In a form post: `true`.',
       },
     },
     ['acknowledged']
@@ -459,13 +513,15 @@ export const recoveryCodes = defineStep({
 export const adminEnrolment = defineStep({
   name: 'admin_enrolment',
   transports: ['interaction'],
-  summary: 'Registers the first passkey of an admin account the break-glass CLI enrolled.',
+  summary:
+    'Registers the first passkey of an admin account the break-glass CLI enrolled.',
   description: `The one-time enrolment of an admin account that the break-glass CLI created with no password and no credential (ADR-019 Decision 7). The CLI prints a URL on the realm origin, \`${ADMIN_ENROLMENT_PAGE_PATH}#token=…\`, whose token travels in the fragment, which no server, proxy log or \`Referer\` sees. The ceremony app serves that page: it reads the token from the fragment, takes it out of the address bar, and, when the person asks (a button, never on load, so a link scanner that runs scripts starts nothing), posts it as a plain HTML form with the one member \`token\` to the auth server's \`POST ${ADMIN_ENROLMENT_START_PATH}\`, from the realm origin. That starts an interaction at this step in that browser, with its own flow cookie, and sends the browser to the ceremony page. A token that is unknown, used, expired or damaged gets one answer, the same for each, and no interaction. Starting does not spend the token: it is spent once, in the transaction that stores the passkey, and the interaction ends no later than the token expires. \`options\` and the personal data are those of \`webauthn_create\`: a discoverable passkey, user verification required, the RP ID the realm’s host. The step cannot be declined and is offered with no alternative: the account never gets a password. A refused registration comes back with \`invalid_credentials\` and new options. Once the passkey is stored the interaction finishes with a redirect to a page that says so; the account signs in with its passkey from then on, and cannot approve another admin’s request for 7 days. A cancel leaves the token unspent until it expires. Enrolment adds no \`amr\` value and signs nobody in. Needs JavaScript.`,
   params: object({ options: passkeyCreationOptions }, ['options']),
   personal: object({ user: passkeyUserEntity }, ['user']),
-  answer: closedObject({ webauthn_response: webauthnResponse(16384, 'attestation') }, [
-    'webauthn_response',
-  ]),
+  answer: closedObject(
+    { webauthn_response: webauthnResponse(16384, 'attestation') },
+    ['webauthn_response']
+  ),
   errors: ['invalid_credentials'],
   amr: [],
   example: {
@@ -479,7 +535,10 @@ export const adminEnrolment = defineStep({
           { type: 'public-key', alg: -257 },
         ],
         timeout: 300000,
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'required',
+        },
         attestation: 'none',
       },
     },
@@ -504,12 +563,20 @@ export const adminEnrolment = defineStep({
         displayName: 'admin-YWRtaW4t',
       },
     },
-    next: { redirect: 'https://auth.example.com/auth/admin-enrolment/status?result=enrolled' },
+    next: {
+      redirect:
+        'https://auth.example.com/auth/admin-enrolment/status?result=enrolled',
+    },
   },
 });
 
 /** The reasons a password policy refuses a new password, as `new_password` names them. */
-const PASSWORD_REFUSAL_REASONS = ['too_short', 'too_long', 'blocklisted', 'too_weak'];
+const PASSWORD_REFUSAL_REASONS = [
+  'too_short',
+  'too_long',
+  'blocklisted',
+  'too_weak',
+];
 
 /**
  * The set-up of an account an admin created with no credential (#1388;
@@ -519,7 +586,8 @@ const PASSWORD_REFUSAL_REASONS = ['too_short', 'too_long', 'blocklisted', 'too_w
 export const accountSetup = defineStep({
   name: 'account_setup',
   transports: ['interaction'],
-  summary: 'Sets up how an account an admin created signs in: a password or a passkey.',
+  summary:
+    'Sets up how an account an admin created signs in: a password or a passkey.',
   description: `The page an account's one-time set-up link opens (ADR-019 Decision 7, ADR-020 §3). An admin created the account with no password and no credential, and mailed the link to its contact address (\`users.create\`, \`users.links.send\`) or copied it to hand over (\`users.links.copy\`). The link of an account that holds a password opens a reset instead, at \`new_password\` with the purpose \`reset\`, not this step. The link is \`/auth/pass?pass=…\` on the realm origin. Opening it starts an interaction at this step in that browser, with its own flow cookie, and redirects (303) to the ceremony page with the interaction id and nothing else. A token that is malformed, unknown, used, expired or another realm's, or whose account is disabled, a service account or an admin's, and a mailed link of an account that holds a credential (for a reset link: a passkey or an authenticator app), gets one page, the same for each, and no interaction. Opening the link spends nothing, so a link scanner that opens it first leaves it working: the token is spent once, in the transaction that stores the credential, and the interaction ends no later than the token expires. \`password\` is present when the account may set a password, whose sign-in identifier is the address the link holds, shown as the personal \`identifier\`. \`options\` is present while passkey sign-in is on (\`WEBAUTHN_ENABLED\`), with the personal \`user\`, as \`webauthn_create\` carries them. At least one of the two is present. An answer sets one of them, \`new_password\` or \`webauthn_response\`, never both. A password goes through the realm's password policy and breach list as \`new_password\`'s does: a refusal comes back with \`password_rejected\` and the reasons in \`password\`. A refused passkey registration comes back with \`invalid_credentials\` and new options. A mailed link proves the address: the password's address is verified, and no code is mailed. A copied link proves no address itself, and keeps a proof the address already has. Once the credential is stored, the interaction finishes with a redirect to the ceremony page of a sign-in, where the person signs in with what they set up. A cancel, or an answer that comes once the link can no longer be used, goes to the account page and stores nothing. Setting up adds no \`amr\` value and signs nobody in. The password works without JavaScript; the passkey needs it.`,
   params: object(
     {
@@ -529,7 +597,8 @@ export const accountSetup = defineStep({
             type: 'integer',
             minimum: 8,
             maximum: 256,
-            description: 'The shortest password the policy accepts, in code points.',
+            description:
+              'The shortest password the policy accepts, in code points.',
           },
           max_length: {
             type: 'integer',
@@ -564,7 +633,8 @@ export const accountSetup = defineStep({
         type: 'string',
         minLength: 1,
         maxLength: 256,
-        description: 'The new password. Sent alone, when the step offers `password`.',
+        description:
+          'The new password. Sent alone, when the step offers `password`.',
       },
       webauthn_response: webauthnResponse(16384, 'attestation'),
       nickname: displayText(
@@ -589,7 +659,10 @@ export const accountSetup = defineStep({
           { type: 'public-key', alg: -257 },
         ],
         timeout: 300000,
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'required',
+        },
         attestation: 'none',
       },
     },

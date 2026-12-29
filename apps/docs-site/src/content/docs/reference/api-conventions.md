@@ -592,7 +592,12 @@ The response is an object with exactly two members:
 
 ```json
 {
-  "items": [{ "id": "0b9f7d4e-5c1a-4f7e-9d2b-3a6c8e1f0a42", "createdAt": "2026-10-22T09:30:00Z" }],
+  "items": [
+    {
+      "id": "0b9f7d4e-5c1a-4f7e-9d2b-3a6c8e1f0a42",
+      "createdAt": "2026-10-22T09:30:00Z"
+    }
+  ],
   "nextCursor": "eyJwb3NpdGlvbiI6NDJ9"
 }
 ```
@@ -660,7 +665,9 @@ document, sent as `application/problem+json` (ADR-019 Decision 7, decided 2026-1
   "instance": "/developer/v1-rc.1/clients",
   "code": "validation_error",
   "trace_id": "req-7f3a",
-  "errors": [{ "pointer": "/limit", "message": "Too big: expected number to be <=200" }]
+  "errors": [
+    { "pointer": "/limit", "message": "Too big: expected number to be <=200" }
+  ]
 }
 ```
 
@@ -812,7 +819,12 @@ and spreads the registry's members into its schema:
 export const REALM_POLICIES_UPDATE = defineOperation({
   id: 'realms.policies.update',
   class: 'security',
-  effects: ['credential-path', 'token-content', 'posture-loosening', 'administration'],
+  effects: [
+    'credential-path',
+    'token-content',
+    'posture-loosening',
+    'administration',
+  ],
   permissions: ['realms.policies.write', 'realms.policies.security'],
   description: "Change a realm's policies.",
   loadState: loadRealmPolicies,
@@ -841,7 +853,10 @@ fastify.patch(
       // 428 from the listener, which checks before validation, not 400.
       headers: z.looseObject({ 'if-match': z.string() }),
       body: realmPoliciesPatchSchema,
-      response: { 200: realmSchema, ...problemResponses(400, 401, 403, 404, 412, 422, 428) },
+      response: {
+        200: realmSchema,
+        ...problemResponses(400, 401, 403, 404, 412, 422, 428),
+      },
     },
   },
   handler

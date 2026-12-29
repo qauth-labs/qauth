@@ -53,6 +53,7 @@ export function encryptionContextOf(aad: KeyAad): Record<string, string> {
     [ENCRYPTION_CONTEXT_KEYS.kid]: aad.kid,
     [ENCRYPTION_CONTEXT_KEYS.algorithm]: aad.algorithm,
   };
-  if (aad.scopeId !== null) context[ENCRYPTION_CONTEXT_KEYS.scopeId] = aad.scopeId;
+  if (aad.scopeId !== null)
+    context[ENCRYPTION_CONTEXT_KEYS.scopeId] = aad.scopeId;
   return context;
 }

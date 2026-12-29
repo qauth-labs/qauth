@@ -64,7 +64,9 @@ function factorsOf(given: Given): readonly BoundFactor[] {
     case 'unusable':
       return [{ type, disabled: true, ...named }];
     case 'onlyNew':
-      return [{ type, disabled: false, ...named, newUntil: Number.MAX_SAFE_INTEGER }];
+      return [
+        { type, disabled: false, ...named, newUntil: Number.MAX_SAFE_INTEGER },
+      ];
     default:
       return [];
   }
@@ -80,7 +82,8 @@ function hold(world: FlowWorld, holder: unknown): void {
 }
 
 function bring(world: FlowWorld, values: Given): void {
-  if ('resetAllows' in values) world.resets.allows = values['resetAllows'] !== false;
+  if ('resetAllows' in values)
+    world.resets.allows = values['resetAllows'] !== false;
   if (values['sendCaps'] === 'capped') {
     world.sender.outcome = { kind: 'capped', retryAfterSeconds: 60 };
   }
@@ -89,7 +92,8 @@ function bring(world: FlowWorld, values: Given): void {
   if (values['endOutcome'] === 'gone') {
     beforeNext(world.unclaimedAccounts, 'end', () => hold(world, 'nobody'));
   }
-  if (values['newPassword'] === 'checkFailed') world.breachCheck.failure = 'lookup_failed';
+  if (values['newPassword'] === 'checkFailed')
+    world.breachCheck.failure = 'lookup_failed';
   if (values['race'] === true) {
     beforeNext(world.registrations, 'create', () => hold(world, 'enabled'));
   }
@@ -111,12 +115,15 @@ async function resetting(given: Given): Promise<FlowWorld> {
   });
   if (given['factorStep'] === 'totp')
     secrets.set(world, world.totp.enrol(USER, { realmId: REALM }));
-  if (given['recoveryOffered'] === true) recovery.set(world, await savedCodes(world));
+  if (given['recoveryOffered'] === true)
+    recovery.set(world, await savedCodes(world));
   bring(world, given);
   world.context = {
     ...world.context,
     freshSignIn: given['freshSignIn'] === true,
-    ...(given['stepsServed'] === false ? { serves: servedWithout('new_password') } : {}),
+    ...(given['stepsServed'] === false
+      ? { serves: servedWithout('new_password') }
+      : {}),
     ...(given['addressTaken'] === true ? {} : { flow: 'reset' as const }),
   };
   return world;
@@ -138,11 +145,15 @@ function factorAnswer(world: FlowWorld, right: boolean) {
       return assertion(world, right ? PASSKEY : 'credential-of-nobody');
     case 'totp': {
       const code = world.totp.codeFor(secrets.get(world) ?? new Uint8Array());
-      return answer('totp', { otp: right ? code : code.replace(/.$/, (n) => `${9 - Number(n)}`) });
+      return answer('totp', {
+        otp: right ? code : code.replace(/.$/, (n) => `${9 - Number(n)}`),
+      });
     }
     default:
       return answer('recovery_code', {
-        recovery_code: right ? (recovery.get(world)?.[0] ?? '') : 'aaaa-bbbb-cccc-dddd',
+        recovery_code: right
+          ? (recovery.get(world)?.[0] ?? '')
+          : 'aaaa-bbbb-cccc-dddd',
       });
   }
 }
@@ -179,17 +190,21 @@ const REST = {
 
 const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
   it.each(Object.entries(rows))('%s', async (_, row) => {
-    await walk({ ...row, given: { ...REST, ...row.given } }, async ({ given }) => {
-      const world = await resetting(given);
-      const last = await play(world, row, playsOf(given), {
-        first: first(given),
-        changed: bring,
-        meanwhile: row.meanwhile,
-      });
-      if (row.reason !== undefined) expect(world.records.at(-1)?.reason).toBe(row.reason);
-      row.check?.(world);
-      return flowAnswer(last);
-    });
+    await walk(
+      { ...row, given: { ...REST, ...row.given } },
+      async ({ given }) => {
+        const world = await resetting(given);
+        const last = await play(world, row, playsOf(given), {
+          first: first(given),
+          changed: bring,
+          meanwhile: row.meanwhile,
+        });
+        if (row.reason !== undefined)
+          expect(world.records.at(-1)?.reason).toBe(row.reason);
+        row.check?.(world);
+        return flowAnswer(last);
+      }
+    );
   });
 };
 
@@ -202,8 +217,10 @@ const down =
   (port: string) =>
   ({ reported }: FlowWorld) =>
     expect(reported).toEqual([port]);
-const nothingReset = ({ resets }: FlowWorld) => expect(resets.resets).toEqual([]);
-const replaced = ({ resets }: FlowWorld) => expect(resets.resets).toHaveLength(1);
+const nothingReset = ({ resets }: FlowWorld) =>
+  expect(resets.resets).toEqual([]);
+const replaced = ({ resets }: FlowWorld) =>
+  expect(resets.resets).toHaveLength(1);
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, whether a reset may start`, () => {
@@ -230,7 +247,10 @@ describe(`${id}, whether a reset may start`, () => {
       meanwhile: ({ resets }) => failNext(resets, 'allowed'),
       check: down('resets'),
     },
-    'is yes, and the address is asked for': { events: ['DONE', 'ROUND'], ends: 'offeringStart' },
+    'is yes, and the address is asked for': {
+      events: ['DONE', 'ROUND'],
+      ends: 'offeringStart',
+    },
     'is yes, with the address of the sign-in it came from': {
       given: { addressTaken: true },
       events: ['DONE'],
@@ -356,7 +376,8 @@ describe(`${id}, the account's other authenticator`, () => {
       given: { ...USABLE, recoveryOffered: true },
       events: PROVED,
       ends: 'offeringFactor',
-      check: ({ last }) => expect(JSON.stringify(last)).toContain('recovery_code'),
+      check: ({ last }) =>
+        expect(JSON.stringify(last)).toContain('recovery_code'),
     },
     'may be a recovery code where none of them can be served': {
       given: CODE,
@@ -413,7 +434,11 @@ describe(`${id}, the account's other authenticator`, () => {
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the new password`, () => {
   walks({
-    'replaces the old one': { events: TYPED, ends: 'recovered', check: replaced },
+    'replaces the old one': {
+      events: TYPED,
+      ends: 'recovered',
+      check: replaced,
+    },
     'may be the old one, stored again': {
       given: { samePassword: true },
       events: TYPED,
@@ -460,7 +485,9 @@ describe(`${id}, the new password`, () => {
       ends: 'accountEnded',
       reason: 'account_disabled',
       meanwhile: (world) =>
-        beforeNext(world.resets, 'reset', () => world.change({ enabled: false })),
+        beforeNext(world.resets, 'reset', () =>
+          world.change({ enabled: false })
+        ),
       check: nothingReset,
     },
     'writes nothing while the database is down': {
@@ -484,7 +511,8 @@ describe(`${id}, an unclaimed account that holds the address`, () => {
       given: UNCLAIMED,
       events: [...PROVED, 'ROUND'],
       ends: 'offeringRegisterPassword',
-      check: ({ unclaimedAccounts }) => expect(unclaimedAccounts.ends).toEqual([]),
+      check: ({ unclaimedAccounts }) =>
+        expect(unclaimedAccounts.ends).toEqual([]),
     },
     'is ended by the new password, and a new account created': {
       given: UNCLAIMED,
@@ -538,12 +566,13 @@ describe(`${id}, an unclaimed account that holds the address`, () => {
       meanwhile: ({ unclaimedAccounts }) => failNext(unclaimedAccounts, 'end'),
       check: created(0),
     },
-    'is gone, and the new account not created, while the database fails between the two': {
-      given: UNCLAIMED,
-      events: [...TYPED, 'DONE', 'DONE', 'DONE', 'DONE', 'FAIL.store'],
-      ends: 'unavailable',
-      meanwhile: ({ registrations }) => failNext(registrations, 'create'),
-      check: created(0),
-    },
+    'is gone, and the new account not created, while the database fails between the two':
+      {
+        given: UNCLAIMED,
+        events: [...TYPED, 'DONE', 'DONE', 'DONE', 'DONE', 'FAIL.store'],
+        ends: 'unavailable',
+        meanwhile: ({ registrations }) => failNext(registrations, 'create'),
+        check: created(0),
+      },
   });
 });

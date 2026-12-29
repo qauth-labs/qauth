@@ -58,7 +58,9 @@ export interface SessionRevocationBatch {
  */
 export interface SessionStore {
   /** The realm's lifetimes, or `undefined` when there is no such realm. */
-  findRealmLifetimes(realmId: string): Promise<RealmSessionLifetimes | undefined>;
+  findRealmLifetimes(
+    realmId: string
+  ): Promise<RealmSessionLifetimes | undefined>;
   /** Insert a live session. The database makes its id. */
   insert(session: NewSessionRecord): Promise<SessionRecord>;
   /**
@@ -74,7 +76,11 @@ export interface SessionStore {
    *
    * @returns `true` when this call wrote the row
    */
-  touchLastSeen(realmId: string, sid: string, minIntervalMs: number): Promise<boolean>;
+  touchLastSeen(
+    realmId: string,
+    sid: string,
+    minIntervalMs: number
+  ): Promise<boolean>;
   /**
    * Set `revoked_at` and `revoked_reason` on a row not yet revoked, and take
    * its registry rows with it, in one transaction. With `owner.userId`, only
@@ -110,7 +116,12 @@ export interface SessionStore {
   revokeRealmBatch(
     realmId: string,
     reason: SessionRevokedReason,
-    batch: { after: string | null; createdThrough: number; activeSince?: number; limit: number }
+    batch: {
+      after: string | null;
+      createdThrough: number;
+      activeSince?: number;
+      limit: number;
+    }
   ): Promise<SessionRevocationBatch>;
   /**
    * Mark one batch of sessions, of every realm, past their absolute end or

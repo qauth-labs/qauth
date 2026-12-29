@@ -1,5 +1,10 @@
 export * from './lib/identifiers';
-export { type Notice, NOTICE_NAMES, type NoticeName, NOTICES } from './lib/notices';
+export {
+  type Notice,
+  NOTICE_NAMES,
+  type NoticeName,
+  NOTICES,
+} from './lib/notices';
 export {
   ACCOUNT_OPENAPI,
   ACCOUNT_SECURITY,

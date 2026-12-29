@@ -59,7 +59,13 @@ function sortedDigestList(digests: Buffer): LocalBreachList {
         const middle = (low + high) >>> 1;
         const start = middle * SHA1_BYTES;
         // The sign of digests[middle] - target.
-        const order = digests.compare(target, 0, SHA1_BYTES, start, start + SHA1_BYTES);
+        const order = digests.compare(
+          target,
+          0,
+          SHA1_BYTES,
+          start,
+          start + SHA1_BYTES
+        );
         if (order === 0) return true;
         if (order < 0) low = middle + 1;
         else high = middle - 1;
@@ -87,7 +93,9 @@ class DigestCollector {
       throw new TypeError('a breach list holds at least one digest');
     }
     this.#maxDigests = maxDigests;
-    this.#bytes = Buffer.alloc(Math.min(INITIAL_CAPACITY, maxDigests) * SHA1_BYTES);
+    this.#bytes = Buffer.alloc(
+      Math.min(INITIAL_CAPACITY, maxDigests) * SHA1_BYTES
+    );
   }
 
   /**
@@ -123,7 +131,9 @@ class DigestCollector {
       );
     }
     if (offset + SHA1_BYTES > this.#bytes.length) {
-      const grown = Buffer.alloc(Math.min(this.#bytes.length * 2, this.#maxDigests * SHA1_BYTES));
+      const grown = Buffer.alloc(
+        Math.min(this.#bytes.length * 2, this.#maxDigests * SHA1_BYTES)
+      );
       this.#bytes.copy(grown, 0, 0, offset);
       this.#bytes = grown;
     }
@@ -137,7 +147,9 @@ class DigestCollector {
     const count = this.#count;
     if (this.#sorted) {
       // A copy of the exact size, so the buffer's spare room is freed.
-      return sortedDigestList(Buffer.from(bytes.subarray(0, count * SHA1_BYTES)));
+      return sortedDigestList(
+        Buffer.from(bytes.subarray(0, count * SHA1_BYTES))
+      );
     }
     const order = new Uint32Array(count);
     for (let index = 0; index < count; index += 1) order[index] = index;
@@ -171,7 +183,9 @@ class DigestCollector {
       written += 1;
     }
     return sortedDigestList(
-      written === count ? sorted : Buffer.from(sorted.subarray(0, written * SHA1_BYTES))
+      written === count
+        ? sorted
+        : Buffer.from(sorted.subarray(0, written * SHA1_BYTES))
     );
   }
 }
@@ -186,7 +200,9 @@ export function parseLocalBreachList(
   text: string,
   options: LocalBreachListOptions = {}
 ): LocalBreachList {
-  const collector = new DigestCollector(options.maxDigests ?? MAX_LOCAL_BREACH_LIST_DIGESTS);
+  const collector = new DigestCollector(
+    options.maxDigests ?? MAX_LOCAL_BREACH_LIST_DIGESTS
+  );
   const lines = text.split(/\r\n|\n|\r/);
   for (let index = 0; index < lines.length; index += 1) {
     collector.add(lines[index] ?? '', index + 1);
@@ -216,7 +232,9 @@ export async function loadLocalBreachList(
   path: string,
   options: LocalBreachListOptions = {}
 ): Promise<LocalBreachList> {
-  const collector = new DigestCollector(options.maxDigests ?? MAX_LOCAL_BREACH_LIST_DIGESTS);
+  const collector = new DigestCollector(
+    options.maxDigests ?? MAX_LOCAL_BREACH_LIST_DIGESTS
+  );
   let handle: FileHandle | undefined;
   try {
     handle = await open(path, 'r');
@@ -226,9 +244,12 @@ export async function loadLocalBreachList(
   } catch (error) {
     await handle?.close();
     if (error instanceof BreachListError) throw error;
-    throw new BreachListError(`the breach list could not be read (${errorCode(error)})`, {
-      cause: error,
-    });
+    throw new BreachListError(
+      `the breach list could not be read (${errorCode(error)})`,
+      {
+        cause: error,
+      }
+    );
   }
   const stream = handle.createReadStream({ encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
@@ -240,9 +261,12 @@ export async function loadLocalBreachList(
     }
   } catch (error) {
     if (error instanceof BreachListError) throw error;
-    throw new BreachListError(`the breach list could not be read (${errorCode(error)})`, {
-      cause: error,
-    });
+    throw new BreachListError(
+      `the breach list could not be read (${errorCode(error)})`,
+      {
+        cause: error,
+      }
+    );
   } finally {
     lines.close();
     stream.destroy();
@@ -297,7 +321,10 @@ export function createReloadableBreachList(
     } catch (error) {
       return {
         loaded: false,
-        error: error instanceof Error ? error : new BreachListError('the breach list did not load'),
+        error:
+          error instanceof Error
+            ? error
+            : new BreachListError('the breach list did not load'),
       };
     } finally {
       loading = null;

@@ -51,7 +51,9 @@ describe('migration 0115 (the event viewers’ reads)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0114', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0114_realm_scopes');
   });
@@ -59,9 +61,15 @@ describe('migration 0115 (the event viewers’ reads)', () => {
   it('creates two functions PUBLIC cannot run, and touches nothing else', () => {
     expect(statements).toHaveLength(4);
     expect(statements[0]).toMatch(/^CREATE FUNCTION "events_read_page"\(/);
-    expect(statements[1]).toBe(`REVOKE ALL ON FUNCTION ${READ_PAGE} FROM PUBLIC;`);
-    expect(statements[2]).toMatch(/^CREATE FUNCTION "events_oldest_kept"\(p_realm_id uuid\)/);
-    expect(statements[3]).toBe(`REVOKE ALL ON FUNCTION ${OLDEST_KEPT} FROM PUBLIC;`);
+    expect(statements[1]).toBe(
+      `REVOKE ALL ON FUNCTION ${READ_PAGE} FROM PUBLIC;`
+    );
+    expect(statements[2]).toMatch(
+      /^CREATE FUNCTION "events_oldest_kept"\(p_realm_id uuid\)/
+    );
+    expect(statements[3]).toBe(
+      `REVOKE ALL ON FUNCTION ${OLDEST_KEPT} FROM PUBLIC;`
+    );
     // 0084's read stays for the release before this one: nothing is replaced or dropped.
     expect(statements.join('\n')).not.toMatch(
       /\b(DROP|DELETE FROM|RENAME|ALTER|INSERT INTO|OR REPLACE)\b|^UPDATE\b/m
@@ -75,11 +83,17 @@ describe('migration 0115 (the event viewers’ reads)', () => {
     expect(page).toContain('SET search_path = pg_catalog, pg_temp');
     expect(page).toContain('RETURNS SETOF public."events"');
     expect(page).toContain('w."realm_id" = p_realm_id');
-    expect(page).toContain('AND (w."xid", w."seq") > (p_after_xid, p_after_seq)');
-    expect(page).toContain('AND w."xid" < pg_snapshot_xmin(pg_current_snapshot())');
+    expect(page).toContain(
+      'AND (w."xid", w."seq") > (p_after_xid, p_after_seq)'
+    );
+    expect(page).toContain(
+      'AND w."xid" < pg_snapshot_xmin(pg_current_snapshot())'
+    );
     expect(page).toContain('LIMIT 5000');
     expect(page).toContain('ORDER BY e."xid", e."seq"');
-    expect(page).toContain('LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)');
+    expect(page).toContain(
+      'LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)'
+    );
     // Every filter of 0084, then the four new ones, each skipped when NULL.
     for (const filter of [
       '(p_types IS NULL OR e."type" = ANY (p_types))',
@@ -110,7 +124,9 @@ describe('migration 0115 (the event viewers’ reads)', () => {
     expect(oldest).toContain('RETURNS TABLE ("category" text, "time" bigint)');
     expect(oldest).toContain('min(e."time")');
     expect(oldest).toContain('e."realm_id" = p_realm_id');
-    expect(oldest).toContain(`FROM (VALUES ('user'::text), ('admin'::text)) AS c("category")`);
+    expect(oldest).toContain(
+      `FROM (VALUES ('user'::text), ('admin'::text)) AS c("category")`
+    );
   });
 
   it('is granted to admin alone, which still holds only INSERT on events', () => {

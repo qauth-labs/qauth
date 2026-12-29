@@ -39,7 +39,11 @@ const PADDED_SURROGATES =
 const DECOMPOSED =
   '$pbkdf2-sha256$i=10000$jxwKW+PSd0aRL9C+WsPoEQ$Jrjkj5Td7GKZjygQWaxVreIUqTNSl5+JeZIrsf4Pwgw';
 
-const hasher = createPasswordHasher({ memoryCost: 8192, timeCost: 2, parallelism: 1 });
+const hasher = createPasswordHasher({
+  memoryCost: 8192,
+  timeCost: 2,
+  parallelism: 1,
+});
 
 describe('verifyPassword of a PBKDF2 hash (#1342)', () => {
   it.each(Object.entries(IMPORTED))(
@@ -47,46 +51,69 @@ describe('verifyPassword of a PBKDF2 hash (#1342)', () => {
     async (format, stored) => {
       expect(passwordHashFormat(stored)).toBe(format);
       await expect(hasher.verifyPassword(stored, PASSWORD)).resolves.toBe(true);
-      await expect(hasher.verifyPassword(stored, 'password3')).resolves.toBe(false);
+      await expect(hasher.verifyPassword(stored, 'password3')).resolves.toBe(
+        false
+      );
       await expect(hasher.verifyPassword(stored, '')).resolves.toBe(false);
     }
   );
 
   it('pads the password with U+0000 to `pad` characters', async () => {
     await expect(hasher.verifyPassword(PADDED, PASSWORD)).resolves.toBe(true);
-    await expect(hasher.verifyPassword(PADDED, 'password3')).resolves.toBe(false);
-    // The padding is part of what was hashed: without it the same hash does not match.
-    await expect(hasher.verifyPassword(PADDED.replace(',pad=128', ''), PASSWORD)).resolves.toBe(
+    await expect(hasher.verifyPassword(PADDED, 'password3')).resolves.toBe(
       false
     );
+    // The padding is part of what was hashed: without it the same hash does not match.
+    await expect(
+      hasher.verifyPassword(PADDED.replace(',pad=128', ''), PASSWORD)
+    ).resolves.toBe(false);
   });
 
   it('verifies a padding that stays within the digest’s block, which changes nothing', async () => {
     // HMAC fills a short key with zeros itself, so the hash is the unpadded one.
-    await expect(hasher.verifyPassword(PADDED_WITHIN_A_BLOCK, PASSWORD)).resolves.toBe(true);
     await expect(
-      hasher.verifyPassword(PADDED_WITHIN_A_BLOCK.replace(',pad=14', ''), PASSWORD)
+      hasher.verifyPassword(PADDED_WITHIN_A_BLOCK, PASSWORD)
+    ).resolves.toBe(true);
+    await expect(
+      hasher.verifyPassword(
+        PADDED_WITHIN_A_BLOCK.replace(',pad=14', ''),
+        PASSWORD
+      )
     ).resolves.toBe(true);
   });
 
   it('counts the padding in UTF-16 code units, as Java does', async () => {
-    await expect(hasher.verifyPassword(PADDED_SURROGATES, '\u{1F600}abc')).resolves.toBe(true);
+    await expect(
+      hasher.verifyPassword(PADDED_SURROGATES, '\u{1F600}abc')
+    ).resolves.toBe(true);
   });
 
   it('leaves a password longer than `pad` as it is', async () => {
-    const stored = IMPORTED['pbkdf2-sha256'].replace('i=27500', 'i=27500,pad=4');
+    const stored = IMPORTED['pbkdf2-sha256'].replace(
+      'i=27500',
+      'i=27500,pad=4'
+    );
     await expect(hasher.verifyPassword(stored, PASSWORD)).resolves.toBe(true);
   });
 
   it('matches no password that ends in U+0000, whose HMAC key is the same', async () => {
-    for (const stored of [...Object.values(IMPORTED), PADDED, PADDED_WITHIN_A_BLOCK]) {
-      await expect(hasher.verifyPassword(stored, `${PASSWORD}\0`)).resolves.toBe(false);
-      await expect(hasher.verifyPassword(stored, PASSWORD.padEnd(14, '\0'))).resolves.toBe(false);
+    for (const stored of [
+      ...Object.values(IMPORTED),
+      PADDED,
+      PADDED_WITHIN_A_BLOCK,
+    ]) {
+      await expect(
+        hasher.verifyPassword(stored, `${PASSWORD}\0`)
+      ).resolves.toBe(false);
+      await expect(
+        hasher.verifyPassword(stored, PASSWORD.padEnd(14, '\0'))
+      ).resolves.toBe(false);
     }
   });
 
   it('derives the first block of a longer key only', async () => {
-    const tail = (stored: string, last: string) => `${stored.slice(0, -last.length)}${last}`;
+    const tail = (stored: string, last: string) =>
+      `${stored.slice(0, -last.length)}${last}`;
     // 64 bytes of SHA-1 are four blocks, and of SHA-256 two; of SHA-512 they are one.
     const [sha1, sha256, sha512] = [
       tail(IMPORTED['pbkdf2-sha1'], 'AAAA'),
@@ -99,17 +126,33 @@ describe('verifyPassword of a PBKDF2 hash (#1342)', () => {
   });
 
   it('hashes the password as typed, without normalising it', async () => {
-    await expect(hasher.verifyPassword(DECOMPOSED, 'Zu\u0308rich-42')).resolves.toBe(true);
-    await expect(hasher.verifyPassword(DECOMPOSED, 'Z\u00FCrich-42')).resolves.toBe(false);
+    await expect(
+      hasher.verifyPassword(DECOMPOSED, 'Zu\u0308rich-42')
+    ).resolves.toBe(true);
+    await expect(
+      hasher.verifyPassword(DECOMPOSED, 'Z\u00FCrich-42')
+    ).resolves.toBe(false);
   });
 
   it.each([
-    ['a name of another digest', IMPORTED['pbkdf2-sha256'].replace('sha256', 'sha384')],
+    [
+      'a name of another digest',
+      IMPORTED['pbkdf2-sha256'].replace('sha256', 'sha384'),
+    ],
     ['no digest', IMPORTED['pbkdf2-sha1'].replace('pbkdf2-sha1', 'pbkdf2')],
-    ['a key length of its own', IMPORTED['pbkdf2-sha512'].replace('i=210000', 'i=210000,l=64')],
+    [
+      'a key length of its own',
+      IMPORTED['pbkdf2-sha512'].replace('i=210000', 'i=210000,l=64'),
+    ],
     ['no iterations', IMPORTED['pbkdf2-sha256'].replace('i=27500', 'i=0')],
-    ['a leading zero', IMPORTED['pbkdf2-sha256'].replace('i=27500', 'i=027500')],
-    ['a padding of zero', IMPORTED['pbkdf2-sha256'].replace('i=27500', 'i=27500,pad=0')],
+    [
+      'a leading zero',
+      IMPORTED['pbkdf2-sha256'].replace('i=27500', 'i=027500'),
+    ],
+    [
+      'a padding of zero',
+      IMPORTED['pbkdf2-sha256'].replace('i=27500', 'i=27500,pad=0'),
+    ],
     ['padded base64', `${IMPORTED['pbkdf2-sha256']}==`],
     ['base64 no encoder writes', `${IMPORTED['pbkdf2-sha256'].slice(0, -1)}h`],
     ['no salt', '$pbkdf2-sha256$i=27500$$qf3Mi9ccEAT4'],
@@ -129,7 +172,11 @@ describe('verifyPassword of a PBKDF2 hash (#1342)', () => {
 });
 
 describe('needsRehash (#1342)', () => {
-  const server = createPasswordHasher({ memoryCost: 65536, timeCost: 3, parallelism: 4 });
+  const server = createPasswordHasher({
+    memoryCost: 65536,
+    timeCost: 3,
+    parallelism: 4,
+  });
   const argon2id = (m: number, t: number, p: number) =>
     `$argon2id$v=19$m=${m},t=${t},p=${p}$BwcHBwcHBwcHBwcHBwcHBw$fa+qNNUDrXo/TV/DkEjqECMpAe2xRAMFzKBvIhZP5ns`;
 

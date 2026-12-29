@@ -50,7 +50,9 @@ describe('migration 0131 (an SSF user subject can end before its deliveries do)'
 
   it('adds a nullable column, creates the function and takes it from PUBLIC, and nothing else', () => {
     expect(statements).toHaveLength(3);
-    expect(column).toBe('ALTER TABLE "ssf_stream_subjects" ADD COLUMN "ended_at" bigint;');
+    expect(column).toBe(
+      'ALTER TABLE "ssf_stream_subjects" ADD COLUMN "ended_at" bigint;'
+    );
     expect(revoke).toBe(
       'REVOKE ALL ON FUNCTION "ssf_subject_fan_out_pending"(uuid, text) FROM PUBLIC;'
     );
@@ -60,8 +62,12 @@ describe('migration 0131 (an SSF user subject can end before its deliveries do)'
     expect(create).toMatch(
       /^CREATE FUNCTION "ssf_subject_fan_out_pending"\(p_stream_id uuid, p_subject_id text\) RETURNS boolean /
     );
-    expect(create).toContain(' STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp ');
-    const tables = [...create.matchAll(/(?:FROM|JOIN) (\S+)/g)].map((match) => match[1]);
+    expect(create).toContain(
+      ' STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp '
+    );
+    const tables = [...create.matchAll(/(?:FROM|JOIN) (\S+)/g)].map(
+      (match) => match[1]
+    );
     expect(tables).toEqual([
       'public."ssf_streams"',
       'public."events"',

@@ -15,7 +15,11 @@ function sessionAnswering(response: Response) {
   return { session, calls };
 }
 
-const problem = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+const problem = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/problem+json', ...headers },
@@ -40,19 +44,28 @@ describe('the account API, as the console calls it', () => {
   it('reads an empty answer as no data', async () => {
     const { session } = sessionAnswering(new Response(null, { status: 204 }));
     const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
-    expect(await api.call('DELETE', '/passkeys/1')).toEqual({ status: 204, data: undefined });
+    expect(await api.call('DELETE', '/passkeys/1')).toEqual({
+      status: 204,
+      data: undefined,
+    });
   });
 
   it('refuses a path that leaves the base path', async () => {
-    const { session, calls } = sessionAnswering(new Response(null, { status: 204 }));
+    const { session, calls } = sessionAnswering(
+      new Response(null, { status: 204 })
+    );
     const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
-    await expect(api.call('GET', '//attacker.example/x')).rejects.toThrow(TypeError);
+    await expect(api.call('GET', '//attacker.example/x')).rejects.toThrow(
+      TypeError
+    );
     await expect(api.call('GET', 'profile')).rejects.toThrow(TypeError);
     expect(calls).toEqual([]);
   });
 
   it('never leaves the API’s base path, however the path is written', async () => {
-    const { session, calls } = sessionAnswering(new Response(null, { status: 204 }));
+    const { session, calls } = sessionAnswering(
+      new Response(null, { status: 204 })
+    );
     const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
     for (const path of [
       '/../admin/v1-rc.0/realms',
@@ -76,22 +89,37 @@ describe('the account API, as the console calls it', () => {
 
   it('reads the fresh-authentication challenge from the problem, or from the header alone', async () => {
     for (const response of [
-      problem(401, { code: 'insufficient_user_authentication', trace_id: 't-1', max_age: 0 }),
+      problem(401, {
+        code: 'insufficient_user_authentication',
+        trace_id: 't-1',
+        max_age: 0,
+      }),
       problem(
         401,
         { code: 'insufficient_user_authentication', trace_id: 't-1' },
-        { 'www-authenticate': 'Bearer error="insufficient_user_authentication", max_age="0"' }
+        {
+          'www-authenticate':
+            'Bearer error="insufficient_user_authentication", max_age="0"',
+        }
       ),
     ]) {
       const { session } = sessionAnswering(response);
-      const error = await accountApiOf(session, 'https://id.example/account/v1-rc.1')
+      const error = await accountApiOf(
+        session,
+        'https://id.example/account/v1-rc.1'
+      )
         .call('POST', '/password')
         .catch((caught: unknown) => caught);
       expect(error).toBeInstanceOf(AccountApiError);
-      expect(error).toMatchObject({ status: 401, code: 'insufficient_user_authentication' });
+      expect(error).toMatchObject({
+        status: 401,
+        code: 'insufficient_user_authentication',
+      });
       expect((error as AccountApiError).maxAge).toBe(0);
       expect((error as AccountApiError).traceId).toBe('t-1');
-      expect((error as AccountApiError).isFreshAuthenticationChallenge).toBe(true);
+      expect((error as AccountApiError).isFreshAuthenticationChallenge).toBe(
+        true
+      );
     }
   });
 
@@ -101,11 +129,16 @@ describe('the account API, as the console calls it', () => {
         problem(422, { code: 'weak_password', trace_id: 'trace', reasons })
       );
       const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
-      const error = await api.call('POST', '/password/change', {}).catch((caught) => caught);
+      const error = await api
+        .call('POST', '/password/change', {})
+        .catch((caught) => caught);
       expect(error).toBeInstanceOf(AccountApiError);
       return (error as AccountApiError).reasons;
     };
-    expect(await reasonsOf(['too_short', 'breached'])).toEqual(['too_short', 'breached']);
+    expect(await reasonsOf(['too_short', 'breached'])).toEqual([
+      'too_short',
+      'breached',
+    ]);
     expect(await reasonsOf(['too_short', 'too_short'])).toEqual(['too_short']);
     // A code the console does not know yet still passes: the page says nothing of it.
     expect(await reasonsOf(['a_later_reason'])).toEqual(['a_later_reason']);
@@ -123,14 +156,23 @@ describe('the account API, as the console calls it', () => {
 
   it('reads the fields a refusal names with their reasons, and no text of the API', async () => {
     const fieldErrorsOf = async (errors: unknown) => {
-      const { session } = sessionAnswering(problem(422, { code: 'unprocessable_content', errors }));
+      const { session } = sessionAnswering(
+        problem(422, { code: 'unprocessable_content', errors })
+      );
       const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
-      const error = await api.call('PATCH', '/profile', {}).catch((caught) => caught);
+      const error = await api
+        .call('PATCH', '/profile', {})
+        .catch((caught) => caught);
       expect(error).toBeInstanceOf(AccountApiError);
       return (error as AccountApiError).fieldErrors;
     };
-    const named = (at: number) => ({ pointer: `/fields/detail${at}`, reason: 'too_long' });
-    expect(await fieldErrorsOf([{ ...named(0), message: 'must be shorter' }])).toEqual([named(0)]);
+    const named = (at: number) => ({
+      pointer: `/fields/detail${at}`,
+      reason: 'too_long',
+    });
+    expect(
+      await fieldErrorsOf([{ ...named(0), message: 'must be shorter' }])
+    ).toEqual([named(0)]);
     // An entry with no reason, or an odd one, is left out; so is what is past the contract's 64.
     expect(
       await fieldErrorsOf([
@@ -141,15 +183,22 @@ describe('the account API, as the console calls it', () => {
         named(1),
       ])
     ).toEqual([named(1)]);
-    expect(await fieldErrorsOf(Array.from({ length: 70 }, (_, at) => named(at)))).toHaveLength(64);
+    expect(
+      await fieldErrorsOf(Array.from({ length: 70 }, (_, at) => named(at)))
+    ).toHaveLength(64);
     for (const odd of [undefined, [], 'too_long', { 0: named(0) }]) {
       expect(await fieldErrorsOf(odd), JSON.stringify(odd)).toBeUndefined();
     }
   });
 
   it('reads a refusal with no problem document by its status alone', async () => {
-    const { session } = sessionAnswering(new Response('<html>bad gateway</html>', { status: 502 }));
-    const error = (await accountApiOf(session, 'https://id.example/account/v1-rc.1')
+    const { session } = sessionAnswering(
+      new Response('<html>bad gateway</html>', { status: 502 })
+    );
+    const error = (await accountApiOf(
+      session,
+      'https://id.example/account/v1-rc.1'
+    )
       .call('GET', '/profile')
       .catch((caught: unknown) => caught)) as AccountApiError;
     expect(error).toBeInstanceOf(AccountApiError);

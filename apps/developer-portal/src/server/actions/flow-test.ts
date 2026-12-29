@@ -1,6 +1,10 @@
 import { createServerFn } from '@tanstack/react-start';
 
-import { FLOW_TEST_SCOPES_MAX, FLOW_TEST_SECRET_MAX, SCOPE_TOKEN } from '../flow-test';
+import {
+  FLOW_TEST_SCOPES_MAX,
+  FLOW_TEST_SECRET_MAX,
+  SCOPE_TOKEN,
+} from '../flow-test';
 import {
   discardFlowTestHandler,
   exchangeFlowTestHandler,
@@ -11,7 +15,11 @@ import {
   startFlowTestHandler,
 } from './flow-test.server';
 
-export type { FlowTestConsoleView, FlowTestPickerClient, FlowTestSelectedClient };
+export type {
+  FlowTestConsoleView,
+  FlowTestPickerClient,
+  FlowTestSelectedClient,
+};
 export type {
   FlowTestExchangeAnswer,
   FlowTestRealm,
@@ -28,14 +36,19 @@ export type {
 const CLIENT_ROW_ID = /^[A-Za-z0-9._~-]{1,64}$/;
 
 const record = (data: unknown): Record<string, unknown> =>
-  typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
+  typeof data === 'object' && data !== null
+    ? (data as Record<string, unknown>)
+    : {};
 
 /** The flow test console's page (#715): the realm, the developer's clients and the session's run. */
 export const flowTestConsoleFn = createServerFn({ method: 'GET' })
   .validator((data: unknown): { client?: string | undefined } => {
     const client = record(data)['client'];
     return {
-      client: typeof client === 'string' && CLIENT_ROW_ID.test(client) ? client : undefined,
+      client:
+        typeof client === 'string' && CLIENT_ROW_ID.test(client)
+          ? client
+          : undefined,
     };
   })
   .handler(flowTestConsoleHandler);
@@ -57,7 +70,9 @@ export const startFlowTestFn = createServerFn({ method: 'POST' })
     if (
       !Array.isArray(scopes) ||
       scopes.length > FLOW_TEST_SCOPES_MAX ||
-      !scopes.every((scope) => typeof scope === 'string' && SCOPE_TOKEN.test(scope))
+      !scopes.every(
+        (scope) => typeof scope === 'string' && SCOPE_TOKEN.test(scope)
+      )
     ) {
       throw new Error('Invalid input: expected a list of scopes');
     }
@@ -82,4 +97,6 @@ export const exchangeFlowTestFn = createServerFn({ method: 'POST' })
   .handler(exchangeFlowTestHandler);
 
 /** Drop the session's run, to start over. */
-export const discardFlowTestFn = createServerFn({ method: 'POST' }).handler(discardFlowTestHandler);
+export const discardFlowTestFn = createServerFn({ method: 'POST' }).handler(
+  discardFlowTestHandler
+);

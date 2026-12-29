@@ -73,7 +73,9 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
   async function seedRealm(): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     return defined(realm).id;
   }
 
@@ -111,7 +113,10 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
   }
 
   async function setEnabled(userId: string, enabled: boolean): Promise<void> {
-    await db().query(`UPDATE users SET enabled = $1 WHERE id = $2`, [enabled, userId]);
+    await db().query(`UPDATE users SET enabled = $1 WHERE id = $2`, [
+      enabled,
+      userId,
+    ]);
   }
 
   it('keeps an enabled account with no time, and gives one already disabled the time of the migration', async () => {
@@ -162,7 +167,9 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
     const client = await db().connect();
     try {
       await client.query('BEGIN');
-      await client.query(`UPDATE users SET enabled = false WHERE id = $1`, [user]);
+      await client.query(`UPDATE users SET enabled = false WHERE id = $1`, [
+        user,
+      ]);
       const {
         rows: [inside],
       } = await client.query<{ not_valid_before: string }>(
@@ -177,7 +184,9 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
 
       const committed = await notValidBefore(user);
       expect(committed).toBeGreaterThanOrEqual(beforeCommit);
-      expect(committed).toBeGreaterThanOrEqual(Number(defined(inside).not_valid_before) + 300);
+      expect(committed).toBeGreaterThanOrEqual(
+        Number(defined(inside).not_valid_before) + 300
+      );
     } finally {
       client.release();
     }
@@ -191,18 +200,24 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
     const client = await db().connect();
     try {
       await client.query('BEGIN');
-      await client.query(`UPDATE users SET enabled = false WHERE id = $1`, [user]);
+      await client.query(`UPDATE users SET enabled = false WHERE id = $1`, [
+        user,
+      ]);
       const {
         rows: [inside],
       } = await client.query<{ not_valid_before: string }>(
         `SELECT not_valid_before FROM users WHERE id = $1`,
         [user]
       );
-      await client.query(`UPDATE users SET enabled = true WHERE id = $1`, [user]);
+      await client.query(`UPDATE users SET enabled = true WHERE id = $1`, [
+        user,
+      ]);
       await client.query(`SELECT pg_sleep(0.05)`);
       await client.query('COMMIT');
 
-      expect(await notValidBefore(user)).toBe(Number(defined(inside).not_valid_before));
+      expect(await notValidBefore(user)).toBe(
+        Number(defined(inside).not_valid_before)
+      );
     } finally {
       client.release();
     }
@@ -262,10 +277,16 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
       table: 'users',
     };
     await expect(
-      db().query(`UPDATE users SET enabled = true, not_valid_before = NULL WHERE id = $1`, [user])
+      db().query(
+        `UPDATE users SET enabled = true, not_valid_before = NULL WHERE id = $1`,
+        [user]
+      )
     ).rejects.toMatchObject(refused);
     await expect(
-      db().query(`UPDATE users SET not_valid_before = not_valid_before - 1 WHERE id = $1`, [user])
+      db().query(
+        `UPDATE users SET not_valid_before = not_valid_before - 1 WHERE id = $1`,
+        [user]
+      )
     ).rejects.toMatchObject(refused);
 
     expect(await notValidBefore(user)).toBe(recorded);
@@ -277,7 +298,10 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
     await migrate();
     const later = Date.now() + 3_600_000;
 
-    await db().query(`UPDATE users SET not_valid_before = $1 WHERE id = $2`, [later, user]);
+    await db().query(`UPDATE users SET not_valid_before = $1 WHERE id = $2`, [
+      later,
+      user,
+    ]);
     expect(await notValidBefore(user)).toBe(later);
 
     await setEnabled(user, false);
@@ -291,7 +315,10 @@ describe('migration 0044 — users.not_valid_before (seed-then-migrate)', () => 
     await setEnabled(user, false);
     const recorded = await notValidBefore(user);
 
-    await db().query(`UPDATE users SET last_login_at = 1, first_name = 'A' WHERE id = $1`, [user]);
+    await db().query(
+      `UPDATE users SET last_login_at = 1, first_name = 'A' WHERE id = $1`,
+      [user]
+    );
 
     expect(await notValidBefore(user)).toBe(recorded);
   });

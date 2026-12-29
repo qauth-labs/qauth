@@ -73,9 +73,14 @@ export function createManualClock(start = 0): ManualClock {
     },
 
     async advanceTo(target: number): Promise<void> {
-      if (target < time) throw new Error(`Cannot move the clock back from ${time} to ${target}`);
+      if (target < time)
+        throw new Error(`Cannot move the clock back from ${time} to ${target}`);
       await drain();
-      for (let timer = earliestDue(target); timer; timer = earliestDue(target)) {
+      for (
+        let timer = earliestDue(target);
+        timer;
+        timer = earliestDue(target)
+      ) {
         timers.delete(timer.id);
         time = Math.max(time, timer.due);
         timer.callback();
@@ -90,7 +95,9 @@ export function createManualClock(start = 0): ManualClock {
     },
 
     pending(): number[] {
-      return [...timers.values()].map((timer) => timer.due).sort((a, b) => a - b);
+      return [...timers.values()]
+        .map((timer) => timer.due)
+        .sort((a, b) => a - b);
     },
   };
   return clock;

@@ -20,7 +20,8 @@ import {
 } from './admin-roles';
 import { PERMISSION_CLASSES, type PermissionClass } from './admin-scopes';
 
-const ids = (permissions: readonly AdminPermission[]) => permissions.map(({ id }) => id);
+const ids = (permissions: readonly AdminPermission[]) =>
+  permissions.map(({ id }) => id);
 
 describe('built-in roles (#507)', () => {
   it('are viewer, editor, security-admin and account-closer', () => {
@@ -52,11 +53,15 @@ describe('built-in roles (#507)', () => {
         retiredIn: 'v0.9.0',
       }),
     ]);
-    expect(builtInRolesOf(registry)['account-closer'].permissionIds).toEqual([]);
+    expect(builtInRolesOf(registry)['account-closer'].permissionIds).toEqual(
+      []
+    );
   });
 
   it('viewer holds every read permission and nothing else', () => {
-    expect(BUILT_IN_ROLES.viewer.permissionIds).toEqual(ids(PERMISSION_REGISTRY.ofClass('read')));
+    expect(BUILT_IN_ROLES.viewer.permissionIds).toEqual(
+      ids(PERMISSION_REGISTRY.ofClass('read'))
+    );
     expect(BUILT_IN_ROLES.viewer.permissionIds).toEqual([
       'realms.read',
       'realms.export',
@@ -118,7 +123,9 @@ describe('built-in roles (#507)', () => {
   });
 
   it('security-admin holds every permission', () => {
-    expect(BUILT_IN_ROLES['security-admin'].permissionIds).toEqual(ids(PERMISSION_REGISTRY.active));
+    expect(BUILT_IN_ROLES['security-admin'].permissionIds).toEqual(
+      ids(PERMISSION_REGISTRY.active)
+    );
   });
 
   it('follow the catalog: a new permission joins the roles of its class, a retired one leaves', () => {
@@ -145,8 +152,14 @@ describe('built-in roles (#507)', () => {
     ]);
     const roles = builtInRolesOf(registry);
     expect(roles.viewer.permissionIds).toEqual(['widgets.read']);
-    expect(roles.editor.permissionIds).toEqual(['widgets.read', 'widgets.write']);
-    expect(roles['security-admin'].permissionIds).toEqual(['widgets.read', 'widgets.write']);
+    expect(roles.editor.permissionIds).toEqual([
+      'widgets.read',
+      'widgets.write',
+    ]);
+    expect(roles['security-admin'].permissionIds).toEqual([
+      'widgets.read',
+      'widgets.write',
+    ]);
   });
 
   it('cannot be edited', () => {
@@ -160,12 +173,17 @@ describe('built-in roles (#507)', () => {
       expect(Object.isFrozen(role.unattendedOperations)).toBe(true);
     }
     expect(() => {
-      (BUILT_IN_ROLES.viewer.permissionIds as string[]).push('realms.policies.security');
+      (BUILT_IN_ROLES.viewer.permissionIds as string[]).push(
+        'realms.policies.security'
+      );
     }).toThrow(TypeError);
     expect(() => {
-      (BUILT_IN_ROLES as Record<string, unknown>)['viewer'] = BUILT_IN_ROLES['security-admin'];
+      (BUILT_IN_ROLES as Record<string, unknown>)['viewer'] =
+        BUILT_IN_ROLES['security-admin'];
     }).toThrow(TypeError);
-    expect(BUILT_IN_ROLES.viewer.permissionIds).not.toContain('realms.policies.security');
+    expect(BUILT_IN_ROLES.viewer.permissionIds).not.toContain(
+      'realms.policies.security'
+    );
   });
 
   it('reserve their names', () => {
@@ -198,13 +216,18 @@ describe('built-in roles (#507)', () => {
     expect(isBuiltInRoleName(name)).toBe(true);
   });
 
-  it.each(['auditor', 'viewers', 'security-admins', 'securityadmin', 'admin', '', '-'])(
-    'leave %j to custom roles',
-    (name) => {
-      expect(builtInRoleNameOf(name)).toBeUndefined();
-      expect(isBuiltInRoleName(name)).toBe(false);
-    }
-  );
+  it.each([
+    'auditor',
+    'viewers',
+    'security-admins',
+    'securityadmin',
+    'admin',
+    '',
+    '-',
+  ])('leave %j to custom roles', (name) => {
+    expect(builtInRoleNameOf(name)).toBeUndefined();
+    expect(isBuiltInRoleName(name)).toBe(false);
+  });
 });
 
 describe('validateCustomRole (#507)', () => {
@@ -218,7 +241,11 @@ describe('validateCustomRole (#507)', () => {
       ])
     ).toEqual({
       valid: true,
-      permissionIds: ['realms.read', 'realms.policies.security', 'approvals.approve'],
+      permissionIds: [
+        'realms.read',
+        'realms.policies.security',
+        'approvals.approve',
+      ],
     });
   });
 
@@ -237,12 +264,18 @@ describe('validateCustomRole (#507)', () => {
     });
   });
 
-  it.each([['Realms.read'], ['realms.read '], ['qauth:admin:read'], ['realms'], ['']])(
-    'refuses %j: ids match exactly',
-    (id) => {
-      expect(validateCustomRole([id])).toMatchObject({ valid: false, unknownIds: [id] });
-    }
-  );
+  it.each([
+    ['Realms.read'],
+    ['realms.read '],
+    ['qauth:admin:read'],
+    ['realms'],
+    [''],
+  ])('refuses %j: ids match exactly', (id) => {
+    expect(validateCustomRole([id])).toMatchObject({
+      valid: false,
+      unknownIds: [id],
+    });
+  });
 
   it('refuses a value that is not a string', () => {
     expect(validateCustomRole([42 as unknown as string])).toMatchObject({
@@ -267,7 +300,9 @@ describe('validateCustomRole (#507)', () => {
         retiredIn: 'v0.3.0',
       }),
     ]);
-    expect(validateCustomRole(['widgets.read', 'widgets.list'], registry)).toEqual({
+    expect(
+      validateCustomRole(['widgets.read', 'widgets.list'], registry)
+    ).toEqual({
       valid: false,
       unknownIds: [],
       retiredIds: ['widgets.list'],
@@ -286,7 +321,9 @@ describe('effectivePermissions (#507)', () => {
 
   // Acceptance criterion of #507: the three scopes are independent.
   it('qauth:admin:write does not satisfy a read permission', () => {
-    expect(effectivePermissions(['realms.read'], 'qauth:admin:write').size).toBe(0);
+    expect(
+      effectivePermissions(['realms.read'], 'qauth:admin:write').size
+    ).toBe(0);
     expect([...effectivePermissions(all, 'qauth:admin:write')]).toEqual([
       'realms.write',
       'realms.policies.write',
@@ -299,7 +336,10 @@ describe('effectivePermissions (#507)', () => {
 
   it('qauth:admin:security satisfies neither a read nor a write permission', () => {
     expect(
-      effectivePermissions(['realms.read', 'realms.policies.write'], 'qauth:admin:security').size
+      effectivePermissions(
+        ['realms.read', 'realms.policies.write'],
+        'qauth:admin:security'
+      ).size
     ).toBe(0);
     expect([...effectivePermissions(all, ['qauth:admin:security'])]).toEqual([
       'realms.security',
@@ -353,8 +393,13 @@ describe('effectivePermissions (#507)', () => {
         retiredIn: 'v0.3.0',
       }),
     ]);
-    expect(effectivePermissions(['widgets.list'], 'qauth:admin:read', registry).size).toBe(0);
-    expect(effectivePermissions(['realms.delete', 'Realms.read'], 'qauth:admin:read').size).toBe(0);
+    expect(
+      effectivePermissions(['widgets.list'], 'qauth:admin:read', registry).size
+    ).toBe(0);
+    expect(
+      effectivePermissions(['realms.delete', 'Realms.read'], 'qauth:admin:read')
+        .size
+    ).toBe(0);
     expect(
       effectivePermissions(
         all,
@@ -366,7 +411,10 @@ describe('effectivePermissions (#507)', () => {
 
   it('refuses a string where the list of role permissions belongs', () => {
     expect(() =>
-      effectivePermissions('realms.read' as unknown as string[], 'qauth:admin:read')
+      effectivePermissions(
+        'realms.read' as unknown as string[],
+        'qauth:admin:read'
+      )
     ).toThrow(TypeError);
   });
 });
@@ -395,7 +443,8 @@ describe('property: qauth:admin:write alone never reaches a security permission 
     return {
       next,
       int: (max: number) => Math.floor(next() * max),
-      pick: <T>(items: readonly T[]) => items[Math.floor(next() * items.length)],
+      pick: <T>(items: readonly T[]) =>
+        items[Math.floor(next() * items.length)],
     };
   }
 
@@ -421,17 +470,25 @@ describe('property: qauth:admin:write alone never reaches a security permission 
     random: ReturnType<typeof generator>,
     count: number
   ): (string | string[])[] {
-    const tokens: (string | string[])[] = [['qauth:admin:write'], 'qauth:admin:write'];
+    const tokens: (string | string[])[] = [
+      ['qauth:admin:write'],
+      'qauth:admin:write',
+    ];
     for (let i = 0; i < count; i++) {
       const scopes = ['qauth:admin:write'];
       const extra = random.int(5);
-      for (let j = 0; j < extra; j++) scopes.push(defined(random.pick(COMPANION_SCOPES)));
+      for (let j = 0; j < extra; j++)
+        scopes.push(defined(random.pick(COMPANION_SCOPES)));
       scopes.sort(() => random.next() - 0.5);
       tokens.push(random.next() < 0.5 ? scopes : scopes.join(' '));
     }
     // In a list, an entry with white space is one scope that only looks like
     // `qauth:admin:security`; joined into a claim it would be the real one.
-    tokens.push(['qauth:admin:write', 'qauth:admin:security ', ' qauth:admin:security']);
+    tokens.push([
+      'qauth:admin:write',
+      'qauth:admin:security ',
+      ' qauth:admin:security',
+    ]);
     return tokens;
   }
 
@@ -480,9 +537,12 @@ describe('property: qauth:admin:write alone never reaches a security permission 
     }
     const roles: string[][] = [
       [...universe],
-      ...Object.values(builtInRolesOf(registry)).map((role) => [...role.permissionIds]),
+      ...Object.values(builtInRolesOf(registry)).map((role) => [
+        ...role.permissionIds,
+      ]),
     ];
-    while (roles.length < SAMPLED_ROLES) roles.push(universe.filter(() => random.next() < 0.5));
+    while (roles.length < SAMPLED_ROLES)
+      roles.push(universe.filter(() => random.next() < 0.5));
     return roles;
   }
 
@@ -497,17 +557,25 @@ describe('property: qauth:admin:write alone never reaches a security permission 
       'approvals.approve ',
       'qauth:admin:security',
     ];
-    const roles = rolesOver([...catalog, ...strays], random, PERMISSION_REGISTRY);
+    const roles = rolesOver(
+      [...catalog, ...strays],
+      random,
+      PERMISSION_REGISTRY
+    );
     const reached: string[] = [];
     for (const role of roles) {
       for (const token of tokens) {
-        reached.push(...securityReached(PERMISSION_REGISTRY, role, token, 'real catalog'));
+        reached.push(
+          ...securityReached(PERMISSION_REGISTRY, role, token, 'real catalog')
+        );
       }
     }
     expect(reached).toEqual([]);
     // The security-admin role, with every security permission, is among them.
     const securityAdmin = BUILT_IN_ROLES['security-admin'].permissionIds;
-    expect(roles.some((role) => securityAdmin.every((id) => role.includes(id)))).toBe(true);
+    expect(
+      roles.some((role) => securityAdmin.every((id) => role.includes(id)))
+    ).toBe(true);
   });
 
   it('samples the roles of a catalog too large to enumerate, the widest role included', () => {
@@ -524,7 +592,9 @@ describe('property: qauth:admin:write alone never reaches a security permission 
     const roles = rolesOver(universe, generator(1), registry);
     expect(roles).toHaveLength(SAMPLED_ROLES);
     expect(roles[0]).toEqual(universe);
-    expect(roles).toContainEqual([...builtInRolesOf(registry)['security-admin'].permissionIds]);
+    expect(roles).toContainEqual([
+      ...builtInRolesOf(registry)['security-admin'].permissionIds,
+    ]);
   });
 
   it('holds for seeded random catalogs and roles', () => {
@@ -534,7 +604,9 @@ describe('property: qauth:admin:write alone never reaches a security permission 
       const size = 1 + random.int(24);
       const permissions: AdminPermission[] = [];
       for (let i = 0; i < size; i++) {
-        const permissionClass: PermissionClass = defined(random.pick(PERMISSION_CLASSES));
+        const permissionClass: PermissionClass = defined(
+          random.pick(PERMISSION_CLASSES)
+        );
         const resource = `resource${random.int(5)}`;
         permissions.push(
           definePermission({
@@ -551,14 +623,18 @@ describe('property: qauth:admin:write alone never reaches a security permission 
       const roles: string[][] = [
         ids(registry.all),
         ids(registry.ofClass('security')),
-        ...Object.values(builtInRolesOf(registry)).map((role) => [...role.permissionIds]),
+        ...Object.values(builtInRolesOf(registry)).map((role) => [
+          ...role.permissionIds,
+        ]),
       ];
       for (let r = 0; r < 20; r++) {
         roles.push(ids(registry.all).filter(() => random.next() < 0.5));
       }
       for (const role of roles) {
         for (const token of tokens) {
-          reached.push(...securityReached(registry, role, token, `seed ${seed}`));
+          reached.push(
+            ...securityReached(registry, role, token, `seed ${seed}`)
+          );
         }
       }
     }
@@ -570,6 +646,10 @@ describe('property: qauth:admin:write alone never reaches a security permission 
       BUILT_IN_ROLES['security-admin'].permissionIds,
       'qauth:admin:write qauth:admin:security'
     );
-    expect([...reached].some((id) => PERMISSION_REGISTRY.get(id)?.class === 'security')).toBe(true);
+    expect(
+      [...reached].some(
+        (id) => PERMISSION_REGISTRY.get(id)?.class === 'security'
+      )
+    ).toBe(true);
   });
 });

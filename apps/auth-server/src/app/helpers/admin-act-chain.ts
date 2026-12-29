@@ -21,9 +21,14 @@ const MAX_ACTORS = 16;
  */
 export function isAdminActChain(act: ActClaim | null | undefined): boolean {
   let cursor: unknown = act;
-  for (let depth = 0; typeof cursor === 'object' && cursor !== null; depth += 1) {
+  for (
+    let depth = 0;
+    typeof cursor === 'object' && cursor !== null;
+    depth += 1
+  ) {
     if (depth >= MAX_ACTORS) return true;
-    if (Object.hasOwn(cursor, 'iss') || Object.hasOwn(cursor, 'client_id')) return true;
+    if (Object.hasOwn(cursor, 'iss') || Object.hasOwn(cursor, 'client_id'))
+      return true;
     cursor = (cursor as { act?: unknown }).act;
   }
   return false;

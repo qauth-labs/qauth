@@ -6,18 +6,25 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { isDockerAvailable, startSharedPostgres, startSharedRedis } = vi.hoisted(() => ({
-  isDockerAvailable: vi.fn(),
-  startSharedPostgres: vi.fn(),
-  startSharedRedis: vi.fn(),
-}));
+const { isDockerAvailable, startSharedPostgres, startSharedRedis } = vi.hoisted(
+  () => ({
+    isDockerAvailable: vi.fn(),
+    startSharedPostgres: vi.fn(),
+    startSharedRedis: vi.fn(),
+  })
+);
 
-vi.mock('./lib/pg-testcontainer', () => ({ isDockerAvailable, startSharedPostgres }));
+vi.mock('./lib/pg-testcontainer', () => ({
+  isDockerAvailable,
+  startSharedPostgres,
+}));
 vi.mock('./lib/redis-testcontainer', () => ({ startSharedRedis }));
 
 import setup from './integration-global-setup';
 
-const POSTGRES_ENV = { QAUTH_TEST_SHARED_POSTGRES_URLS: 'postgresql://a,postgresql://b' };
+const POSTGRES_ENV = {
+  QAUTH_TEST_SHARED_POSTGRES_URLS: 'postgresql://a,postgresql://b',
+};
 const REDIS_ENV = { QAUTH_TEST_SHARED_REDIS_URL: 'redis://c' };
 const project = (maxWorkers: number) => ({ config: { maxWorkers } });
 
@@ -31,7 +38,10 @@ describe('the integration global setup', () => {
   });
 
   afterEach(() => {
-    for (const key of [...Object.keys(POSTGRES_ENV), ...Object.keys(REDIS_ENV)]) {
+    for (const key of [
+      ...Object.keys(POSTGRES_ENV),
+      ...Object.keys(REDIS_ENV),
+    ]) {
       delete process.env[key];
     }
   });
@@ -59,7 +69,9 @@ describe('the integration global setup', () => {
     expect(process.env['QAUTH_TEST_SHARED_POSTGRES_URLS']).toBe(
       POSTGRES_ENV.QAUTH_TEST_SHARED_POSTGRES_URLS
     );
-    expect(process.env['QAUTH_TEST_SHARED_REDIS_URL']).toBe(REDIS_ENV.QAUTH_TEST_SHARED_REDIS_URL);
+    expect(process.env['QAUTH_TEST_SHARED_REDIS_URL']).toBe(
+      REDIS_ENV.QAUTH_TEST_SHARED_REDIS_URL
+    );
 
     await teardown?.();
     expect(postgres.stop).toHaveBeenCalledOnce();

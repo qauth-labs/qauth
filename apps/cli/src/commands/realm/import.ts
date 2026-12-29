@@ -1,4 +1,10 @@
-import { parseFlags, requiredFlag, stringFlag, switchFlag, uuidFlag } from '../../args';
+import {
+  parseFlags,
+  requiredFlag,
+  stringFlag,
+  switchFlag,
+  uuidFlag,
+} from '../../args';
 import { CliError, UsageError } from '../../errors';
 import { EXIT } from '../../exit-codes';
 import { REMOTE_USAGE } from '../../remote/options';
@@ -14,7 +20,13 @@ import {
 } from './approval';
 import { dryRun } from './diff';
 import { type ImportPlan, renderPlan } from './plan-text';
-import { adminClientOf, IMPORT_SCOPE, readRealmFile, REALM_FLAGS, realmPath } from './shared';
+import {
+  adminClientOf,
+  IMPORT_SCOPE,
+  readRealmFile,
+  REALM_FLAGS,
+  realmPath,
+} from './shared';
 
 /**
  * `qauth realm import` (#531, #532): import a realm file, as any caller of
@@ -69,7 +81,11 @@ interface ApplyResult extends ImportPlan {
 }
 
 /** The body of the apply of the plan `digest` answered: the dry run's, with the digest. */
-function applyBody(file: Record<string, unknown>, prune: boolean, digest: string) {
+function applyBody(
+  file: Record<string, unknown>,
+  prune: boolean,
+  digest: string
+) {
   return { mode: 'apply' as const, prune, planDigest: digest, file };
 }
 
@@ -77,7 +93,10 @@ function applyBody(file: Record<string, unknown>, prune: boolean, digest: string
 function clientsGivenASecret(plan: ImportPlan): string[] {
   return plan.changes
     .filter(
-      (change) => change.section === 'clients' && change.op === 'create' && change.needsSecret
+      (change) =>
+        change.section === 'clients' &&
+        change.op === 'create' &&
+        change.needsSecret
     )
     .map((change) => change.key ?? '');
 }
@@ -88,7 +107,11 @@ function clientsGivenASecret(plan: ImportPlan): string[] {
  * @throws CliError when the plan creates a client that gets a secret,
  *   standard output is not a terminal, and `--print-secrets` is not given
  */
-function checkWhereSecretsGo(runtime: Runtime, plan: ImportPlan, printSecrets: boolean): void {
+function checkWhereSecretsGo(
+  runtime: Runtime,
+  plan: ImportPlan,
+  printSecrets: boolean
+): void {
   const clients = clientsGivenASecret(plan);
   if (clients.length === 0 || runtime.stdoutIsTerminal || printSecrets) return;
   throw new CliError(
@@ -132,7 +155,9 @@ function reportApplied(runtime: Runtime, result: ApplyResult): void {
 }
 
 /** What the import does once it knows the plan: apply this body. */
-type ImportContext = ApprovalContext & { readonly body: ReturnType<typeof applyBody> };
+type ImportContext = ApprovalContext & {
+  readonly body: ReturnType<typeof applyBody>;
+};
 
 /** How the import's approval messages name it. */
 const WORDING: ApprovalWording = Object.freeze({
@@ -143,7 +168,10 @@ const WORDING: ApprovalWording = Object.freeze({
 });
 
 /** Send the apply, with the approval `approvalId` when there is one. */
-async function sendApply(context: ImportContext, approvalId: string | undefined) {
+async function sendApply(
+  context: ImportContext,
+  approvalId: string | undefined
+) {
   return context.client.send({
     method: 'POST',
     path: `${realmPath(context.realmId)}/imports/apply`,
@@ -222,7 +250,9 @@ export const importCommand: Command = {
         : uuidFlag(values, 'approval', "the approval's id");
     const reason = stringFlag(values, 'reason');
     if (reason !== undefined && Array.from(reason).length > MAX_REASON_LENGTH) {
-      throw new UsageError(`--reason holds at most ${MAX_REASON_LENGTH} characters.`);
+      throw new UsageError(
+        `--reason holds at most ${MAX_REASON_LENGTH} characters.`
+      );
     }
     const prune = switchFlag(values, 'prune');
     const client = adminClientOf(values, runtime, IMPORT_SCOPE);

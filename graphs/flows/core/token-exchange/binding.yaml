@@ -202,10 +202,14 @@ states:
       body: { error_description: 'delete:notes not in subject_token scope' }
   invalid_scope.agent_scope_mode:
     response:
-      body: { error_description: "agent:exec exceeds the client's agent scope mode" }
+      body:
+        {
+          error_description: "agent:exec exceeds the client's agent scope mode",
+        }
   invalid_scope.family_scope_not_allowed:
     response:
-      body: { error_description: 'qauth:account:write not issued to this agent' }
+      body:
+        { error_description: 'qauth:account:write not issued to this agent' }
   invalid_scope.scope_not_open:
     response:
       body: { error_description: 'read:notes not issued to this agent' }
@@ -214,7 +218,8 @@ states:
       body: { error_description: 'qauth:admin:read not issued to this account' }
   invalid_scope.family_audience_not_listed:
     response:
-      body: { error_description: 'qauth:account:read not issued to this account' }
+      body:
+        { error_description: 'qauth:account:read not issued to this account' }
 
 scenarios:
   delegatedToken:
@@ -233,9 +238,33 @@ scenarios:
     vars:
       lifetimeOf: token-exchange-agent
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownLifetime}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -247,7 +276,15 @@ scenarios:
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmLifetime}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   delegatedTokenForOneResource:
@@ -265,9 +302,33 @@ scenarios:
     vars:
       lifetimeOf: token-exchange-agent
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownLifetime}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -279,7 +340,15 @@ scenarios:
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmLifetime}',
+          ]
     request:
       form:
         resource: '{notes}'
@@ -301,9 +370,33 @@ scenarios:
     vars:
       lifetimeOf: token-exchange-agent
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownLifetime}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -323,7 +416,15 @@ scenarios:
             scope: read:notes
         keep: { actorToken: body.access_token }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmLifetime}',
+          ]
     request:
       form:
         actor_token: '{actorToken}'
@@ -343,9 +444,33 @@ scenarios:
       issuance: issuable
       lifetime: shorter
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownLifetime}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -357,7 +482,15 @@ scenarios:
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmLifetime}',
+          ]
     request:
       form:
         scope: null
@@ -437,7 +570,15 @@ scenarios:
     vars:
       subjectToken: graphs-replay-not-a-token
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
     request:
       headers: { Authorization: 'Basic {basic.client}' }
     walks: [[EXCHANGE_TOKEN]]
@@ -457,7 +598,15 @@ scenarios:
     vars:
       subjectToken: graphs-replay-not-a-token
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
     request:
       headers: { Authorization: 'Basic {basic.tokenAgent}' }
     walks: [[EXCHANGE_TOKEN]]
@@ -477,7 +626,15 @@ scenarios:
     vars:
       subjectToken: graphs-replay-not-a-token
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
     request:
       form:
         subject_token_type: urn:ietf:params:oauth:token-type:id_token
@@ -498,7 +655,15 @@ scenarios:
     vars:
       subjectToken: graphs-replay-not-a-token
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
     request:
       form:
         requested_token_type: urn:ietf:params:oauth:token-type:refresh_token
@@ -519,7 +684,15 @@ scenarios:
     vars:
       subjectToken: graphs-replay-not-a-token
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
     request:
       form:
         actor_token: '{subjectToken}'
@@ -540,7 +713,15 @@ scenarios:
     vars:
       subjectToken: graphs-replay-not-a-token
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
     request:
       form:
         actor_token: '{subjectToken}'
@@ -562,9 +743,33 @@ scenarios:
     vars:
       lifetime: 3
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownLifetime}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -577,7 +782,15 @@ scenarios:
         keep: { subjectToken: body.access_token }
       - run: [sleep, '5']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmLifetime}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   idTokenAsSubject:
@@ -595,8 +808,24 @@ scenarios:
     vars:
       codeScopes: '["openid"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -650,8 +879,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -681,8 +926,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -715,8 +976,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -765,8 +1042,24 @@ scenarios:
       codeRedirectUri: https://token-agent.example/callback
       codeScopes: '["agent:readonly"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -806,8 +1099,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
         keep: { redeemProof: stdout }
       - request:
@@ -835,8 +1144,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - run: [node, --eval, '{script.proof}', '{issuer}/oauth/token']
         keep: { redeemProof: stdout }
       - request:
@@ -868,7 +1193,15 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -894,9 +1227,33 @@ scenarios:
     vars:
       codeUser: '{passingUser}'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.user}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.user}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -907,7 +1264,15 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userGone}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userGone}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   subjectOfDisabledUser:
@@ -925,9 +1290,33 @@ scenarios:
     vars:
       codeUser: '{passingUser}'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.user}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.user}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -938,9 +1327,25 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userDisabled}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userDisabled}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userGone}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userGone}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   subjectFromBeforeDisablement:
@@ -958,9 +1363,33 @@ scenarios:
     vars:
       codeUser: '{passingUser}'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.user}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.user}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -971,9 +1400,25 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userWasDisabled}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userWasDisabled}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userGone}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userGone}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   subjectFromBeforeSuspension:
@@ -993,9 +1438,25 @@ scenarios:
       codeRedirectUri: https://token-exchange-suspended.example/callback
       codeScopes: '["read:notes"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
       - run: [sleep, '3'] # what is issued within a second of the last suspension counts as from before it
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1006,7 +1467,15 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientWasSuspended}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.clientWasSuspended}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   subjectOfSuspendedClient:
@@ -1036,8 +1505,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1057,7 +1542,15 @@ scenarios:
             grant_type: client_credentials
             scope: read:notes
         keep: { actorToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.clientWasSuspended}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.clientWasSuspended}',
+          ]
     request:
       form:
         actor_token: '{actorToken}'
@@ -1091,8 +1584,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1127,9 +1636,33 @@ scenarios:
       codeScopes: '["agent:exec"]'
       codeResources: '["token-exchange-agent"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.execMode}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.execMode}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1140,9 +1673,25 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.readonlyMode}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.readonlyMode}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.readonlyMode}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.readonlyMode}',
+          ]
     request:
       form:
         scope: null
@@ -1161,8 +1710,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1191,8 +1756,24 @@ scenarios:
       issuance: issuable
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1261,10 +1842,42 @@ scenarios:
       codeResources: '["token-exchange-agent", "{adminApi}"]'
       codeSignIn: t.now - 60000, '["pop"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.agentAudience}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.agentAudience}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.adminGrant}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - run:
           [
             node,
@@ -1309,8 +1922,24 @@ scenarios:
           ]
         keep: { proof: stdout }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAgentAudience}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noAgentAudience}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noAdminGrant}',
+          ]
     request:
       headers: { DPoP: '{proof}' }
       form:
@@ -1333,8 +1962,24 @@ scenarios:
     vars:
       codeResources: '["token-exchange-agent", "{accountApi}"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1362,9 +2007,33 @@ scenarios:
     vars:
       codeResources: '["token-exchange-agent", "https://authorization-withheld.example/mcp"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.withheldApproved}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.withheldApproved}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1375,9 +2044,25 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.withheldPending}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.withheldPending}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.withheldPending}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.withheldPending}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   twoAlgorithms:
@@ -1395,9 +2080,33 @@ scenarios:
     vars:
       codeResources: '["token-exchange-agent", "https://authorization-rs256.example/mcp"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmAlgorithm}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmAlgorithm}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1408,9 +2117,25 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownAlgorithm}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownAlgorithm}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   resourceNotListed:
@@ -1428,9 +2153,33 @@ scenarios:
     vars:
       codeResources: '["token-exchange-agent", "https://authorization-rs256.example/mcp"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmAlgorithm}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmAlgorithm}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1441,9 +2190,25 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownAlgorithm}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownAlgorithm}',
+          ]
     request:
       form:
         resource: https://authorization-rs256.example/mcp
@@ -1465,9 +2230,33 @@ scenarios:
       codeResources: '["token-exchange-agent", "https://authorization-ml-dsa.example/mcp"]'
       agentAudience: '["https://authorization-ml-dsa.example/mcp"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmAlgorithm}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.realmAlgorithm}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1478,11 +2267,43 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.agentAudience}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownAlgorithm}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.agentAudience}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownAlgorithm}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAgentAudience}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownAlgorithm}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noAgentAudience}',
+          ]
     request:
       form:
         resource: https://authorization-ml-dsa.example/mcp
@@ -1503,8 +2324,24 @@ scenarios:
     vars:
       codeScopes: '["qauth:account:write"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1534,9 +2371,33 @@ scenarios:
       issuance: closedScopes
       lifetime: longer
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scopeClosed}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scopeClosed}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token
@@ -1548,7 +2409,15 @@ scenarios:
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scopeUnlisted}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scopeUnlisted}',
+          ]
     walks: [[EXCHANGE_TOKEN]]
 
   adminApi:
@@ -1570,8 +2439,24 @@ scenarios:
       codeResources: '["token-exchange-key-agent", "{adminApi}"]'
       codeSignIn: t.now - 60000, '["pop"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.adminGrant}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - run:
           [
             node,
@@ -1627,7 +2512,15 @@ scenarios:
           ]
         keep: { proof: stdout }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noAdminGrant}',
+          ]
     request:
       headers: { Authorization: null, DPoP: '{proof}' }
       form:
@@ -1656,9 +2549,33 @@ scenarios:
       codeResources: '["token-exchange-agent", "{adminApi}"]'
       codeSignIn: t.now - 60000, '["pop"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.adminGrant}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.adminGrant}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - run:
           [
             node,
@@ -1703,7 +2620,15 @@ scenarios:
           ]
         keep: { proof: stdout }
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noAdminGrant}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noAdminGrant}',
+          ]
     request:
       headers: { DPoP: '{proof}' }
       form:
@@ -1726,8 +2651,24 @@ scenarios:
     vars:
       codeScopes: '["qauth:account:read"]'
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.code}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.secret}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.code}',
+          ]
       - request:
           method: POST
           url: /oauth/token

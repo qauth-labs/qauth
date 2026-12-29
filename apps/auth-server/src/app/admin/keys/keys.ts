@@ -93,8 +93,12 @@ const timestamp = z.iso.datetime();
 /** One key of a realm. Never its material. */
 export const adminRealmKeySchema = z
   .object({
-    kid: z.string().meta({ description: 'The key id: the kid of the tokens it signs.' }),
-    algorithm: z.string().meta({ description: "The key's algorithm, such as ES384 or ML-DSA-87." }),
+    kid: z
+      .string()
+      .meta({ description: 'The key id: the kid of the tokens it signs.' }),
+    algorithm: z.string().meta({
+      description: "The key's algorithm, such as ES384 or ML-DSA-87.",
+    }),
     status: z.enum(['next', 'active', 'retired', 'compromised']).meta({
       description:
         'next: published and waiting, it signs nothing yet. active: it signs or encrypts. retired: it signs no more, and still verifies or decrypts until unpublishAt. compromised: retired in an emergency, out of the JWKS, and nothing it signed is accepted.',
@@ -109,13 +113,16 @@ export const adminRealmKeySchema = z
     }),
     createdAt: timestamp,
     publishAt: timestamp.nullable().meta({
-      description: 'When its public half is published; null for a key that never is.',
+      description:
+        'When its public half is published; null for a key that never is.',
     }),
     activateAt: timestamp.nullable().meta({
       description:
         'When it started, or starts, to sign or encrypt; null for a next key whose moment is not fixed yet.',
     }),
-    retireAt: timestamp.nullable().meta({ description: 'When it stopped, or stops, signing.' }),
+    retireAt: timestamp
+      .nullable()
+      .meta({ description: 'When it stopped, or stops, signing.' }),
     unpublishAt: timestamp.nullable().meta({
       description:
         'When a retired key leaves the JWKS and stops verifying or decrypting; null while it is not retired, and for one that is kept with no end.',
@@ -130,13 +137,16 @@ export const adminRealmKeySchema = z
 export const adminKeyRotationPlanSchema = z
   .object({
     activeKids: z.array(z.string()).meta({
-      description: 'The keys that sign now and are replaced: one key, or a whole hybrid set.',
+      description:
+        'The keys that sign now and are replaced: one key, or a whole hybrid set.',
     }),
     nextKids: z.array(z.string()).meta({
-      description: 'The next keys that wait already; empty while the rotation has not begun.',
+      description:
+        'The next keys that wait already; empty while the rotation has not begun.',
     }),
     publishAt: timestamp.meta({
-      description: 'When the next keys were, or are to be, created and published.',
+      description:
+        'When the next keys were, or are to be, created and published.',
     }),
     signsAt: timestamp.meta({
       description:
@@ -148,10 +158,13 @@ export const adminKeyRotationPlanSchema = z
 /** One purpose and the realm's keys for it. */
 export const adminKeyPurposeSchema = z
   .object({
-    purpose: z.string().meta({ description: 'What the keys are for, such as token_signing.' }),
+    purpose: z
+      .string()
+      .meta({ description: 'What the keys are for, such as token_signing.' }),
     description: z.string(),
     published: z.boolean().meta({
-      description: 'Whether the public halves are published, so a verifier outside QAuth has them.',
+      description:
+        'Whether the public halves are published, so a verifier outside QAuth has them.',
     }),
     automaticRotation: z.boolean().meta({
       description:
@@ -162,7 +175,8 @@ export const adminKeyPurposeSchema = z
         'The next planned rotation of each active key; empty for a purpose nothing rotates on a schedule.',
     }),
     keys: z.array(adminRealmKeySchema).meta({
-      description: 'active first, then next, retired and compromised, the newest first in each.',
+      description:
+        'active first, then next, retired and compromised, the newest first in each.',
     }),
   })
   .meta({ id: 'AdminKeyPurpose' });
@@ -181,17 +195,20 @@ const adminRealmJwksSchema = z
   })
   .meta({
     id: 'AdminRealmJwks',
-    description: "The realm's JWK Set as its jwks_uri serves it: public keys only.",
+    description:
+      "The realm's JWK Set as its jwks_uri serves it: public keys only.",
   });
 
 /** Whether the realm signs hybrid tokens. */
 const adminHybridSigningSchema = z
   .object({
     enabled: z.boolean().meta({
-      description: 'HYBRID_SIGNING_ENABLED: whether tokens carry a post-quantum signature too.',
+      description:
+        'HYBRID_SIGNING_ENABLED: whether tokens carry a post-quantum signature too.',
     }),
     algorithmMode: z.string().meta({
-      description: 'SIGNING_ALGORITHM_MODE: the key set a realm’s new token keys get.',
+      description:
+        'SIGNING_ALGORITHM_MODE: the key set a realm’s new token keys get.',
     }),
     tokenAlgorithms: z.array(z.string()).meta({
       description: "The algorithms of the realm's active token_signing keys.",
@@ -215,11 +232,14 @@ export const adminRealmKeysSchema = z
       .object({
         periodDays: z.int().meta({ description: 'KEY_ROTATION_PERIOD_DAYS.' }),
         prepublishDays: z.int().meta({ description: 'KEY_PREPUBLISH_DAYS.' }),
-        retiredRetentionDays: z.int().meta({ description: 'KEY_RETIRED_RETENTION_DAYS.' }),
+        retiredRetentionDays: z
+          .int()
+          .meta({ description: 'KEY_RETIRED_RETENTION_DAYS.' }),
       })
       .meta({
         id: 'AdminKeyRotationSettings',
-        description: 'The windows of the rotation schedule, which the deployment sets.',
+        description:
+          'The windows of the rotation schedule, which the deployment sets.',
       }),
   })
   .meta({ id: 'AdminRealmKeys' });
@@ -228,7 +248,8 @@ export const adminRealmKeysSchema = z
 export const adminKeyRetirementImpactSchema = z
   .object({
     kids: z.array(z.string()).meta({
-      description: 'The keys that go: the one named, and the rest of its hybrid set.',
+      description:
+        'The keys that go: the one named, and the rest of its hybrid set.',
     }),
     replaced: z.boolean().meta({
       description:
@@ -260,7 +281,9 @@ export const adminRealmKeyDetailSchema = adminRealmKeySchema
       description:
         'The next planned rotation the key takes part in; null for a key that signs no more and for one nothing rotates on a schedule.',
     }),
-    rotatable: z.boolean().meta({ description: 'Whether keys.rotate takes the key as it stands.' }),
+    rotatable: z
+      .boolean()
+      .meta({ description: 'Whether keys.rotate takes the key as it stands.' }),
     retirement: adminKeyRetirementImpactSchema.nullable().meta({
       description:
         'What keys.retire would end; null for a key it does not take: one of another purpose than token_signing, or one compromised already.',
@@ -300,7 +323,10 @@ function setOf(
   return [
     key,
     ...keys.filter(
-      (other) => other.kid !== key.kid && other.pairId === key.pairId && other.status === key.status
+      (other) =>
+        other.kid !== key.kid &&
+        other.pairId === key.pairId &&
+        other.status === key.status
     ),
   ];
 }
@@ -350,7 +376,10 @@ function rotationsOf(
   return found;
 }
 
-function rotationPlanOf({ active, plan }: PurposeRotation): AdminKeyRotationPlan {
+function rotationPlanOf({
+  active,
+  plan,
+}: PurposeRotation): AdminKeyRotationPlan {
   return {
     activeKids: active.map((key) => key.kid),
     nextKids: plan.next.map((key) => key.kid),
@@ -359,12 +388,13 @@ function rotationPlanOf({ active, plan }: PurposeRotation): AdminKeyRotationPlan
   };
 }
 
-const STATUS_ORDER: Readonly<Record<RealmKeyMetadata['status'], number>> = Object.freeze({
-  active: 0,
-  next: 1,
-  retired: 2,
-  compromised: 3,
-});
+const STATUS_ORDER: Readonly<Record<RealmKeyMetadata['status'], number>> =
+  Object.freeze({
+    active: 0,
+    next: 1,
+    retired: 2,
+    compromised: 3,
+  });
 
 /** Active first, then next, retired and compromised; the newest first in each. */
 function byStatus(a: RealmKeyMetadata, b: RealmKeyMetadata): number {
@@ -383,8 +413,14 @@ export async function readRealmKeys(
   now: number,
   tx?: KeyTransaction
 ): Promise<AdminRealmKeys> {
-  const keys = await server.repositories.realmPublicKeys.listMetadata(realmId, tx);
-  const published = await server.repositories.realmPublicKeys.listByRealm(realmId, tx);
+  const keys = await server.repositories.realmPublicKeys.listMetadata(
+    realmId,
+    tx
+  );
+  const published = await server.repositories.realmPublicKeys.listByRealm(
+    realmId,
+    tx
+  );
   const held = new Set(keys.map((key) => key.purpose));
   // The purposes in the key library's order, then any this release does not know.
   const purposes = [
@@ -393,25 +429,34 @@ export async function readRealmKeys(
   ];
   return {
     purposes: purposes.map((purpose): AdminKeyPurpose => {
-      const definition = isKeyPurpose(purpose) ? KEY_PURPOSES[purpose] : undefined;
+      const definition = isKeyPurpose(purpose)
+        ? KEY_PURPOSES[purpose]
+        : undefined;
       const ofPurpose = keys.filter((key) => key.purpose === purpose);
       return {
         purpose,
         description: definition?.description ?? '',
         published: definition?.published ?? false,
         automaticRotation: rotates(purpose),
-        rotations: rotationsOf(purpose, ofPurpose, settings, now).map(rotationPlanOf),
+        rotations: rotationsOf(purpose, ofPurpose, settings, now).map(
+          rotationPlanOf
+        ),
         keys: [...ofPurpose].sort(byStatus).map(adminRealmKeyOf),
       };
     }),
     jwks: {
-      keys: realmJwksOf(published, now).keys.map((jwk) => ({ ...jwk, kty: String(jwk.kty) })),
+      keys: realmJwksOf(published, now).keys.map((jwk) => ({
+        ...jwk,
+        kty: String(jwk.kty),
+      })),
     },
     hybridSigning: {
       enabled: settings.hybridSigning,
       algorithmMode: settings.algorithmMode,
       tokenAlgorithms: keys
-        .filter((key) => key.purpose === 'token_signing' && key.status === 'active')
+        .filter(
+          (key) => key.purpose === 'token_signing' && key.status === 'active'
+        )
         .map((key) => key.algorithm)
         .sort(),
     },

@@ -84,7 +84,12 @@ export interface RealmAuthMethodPlugin {
 export type RealmAuthMethodPluginDisplayChanges = Partial<
   Pick<
     RealmAuthMethodPlugin,
-    'displayName' | 'displayOrder' | 'hidden' | 'marksVerified' | 'iconName' | 'iconSha256'
+    | 'displayName'
+    | 'displayOrder'
+    | 'hidden'
+    | 'marksVerified'
+    | 'iconName'
+    | 'iconSha256'
   >
 >;
 
@@ -205,10 +210,15 @@ export interface RealmAuthMethodPluginsRepository {
    * switch alone, the only columns of the table the `api` role's database user
    * may read.
    */
-  findVerifiedSwitch(realmId: string, type: string, tx?: DbClient): Promise<boolean | undefined>;
+  findVerifiedSwitch(
+    realmId: string,
+    type: string,
+    tx?: DbClient
+  ): Promise<boolean | undefined>;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The AuthMethod id rule (`AUTH_METHOD_ID_PATTERN`), which the table's CHECK holds too. */
 const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9_-]{0,62}$/;
@@ -286,7 +296,8 @@ export function createRealmAuthMethodPluginsRepository(
           .returning();
         return created;
       }
-      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) return undefined;
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+        return undefined;
       await invoker.delete(upstreamProviderMappers).where(
         and(
           eq(upstreamProviderMappers.realmId, realmId),
@@ -364,7 +375,8 @@ export function createRealmAuthMethodPluginsRepository(
 
     async listAssertionClients(realmId, type, tx) {
       if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) return [];
-      if (typeof type !== 'string' || !PLUGIN_TYPE_PATTERN.test(type)) return [];
+      if (typeof type !== 'string' || !PLUGIN_TYPE_PATTERN.test(type))
+        return [];
       const rows = await (tx ?? defaultDb)
         .select({
           clientId: realmAuthMethodPlugins.assertionClientId,
@@ -386,7 +398,9 @@ export function createRealmAuthMethodPluginsRepository(
           : [
               {
                 clientId: row.clientId,
-                ...(row.assertionIssuer === null ? {} : { assertionIssuer: row.assertionIssuer }),
+                ...(row.assertionIssuer === null
+                  ? {}
+                  : { assertionIssuer: row.assertionIssuer }),
                 algorithm: row.algorithm,
               },
             ]
@@ -394,8 +408,10 @@ export function createRealmAuthMethodPluginsRepository(
     },
 
     async findVerifiedSwitch(realmId, type, tx) {
-      if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId)) return undefined;
-      if (typeof type !== 'string' || !PLUGIN_TYPE_PATTERN.test(type)) return undefined;
+      if (typeof realmId !== 'string' || !UUID_PATTERN.test(realmId))
+        return undefined;
+      if (typeof type !== 'string' || !PLUGIN_TYPE_PATTERN.test(type))
+        return undefined;
       const rows = await (tx ?? defaultDb)
         .select({ marksVerified: realmAuthMethodPlugins.marksVerified })
         .from(realmAuthMethodPlugins)
@@ -405,7 +421,9 @@ export function createRealmAuthMethodPluginsRepository(
             eq(realmAuthMethodPlugins.pluginType, type)
           )
         );
-      return rows.length === 0 ? undefined : rows.every((row) => row.marksVerified);
+      return rows.length === 0
+        ? undefined
+        : rows.every((row) => row.marksVerified);
     },
   };
 }

@@ -2,7 +2,11 @@ import { createManualClock } from '@qauth-labs/shared-testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import { VaultHttpError, VaultTransportError } from './errors';
-import type { VaultHttpRequest, VaultHttpResponse, VaultTransport } from './https-transport';
+import type {
+  VaultHttpRequest,
+  VaultHttpResponse,
+  VaultTransport,
+} from './https-transport';
 import {
   createVaultClient,
   SYSTEM_CLOCK,
@@ -37,7 +41,9 @@ async function failure(promise: Promise<unknown>): Promise<unknown> {
 
 describe('the Vault client', () => {
   it('sends the token, the namespace and the request header, and the body as JSON', async () => {
-    const { transport, requests } = scripted([{ status: 200, body: { data: {} } }]);
+    const { transport, requests } = scripted([
+      { status: 200, body: { data: {} } },
+    ]);
     const client = createVaultClient({ transport, namespace: 'org/team-a' });
 
     await client.send('encrypt', {
@@ -83,7 +89,11 @@ describe('the Vault client', () => {
       token: 'hvs.token',
       maxResponseBytes: 1024 * 1024,
     });
-    await client.send('encrypt', { method: 'POST', path: 'transit/encrypt/qauth-kek', body: {} });
+    await client.send('encrypt', {
+      method: 'POST',
+      path: 'transit/encrypt/qauth-kek',
+      body: {},
+    });
 
     expect(requests[0]?.maxResponseBytes).toBe(1024 * 1024);
     expect(requests[1]).not.toHaveProperty('maxResponseBytes');
@@ -110,7 +120,11 @@ describe('the Vault client', () => {
       const client = createVaultClient({ transport, clock, random: () => 1 });
 
       const call = failure(
-        client.send('decrypt', { method: 'POST', path: 'transit/decrypt/k', token: 't' })
+        client.send('decrypt', {
+          method: 'POST',
+          path: 'transit/decrypt/k',
+          token: 't',
+        })
       );
       await clock.advanceBy(0);
       expect(transport).toHaveBeenCalledTimes(1);
@@ -123,20 +137,33 @@ describe('the Vault client', () => {
       const error = await call;
       expect(transport).toHaveBeenCalledTimes(VAULT_MAX_ATTEMPTS);
       expect(error).toBeInstanceOf(VaultHttpError);
-      expect(error).toMatchObject({ status, operation: 'decrypt', errors: ['x'] });
+      expect(error).toMatchObject({
+        status,
+        operation: 'decrypt',
+        errors: ['x'],
+      });
     }
   );
 
-  it.each([301, 307, 400, 403, 404, 405, 501])('does not retry %i', async (status) => {
-    const { transport } = scripted([{ status, body: { errors: ['refused'] } }]);
+  it.each([301, 307, 400, 403, 404, 405, 501])(
+    'does not retry %i',
+    async (status) => {
+      const { transport } = scripted([
+        { status, body: { errors: ['refused'] } },
+      ]);
 
-    const error = await failure(
-      createVaultClient({ transport }).send('decrypt', { method: 'POST', path: 'p', token: 't' })
-    );
+      const error = await failure(
+        createVaultClient({ transport }).send('decrypt', {
+          method: 'POST',
+          path: 'p',
+          token: 't',
+        })
+      );
 
-    expect(transport).toHaveBeenCalledTimes(1);
-    expect(error).toMatchObject({ name: 'VaultHttpError', status });
-  });
+      expect(transport).toHaveBeenCalledTimes(1);
+      expect(error).toMatchObject({ name: 'VaultHttpError', status });
+    }
+  );
 
   it('retries a refused connection, a reset and a timeout, then reports the transport failure', async () => {
     const clock = createManualClock(0);
@@ -156,7 +183,9 @@ describe('the Vault client', () => {
     expect(transport).toHaveBeenCalledTimes(3);
     expect(error).toBeInstanceOf(VaultTransportError);
     expect(error).toMatchObject({ code: 'ETIMEDOUT', operation: 'encrypt' });
-    expect((error as Error).message).toBe('Vault could not be reached for encrypt (ETIMEDOUT)');
+    expect((error as Error).message).toBe(
+      'Vault could not be reached for encrypt (ETIMEDOUT)'
+    );
   });
 
   it.each([
@@ -186,27 +215,36 @@ describe('the Vault client', () => {
     ['a name that did not resolve', nodeError('EAI_AGAIN')],
     ['a sealed Vault', { status: 503, body: undefined }],
     ['throttling', { status: 429, body: undefined }],
-  ])('repeats an AppRole login after %s, which Vault did not serve', async (_what, answer) => {
-    const clock = createManualClock(0);
-    const { transport } = scripted([answer]);
-    const client = createVaultClient({ transport, clock });
+  ])(
+    'repeats an AppRole login after %s, which Vault did not serve',
+    async (_what, answer) => {
+      const clock = createManualClock(0);
+      const { transport } = scripted([answer]);
+      const client = createVaultClient({ transport, clock });
 
-    const call = client.send('approle-login', {
-      method: 'POST',
-      path: 'auth/approle/login',
-      body: {},
-    });
-    await clock.advanceBy(10_000);
+      const call = client.send('approle-login', {
+        method: 'POST',
+        path: 'auth/approle/login',
+        body: {},
+      });
+      await clock.advanceBy(10_000);
 
-    expect(await call).toEqual({ status: 200, body: {} });
-    expect(transport).toHaveBeenCalledTimes(2);
-  });
+      expect(await call).toEqual({ status: 200, body: {} });
+      expect(transport).toHaveBeenCalledTimes(2);
+    }
+  );
 
   it('does not retry a TLS verification failure', async () => {
-    const { transport } = scripted([nodeError('UNABLE_TO_VERIFY_LEAF_SIGNATURE')]);
+    const { transport } = scripted([
+      nodeError('UNABLE_TO_VERIFY_LEAF_SIGNATURE'),
+    ]);
 
     const error = await failure(
-      createVaultClient({ transport }).send('encrypt', { method: 'POST', path: 'p', token: 't' })
+      createVaultClient({ transport }).send('encrypt', {
+        method: 'POST',
+        path: 'p',
+        token: 't',
+      })
     );
 
     expect(transport).toHaveBeenCalledTimes(1);
@@ -222,7 +260,11 @@ describe('the Vault client', () => {
     ]);
     const client = createVaultClient({ transport, clock });
 
-    const call = client.send('token-renew-self', { method: 'POST', path: 'p', token: 't' });
+    const call = client.send('token-renew-self', {
+      method: 'POST',
+      path: 'p',
+      token: 't',
+    });
     await clock.advanceBy(10_000);
 
     expect(await call).toEqual({ status: 204, body: undefined });
@@ -234,13 +276,25 @@ describe('the Vault client', () => {
       {
         status: 400,
         body: {
-          errors: ['1 error occurred:\n\t* permission denied\n\n', long, 1, 'c', 'd', 'e', 'f'],
+          errors: [
+            '1 error occurred:\n\t* permission denied\n\n',
+            long,
+            1,
+            'c',
+            'd',
+            'e',
+            'f',
+          ],
         },
       },
     ]);
 
     const error = (await failure(
-      createVaultClient({ transport }).send('decrypt', { method: 'POST', path: 'p', token: 't' })
+      createVaultClient({ transport }).send('decrypt', {
+        method: 'POST',
+        path: 'p',
+        token: 't',
+      })
     )) as VaultHttpError;
 
     expect(error.errors).toEqual([

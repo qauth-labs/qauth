@@ -21,7 +21,11 @@ const DIGEST = 'ab'.repeat(32);
 const FILE = 'qauth-crypto-native.linux-x64-musl.node';
 const EXPECTED = [FILE, 'qauth-crypto-native.linux-x64.node'];
 /** SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65: EdDSA and both ML-DSA parameter sets (#1198). */
-const BOTH: ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
+const BOTH: ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] = [
+  'EdDSA',
+  'ML-DSA-65',
+  'ML-DSA-87',
+];
 const ML_DSA = ['ML-DSA-65', 'ML-DSA-87'];
 const ABSENT: NativeAddonStatus = { state: 'absent', expected: EXPECTED };
 
@@ -30,11 +34,19 @@ function recordingLog() {
 }
 
 function loaded(integrity: 'verified' | 'unverified'): NativeAddonStatus {
-  return { state: 'loaded', file: FILE, digest: DIGEST, integrity, diagnostics: [] };
+  return {
+    state: 'loaded',
+    file: FILE,
+    digest: DIGEST,
+    integrity,
+    diagnostics: [],
+  };
 }
 
 /** A signer process with ML-DSA-65 on and the default setting, unless `overrides` say otherwise. */
-function options(overrides: Partial<MlDsaBackendBootOptions> = {}): MlDsaBackendBootOptions {
+function options(
+  overrides: Partial<MlDsaBackendBootOptions> = {}
+): MlDsaBackendBootOptions {
   return {
     log: recordingLog(),
     enabledSignatureAlgorithms: BOTH,
@@ -55,11 +67,15 @@ describe('bootMlDsaBackend', () => {
     const log = recordingLog();
     const register = vi.fn<(backend: SignatureBackend) => void>();
 
-    const backend = bootMlDsaBackend(options({ log, status: loaded('verified'), register }));
+    const backend = bootMlDsaBackend(
+      options({ log, status: loaded('verified'), register })
+    );
 
     expect(backend).toBe('native');
     // One backend per parameter set, both from the binding (#1198).
-    expect(register.mock.calls.map(([registered]) => registered.algorithm)).toEqual([
+    expect(
+      register.mock.calls.map(([registered]) => registered.algorithm)
+    ).toEqual([
       // Every set the binding has, ML-DSA-44 included (#1241): the registry's
       // own gate refuses a set the operator did not enable.
       'ML-DSA-44',
@@ -78,14 +94,22 @@ describe('bootMlDsaBackend', () => {
       'ML-DSA-65 backend: native'
     );
     expect(log.warn).not.toHaveBeenCalled();
-    expect(mlDsaBackendReport()).toEqual({ backend: 'native', integrity: 'verified', signs: true });
+    expect(mlDsaBackendReport()).toEqual({
+      backend: 'native',
+      integrity: 'verified',
+      signs: true,
+    });
   });
 
   it('installs in the registry every ML-DSA-65 call site reads a backend that is the native one', () => {
     const before = getSignatureBackend('ML-DSA-65', BOTH);
-    const seed = before.exportKey(before.generateKeyPair({ extractable: true }).privateKey);
+    const seed = before.exportKey(
+      before.generateKeyPair({ extractable: true }).privateKey
+    );
 
-    bootMlDsaBackend(options({ status: loaded('verified'), register: undefined }));
+    bootMlDsaBackend(
+      options({ status: loaded('verified'), register: undefined })
+    );
 
     const registered = getSignatureBackend('ML-DSA-65', BOTH);
     expect(registered).not.toBe(before);
@@ -95,7 +119,10 @@ describe('bootMlDsaBackend', () => {
     expect(key.backend).toBe('native');
     expect(() => before.sign(key, new Uint8Array([1]))).toThrow();
     // ML-DSA-87 is served by the binding as well (#1198).
-    const key87 = getSignatureBackend('ML-DSA-87', BOTH).importKey(seed, 'private');
+    const key87 = getSignatureBackend('ML-DSA-87', BOTH).importKey(
+      seed,
+      'private'
+    );
     expect(key87).toMatchObject({ alg: 'ML-DSA-87', backend: 'native' });
   });
 
@@ -104,7 +131,9 @@ describe('bootMlDsaBackend', () => {
 
     bootMlDsaBackend(options({ log, status: loaded('unverified') }));
 
-    expect(log.info.mock.calls[0]?.[0]).toMatchObject({ integrity: 'unverified' });
+    expect(log.info.mock.calls[0]?.[0]).toMatchObject({
+      integrity: 'unverified',
+    });
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn.mock.calls[0]?.[1]).toMatch(/loaded unverified/);
     expect(mlDsaBackendReport()).toMatchObject({ integrity: 'unverified' });
@@ -114,7 +143,11 @@ describe('bootMlDsaBackend', () => {
     const log = recordingLog();
 
     bootMlDsaBackend(
-      options({ log, enabledSignatureAlgorithms: ['EdDSA'], status: loaded('verified') })
+      options({
+        log,
+        enabledSignatureAlgorithms: ['EdDSA'],
+        status: loaded('verified'),
+      })
     );
 
     expect(log.info.mock.calls[0]?.[0]).toMatchObject({
@@ -140,11 +173,14 @@ describe('bootMlDsaBackend', () => {
     it('refuses to start a process that signs ML-DSA-65, naming the setting that allows the TypeScript backend', () => {
       const log = recordingLog();
       const register = vi.fn();
-      const boot = () => bootMlDsaBackend(options({ log, status: ABSENT, register }));
+      const boot = () =>
+        bootMlDsaBackend(options({ log, status: ABSENT, register }));
 
       expect(boot).toThrow(MlDsaBackendBootError);
       expect(boot).toThrow(/This process signs ML-DSA-65/);
-      expect(boot).toThrow(/looked for qauth-crypto-native\.linux-x64-musl\.node, /);
+      expect(boot).toThrow(
+        /looked for qauth-crypto-native\.linux-x64-musl\.node, /
+      );
       expect(boot).toThrow(/set ML_DSA_BACKEND=typescript: a weaker choice/);
       expect(register).not.toHaveBeenCalled();
       expect(log.info).not.toHaveBeenCalled();
@@ -160,7 +196,9 @@ describe('bootMlDsaBackend', () => {
       );
 
       expect(backend).toBe('typescript');
-      expect(register.mock.calls.map(([registered]) => registered.algorithm)).toEqual(ML_DSA);
+      expect(
+        register.mock.calls.map(([registered]) => registered.algorithm)
+      ).toEqual(ML_DSA);
       expect(log.info).toHaveBeenCalledExactlyOnceWith(
         {
           mlDsaBackend: 'typescript',
@@ -173,7 +211,9 @@ describe('bootMlDsaBackend', () => {
       );
       expect(log.warn).toHaveBeenCalledExactlyOnceWith(
         { variable: 'ML_DSA_BACKEND', mlDsaBackend: 'typescript' },
-        expect.stringMatching(/^ML_DSA_BACKEND=typescript: this process signs ML-DSA-65/)
+        expect.stringMatching(
+          /^ML_DSA_BACKEND=typescript: this process signs ML-DSA-65/
+        )
       );
       expect(mlDsaBackendReport()).toEqual({
         backend: 'typescript',
@@ -185,7 +225,9 @@ describe('bootMlDsaBackend', () => {
     it('keeps the TypeScript backend in a process that only verifies, without the setting', () => {
       const log = recordingLog();
 
-      const backend = bootMlDsaBackend(options({ log, holdsSigner: false, status: ABSENT }));
+      const backend = bootMlDsaBackend(
+        options({ log, holdsSigner: false, status: ABSENT })
+      );
 
       expect(backend).toBe('typescript');
       expect(log.info).toHaveBeenCalledExactlyOnceWith(
@@ -206,7 +248,12 @@ describe('bootMlDsaBackend', () => {
       const register = vi.fn();
 
       const backend = bootMlDsaBackend(
-        options({ log, enabledSignatureAlgorithms: ['EdDSA'], status: ABSENT, register })
+        options({
+          log,
+          enabledSignatureAlgorithms: ['EdDSA'],
+          status: ABSENT,
+          register,
+        })
       );
 
       expect(backend).toBe('typescript');
@@ -250,7 +297,9 @@ describe('bootMlDsaBackend', () => {
   );
 
   it('counts the signatures the registered backend makes, under the backend that made them', async () => {
-    bootMlDsaBackend(options({ setting: 'typescript', status: ABSENT, register: undefined }));
+    bootMlDsaBackend(
+      options({ setting: 'typescript', status: ABSENT, register: undefined })
+    );
     const backend = getSignatureBackend('ML-DSA-65', BOTH);
     const { privateKey, publicKey } = backend.generateKeyPair();
     const message = new TextEncoder().encode('a JWS signing input');
@@ -264,7 +313,9 @@ describe('bootMlDsaBackend', () => {
   });
 
   it('counts no signature that fails', () => {
-    bootMlDsaBackend(options({ setting: 'typescript', status: ABSENT, register: undefined }));
+    bootMlDsaBackend(
+      options({ setting: 'typescript', status: ABSENT, register: undefined })
+    );
     const backend = getSignatureBackend('ML-DSA-65', BOTH);
     const { publicKey } = backend.generateKeyPair();
 

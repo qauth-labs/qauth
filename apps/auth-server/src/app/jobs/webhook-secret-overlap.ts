@@ -24,7 +24,9 @@ export const WEBHOOK_SECRET_OVERLAP_BATCH = 100;
 export const WEBHOOK_SECRET_OVERLAP_ROLE = 'signer';
 
 /** The repository the job reads and writes beside the signer's key store. */
-export const WEBHOOK_SECRET_OVERLAP_REPOSITORIES = ['webhookSubscriptions'] as const;
+export const WEBHOOK_SECRET_OVERLAP_REPOSITORIES = [
+  'webhookSubscriptions',
+] as const;
 
 /** The transaction the job ends each overlap in. */
 type Transaction = Parameters<
@@ -40,7 +42,9 @@ export interface WebhookSecretOverlapJobDependencies {
     'listEndedSecretOverlaps' | 'endSecretOverlap'
   >;
   /** Runs `work` in one database transaction. */
-  readonly transaction: <T>(work: (tx: Transaction) => Promise<T>) => Promise<T>;
+  readonly transaction: <T>(
+    work: (tx: Transaction) => Promise<T>
+  ) => Promise<T>;
 }
 
 /**
@@ -82,7 +86,10 @@ export function createWebhookSecretOverlapJob(
       for (;;) {
         signal.throwIfAborted();
         const due = (
-          await deps.subscriptions.listEndedSecretOverlaps(now(), WEBHOOK_SECRET_OVERLAP_BATCH)
+          await deps.subscriptions.listEndedSecretOverlaps(
+            now(),
+            WEBHOOK_SECRET_OVERLAP_BATCH
+          )
         ).filter((overlap) => !tried.has(overlap.id));
         if (due.length === 0) break;
         for (const overlap of due) {

@@ -33,10 +33,14 @@ function withoutFences(text: string): string {
   return text
     .split('\n')
     .map((line) => {
-      const [, marker, info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+      const [, marker, info = ''] =
+        /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
       if (fence === null) {
         // A backtick fence's info string may not contain a backtick.
-        if (marker !== undefined && !(marker.startsWith('`') && info.includes('`'))) {
+        if (
+          marker !== undefined &&
+          !(marker.startsWith('`') && info.includes('`'))
+        ) {
           fence = { char: marker.charAt(0), length: marker.length };
           return '';
         }
@@ -60,7 +64,9 @@ function linkTargets(text: string): string[] {
   const live = withoutFences(text);
   const urls = [
     ...[...live.matchAll(/\]\(\s*<?([^)\s>]+)>?/g)].map((m) => m[1] ?? ''),
-    ...[...live.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)].map((m) => m[1] ?? ''),
+    ...[...live.matchAll(/^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)/gm)].map(
+      (m) => m[1] ?? ''
+    ),
   ];
   return urls
     .filter((url) => !/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(url))
@@ -93,27 +99,37 @@ describe('link scan', () => {
       '~~~',
       '[ref]: ../security/threat-model.md',
     ].join('\n');
-    expect(linkTargets(text)).toEqual(['./001-x.md', '../security/threat-model.md']);
+    expect(linkTargets(text)).toEqual([
+      './001-x.md',
+      '../security/threat-model.md',
+    ]);
   });
 
   it('drops fragments, absolute paths and URLs', () => {
-    const text = '[a](./x.md#y) [b](/docs/z.md) [c](https://e.com/x.md) [d](#top)';
+    const text =
+      '[a](./x.md#y) [b](/docs/z.md) [c](https://e.com/x.md) [d](#top)';
     expect(linkTargets(text)).toEqual(['./x.md']);
   });
 });
 
 describe('docs-site build inputs', () => {
   it('declares the globs this guard checks against', () => {
-    const project = JSON.parse(readFileSync(join(repoRoot, 'apps/docs-site/project.json'), 'utf8'));
+    const project = JSON.parse(
+      readFileSync(join(repoRoot, 'apps/docs-site/project.json'), 'utf8')
+    );
     expect(project.targets.build.cache).toBe(true);
-    expect(project.targets.build.inputs).toEqual(expect.arrayContaining(DECLARED));
+    expect(project.targets.build.inputs).toEqual(
+      expect.arrayContaining(DECLARED)
+    );
   });
 
   it('every relative link in a record points inside them', () => {
     const outside: string[] = [];
     let links = 0;
     for (const dir of RECORD_DIRS) {
-      for (const name of readdirSync(join(repoRoot, dir)).filter((n) => n.endsWith('.md'))) {
+      for (const name of readdirSync(join(repoRoot, dir)).filter((n) =>
+        n.endsWith('.md')
+      )) {
         const file = join(repoRoot, dir, name);
         for (const target of relativeTargets(file)) {
           links += 1;

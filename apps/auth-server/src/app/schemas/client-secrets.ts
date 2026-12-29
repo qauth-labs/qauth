@@ -13,7 +13,10 @@ export const clientSecretLabelSchema = z
   .string()
   .min(1)
   .max(64)
-  .regex(/^[^\p{Cc}\p{Cf}]*$/u, 'A label holds no control or invisible formatting character')
+  .regex(
+    /^[^\p{Cc}\p{Cf}]*$/u,
+    'A label holds no control or invisible formatting character'
+  )
   .describe(
     'A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`.'
   );

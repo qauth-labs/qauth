@@ -107,7 +107,9 @@ function uniqueViolation(): Error {
 /** A transaction handle whose `transaction()` (a savepoint) runs in itself. */
 function transactionHandle(): AuthorizationCodeTransaction {
   const tx = {
-    transaction: vi.fn(async (run: (inner: unknown) => Promise<unknown>) => run(tx)),
+    transaction: vi.fn(async (run: (inner: unknown) => Promise<unknown>) =>
+      run(tx)
+    ),
   };
   return tx as unknown as AuthorizationCodeTransaction;
 }
@@ -120,10 +122,14 @@ function transactionHandle(): AuthorizationCodeTransaction {
 function stub(
   create: CreateCode = vi.fn<CreateCode>(async (row) => row as never),
   recordClient: RecordClient = vi.fn<RecordClient>(async () => true),
-  findClient: FindClient = vi.fn<FindClient>(async () => nativeBackend(false) as never)
+  findClient: FindClient = vi.fn<FindClient>(
+    async () => nativeBackend(false) as never
+  )
 ) {
   const tx = transactionHandle();
-  const transaction = vi.fn(async (run: (inner: unknown) => Promise<unknown>) => run(tx));
+  const transaction = vi.fn(async (run: (inner: unknown) => Promise<unknown>) =>
+    run(tx)
+  );
   const fastify = {
     repositories: {
       authorizationCodes: { create } as unknown as CodeRepository,
@@ -170,7 +176,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(create).toHaveBeenCalledOnce();
     expect(create.mock.calls[0]).toEqual([
-      { ...rowOf(GRANT), code, expiresAt: 1_800_000_000_000 + AUTHORIZATION_CODE_TTL_MS },
+      {
+        ...rowOf(GRANT),
+        code,
+        expiresAt: 1_800_000_000_000 + AUTHORIZATION_CODE_TTL_MS,
+      },
       tx,
     ]);
   });
@@ -182,7 +192,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const minted = await mintAuthorizationCode(fastify, CHALLENGE_GRANT);
 
     const { code } = minted as { code: string };
-    const { session: _session, realmId: _realmId, ...binding } = CHALLENGE_GRANT;
+    const {
+      session: _session,
+      realmId: _realmId,
+      ...binding
+    } = CHALLENGE_GRANT;
     expect(create.mock.calls[0]).toEqual([
       {
         ...binding,
@@ -222,7 +236,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const minted = await mintAuthorizationCode(fastify, PKCE_LESS_GRANT);
 
     expect(minted).toMatchObject({ code: expect.any(String) });
-    expect(findClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'client-row-1', tx);
+    expect(findClient).toHaveBeenCalledExactlyOnceWith(
+      'realm-1',
+      'client-row-1',
+      tx
+    );
     // No challenge, and so no method: the row never reads as PKCE-bound.
     expect(create.mock.calls[0]?.[0]).toMatchObject({
       issuedVia: 'authorization_challenge',
@@ -233,7 +251,10 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
   it.each([
     ['a client that keeps PKCE', nativeBackend(true)],
-    ['a client that is not first party', { ...nativeBackend(false), firstPartyProfile: null }],
+    [
+      'a client that is not first party',
+      { ...nativeBackend(false), firstPartyProfile: null },
+    ],
     [
       'a client whose policy does not parse',
       { ...nativeBackend(false), firstPartyPolicy: { pkce_required: 'no' } },
@@ -248,8 +269,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
         undefined,
         vi.fn<FindClient>(async () => client as never)
       );
-      (fastify.repositories.sessions as unknown as { create: typeof sessionCreate }).create =
-        sessionCreate;
+      (
+        fastify.repositories.sessions as unknown as {
+          create: typeof sessionCreate;
+        }
+      ).create = sessionCreate;
 
       await expect(
         mintAuthorizationCode(fastify, {
@@ -274,7 +298,10 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       'a challenge without its method',
       { codeChallenge: S256_CHALLENGE, codeChallengeMethod: null },
     ],
-    ['a method without its challenge', { codeChallenge: null, codeChallengeMethod: 'S256' }],
+    [
+      'a method without its challenge',
+      { codeChallenge: null, codeChallengeMethod: 'S256' },
+    ],
     ['a short challenge', { codeChallenge: S256_CHALLENGE.slice(0, 42) }],
     ['the plain method', { codeChallengeMethod: 'plain' }],
   ])(
@@ -306,8 +333,13 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
   it('writes whether the approval was remembered, as the grant says (#916)', async () => {
     const remembered = stub();
-    await mintAuthorizationCode(remembered.fastify, { ...GRANT, remembered: true });
-    expect(remembered.create.mock.calls[0]?.[0]).toMatchObject({ remembered: true });
+    await mintAuthorizationCode(remembered.fastify, {
+      ...GRANT,
+      remembered: true,
+    });
+    expect(remembered.create.mock.calls[0]?.[0]).toMatchObject({
+      remembered: true,
+    });
 
     const once = stub();
     await mintAuthorizationCode(once.fastify, { ...GRANT, remembered: false });
@@ -317,11 +349,18 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
   it('writes whether the approval was given to an agent, as the grant says (#916)', async () => {
     const agent = stub();
     await mintAuthorizationCode(agent.fastify, { ...GRANT, agentClient: true });
-    expect(agent.create.mock.calls[0]?.[0]).toMatchObject({ agentClient: true });
+    expect(agent.create.mock.calls[0]?.[0]).toMatchObject({
+      agentClient: true,
+    });
 
     const other = stub();
-    await mintAuthorizationCode(other.fastify, { ...GRANT, agentClient: false });
-    expect(other.create.mock.calls[0]?.[0]).toMatchObject({ agentClient: false });
+    await mintAuthorizationCode(other.fastify, {
+      ...GRANT,
+      agentClient: false,
+    });
+    expect(other.create.mock.calls[0]?.[0]).toMatchObject({
+      agentClient: false,
+    });
   });
 
   it('writes what authorized the code, as the grant says (#958)', async () => {
@@ -335,8 +374,13 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     });
 
     const user = stub();
-    await mintAuthorizationCode(user.fastify, { ...GRANT, consentBasis: 'user' });
-    expect(user.create.mock.calls[0]?.[0]).toMatchObject({ consentBasis: 'user' });
+    await mintAuthorizationCode(user.fastify, {
+      ...GRANT,
+      consentBasis: 'user',
+    });
+    expect(user.create.mock.calls[0]?.[0]).toMatchObject({
+      consentBasis: 'user',
+    });
   });
 
   it('writes the sign-in methods as a list of their own, and none for a grant with none (#662)', async () => {
@@ -349,29 +393,55 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     expect(written?.amr).not.toBe(amr);
 
     const registered = stub();
-    await mintAuthorizationCode(registered.fastify, { ...GRANT, authTime: null, amr: null });
-    expect(registered.create.mock.calls[0]?.[0]).toMatchObject({ authTime: null, amr: null });
+    await mintAuthorizationCode(registered.fastify, {
+      ...GRANT,
+      authTime: null,
+      amr: null,
+    });
+    expect(registered.create.mock.calls[0]?.[0]).toMatchObject({
+      authTime: null,
+      amr: null,
+    });
   });
 
   it('writes no sign-in methods for an empty list, or for a list without an authentication time (#662)', async () => {
     // What the column's CHECK refuses never reaches it.
     const empty = stub();
     await mintAuthorizationCode(empty.fastify, { ...GRANT, amr: [] });
-    expect(empty.create.mock.calls[0]?.[0]).toMatchObject({ authTime: GRANT.authTime, amr: null });
+    expect(empty.create.mock.calls[0]?.[0]).toMatchObject({
+      authTime: GRANT.authTime,
+      amr: null,
+    });
 
     const untimed = stub();
-    await mintAuthorizationCode(untimed.fastify, { ...GRANT, authTime: null, amr: ['pwd'] });
-    expect(untimed.create.mock.calls[0]?.[0]).toMatchObject({ authTime: null, amr: null });
+    await mintAuthorizationCode(untimed.fastify, {
+      ...GRANT,
+      authTime: null,
+      amr: ['pwd'],
+    });
+    expect(untimed.create.mock.calls[0]?.[0]).toMatchObject({
+      authTime: null,
+      amr: null,
+    });
   });
 
   it('writes the upstream provider of the sign-in, and none without an auth_time (#1176)', async () => {
     const upstream = stub();
-    await mintAuthorizationCode(upstream.fastify, { ...GRANT, amr: null, upstream: 'oidc_corp' });
-    expect(upstream.create.mock.calls[0]?.[0]).toMatchObject({ amr: null, upstream: 'oidc_corp' });
+    await mintAuthorizationCode(upstream.fastify, {
+      ...GRANT,
+      amr: null,
+      upstream: 'oidc_corp',
+    });
+    expect(upstream.create.mock.calls[0]?.[0]).toMatchObject({
+      amr: null,
+      upstream: 'oidc_corp',
+    });
 
     const password = stub();
     await mintAuthorizationCode(password.fastify, GRANT);
-    expect(password.create.mock.calls[0]?.[0]).toMatchObject({ upstream: null });
+    expect(password.create.mock.calls[0]?.[0]).toMatchObject({
+      upstream: null,
+    });
 
     // The column's CHECK refuses a provider with no auth_time: never written.
     const timeless = stub();
@@ -380,7 +450,10 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       authTime: null,
       upstream: 'oidc_corp',
     });
-    expect(timeless.create.mock.calls[0]?.[0]).toMatchObject({ authTime: null, upstream: null });
+    expect(timeless.create.mock.calls[0]?.[0]).toMatchObject({
+      authTime: null,
+      upstream: null,
+    });
   });
 
   it('writes whether the provider’s answer showed no sign-in, beside the auth_time', async () => {
@@ -400,8 +473,13 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     }
     // Only a provider's sign-in says it.
     const password = stub();
-    await mintAuthorizationCode(password.fastify, { ...GRANT, silentSignIn: true });
-    expect(password.create.mock.calls[0]?.[0]).toMatchObject({ silentSignIn: null });
+    await mintAuthorizationCode(password.fastify, {
+      ...GRANT,
+      silentSignIn: true,
+    });
+    expect(password.create.mock.calls[0]?.[0]).toMatchObject({
+      silentSignIn: null,
+    });
   });
 
   it('opens its own READ COMMITTED transaction when the caller has none', async () => {
@@ -409,24 +487,41 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     await mintAuthorizationCode(fastify, GRANT);
 
-    expect(transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), MINT_TRANSACTION);
+    expect(transaction).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Function),
+      MINT_TRANSACTION
+    );
   });
 
   it('accepts a 128-character challenge of every unreserved character (RFC 7636 §4.2)', async () => {
     const { fastify, create } = stub();
     const challenge = `${'A'.repeat(124)}-._~`;
 
-    await mintAuthorizationCode(fastify, { ...GRANT, codeChallenge: challenge });
+    await mintAuthorizationCode(fastify, {
+      ...GRANT,
+      codeChallenge: challenge,
+    });
 
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ codeChallenge: challenge });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      codeChallenge: challenge,
+    });
   });
 
   it.each([
     ['a missing challenge', { codeChallenge: '' }],
-    ['an undefined challenge', { codeChallenge: undefined as unknown as string }],
-    ['a 42-character challenge', { codeChallenge: S256_CHALLENGE.slice(0, 42) }],
+    [
+      'an undefined challenge',
+      { codeChallenge: undefined as unknown as string },
+    ],
+    [
+      'a 42-character challenge',
+      { codeChallenge: S256_CHALLENGE.slice(0, 42) },
+    ],
     ['a 129-character challenge', { codeChallenge: 'A'.repeat(129) }],
-    ['a challenge outside the unreserved set', { codeChallenge: `${'A'.repeat(42)}=` }],
+    [
+      'a challenge outside the unreserved set',
+      { codeChallenge: `${'A'.repeat(42)}=` },
+    ],
     ['a challenge with whitespace', { codeChallenge: `${'A'.repeat(42)} ` }],
     ['the plain method', { codeChallengeMethod: 'plain' }],
     ['a lower-case method', { codeChallengeMethod: 's256' }],
@@ -434,17 +529,21 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
   ])('refuses %s and writes nothing', async (_label, override) => {
     const { fastify, create } = stub();
 
-    await expect(mintAuthorizationCode(fastify, { ...GRANT, ...override })).rejects.toBeInstanceOf(
-      PkceChallengeRequiredError
-    );
+    await expect(
+      mintAuthorizationCode(fastify, { ...GRANT, ...override })
+    ).rejects.toBeInstanceOf(PkceChallengeRequiredError);
     expect(create).not.toHaveBeenCalled();
   });
 
   it('writes in the caller’s transaction under a savepoint', async () => {
     const { fastify, create, transaction } = stub();
-    const savepoint = { savepoint: true } as unknown as AuthorizationCodeTransaction;
+    const savepoint = {
+      savepoint: true,
+    } as unknown as AuthorizationCodeTransaction;
     const tx = {
-      transaction: vi.fn(async (run: (inner: unknown) => Promise<unknown>) => run(savepoint)),
+      transaction: vi.fn(async (run: (inner: unknown) => Promise<unknown>) =>
+        run(savepoint)
+      ),
     } as unknown as AuthorizationCodeTransaction;
 
     await mintAuthorizationCode(fastify, GRANT, tx);
@@ -460,7 +559,12 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const minted = await mintAuthorizationCode(fastify, SESSION_GRANT);
 
     expect(minted).toMatchObject({ code: expect.any(String) });
-    expect(recordClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'sid-1', 'client-row-1', tx);
+    expect(recordClient).toHaveBeenCalledExactlyOnceWith(
+      'realm-1',
+      'sid-1',
+      'client-row-1',
+      tx
+    );
     expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId: 'sid-1' });
     expect(create.mock.calls[0]?.[1]).toBe(tx);
     expect(recordClient.mock.invocationCallOrder[0]).toBeLessThan(
@@ -474,7 +578,12 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     await mintAuthorizationCode(fastify, SESSION_GRANT, tx);
 
-    expect(recordClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'sid-1', 'client-row-1', tx);
+    expect(recordClient).toHaveBeenCalledExactlyOnceWith(
+      'realm-1',
+      'sid-1',
+      'client-row-1',
+      tx
+    );
   });
 
   it('writes no code when the session ended under the request (#549)', async () => {
@@ -483,7 +592,9 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       vi.fn<RecordClient>(async () => false)
     );
 
-    await expect(mintAuthorizationCode(fastify, SESSION_GRANT)).resolves.toBe('session_ended');
+    await expect(mintAuthorizationCode(fastify, SESSION_GRANT)).resolves.toBe(
+      'session_ended'
+    );
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -493,8 +604,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       ...row,
       id: 'logout-only-sid',
     }));
-    (fastify.repositories.sessions as unknown as { create: typeof sessionCreate }).create =
-      sessionCreate;
+    (
+      fastify.repositories.sessions as unknown as {
+        create: typeof sessionCreate;
+      }
+    ).create = sessionCreate;
 
     const minted = await mintAuthorizationCode(fastify, {
       ...GRANT,
@@ -546,8 +660,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       ...row,
       id: 'app-sign-in-sid',
     }));
-    (fastify.repositories.sessions as unknown as { create: typeof sessionCreate }).create =
-      sessionCreate;
+    (
+      fastify.repositories.sessions as unknown as {
+        create: typeof sessionCreate;
+      }
+    ).create = sessionCreate;
 
     const minted = await mintAuthorizationCode(fastify, {
       ...CHALLENGE_GRANT,
@@ -602,8 +719,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
   it('refuses to write an app sign-in’s session for a code that records no sign-in, and writes nothing (#665)', async () => {
     const { fastify, create, recordClient } = stub();
     const sessionCreate = vi.fn();
-    (fastify.repositories.sessions as unknown as { create: typeof sessionCreate }).create =
-      sessionCreate;
+    (
+      fastify.repositories.sessions as unknown as {
+        create: typeof sessionCreate;
+      }
+    ).create = sessionCreate;
 
     await expect(
       mintAuthorizationCode(fastify, {
@@ -620,7 +740,9 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
           newCredentialIds: [],
         },
       })
-    ).rejects.toThrow('an app sign-in session is written only for a code that records a sign-in');
+    ).rejects.toThrow(
+      'an app sign-in session is written only for a code that records a sign-in'
+    );
     expect(sessionCreate).not.toHaveBeenCalled();
     expect(recordClient).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
@@ -667,15 +789,21 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const create = vi.fn<CreateCode>().mockRejectedValue(uniqueViolation());
     const { fastify } = stub(create);
 
-    await expect(mintAuthorizationCode(fastify, GRANT)).rejects.toThrow('Failed query');
+    await expect(mintAuthorizationCode(fastify, GRANT)).rejects.toThrow(
+      'Failed query'
+    );
     expect(create).toHaveBeenCalledTimes(3);
   });
 
   it('does not retry any other failure', async () => {
-    const create = vi.fn<CreateCode>().mockRejectedValue(new Error('connection lost'));
+    const create = vi
+      .fn<CreateCode>()
+      .mockRejectedValue(new Error('connection lost'));
     const { fastify } = stub(create);
 
-    await expect(mintAuthorizationCode(fastify, GRANT)).rejects.toThrow('connection lost');
+    await expect(mintAuthorizationCode(fastify, GRANT)).rejects.toThrow(
+      'connection lost'
+    );
     expect(create).toHaveBeenCalledOnce();
   });
 });
@@ -685,7 +813,9 @@ describe('waivesPkce (ADR-017 Decision 2, question 11)', () => {
     expect(waivesPkce(nativeBackend(false))).toBe(true);
     expect(waivesPkce(nativeBackend(true))).toBe(false);
     // The policy's default keeps PKCE.
-    expect(waivesPkce({ ...nativeBackend(false), firstPartyPolicy: {} })).toBe(false);
+    expect(waivesPkce({ ...nativeBackend(false), firstPartyPolicy: {} })).toBe(
+      false
+    );
     expect(
       waivesPkce({
         ...nativeBackend(false),
@@ -693,7 +823,9 @@ describe('waivesPkce (ADR-017 Decision 2, question 11)', () => {
         firstPartyPolicy: null,
       })
     ).toBe(false);
-    expect(waivesPkce({ ...nativeBackend(false), tokenEndpointAuthMethod: 'none' })).toBe(false);
+    expect(
+      waivesPkce({ ...nativeBackend(false), tokenEndpointAuthMethod: 'none' })
+    ).toBe(false);
   });
 });
 

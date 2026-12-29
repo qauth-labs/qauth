@@ -51,9 +51,13 @@ export interface SessionServicePluginOptions extends FastifyPluginOptions {
 export const SESSION_SERVICE_PLUGIN_NAME = packageJson.name;
 
 type Repositories = FastifyInstance['repositories'];
-type RealmRow = NonNullable<Awaited<ReturnType<Repositories['realms']['findById']>>>;
+type RealmRow = NonNullable<
+  Awaited<ReturnType<Repositories['realms']['findById']>>
+>;
 type SessionsRepository = Repositories['sessions'];
-type RevokedRow = NonNullable<Awaited<ReturnType<SessionsRepository['revoke']>>>;
+type RevokedRow = NonNullable<
+  Awaited<ReturnType<SessionsRepository['revoke']>>
+>;
 type RevokedBatch = Awaited<ReturnType<SessionsRepository['revokeRealmBatch']>>;
 type ClientRow = RevokedRow['clients'][number];
 
@@ -71,7 +75,11 @@ function endedOf(row: RevokedRow): EndedSession {
 }
 
 function batchOf(batch: RevokedBatch): SessionRevocationBatch {
-  return { ended: batch.ended.map(endedOf), last: batch.last, selected: batch.selected };
+  return {
+    ended: batch.ended.map(endedOf),
+    last: batch.last,
+    selected: batch.selected,
+  };
 }
 
 function lifetimesOf(realm: RealmRow): RealmSessionLifetimes {
@@ -114,10 +122,19 @@ export function repositorySessionStore(
       return ended === undefined ? undefined : endedOf(ended);
     },
     async revokeForUser(realmId, userId, reason, filter) {
-      const ended = await repositories.sessions.revokeForUser(realmId, userId, reason, {
-        ...(filter.exceptSid === undefined ? {} : { exceptId: filter.exceptSid }),
-        ...(filter.createdBefore === undefined ? {} : { createdBefore: filter.createdBefore }),
-      });
+      const ended = await repositories.sessions.revokeForUser(
+        realmId,
+        userId,
+        reason,
+        {
+          ...(filter.exceptSid === undefined
+            ? {}
+            : { exceptId: filter.exceptSid }),
+          ...(filter.createdBefore === undefined
+            ? {}
+            : { createdBefore: filter.createdBefore }),
+        }
+      );
       return ended.map(endedOf);
     },
     async revokeRealmBatch(realmId, reason, batch) {
@@ -125,7 +142,9 @@ export function repositorySessionStore(
         await repositories.sessions.revokeRealmBatch(realmId, reason, {
           ...(batch.after === null ? {} : { after: batch.after }),
           createdThrough: batch.createdThrough,
-          ...(batch.activeSince === undefined ? {} : { activeSince: batch.activeSince }),
+          ...(batch.activeSince === undefined
+            ? {}
+            : { activeSince: batch.activeSince }),
           limit: batch.limit,
         })
       );
@@ -150,8 +169,16 @@ export function repositorySessionStore(
       const [realm, rows] = await Promise.all([
         repositories.realms.findById(realmId),
         'userId' in owner
-          ? repositories.sessions.listForUser(realmId, owner.userId, repositoryPage)
-          : repositories.sessions.listForClient(realmId, owner.oauthClientId, repositoryPage),
+          ? repositories.sessions.listForUser(
+              realmId,
+              owner.userId,
+              repositoryPage
+            )
+          : repositories.sessions.listForClient(
+              realmId,
+              owner.oauthClientId,
+              repositoryPage
+            ),
       ]);
       if (realm === undefined) return undefined;
       return {
@@ -171,7 +198,12 @@ export function repositorySessionStore(
           defaultMaxLifespanMs: page.defaultMaxLifespanSeconds * 1000,
           ...(page.after === undefined
             ? {}
-            : { after: { lastSeenAt: page.after.lastSeenAt, id: page.after.sid } }),
+            : {
+                after: {
+                  lastSeenAt: page.after.lastSeenAt,
+                  id: page.after.sid,
+                },
+              }),
         }),
       ]);
       if (realm === undefined) return undefined;
@@ -220,7 +252,8 @@ export const sessionServicePlugin = fp<SessionServicePluginOptions>(
       'sessionEpochs',
       createSessionEpochs({
         store: {
-          find: (realmId, userId) => fastify.repositories.userSessionEpochs.find(realmId, userId),
+          find: (realmId, userId) =>
+            fastify.repositories.userSessionEpochs.find(realmId, userId),
         },
         redis: fastify.redis,
         logger: fastify.log,

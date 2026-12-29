@@ -9,7 +9,10 @@ import {
   verifyHybrid,
 } from '@qauth-labs/core-crypto';
 
-import type { SignAccessTokenPayload, SignIdTokenPayload } from '../types/jwt-service';
+import type {
+  SignAccessTokenPayload,
+  SignIdTokenPayload,
+} from '../types/jwt-service';
 import { decodeProtectedHeaderUnsafe } from './jose-utils';
 import {
   ACCESS_TOKEN_ALGORITHMS,

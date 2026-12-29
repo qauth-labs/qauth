@@ -1,4 +1,7 @@
-import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  PreconditionFailedError,
+} from '@qauth-labs/shared-errors';
 import { DISPLAY_TEXT_PATTERN } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -14,14 +17,24 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
-import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
+import {
+  type PageQuery,
+  pageQuerySchema,
+  pageSchema,
+} from '../../api-conventions/paging';
 import { rfc3339, rfc3339OrNull } from '../../api-conventions/time';
-import { removeCredential, renamePasskey } from '../../helpers/account-credentials';
+import {
+  removeCredential,
+  renamePasskey,
+} from '../../helpers/account-credentials';
 import {
   LastCredentialError,
   SecondFactorRequiredError,
 } from '../../helpers/account-operation-errors';
-import { accountOperation, type CredentialTarget } from '../../helpers/account-operation-guard';
+import {
+  accountOperation,
+  type CredentialTarget,
+} from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import {
   accountCredentials,
@@ -94,7 +107,9 @@ export function displayNicknameOf(nickname: string | null): string {
       .slice(0, highSurrogate ? NICKNAME_MAX_LENGTH - 1 : NICKNAME_MAX_LENGTH)
       .trim();
   }
-  return cleaned !== '' && DISPLAY_TEXT.test(cleaned) ? cleaned : UNNAMED_PASSKEY_NICKNAME;
+  return cleaned !== '' && DISPLAY_TEXT.test(cleaned)
+    ? cleaned
+    : UNNAMED_PASSKEY_NICKNAME;
 }
 
 /** A passkey, as the contract's `Passkey` states it. */
@@ -155,10 +170,14 @@ export function passkeyEntityTag(passkey: PasskeyRepresentation): string {
 }
 
 /** The passkey a removal's path names, read before validation, for the guard's rule of a new one. */
-function removedPasskeyOf(request: FastifyRequest): CredentialTarget | undefined {
+function removedPasskeyOf(
+  request: FastifyRequest
+): CredentialTarget | undefined {
   const params = request.params as Record<string, unknown> | undefined;
   const id = params?.['passkeyId'];
-  return typeof id === 'string' && id.length > 0 ? { type: 'passkey', id } : undefined;
+  return typeof id === 'string' && id.length > 0
+    ? { type: 'passkey', id }
+    : undefined;
 }
 
 /** The account the token names, and the client it came through. */
@@ -210,9 +229,16 @@ export function registerAccountPasskeyRoutes(fastify: FastifyInstance): void {
   const tags = ['Account API'];
 
   /** The passkeys of the token's user, newest first. */
-  const passkeysOfToken = async (request: FastifyRequest, now: number = Date.now()) =>
+  const passkeysOfToken = async (
+    request: FastifyRequest,
+    now: number = Date.now()
+  ) =>
     passkeysOf(
-      await accountCredentials(fastify, requestRealm(request).id, tokenUserIdOf(request)),
+      await accountCredentials(
+        fastify,
+        requestRealm(request).id,
+        tokenUserIdOf(request)
+      ),
       now
     );
 
@@ -276,63 +302,78 @@ export function registerAccountPasskeyRoutes(fastify: FastifyInstance): void {
       );
       if (passkey === undefined) throw new NotFoundError('Passkey', passkeyId);
       const representation = toRepresentation(passkey);
-      return reply.header('ETag', passkeyEntityTag(representation)).send(representation);
+      return reply
+        .header('ETag', passkeyEntityTag(representation))
+        .send(representation);
     },
   });
 
-  fastify.patch<{ Params: PasskeyParams; Body: PasskeyPatch }>('/passkeys/:passkeyId', {
-    // The token first, then the media type and `If-Match`, all before the
-    // body is validated: 401, then 415, then 428, then 400.
-    preValidation: [rename.guard, requireMergePatch, requireIfMatch],
-    schema: {
-      description:
-        "Rename one of the token's user's passkeys with a JSON Merge Patch (RFC 7396) of its `nickname`. `If-Match` must name the passkey's current `ETag`: 428 without it, 412 when the passkey changed since. A name is no credential, so it needs no fresh sign-in, but an act-chain token is refused. A passkey of another user is 404.",
-      tags,
-      security: familyTokenSecurity(),
-      'x-qauth-stability': 'stable',
-      ...rename.schema,
-      'x-qauth-errors': [400, 401, 403, 404, 412, 415, 428],
-      consumes: [MERGE_PATCH_MEDIA_TYPE],
-      params: passkeyParamsSchema,
-      headers: ifMatchHeadersSchema,
-      body: passkeyPatchSchema,
-      response: { 200: passkeySchema },
-    },
-    config: ACCOUNT_ROUTE_CONFIG,
-    handler: async (request, reply) => {
-      const { passkeyId } = request.params;
-      const matches = (passkey: AccountPasskey) =>
-        ifMatchAllows(
-          request.headers['if-match'],
-          entityTagValue(passkeyEntityTag(toRepresentation(passkey)))
-        );
-      const { nickname } = request.body;
-      let passkey: AccountPasskey;
-      if (nickname === undefined) {
-        // A patch that changes nothing: the passkey as it is, under the same
-        // precondition, and no event.
-        const found = (await passkeysOfToken(request)).find(
-          (candidate) => candidate.id === passkeyId
-        );
-        if (found === undefined) throw new NotFoundError('Passkey', passkeyId);
-        if (!matches(found)) throw new PreconditionFailedError();
-        passkey = found;
-      } else {
-        // Compared and written under the user's row lock, so no other change
-        // lands between the version `If-Match` names and this write.
-        const result = await renamePasskey(fastify, request, ownerOf(request), {
-          id: passkeyId,
-          nickname,
-          precondition: matches,
-        });
-        if (result.kind === 'not_found') throw new NotFoundError('Passkey', passkeyId);
-        if (result.kind === 'precondition_failed') throw new PreconditionFailedError();
-        passkey = result.passkey;
-      }
-      const representation = toRepresentation(passkey);
-      return reply.header('ETag', passkeyEntityTag(representation)).send(representation);
-    },
-  });
+  fastify.patch<{ Params: PasskeyParams; Body: PasskeyPatch }>(
+    '/passkeys/:passkeyId',
+    {
+      // The token first, then the media type and `If-Match`, all before the
+      // body is validated: 401, then 415, then 428, then 400.
+      preValidation: [rename.guard, requireMergePatch, requireIfMatch],
+      schema: {
+        description:
+          "Rename one of the token's user's passkeys with a JSON Merge Patch (RFC 7396) of its `nickname`. `If-Match` must name the passkey's current `ETag`: 428 without it, 412 when the passkey changed since. A name is no credential, so it needs no fresh sign-in, but an act-chain token is refused. A passkey of another user is 404.",
+        tags,
+        security: familyTokenSecurity(),
+        'x-qauth-stability': 'stable',
+        ...rename.schema,
+        'x-qauth-errors': [400, 401, 403, 404, 412, 415, 428],
+        consumes: [MERGE_PATCH_MEDIA_TYPE],
+        params: passkeyParamsSchema,
+        headers: ifMatchHeadersSchema,
+        body: passkeyPatchSchema,
+        response: { 200: passkeySchema },
+      },
+      config: ACCOUNT_ROUTE_CONFIG,
+      handler: async (request, reply) => {
+        const { passkeyId } = request.params;
+        const matches = (passkey: AccountPasskey) =>
+          ifMatchAllows(
+            request.headers['if-match'],
+            entityTagValue(passkeyEntityTag(toRepresentation(passkey)))
+          );
+        const { nickname } = request.body;
+        let passkey: AccountPasskey;
+        if (nickname === undefined) {
+          // A patch that changes nothing: the passkey as it is, under the same
+          // precondition, and no event.
+          const found = (await passkeysOfToken(request)).find(
+            (candidate) => candidate.id === passkeyId
+          );
+          if (found === undefined)
+            throw new NotFoundError('Passkey', passkeyId);
+          if (!matches(found)) throw new PreconditionFailedError();
+          passkey = found;
+        } else {
+          // Compared and written under the user's row lock, so no other change
+          // lands between the version `If-Match` names and this write.
+          const result = await renamePasskey(
+            fastify,
+            request,
+            ownerOf(request),
+            {
+              id: passkeyId,
+              nickname,
+              precondition: matches,
+            }
+          );
+          if (result.kind === 'not_found')
+            throw new NotFoundError('Passkey', passkeyId);
+          if (result.kind === 'precondition_failed')
+            throw new PreconditionFailedError();
+          passkey = result.passkey;
+        }
+        const representation = toRepresentation(passkey);
+        return reply
+          .header('ETag', passkeyEntityTag(representation))
+          .send(representation);
+      },
+    }
+  );
 
   fastify.delete<{ Params: PasskeyParams }>('/passkeys/:passkeyId', {
     preValidation: remove.guard,

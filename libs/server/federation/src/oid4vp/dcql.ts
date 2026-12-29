@@ -163,7 +163,9 @@ export function parseStoredDcqlQuery(value: unknown): DcqlQuery {
 
   for (const credential of credentials) {
     if (typeof credential !== 'object' || credential === null) {
-      throw new Error('Stored dcql_query contains a non-object Credential Query.');
+      throw new Error(
+        'Stored dcql_query contains a non-object Credential Query.'
+      );
     }
 
     const { id, format } = credential as { id?: unknown; format?: unknown };

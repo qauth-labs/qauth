@@ -66,8 +66,13 @@ const { values } = parseArgs({
   },
   strict: true,
 });
-if (values.reproducible !== undefined && !['require', 'report'].includes(values.reproducible)) {
-  fail(`--reproducible must be 'require' or 'report', got ${JSON.stringify(values.reproducible)}`);
+if (
+  values.reproducible !== undefined &&
+  !['require', 'report'].includes(values.reproducible)
+) {
+  fail(
+    `--reproducible must be 'require' or 'report', got ${JSON.stringify(values.reproducible)}`
+  );
 }
 
 function fail(message) {
@@ -81,10 +86,16 @@ function sha256(bytes) {
 
 /** Run a command in the crate directory, its output on this process's. */
 function run(command, args, env) {
-  const result = spawnSync(command, args, { cwd: crateDir, env, stdio: 'inherit' });
+  const result = spawnSync(command, args, {
+    cwd: crateDir,
+    env,
+    stdio: 'inherit',
+  });
   if (result.error) fail(`could not run ${command}: ${result.error.message}`);
   if (result.status !== 0) {
-    fail(`${command} ${args.join(' ')} failed (${result.status ?? result.signal})`);
+    fail(
+      `${command} ${args.join(' ')} failed (${result.status ?? result.signal})`
+    );
   }
 }
 
@@ -108,7 +119,9 @@ function rustflags() {
     // RUSTFLAGS is split on whitespace, so a path holding a space cannot be
     // passed: the build still works, but its bytes then carry that path.
     if (/\s/.test(from)) {
-      console.warn(`${PREFIX} ${from} holds whitespace and is not remapped out of the binary`);
+      console.warn(
+        `${PREFIX} ${from} holds whitespace and is not remapped out of the binary`
+      );
       continue;
     }
     flags.push(`--remap-path-prefix=${from}=${to}`);
@@ -118,9 +131,14 @@ function rustflags() {
 
 /** The triple rustc builds for when no target is named, under the pinned toolchain. */
 function hostTriple() {
-  const result = spawnSync('rustc', ['-vV'], { cwd: crateDir, encoding: 'utf8' });
-  const host = result.status === 0 ? /^host: (\S+)$/m.exec(result.stdout)?.[1] : undefined;
-  if (host === undefined) fail('could not read the host triple from `rustc -vV`');
+  const result = spawnSync('rustc', ['-vV'], {
+    cwd: crateDir,
+    encoding: 'utf8',
+  });
+  const host =
+    result.status === 0 ? /^host: (\S+)$/m.exec(result.stdout)?.[1] : undefined;
+  if (host === undefined)
+    fail('could not read the host triple from `rustc -vV`');
   return host;
 }
 
@@ -147,12 +165,18 @@ function linuxHardeningEnv() {
   const flags =
     '-fstack-protector-strong -fstack-clash-protection -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3';
   return {
-    AWS_LC_SYS_CFLAGS: [process.env.AWS_LC_SYS_CFLAGS, flags].filter(Boolean).join(' '),
+    AWS_LC_SYS_CFLAGS: [process.env.AWS_LC_SYS_CFLAGS, flags]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 
 const napiCli = join(
-  dirname(createRequire(join(crateDir, 'package.json')).resolve('@napi-rs/cli/package.json')),
+  dirname(
+    createRequire(join(crateDir, 'package.json')).resolve(
+      '@napi-rs/cli/package.json'
+    )
+  ),
   'dist',
   'cli.js'
 );
@@ -177,17 +201,31 @@ const buildEnv = {
 function build(targetDir) {
   const outDir = mkdtempSync(join(tmpdir(), 'qauth-crypto-native-out-'));
   try {
-    const env = targetDir === undefined ? buildEnv : { ...buildEnv, CARGO_TARGET_DIR: targetDir };
+    const env =
+      targetDir === undefined
+        ? buildEnv
+        : { ...buildEnv, CARGO_TARGET_DIR: targetDir };
     run(
       process.execPath,
-      [napiCli, 'build', '--platform', '--release', '--no-js', '--output-dir', outDir],
+      [
+        napiCli,
+        'build',
+        '--platform',
+        '--release',
+        '--no-js',
+        '--output-dir',
+        outDir,
+      ],
       env
     );
     const built = readdirSync(outDir).filter(
-      (name) => name.startsWith('qauth-crypto-native.') && name.endsWith('.node')
+      (name) =>
+        name.startsWith('qauth-crypto-native.') && name.endsWith('.node')
     );
     if (built.length !== 1) {
-      fail(`expected one binding from the build, found ${JSON.stringify(built)}`);
+      fail(
+        `expected one binding from the build, found ${JSON.stringify(built)}`
+      );
     }
     return { name: built[0], bytes: readFileSync(join(outDir, built[0])) };
   } finally {
@@ -211,13 +249,17 @@ run('cargo', ['fetch', '--locked'], process.env);
 
 const first = build(process.env.CARGO_TARGET_DIR || undefined);
 if (!readFileSync(lockPath).equals(lockBefore)) {
-  fail('the build changed Cargo.lock: a dependency was resolved outside the lock');
+  fail(
+    'the build changed Cargo.lock: a dependency was resolved outside the lock'
+  );
 }
 
 // The C library's function a stack-protected function calls: a binding that
 // does not import it was compiled without the hardening above.
 if (process.platform === 'linux' && !first.bytes.includes('__stack_chk_fail')) {
-  fail('the binding has no stack protection: the hardening flags did not reach its C code');
+  fail(
+    'the binding has no stack protection: the hardening flags did not reach its C code'
+  );
 }
 
 const digest = sha256(first.bytes);
@@ -232,11 +274,14 @@ if (values.reproducible !== undefined) {
   // Rebuild from nothing into a target directory at another path: catches
   // build paths that leak into the binary, embedded timestamps and
   // non-deterministic code generation.
-  const rebuildDir = mkdtempSync(join(tmpdir(), 'qauth-crypto-native-rebuild-'));
+  const rebuildDir = mkdtempSync(
+    join(tmpdir(), 'qauth-crypto-native-rebuild-')
+  );
   try {
     const second = build(rebuildDir);
     if (second.bytes.equals(first.bytes)) {
-      probe = 'reproducible: a rebuild into another target directory is byte-identical';
+      probe =
+        'reproducible: a rebuild into another target directory is byte-identical';
     } else {
       probe = `NOT reproducible: a rebuild into another target directory hashes to ${sha256(second.bytes)}`;
     }
@@ -247,7 +292,11 @@ if (values.reproducible !== undefined) {
 }
 
 if (values.summary !== undefined) {
-  appendFileSync(values.summary, `- \`${first.name}\`: sha256 \`${digest}\`; ${probe}\n`, 'utf8');
+  appendFileSync(
+    values.summary,
+    `- \`${first.name}\`: sha256 \`${digest}\`; ${probe}\n`,
+    'utf8'
+  );
 }
 
 if (values.reproducible === 'require' && probe.startsWith('NOT')) {

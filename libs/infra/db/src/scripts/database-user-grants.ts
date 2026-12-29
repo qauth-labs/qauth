@@ -102,21 +102,29 @@ export async function runDatabaseUserGrants(
     return DATABASE_USER_GRANTS_EXIT.done;
   }
   if (args.print) {
-    for (const statement of databaseUserGrantStatements(config.users)) io.out(`${statement};`);
+    for (const statement of databaseUserGrantStatements(config.users))
+      io.out(`${statement};`);
     return DATABASE_USER_GRANTS_EXIT.done;
   }
 
   const connectionString = env['DATABASE_URL'];
   if (!connectionString) {
-    io.err('DATABASE_URL must be set in the environment, to the owner of the tables.');
+    io.err(
+      'DATABASE_URL must be set in the environment, to the owner of the tables.'
+    );
     return DATABASE_USER_GRANTS_EXIT.usage;
   }
 
   if (args.check) {
     try {
-      const problems = await checkDatabaseUserGrants({ connectionString }, config.users);
+      const problems = await checkDatabaseUserGrants(
+        { connectionString },
+        config.users
+      );
       if (problems.length > 0) {
-        io.out('The database users do not hold exactly the grants of their roles:');
+        io.out(
+          'The database users do not hold exactly the grants of their roles:'
+        );
         for (const problem of problems) io.out(`  - ${problem}`);
         return DATABASE_USER_GRANTS_EXIT.refusedOrDiffer;
       }
@@ -129,7 +137,10 @@ export async function runDatabaseUserGrants(
   }
 
   try {
-    const report = await applyDatabaseUserGrants({ connectionString }, config.users);
+    const report = await applyDatabaseUserGrants(
+      { connectionString },
+      config.users
+    );
     io.out('Granted each database user exactly the grants of its roles:');
     for (const line of describeDatabaseUserGrants(report)) io.out(`  ${line}`);
     return DATABASE_USER_GRANTS_EXIT.done;
@@ -139,7 +150,9 @@ export async function runDatabaseUserGrants(
       io.err('Nothing was changed.');
       return DATABASE_USER_GRANTS_EXIT.refusedOrDiffer;
     }
-    io.err(`Cannot apply the grants: ${describeDatabaseError(error)}. Nothing was changed.`);
+    io.err(
+      `Cannot apply the grants: ${describeDatabaseError(error)}. Nothing was changed.`
+    );
     return DATABASE_USER_GRANTS_EXIT.cannotRun;
   }
 }

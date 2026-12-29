@@ -19,9 +19,18 @@ export interface I18nProviderProps {
  * realm's overrides. It holds no state and runs no effect, so it renders the same on the server,
  * with no script, as in the browser.
  */
-export function I18nProvider({ locale, overrides, children }: I18nProviderProps) {
-  const translator = useMemo(() => translatorFor(locale, overrides), [locale, overrides]);
-  return <I18nContext.Provider value={translator}>{children}</I18nContext.Provider>;
+export function I18nProvider({
+  locale,
+  overrides,
+  children,
+}: I18nProviderProps) {
+  const translator = useMemo(
+    () => translatorFor(locale, overrides),
+    [locale, overrides]
+  );
+  return (
+    <I18nContext.Provider value={translator}>{children}</I18nContext.Provider>
+  );
 }
 
 /**

@@ -81,7 +81,9 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
   it('registers a node after the check saw the live ones, and lists it', async () => {
     const first = node();
     const seen: (readonly DeploymentNode[])[] = [];
-    const stored = await repository.register(first, WINDOW_MS, (live) => seen.push(live));
+    const stored = await repository.register(first, WINDOW_MS, (live) =>
+      seen.push(live)
+    );
     expect(seen).toEqual([[]]);
     expect(stored).toMatchObject({ ...first, startedAt: expect.any(Number) });
     expect(stored.lastSeenAt).toBe(stored.startedAt);
@@ -90,11 +92,17 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
     await repository.register(second, WINDOW_MS, (live) => seen.push(live));
     expect(seen[1]?.map((entry) => entry.nodeId)).toEqual([first.nodeId]);
     // Both registered within the second: the order falls to their ids.
-    expect(new Set((await repository.listLive(WINDOW_MS)).map((entry) => entry.nodeId))).toEqual(
-      new Set([first.nodeId, second.nodeId])
+    expect(
+      new Set(
+        (await repository.listLive(WINDOW_MS)).map((entry) => entry.nodeId)
+      )
+    ).toEqual(new Set([first.nodeId, second.nodeId]));
+    await expect(repository.isLive(second.nodeId, WINDOW_MS)).resolves.toBe(
+      true
     );
-    await expect(repository.isLive(second.nodeId, WINDOW_MS)).resolves.toBe(true);
-    await expect(repository.isLive(randomUUID(), WINDOW_MS)).resolves.toBe(false);
+    await expect(repository.isLive(randomUUID(), WINDOW_MS)).resolves.toBe(
+      false
+    );
   });
 
   it('writes nothing when the check refuses', async () => {
@@ -105,9 +113,9 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
         throw new Error('refused');
       })
     ).rejects.toThrow('refused');
-    expect((await repository.listLive(WINDOW_MS)).map((entry) => entry.nodeId)).toEqual([
-      running.nodeId,
-    ]);
+    expect(
+      (await repository.listLive(WINDOW_MS)).map((entry) => entry.nodeId)
+    ).toEqual([running.nodeId]);
   });
 
   it('leaves a node unseen for the window out, and removes it at the next registration', async () => {
@@ -119,9 +127,10 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
     const seen: (readonly DeploymentNode[])[] = [];
     await repository.register(node(), WINDOW_MS, (live) => seen.push(live));
     expect(seen).toEqual([[]]);
-    const { rows } = await pool().query('SELECT node_id FROM deployment_nodes WHERE node_id = $1', [
-      stopped.nodeId,
-    ]);
+    const { rows } = await pool().query(
+      'SELECT node_id FROM deployment_nodes WHERE node_id = $1',
+      [stopped.nodeId]
+    );
     expect(rows).toEqual([]);
   });
 
@@ -130,9 +139,10 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
     await repository.register(recent, WINDOW_MS, () => undefined);
     await age(recent.nodeId, 60_000);
     await repository.register(node(), 1_000, () => undefined);
-    const { rows } = await pool().query('SELECT node_id FROM deployment_nodes WHERE node_id = $1', [
-      recent.nodeId,
-    ]);
+    const { rows } = await pool().query(
+      'SELECT node_id FROM deployment_nodes WHERE node_id = $1',
+      [recent.nodeId]
+    );
     expect(rows).toEqual([{ node_id: recent.nodeId }]);
   });
 
@@ -149,7 +159,11 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
   });
 
   it('marks a node seen, and writes its row again, with its start, once it is gone', async () => {
-    const stored = await repository.register(node(), WINDOW_MS, () => undefined);
+    const stored = await repository.register(
+      node(),
+      WINDOW_MS,
+      () => undefined
+    );
     await age(stored.nodeId, 60_000);
     await expect(repository.heartbeat(stored)).resolves.toBe('seen');
     const [live] = await repository.listLive(WINDOW_MS);
@@ -159,11 +173,18 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
     expect(await repository.listLive(WINDOW_MS)).toEqual([]);
     await expect(repository.heartbeat(stored)).resolves.toBe('restored');
     const [restored] = await repository.listLive(WINDOW_MS);
-    expect(restored).toMatchObject({ nodeId: stored.nodeId, startedAt: stored.startedAt });
+    expect(restored).toMatchObject({
+      nodeId: stored.nodeId,
+      startedAt: stored.startedAt,
+    });
   });
 
   it("writes a row again only once a registration holding the list's lock committed", async () => {
-    const stored = await repository.register(node(), WINDOW_MS, () => undefined);
+    const stored = await repository.register(
+      node(),
+      WINDOW_MS,
+      () => undefined
+    );
     await repository.remove(stored.nodeId);
 
     const client = await pool().connect();
@@ -196,7 +217,9 @@ describe('deployment nodes repository integration (real Postgres, #499)', () => 
       node({ roles: ['web', 'operator'] }),
       node({ version: '0.3.0\nset CONFIG_DIGEST_ROLLOUT=true' }),
     ]) {
-      await expect(repository.register(bad, WINDOW_MS, () => undefined)).rejects.toThrow();
+      await expect(
+        repository.register(bad, WINDOW_MS, () => undefined)
+      ).rejects.toThrow();
     }
     expect(await repository.listLive(WINDOW_MS)).toEqual([]);
   });

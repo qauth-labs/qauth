@@ -21,7 +21,10 @@ describe('IntrospectionAnswerCache (#750)', () => {
   });
 
   function cache(maxEntries?: number) {
-    return new IntrospectionAnswerCache({ maxAgeMs: INTROSPECTION_CACHE_MAX_AGE_MS, maxEntries });
+    return new IntrospectionAnswerCache({
+      maxAgeMs: INTROSPECTION_CACHE_MAX_AGE_MS,
+      maxEntries,
+    });
   }
 
   it('keeps an active answer for 60 seconds when the token lives longer', async () => {
@@ -48,7 +51,10 @@ describe('IntrospectionAnswerCache (#750)', () => {
   it('keeps no active answer without a numeric exp, nor one already past it', async () => {
     const kept = cache();
     await kept.answerOnce('none', async () => ({ active: true }));
-    await kept.answerOnce('text', async () => ({ active: true, exp: String(NOW + 900) }));
+    await kept.answerOnce('text', async () => ({
+      active: true,
+      exp: String(NOW + 900),
+    }));
     await kept.answerOnce('past', async () => ({ active: true, exp: NOW }));
     expect(kept.size).toBe(0);
   });
@@ -73,7 +79,9 @@ describe('IntrospectionAnswerCache (#750)', () => {
     expect(kept.get('k')).toBeUndefined();
 
     const answer = { active: true, exp: NOW + 900 };
-    await expect(kept.answerOnce('k', async () => answer)).resolves.toBe(answer);
+    await expect(kept.answerOnce('k', async () => answer)).resolves.toBe(
+      answer
+    );
   });
 
   it('shares one call between the requests that ask while it is under way', async () => {
@@ -116,7 +124,9 @@ describe('IntrospectionAnswerCache (#750)', () => {
 describe('introspectionCacheKey', () => {
   it('is the SHA-256 digest of the whole token, base64url', async () => {
     // SHA-256("abc"), RFC 6234 §8.5.
-    expect(await introspectionCacheKey('abc')).toBe('ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0');
+    expect(await introspectionCacheKey('abc')).toBe(
+      'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0'
+    );
   });
 
   it('tells apart two tokens that differ only in their signature', async () => {
@@ -133,8 +143,10 @@ describe('verifiedTokenCacheKey', () => {
     const key = await verifiedTokenCacheKey(`${signingInput}.c2lnLTE`);
     expect(await verifiedTokenCacheKey(`${signingInput}.c2lnLTI`)).toBe(key);
     expect(await introspectionCacheKey(signingInput)).not.toBe(key);
-    expect(await verifiedTokenCacheKey('eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ2In0.c2lnLTE')).not.toBe(
-      key
-    );
+    expect(
+      await verifiedTokenCacheKey(
+        'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ2In0.c2lnLTE'
+      )
+    ).not.toBe(key);
   });
 });

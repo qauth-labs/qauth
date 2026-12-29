@@ -26,7 +26,11 @@ describe('flattenActChain (ADR-007 §2, #186)', () => {
   it('takes ONLY the sub (public client_id) from each link', () => {
     // Even if extra claims were present, only `sub` is read — no token/secret
     // material can leak into the persisted chain.
-    const act = { sub: 'agentB', extra: 'secret', act: { sub: 'agentA' } } as unknown as ActClaim;
+    const act = {
+      sub: 'agentB',
+      extra: 'secret',
+      act: { sub: 'agentA' },
+    } as unknown as ActClaim;
     expect(flattenActChain(act)).toEqual(['agentB', 'agentA']);
   });
 
@@ -48,10 +52,9 @@ describe('delegationChainColumn (ADR-007 §2, #186)', () => {
   });
 
   it('returns the chain array when delegated', () => {
-    expect(delegationChainColumn({ sub: 'agentB', act: { sub: 'agentA' } })).toEqual([
-      'agentB',
-      'agentA',
-    ]);
+    expect(
+      delegationChainColumn({ sub: 'agentB', act: { sub: 'agentA' } })
+    ).toEqual(['agentB', 'agentA']);
   });
 });
 

@@ -28,7 +28,9 @@ import {
  * ceremony is the realm's, and its own suites test it.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -53,14 +55,18 @@ const TEST_ACTIONS: AccountActions = {
       typeof (value as { note?: unknown }).note === 'string'
         ? value
         : undefined,
-    run: async (api, input) => (await api.call('PUT', '/profile/note', input)).data,
+    run: async (api, input) =>
+      (await api.call('PUT', '/profile/note', input)).data,
   },
   'test.read': { run: async (api) => (await api.call('GET', '/profile')).data },
 };
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn(options: { readonly actions?: AccountActions } = {}) {
   const setup = await createSignedInApp({ actions: TEST_ACTIONS, ...options });
@@ -77,7 +83,10 @@ async function signedIn(options: { readonly actions?: AccountActions } = {}) {
       headers: { origin, 'content-type': 'application/json' },
       body: JSON.stringify({ csrf: csrfOf(browser), ...body }),
     });
-    return { status: response.status, body: (await response.json()) as ActionResult };
+    return {
+      status: response.status,
+      body: (await response.json()) as ActionResult,
+    };
   };
   return { ...setup, csrf: csrfOf(setup.browser), csrfOf, post };
 }
@@ -105,11 +114,15 @@ describe('signing in', () => {
     );
     expect(query.has('max_age')).toBe(false);
 
-    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    const callback = new URL(
+      realm.authorize(start.headers.get('location') ?? '')
+    );
     const done = await browser.fetch(`${callback.pathname}${callback.search}`);
     expect(done.status).toBe(303);
     expect(done.headers.get('location')).toBe('/');
-    const session = browser.setCookies.find((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
+    const session = browser.setCookies.find((cookie) =>
+      cookie.startsWith(`${SESSION_COOKIE}=`)
+    );
     expect(session).toMatch(/; HttpOnly/i);
     expect(session).toMatch(/; Secure/i);
     expect(session).toMatch(/; SameSite=Lax/i);
@@ -159,7 +172,9 @@ describe('signing in', () => {
     const { newBrowser, realm } = await createSignedInApp();
     const busy = newBrowser('203.0.113.7');
     for (let n = 0; n < 20; n += 1) {
-      expect((await busy.fetch('/auth/callback?code=x&state=y')).status).toBe(303);
+      expect((await busy.fetch('/auth/callback?code=x&state=y')).status).toBe(
+        303
+      );
     }
     const asked = realm.requests.length;
     const refused = await busy.fetch('/auth/callback?code=x&state=y');
@@ -175,12 +190,16 @@ describe('signing in', () => {
     // An IPv4 address in IPv6 form is sent as IPv4, and what the visitor claims is not sent.
     const second = newBrowser('::ffff:198.51.100.4');
     const start = await second.fetch('/auth/login');
-    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    const callback = new URL(
+      realm.authorize(start.headers.get('location') ?? '')
+    );
     await second.fetch(`${callback.pathname}${callback.search}`, {
       headers: { 'x-forwarded-for': '192.0.2.99' },
     });
     const sent = realm.requests
-      .filter(({ method, url }) => method === 'POST' && url.endsWith('/oauth/token'))
+      .filter(
+        ({ method, url }) => method === 'POST' && url.endsWith('/oauth/token')
+      )
       .map(({ headers }) => headers.get('x-forwarded-for'));
     expect(sent).toEqual(['203.0.113.7', '198.51.100.4']);
   });
@@ -199,9 +218,13 @@ describe('signing in', () => {
   it('that fails lands on the signed-out page, which says so', async () => {
     const { browser, realm } = await createSignedInApp();
     const start = await browser.fetch('/auth/login');
-    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    const callback = new URL(
+      realm.authorize(start.headers.get('location') ?? '')
+    );
     callback.searchParams.set('state', 'not-the-state');
-    const failed = await browser.fetch(`${callback.pathname}${callback.search}`);
+    const failed = await browser.fetch(
+      `${callback.pathname}${callback.search}`
+    );
     expect(failed.status).toBe(303);
     expect(failed.headers.get('location')).toBe('/signed-out?failed=true');
     expect(browser.cookies.has(SESSION_COOKIE)).toBe(false);
@@ -241,8 +264,12 @@ describe('the signed-in shell', () => {
       expect(html, path).toContain(
         escaped(en.t('account.shell.signed-in-as', { person: PERSON_NAME }))
       );
-      expect(html, path).toContain(`<input type="hidden" name="csrf" value="${csrf}"/>`);
-      expect(html, path).toMatch(/<form [^>]*action="\/auth\/logout" method="post">/);
+      expect(html, path).toContain(
+        `<input type="hidden" name="csrf" value="${csrf}"/>`
+      );
+      expect(html, path).toMatch(
+        /<form [^>]*action="\/auth\/logout" method="post">/
+      );
       for (const [href, key] of [
         ['/', 'account.nav.overview'],
         ['/profile', 'account.nav.profile'],
@@ -258,7 +285,8 @@ describe('the signed-in shell', () => {
       }
       expect(html.match(/aria-current="page"/g), path).toHaveLength(1);
       // The dark mode switch: drawn invisible in its place, for the page's script to show.
-      const toggle = html.match(/<button[^>]*data-theme-toggle=""[^>]*>/)?.[0] ?? '';
+      const toggle =
+        html.match(/<button[^>]*data-theme-toggle=""[^>]*>/)?.[0] ?? '';
       expect(toggle, path).toMatch(/class="[^"]*\binvisible\b/);
       expect(toggle, path).toContain('aria-pressed="false"');
       expect(toggle, path).not.toMatch(/\shidden(?:=""|\s|>)/);
@@ -273,22 +301,34 @@ describe('the signed-in shell', () => {
     expect(html).toContain('data-profile-email="sign-in"');
     expect(html).not.toContain('data-section-state="error"');
     // Nor another account's addresses: the person's own are shown.
-    const passkeyOnly = await (await browser.fetch('/profile?state=passkey-only')).text();
+    const passkeyOnly = await (
+      await browser.fetch('/profile?state=passkey-only')
+    ).text();
     expect(passkeyOnly).toContain('data-profile-email="sign-in"');
-    const address = await (await browser.fetch('/profile/address?state=changed')).text();
+    const address = await (
+      await browser.fetch('/profile/address?state=changed')
+    ).text();
     expect(address).not.toContain('data-address-outcome');
     expect(address).toContain('data-address-form');
-    const deletion = await (await browser.fetch('/security/delete-account?state=blocked')).text();
+    const deletion = await (
+      await browser.fetch('/security/delete-account?state=blocked')
+    ).text();
     expect(deletion).toContain('data-deletion-form');
     expect(deletion).not.toContain('data-deletion-blocked');
     // Nor a section's own: the sessions shown are the account's.
-    const sessions = await (await browser.fetch('/sessions?state=only-this')).text();
-    expect(sessions).toContain('data-session="7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e"');
+    const sessions = await (
+      await browser.fetch('/sessions?state=only-this')
+    ).text();
+    expect(sessions).toContain(
+      'data-session="7c1e5a2b-4d3f-4b6a-9e8d-2f1a0b9c8d7e"'
+    );
     expect(sessions).not.toContain('data-section-state="error"');
     const log = await (await browser.fetch('/security-log?state=empty')).text();
     expect(log).toContain('data-security-log-entry=');
     expect(log).not.toContain(en.t('account.security-log.none'));
-    const apps = await (await browser.fetch('/connected-apps?state=empty')).text();
+    const apps = await (
+      await browser.fetch('/connected-apps?state=empty')
+    ).text();
     expect(apps).toContain('data-connected-app=');
     expect(apps).not.toContain(en.t('account.connected-apps.none'));
   });
@@ -296,7 +336,9 @@ describe('the signed-in shell', () => {
   it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {
     const { browser } = await signedIn();
     for (const path of ['/', '/sessions', '/signed-out']) {
-      const policy = (await browser.fetch(path)).headers.get('content-security-policy') ?? '';
+      const policy =
+        (await browser.fetch(path)).headers.get('content-security-policy') ??
+        '';
       expect(policy, path).toContain(`form-action 'self' ${TEST_ISSUER};`);
     }
   });
@@ -307,7 +349,11 @@ describe('the signed-in shell', () => {
       const page = readPage(await (await browser.fetch(path)).text());
       for (const script of page.scripts) expect(script.nonce, path).toBe(NONCE);
       // The theme script, from the console's own origin (`/assets/` once built).
-      expect(page.scripts.some((script) => script.src?.endsWith('/theme.js') === true)).toBe(true);
+      expect(
+        page.scripts.some(
+          (script) => script.src?.endsWith('/theme.js') === true
+        )
+      ).toBe(true);
       expect(page.scriptAttributes).toEqual([]);
       expect(page.inlineStyles).toEqual([]);
     }
@@ -318,12 +364,20 @@ describe('the tokens', () => {
   it('appear in no page, no script of a page, no cookie and no answer of an action', async () => {
     const { browser, realm, post, clientKeyD } = await signedIn();
     const pages = await Promise.all(
-      ['/', ...SECTION_PATHS, '/signed-out'].map(async (path) => (await browser.fetch(path)).text())
+      ['/', ...SECTION_PATHS, '/signed-out'].map(async (path) =>
+        (await browser.fetch(path)).text()
+      )
     );
     const answers = [
       JSON.stringify((await post({ action: 'run', name: 'test.read' })).body),
       JSON.stringify(
-        (await post({ action: 'run', name: 'test.change', input: { note: 'a' } })).body
+        (
+          await post({
+            action: 'run',
+            name: 'test.change',
+            input: { note: 'a' },
+          })
+        ).body
       ),
     ];
     const tokens = realm.issuedTokens();
@@ -331,9 +385,11 @@ describe('the tokens', () => {
     for (const token of tokens) {
       for (const html of pages) {
         expect(html).not.toContain(token);
-        for (const script of readPage(html).scripts) expect(script.snippet).not.toContain(token);
+        for (const script of readPage(html).scripts)
+          expect(script.snippet).not.toContain(token);
       }
-      for (const cookie of browser.setCookies) expect(cookie).not.toContain(token);
+      for (const cookie of browser.setCookies)
+        expect(cookie).not.toContain(token);
       for (const answer of answers) expect(answer).not.toContain(token);
     }
     // Nor the console's client key: no private JWK member at all.
@@ -352,7 +408,9 @@ describe('the tokens', () => {
       request.url.startsWith(`${TEST_ISSUER}${ACCOUNT_PREFIX}`)
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.headers.get('authorization')).toMatch(/^Bearer fake-access-token-/);
+    expect(calls[0]?.headers.get('authorization')).toMatch(
+      /^Bearer fake-access-token-/
+    );
     expect(calls[0]?.headers.get('cookie')).toBeNull();
   });
 });
@@ -366,11 +424,15 @@ describe('signing out', () => {
 
   it('revokes the refresh token, ends the session and sends the browser to the realm’s end-session endpoint', async () => {
     const { browser, csrf, realm } = await signedIn();
-    const refreshToken = realm.issuedTokens().find((token) => token.startsWith('fake-refresh-'));
+    const refreshToken = realm
+      .issuedTokens()
+      .find((token) => token.startsWith('fake-refresh-'));
     const out = await browser.fetch('/auth/logout', form(csrf));
     expect(out.status).toBe(303);
     const location = new URL(out.headers.get('location') ?? '');
-    expect(`${location.origin}${location.pathname}`).toBe(`${TEST_ISSUER}/oauth/end-session`);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      `${TEST_ISSUER}/oauth/end-session`
+    );
     expect(location.searchParams.get('post_logout_redirect_uri')).toBe(
       `${CONSOLE_ORIGIN}/signed-out`
     );
@@ -385,9 +447,16 @@ describe('signing out', () => {
 
   it('refuses a post without the check value, or from another site', async () => {
     const { browser, csrf } = await signedIn();
-    expect((await browser.fetch('/auth/logout', form('wrong'))).status).toBe(403);
+    expect((await browser.fetch('/auth/logout', form('wrong'))).status).toBe(
+      403
+    );
     expect(
-      (await browser.fetch('/auth/logout', form(csrf, 'https://attacker.example'))).status
+      (
+        await browser.fetch(
+          '/auth/logout',
+          form(csrf, 'https://attacker.example')
+        )
+      ).status
     ).toBe(403);
     const noOrigin = await browser.fetch('/auth/logout', {
       method: 'POST',
@@ -422,31 +491,51 @@ describe('signing out', () => {
       body: new URLSearchParams({ csrf }).toString(),
     });
     expect(out.status).toBe(303);
-    expect(out.headers.get('location')).toMatch(/^https:\/\/id\.example\/oauth\/end-session\?/);
+    expect(out.headers.get('location')).toMatch(
+      /^https:\/\/id\.example\/oauth\/end-session\?/
+    );
   });
 });
 
 describe('an action', () => {
   it('runs on the server and answers the page JSON', async () => {
     const { post, realm } = await signedIn();
-    const answer = await post({ action: 'run', name: 'test.change', input: { note: 'hello' } });
+    const answer = await post({
+      action: 'run',
+      name: 'test.change',
+      input: { note: 'hello' },
+    });
     expect(answer).toEqual({
       status: 200,
-      body: { kind: 'done', name: 'test.change', data: { changed: '/profile/note' } },
+      body: {
+        kind: 'done',
+        name: 'test.change',
+        data: { changed: '/profile/note' },
+      },
     });
     expect(realm.changes()).toEqual([
-      { subject: PERSON_SUBJECT, method: 'PUT', path: '/profile/note', body: { note: 'hello' } },
+      {
+        subject: PERSON_SUBJECT,
+        method: 'PUT',
+        path: '/profile/note',
+        body: { note: 'hello' },
+      },
     ]);
   });
 
   it('refuses a post from another site, without the check value, or that is no JSON', async () => {
     const { post, browser, csrf, realm } = await signedIn();
     const run = { action: 'run', name: 'test.change', input: { note: 'x' } };
-    expect((await post(run, { origin: 'https://attacker.example' })).status).toBe(403);
+    expect(
+      (await post(run, { origin: 'https://attacker.example' })).status
+    ).toBe(403);
     expect((await post({ ...run, csrf: 'wrong' })).status).toBe(403);
     const asForm = await browser.fetch('/actions/account', {
       method: 'POST',
-      headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
       body: new URLSearchParams({ csrf }).toString(),
     });
     expect(asForm.status).toBe(415);
@@ -458,11 +547,16 @@ describe('an action', () => {
       });
       expect(response.status, body).toBe(400);
     }
-    expect((await post({ action: 'run', name: 'Not A Name' })).body).toMatchObject({
+    expect(
+      (await post({ action: 'run', name: 'Not A Name' })).body
+    ).toMatchObject({
       kind: 'refused',
       code: 'bad_request',
     });
-    expect((await post({ action: 'run', name: 'test.change', input: 'no note' })).body).toEqual({
+    expect(
+      (await post({ action: 'run', name: 'test.change', input: 'no note' }))
+        .body
+    ).toEqual({
       kind: 'refused',
       status: 400,
       code: 'bad_request',
@@ -472,7 +566,12 @@ describe('an action', () => {
 
   it('runs the sections’ actions alone: no name the console does not register, nor an object’s own keys', async () => {
     const { post } = await signedIn();
-    for (const name of ['nothing.here', 'constructor', 'toString', 'hasOwnProperty']) {
+    for (const name of [
+      'nothing.here',
+      'constructor',
+      'toString',
+      'hasOwnProperty',
+    ]) {
       expect((await post({ action: 'run', name })).body, name).toEqual({
         kind: 'refused',
         status: 404,
@@ -481,7 +580,9 @@ describe('an action', () => {
     }
     // The console's own actions are its sections': the tests' are not among them.
     const shipped = await signedIn({ actions: undefined });
-    expect((await shipped.post({ action: 'run', name: 'test.read' })).body).toMatchObject({
+    expect(
+      (await shipped.post({ action: 'run', name: 'test.read' })).body
+    ).toMatchObject({
       code: 'unknown_action',
     });
   });
@@ -534,7 +635,9 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
 
   it('sends the person to sign in again with the max_age asked for, then finishes the action once', async () => {
     const { post, browser, realm, csrfOf } = await staleSignIn();
-    const firstRefresh = realm.issuedTokens().find((token) => token.startsWith('fake-refresh-'));
+    const firstRefresh = realm
+      .issuedTokens()
+      .find((token) => token.startsWith('fake-refresh-'));
     const run = await post({
       action: 'run',
       name: 'test.change',
@@ -547,7 +650,10 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     const url = new URL((run.body as { url: string }).url, CONSOLE_ORIGIN);
     expect(url.pathname).toBe('/auth/login');
     expect(url.searchParams.get('maxAge')).toBe('300');
-    const returnTo = new URL(url.searchParams.get('returnTo') ?? '', CONSOLE_ORIGIN);
+    const returnTo = new URL(
+      url.searchParams.get('returnTo') ?? '',
+      CONSOLE_ORIGIN
+    );
     expect(returnTo.pathname).toBe('/security');
     expect(returnTo.searchParams.get('tab')).toBe('password');
     const id = returnTo.searchParams.get('resume') ?? '';
@@ -555,12 +661,18 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
 
     // The console's sign-in asks the realm for a sign-in that recent.
     const start = await browser.fetch(`${url.pathname}${url.search}`);
-    expect(new URL(start.headers.get('location') ?? '').searchParams.get('max_age')).toBe('300');
+    expect(
+      new URL(start.headers.get('location') ?? '').searchParams.get('max_age')
+    ).toBe('300');
     const oldSession = browser.cookies.get('__Host-qauth-session');
-    const callback = new URL(realm.authorize(start.headers.get('location') ?? ''));
+    const callback = new URL(
+      realm.authorize(start.headers.get('location') ?? '')
+    );
     const back = await browser.fetch(`${callback.pathname}${callback.search}`);
     expect(back.status).toBe(303);
-    expect(back.headers.get('location')).toBe(`${returnTo.pathname}${returnTo.search}`);
+    expect(back.headers.get('location')).toBe(
+      `${returnTo.pathname}${returnTo.search}`
+    );
     // A new session, and the one it replaced revoked at the realm.
     expect(browser.cookies.get('__Host-qauth-session')).not.toBe(oldSession);
     expect(realm.revokedTokens()).toContain(firstRefresh);
@@ -570,7 +682,9 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain('<nav');
-    expect(html).toContain(`<input type="hidden" name="csrf" value="${csrfOf(browser)}"/>`);
+    expect(html).toContain(
+      `<input type="hidden" name="csrf" value="${csrfOf(browser)}"/>`
+    );
 
     // Back on the page, the shell asks for the kept action, which the sign-in alone does not run.
     expect((await post({ action: 'resume', id })).body).toEqual({
@@ -599,7 +713,9 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
         body: { note: 'after a new sign-in' },
       },
     ]);
-    expect((await post({ action: 'resume', id, confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id, confirmed: true })).body
+    ).toEqual({
       kind: 'closed',
     });
     expect(realm.changes()).toHaveLength(1);
@@ -607,24 +723,38 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
 
   it('keeps the action for its person alone, and never past its lifetime', async () => {
     const { post, realm, newBrowser } = await staleSignIn();
-    const run = await post({ action: 'run', name: 'test.change', input: { note: 'mine' } });
+    const run = await post({
+      action: 'run',
+      name: 'test.change',
+      input: { note: 'mine' },
+    });
     const url = new URL((run.body as { url: string }).url, CONSOLE_ORIGIN);
     const id =
-      new URL(url.searchParams.get('returnTo') ?? '', CONSOLE_ORIGIN).searchParams.get('resume') ??
-      '';
+      new URL(
+        url.searchParams.get('returnTo') ?? '',
+        CONSOLE_ORIGIN
+      ).searchParams.get('resume') ?? '';
     // Another person, signed in on another browser, cannot finish it.
     realm.signInAs(OTHER_SUBJECT);
     const other = newBrowser();
     await other.signIn();
     expect((await other.fetch('/')).status).toBe(200);
     expect(
-      (await post({ action: 'resume', id, confirmed: true }, { browser: other })).body
+      (
+        await post(
+          { action: 'resume', id, confirmed: true },
+          { browser: other }
+        )
+      ).body
     ).toEqual({
       kind: 'closed',
     });
     expect(realm.changes()).toEqual([]);
     // An id the console never gave reads the same.
-    expect((await post({ action: 'resume', id: 'A'.repeat(22), confirmed: true })).body).toEqual({
+    expect(
+      (await post({ action: 'resume', id: 'A'.repeat(22), confirmed: true }))
+        .body
+    ).toEqual({
       kind: 'closed',
     });
     expect((await post({ action: 'resume', id: 'short' })).status).toBe(400);
@@ -632,11 +762,17 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
 
   it('asks again when the new sign-in is still not recent enough, rather than looping', async () => {
     const { post, browser, realm } = await staleSignIn();
-    const run = await post({ action: 'run', name: 'test.change', input: { note: 'x' } });
+    const run = await post({
+      action: 'run',
+      name: 'test.change',
+      input: { note: 'x' },
+    });
     const url = new URL((run.body as { url: string }).url, CONSOLE_ORIGIN);
     const id =
-      new URL(url.searchParams.get('returnTo') ?? '', CONSOLE_ORIGIN).searchParams.get('resume') ??
-      '';
+      new URL(
+        url.searchParams.get('returnTo') ?? '',
+        CONSOLE_ORIGIN
+      ).searchParams.get('resume') ?? '';
     await browser.signIn(`${url.pathname}${url.search}`);
     // The realm's new sign-in is old again by the time the page resumes.
     realm.ageSignIn(600);

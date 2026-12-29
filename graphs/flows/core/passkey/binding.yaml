@@ -52,7 +52,12 @@ scenarios:
     signIn: false
     open: '{passkeyApp}/ui/interaction/cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI'
     setup:
-      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+      - run:
+          [
+            node,
+            apps/ui-checks/scripts/new-passkey.mjs,
+            dist/ui-checks/passkey.json,
+          ]
   # The realm asks for a passkey first, with the address beside it.
   passkeyFirst:
     given:
@@ -102,7 +107,12 @@ scenarios:
     signIn: false
     open: '{passkeyApp}/ui/interaction/cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI'
     setup:
-      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+      - run:
+          [
+            node,
+            apps/ui-checks/scripts/new-passkey.mjs,
+            dist/ui-checks/passkey.json,
+          ]
 
 events:
   # The password's page is flows/core/sign-in's, and so is its button. The stub signs in with any passkey.
@@ -130,9 +140,13 @@ states:
           privateKey: '{passkey.privateKey}'
           userHandle: '{passkey.userHandle}'
   otherStepAnswered:
-    { url: '{passkeyApp}/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI' }
+    {
+      url: '{passkeyApp}/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI',
+    }
   owingRecoveryCodes:
-    { url: '{passkeyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk' }
+    {
+      url: '{passkeyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk',
+    }
   completed: { url: '{client}/**' }
 
 nodes:

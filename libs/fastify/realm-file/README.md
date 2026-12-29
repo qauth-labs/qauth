@@ -8,7 +8,11 @@ library fixes the format, parses it and publishes its JSON Schema. The docs page
 [`reference/realm-file.md`](../../../apps/docs-site/src/content/docs/reference/realm-file.md).
 
 ```typescript
-import { canonicalRealmFile, parseRealmFile, safeParseRealmFile } from '@qauth-labs/realm-file';
+import {
+  canonicalRealmFile,
+  parseRealmFile,
+  safeParseRealmFile,
+} from '@qauth-labs/realm-file';
 
 const file = parseRealmFile(JSON.parse(text)); // throws RealmFileError with every issue
 const result = safeParseRealmFile(JSON.parse(text)); // { success, file } or { success, issues }

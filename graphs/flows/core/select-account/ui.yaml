@@ -28,7 +28,10 @@ locales: [en]
 kit: ../../../kits/libs-ui
 samples:
   accounts:
-    - { identifier: alice@example.com, state: 'Signed in, last used on this browser' }
+    - {
+        identifier: alice@example.com,
+        state: 'Signed in, last used on this browser',
+      }
     - { identifier: alice@work.example, state: 'Signed in' }
 task: { key: Chooser.task }
 changes: { key: Chooser.changes }
@@ -97,8 +100,16 @@ nodes:
     component: Button
     role: button
     intent: confirm
-    name: { key: Chooser.choose.name, params: { identifier: row.identifier, state: row.state } }
-    text: { key: Chooser.choose.name, params: { identifier: row.identifier, state: row.state } }
+    name:
+      {
+        key: Chooser.choose.name,
+        params: { identifier: row.identifier, state: row.state },
+      }
+    text:
+      {
+        key: Chooser.choose.name,
+        params: { identifier: row.identifier, state: row.state },
+      }
     repeat: accounts
     emits: ANSWER
     in: [showingPersonal]

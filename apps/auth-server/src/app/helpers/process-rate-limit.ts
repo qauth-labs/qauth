@@ -43,7 +43,9 @@ export type ProcessRateLimit = (key: string) => ProcessRateLimitDecision;
 export const DEFAULT_PROCESS_RATE_LIMIT_KEYS = 10_000;
 
 /** Build a limiter that counts each key's requests per window, in memory. */
-export function createProcessRateLimit(options: ProcessRateLimitOptions): ProcessRateLimit {
+export function createProcessRateLimit(
+  options: ProcessRateLimitOptions
+): ProcessRateLimit {
   const now = options.now ?? Date.now;
   const maxKeys = options.maxKeys ?? DEFAULT_PROCESS_RATE_LIMIT_KEYS;
   const buckets = new Map<string, { count: number; resetAt: number }>();

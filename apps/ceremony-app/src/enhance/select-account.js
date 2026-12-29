@@ -6,9 +6,11 @@
   const one = (name) => page.querySelector(`[data-chooser-${name}]`);
   const json = 'application/json';
   const show = (name) => {
-    for (const part of ['loading', 'failed', 'ended', 'list']) one(part).hidden = part != name;
+    for (const part of ['loading', 'failed', 'ended', 'list'])
+      one(part).hidden = part != name;
     // An ended sign-in leaves nothing to press.
-    for (const el of page.querySelectorAll('[data-chooser-open]')) el.hidden = name == 'ended';
+    for (const el of page.querySelectorAll('[data-chooser-open]'))
+      el.hidden = name == 'ended';
   };
   const row = ({ account, identifier, current }, index) => {
     const item = one('row').content.cloneNode(true);
@@ -45,7 +47,9 @@
   };
   show('loading');
   // The accounts on this browser: the step's personal data, which needs the flow cookie.
-  ask(other.action.replace(/answer$/, 'personal'), { headers: { accept: json } })
+  ask(other.action.replace(/answer$/, 'personal'), {
+    headers: { accept: json },
+  })
     .then((read) => {
       if (!read) return useAnother();
       one('list').replaceChildren(...read.data[read.step].accounts.map(row));

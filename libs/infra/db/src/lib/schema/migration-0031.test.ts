@@ -42,18 +42,18 @@ function migrationMap() {
 
 describe('migration 0031 — the map it copies audit rows with', () => {
   it('is the event contract map of every name an audit row was written with', () => {
-    const expected = LEGACY_EVENT_MAP.filter((mapping) => mapping.source === 'audit').map(
-      (mapping) => {
-        const definition = getEventType(mapping.type);
-        return {
-          event: mapping.event,
-          type: mapping.type,
-          category: definition?.category,
-          data: mapping.data ?? {},
-          subject: definition?.subject ?? null,
-        };
-      }
-    );
+    const expected = LEGACY_EVENT_MAP.filter(
+      (mapping) => mapping.source === 'audit'
+    ).map((mapping) => {
+      const definition = getEventType(mapping.type);
+      return {
+        event: mapping.event,
+        type: mapping.type,
+        category: definition?.category,
+        data: mapping.data ?? {},
+        subject: definition?.subject ?? null,
+      };
+    });
     expect(migrationMap()).toEqual(expected);
   });
 
@@ -61,7 +61,10 @@ describe('migration 0031 — the map it copies audit rows with', () => {
     const admin = migrationMap()
       .filter((row) => row.category === 'admin')
       .map((row) => row.event);
-    expect(admin).toEqual(['oauth.client.suspended', 'oauth.client.suspension_lifted']);
+    expect(admin).toEqual([
+      'oauth.client.suspended',
+      'oauth.client.suspension_lifted',
+    ]);
   });
 
   it('only reads audit_logs and leaves no object behind', () => {
@@ -69,10 +72,18 @@ describe('migration 0031 — the map it copies audit rows with', () => {
       .split('\n')
       .filter((line) => !line.trim().startsWith('--'))
       .join('\n');
-    expect(sql).not.toMatch(/\b(UPDATE|DELETE FROM|TRUNCATE|DROP TABLE|ALTER TABLE)\b/i);
-    const created = [...sql.matchAll(/CREATE FUNCTION (\S+)\(/g)].map((match) => match[1]);
-    const dropped = [...sql.matchAll(/DROP FUNCTION (\S+)\(/g)].map((match) => match[1]);
-    expect(created.every((name) => defined(name).startsWith('pg_temp.'))).toBe(true);
+    expect(sql).not.toMatch(
+      /\b(UPDATE|DELETE FROM|TRUNCATE|DROP TABLE|ALTER TABLE)\b/i
+    );
+    const created = [...sql.matchAll(/CREATE FUNCTION (\S+)\(/g)].map(
+      (match) => match[1]
+    );
+    const dropped = [...sql.matchAll(/DROP FUNCTION (\S+)\(/g)].map(
+      (match) => match[1]
+    );
+    expect(created.every((name) => defined(name).startsWith('pg_temp.'))).toBe(
+      true
+    );
     expect([...dropped].sort()).toEqual([...created].sort());
     expect(sql).not.toMatch(/CREATE (TABLE|INDEX|TYPE|TRIGGER|VIEW)/i);
   });

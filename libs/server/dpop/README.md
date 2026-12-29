@@ -95,7 +95,10 @@ const dpop = createDpopVerifier({
 });
 
 try {
-  const { thumbprint, nextNonce } = await dpop.verify({ ...check, requireNonce: true });
+  const { thumbprint, nextNonce } = await dpop.verify({
+    ...check,
+    requireNonce: true,
+  });
   reply.header('DPoP-Nonce', nextNonce); // the client uses it for its next proof
 } catch (error) {
   if (error instanceof DpopProofError && error.error === 'use_dpop_nonce') {

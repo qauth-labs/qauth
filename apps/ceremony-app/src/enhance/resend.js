@@ -8,7 +8,9 @@
     setTimeout(() => {
       button.disabled = false;
       button.removeAttribute('aria-describedby');
-      button.form.querySelector('[data-resend-wait]')?.setAttribute('hidden', '');
+      button.form
+        .querySelector('[data-resend-wait]')
+        ?.setAttribute('hidden', '');
     }, wait * 1000);
   }
 }

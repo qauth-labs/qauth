@@ -5,7 +5,9 @@ import { tailwindThemeCss, themeCss } from './theme-css';
 describe('the generated stylesheets', () => {
   it('match the checked-in files', async () => {
     await expect(themeCss()).toMatchFileSnapshot('../styles/theme.css');
-    await expect(tailwindThemeCss()).toMatchFileSnapshot('../styles/tailwind-theme.css');
+    await expect(tailwindThemeCss()).toMatchFileSnapshot(
+      '../styles/tailwind-theme.css'
+    );
   });
 });
 

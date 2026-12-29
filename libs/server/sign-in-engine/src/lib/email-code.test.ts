@@ -30,9 +30,14 @@ vi.mock('node:crypto', async (importOriginal) => {
 
 const T0 = 1_800_000_000_000;
 const hmacOf = (salt: string, code: string) =>
-  createHmac('sha256', 'email-code-test-key').update(`${salt}\u0000${code}`).digest('base64url');
+  createHmac('sha256', 'email-code-test-key')
+    .update(`${salt}\u0000${code}`)
+    .digest('base64url');
 
-function held(code: string, overrides: Partial<HeldEmailCode> = {}): HeldEmailCode {
+function held(
+  code: string,
+  overrides: Partial<HeldEmailCode> = {}
+): HeldEmailCode {
   const salt = overrides.salt ?? generateEmailCodeSalt();
   return heldEmailCode({
     purpose: 'verify_account',
@@ -82,14 +87,20 @@ describe('answering a code', () => {
     });
     expect(EMAIL_CODE_TTL_MS).toBe(10 * 60 * 1000);
     expect(emailCodeExpired(value, T0 + EMAIL_CODE_TTL_MS)).toBe(true);
-    expect(answerEmailCode(value, right, T0 + EMAIL_CODE_TTL_MS)).toEqual({ kind: 'expired' });
+    expect(answerEmailCode(value, right, T0 + EMAIL_CODE_TTL_MS)).toEqual({
+      kind: 'expired',
+    });
   });
 
   it('counts a wrong code, and the 5th wrong answer burns the code', () => {
     const value = held('111111');
     let current = value;
     for (let wrong = 1; wrong < EMAIL_CODE_MAX_WRONG_ANSWERS; wrong++) {
-      const answered = answerEmailCode(current, hmacOf(value.salt, '222222'), T0);
+      const answered = answerEmailCode(
+        current,
+        hmacOf(value.salt, '222222'),
+        T0
+      );
       expect(answered.kind).toBe('wrong');
       if (answered.kind !== 'wrong') return;
       expect(answered.held.wrongAnswers).toBe(wrong);
@@ -117,12 +128,16 @@ describe('answering a code', () => {
       previous: first,
     });
     expect(resent.wrongAnswers).toBe(3);
-    expect(answerEmailCode(resent, hmacOf(salt, '000000'), resent.issuedAt)).toMatchObject({
+    expect(
+      answerEmailCode(resent, hmacOf(salt, '000000'), resent.issuedAt)
+    ).toMatchObject({
       kind: 'wrong',
       held: { wrongAnswers: 4 },
     });
     // The old code is gone with its HMAC.
-    expect(answerEmailCode(resent, hmacOf(salt, '333333'), resent.issuedAt).kind).toBe('wrong');
+    expect(
+      answerEmailCode(resent, hmacOf(salt, '333333'), resent.issuedAt).kind
+    ).toBe('wrong');
   });
 
   it('compares HMACs of one shape only', () => {

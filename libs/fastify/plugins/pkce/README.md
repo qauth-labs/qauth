@@ -10,7 +10,10 @@ import { pkcePlugin } from '@qauth-labs/fastify-plugin-pkce';
 await fastify.register(pkcePlugin);
 
 // Verify code challenge at token endpoint
-const isValid = fastify.pkceUtils.verifyCodeChallenge(codeVerifier, storedChallenge);
+const isValid = fastify.pkceUtils.verifyCodeChallenge(
+  codeVerifier,
+  storedChallenge
+);
 
 // Generate PKCE pair (for testing/client utilities)
 const { codeVerifier, codeChallenge } = fastify.pkceUtils.generatePkcePair();

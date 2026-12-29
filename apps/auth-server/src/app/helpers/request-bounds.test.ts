@@ -45,11 +45,16 @@ afterEach(async () => {
 describe('answerUnknownRouteBeforeBody', () => {
   function build() {
     const instance = Fastify();
-    const parser = vi.fn((_request: unknown, body: string, done: (e: null, v: unknown) => void) =>
-      done(null, body)
+    const parser = vi.fn(
+      (_request: unknown, body: string, done: (e: null, v: unknown) => void) =>
+        done(null, body)
     );
     instance.removeContentTypeParser('application/json');
-    instance.addContentTypeParser('application/json', { parseAs: 'string' }, parser);
+    instance.addContentTypeParser(
+      'application/json',
+      { parseAs: 'string' },
+      parser
+    );
     instance.addHook('onRequest', answerUnknownRouteBeforeBody);
     instance.post('/known', async () => ({ ok: true }));
     return { instance, parser };
@@ -76,11 +81,17 @@ describe('answerUnknownRouteBeforeBody', () => {
 
     for (const options of [
       { method: 'GET' as const, url: '/nope' },
-      { method: 'POST' as const, url: '/nope?response_code=secret', payload: { x: 1 } },
+      {
+        method: 'POST' as const,
+        url: '/nope?response_code=secret',
+        payload: { x: 1 },
+      },
     ]) {
       const res = await instance.inject(options);
       expect(res.statusCode).toBe(404);
-      expect(res.headers['content-type']).toMatch(/^application\/problem\+json(?:;|$)/);
+      expect(res.headers['content-type']).toMatch(
+        /^application\/problem\+json(?:;|$)/
+      );
       const body = res.json() as Record<string, unknown>;
       expect(body).toMatchObject({
         type: 'https://docs.qauth.dev/reference/problem-types/#not-found',
@@ -109,7 +120,9 @@ describe('answerUnknownRouteBeforeBody', () => {
 
     // Fastify's own request line is censored by the app's `req` serializer,
     // which this bare instance does not install; the not-found line is ours.
-    const notFound = lines.find((line) => String(line['msg']).endsWith('not found'));
+    const notFound = lines.find((line) =>
+      String(line['msg']).endsWith('not found')
+    );
     expect(notFound?.['msg']).toBe(
       'Route GET:/interaction/v1-rc.0/wallet/returns?response_code=[Redacted]&x=1 not found'
     );
@@ -119,17 +132,27 @@ describe('answerUnknownRouteBeforeBody', () => {
     const { stream, lines } = capturedLog();
     // With the app's `req` serializer, so Fastify's request line is checked too.
     app = Fastify({
-      logger: { level: 'info', stream, serializers: { req: serializeRequestForLog } },
+      logger: {
+        level: 'info',
+        stream,
+        serializers: { req: serializeRequestForLog },
+      },
     });
     app.addHook('onRequest', answerUnknownRouteBeforeBody);
     const token = 'f0'.repeat(32);
 
     await app.inject({ method: 'GET', url: `/auth/verify?token=${token}` });
 
-    const notFound = lines.find((line) => String(line['msg']).endsWith('not found'));
-    expect(notFound?.['msg']).toBe('Route GET:/auth/verify?token=[Redacted] not found');
+    const notFound = lines.find((line) =>
+      String(line['msg']).endsWith('not found')
+    );
+    expect(notFound?.['msg']).toBe(
+      'Route GET:/auth/verify?token=[Redacted] not found'
+    );
     const incoming = lines.find((line) => line['msg'] === 'incoming request');
-    expect(incoming?.['req']).toMatchObject({ url: '/auth/verify?token=[Redacted]' });
+    expect(incoming?.['req']).toMatchObject({
+      url: '/auth/verify?token=[Redacted]',
+    });
     expect(JSON.stringify(lines)).not.toContain(token);
   });
 
@@ -153,10 +176,15 @@ describe('answerUnknownRouteBeforeBody', () => {
     // Like a static file handler that has no such file.
     app.get('/docs/static/*', async (_request, reply) => reply.callNotFound());
 
-    const res = await app.inject({ method: 'GET', url: '/docs/static/missing.js' });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/docs/static/missing.js',
+    });
 
     expect(res.statusCode).toBe(404);
-    expect(res.headers['content-type']).toMatch(/^application\/problem\+json(?:;|$)/);
+    expect(res.headers['content-type']).toMatch(
+      /^application\/problem\+json(?:;|$)/
+    );
     expect(res.json()).toMatchObject({
       status: 404,
       code: 'not_found',
@@ -206,7 +234,10 @@ describe('requestDeadlineOptions', () => {
     const options = requestDeadlineOptions(1_000);
     // Node enforces the deadline on a sweep (30 s by default); a short sweep
     // keeps the test fast. Bounds are generous: expected ~1.1 s, allowed 8 s.
-    app = Fastify({ ...options, http: { ...options.http, connectionsCheckingInterval: 100 } });
+    app = Fastify({
+      ...options,
+      http: { ...options.http, connectionsCheckingInterval: 100 },
+    });
     app.post('/upload', async () => ({ ok: true }));
     await app.listen({ port: 0, host: '127.0.0.1' });
     const address = app.server.address();
@@ -233,7 +264,10 @@ describe('requestDeadlineOptions', () => {
 });
 
 /** Write `raw` to a listening instance and return what came back, whole. */
-async function rawExchange(instance: FastifyInstance, raw: string): Promise<string> {
+async function rawExchange(
+  instance: FastifyInstance,
+  raw: string
+): Promise<string> {
   await instance.listen({ port: 0, host: '127.0.0.1' });
   const address = instance.server.address();
   if (!address || typeof address === 'string') throw new Error('no port');
@@ -251,7 +285,10 @@ async function rawExchange(instance: FastifyInstance, raw: string): Promise<stri
 
 /** The JSON body of a raw HTTP/1.1 answer. */
 function rawBody(answer: string): Record<string, unknown> {
-  return JSON.parse(answer.slice(answer.indexOf('\r\n\r\n') + 4)) as Record<string, unknown>;
+  return JSON.parse(answer.slice(answer.indexOf('\r\n\r\n') + 4)) as Record<
+    string,
+    unknown
+  >;
 }
 
 describe("the router's refusals and unreadable requests (#513)", () => {
@@ -268,7 +305,9 @@ describe("the router's refusals and unreadable requests (#513)", () => {
     });
 
     expect(res.statusCode).toBe(400);
-    expect(res.headers['content-type']).toMatch(/^application\/problem\+json(?:;|$)/);
+    expect(res.headers['content-type']).toMatch(
+      /^application\/problem\+json(?:;|$)/
+    );
     const body = res.json() as Record<string, unknown>;
     expect(body).toMatchObject({ status: 400, code: 'bad_request' });
     expect(typeof body['trace_id']).toBe('string');
@@ -278,7 +317,10 @@ describe("the router's refusals and unreadable requests (#513)", () => {
   });
 
   it("echoes the request id on the router's refusal (trace_id)", async () => {
-    app = Fastify({ frameworkErrors: answerFrameworkError, requestIdHeader: 'x-request-id' });
+    app = Fastify({
+      frameworkErrors: answerFrameworkError,
+      requestIdHeader: 'x-request-id',
+    });
     app.get('/items/:id', async () => ({ ok: true }));
 
     const res = await app.inject({
@@ -296,7 +338,10 @@ describe("the router's refusals and unreadable requests (#513)", () => {
     app = Fastify({ frameworkErrors: answerFrameworkError });
     app.get('/items/:id', async () => ({ ok: true }));
 
-    const res = await app.inject({ method: 'GET', url: `/items/${'x'.repeat(200)}` });
+    const res = await app.inject({
+      method: 'GET',
+      url: `/items/${'x'.repeat(200)}`,
+    });
 
     expect(res.statusCode).toBe(414);
     expect(res.json()).toMatchObject({ status: 414, code: 'uri_too_long' });
@@ -318,7 +363,10 @@ describe("the router's refusals and unreadable requests (#513)", () => {
   });
 
   it('answers headers over the size limit with request_header_fields_too_large', async () => {
-    app = Fastify({ clientErrorHandler: answerClientError, http: { maxHeaderSize: 1024 } });
+    app = Fastify({
+      clientErrorHandler: answerClientError,
+      http: { maxHeaderSize: 1024 },
+    });
     app.get('/', async () => ({ ok: true }));
 
     const answer = await rawExchange(
@@ -326,8 +374,13 @@ describe("the router's refusals and unreadable requests (#513)", () => {
       `GET / HTTP/1.1\r\nHost: localhost\r\nX-Padding: ${'a'.repeat(4096)}\r\n\r\n`
     );
 
-    expect(answer.split('\r\n')[0]).toBe('HTTP/1.1 431 Request Header Fields Too Large');
-    expect(rawBody(answer)).toMatchObject({ status: 431, code: 'request_header_fields_too_large' });
+    expect(answer.split('\r\n')[0]).toBe(
+      'HTTP/1.1 431 Request Header Fields Too Large'
+    );
+    expect(rawBody(answer)).toMatchObject({
+      status: 431,
+      code: 'request_header_fields_too_large',
+    });
   });
 
   it('logs an unreadable request at info by its code, trace id and status, never its bytes', async () => {

@@ -40,6 +40,8 @@ export function loadBinding(): Pkcs11Binding {
 }
 
 function firstLine(error: unknown): string {
-  const [line = ''] = (error instanceof Error ? error.message : String(error)).split('\n', 1);
+  const [line = ''] = (
+    error instanceof Error ? error.message : String(error)
+  ).split('\n', 1);
   return line.slice(0, 200);
 }

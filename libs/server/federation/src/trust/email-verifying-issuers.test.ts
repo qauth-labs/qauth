@@ -25,11 +25,15 @@ describe('issuerVouchesForEmail', () => {
   });
 
   it('is true for a listed issuer, compared after canonicalization', () => {
-    expect(issuerVouchesForEmail(ISSUER, ['https://PID.issuer.example/'])).toBe(true);
+    expect(issuerVouchesForEmail(ISSUER, ['https://PID.issuer.example/'])).toBe(
+      true
+    );
   });
 
   it('is false for an issuer that is not listed', () => {
-    expect(issuerVouchesForEmail(ISSUER, ['https://other.issuer.example'])).toBe(false);
+    expect(
+      issuerVouchesForEmail(ISSUER, ['https://other.issuer.example'])
+    ).toBe(false);
   });
 
   it('is false for an issuer that is not a branded ValidatedIssuer', () => {
@@ -45,7 +49,10 @@ describe('assertEmailVerifyingIssuersUsable', () => {
   it('accepts nothing configured, and a list of https issuer identifiers', () => {
     expect(() => assertEmailVerifyingIssuersUsable(undefined)).not.toThrow();
     expect(() =>
-      assertEmailVerifyingIssuersUsable(['https://pid.issuer.example', 'https://b.example'])
+      assertEmailVerifyingIssuersUsable([
+        'https://pid.issuer.example',
+        'https://b.example',
+      ])
     ).not.toThrow();
   });
 
@@ -54,6 +61,8 @@ describe('assertEmailVerifyingIssuersUsable', () => {
     ['a URL with a query', 'https://pid.issuer.example/?a=b'],
     ['not a URL', 'pid.issuer.example'],
   ])('refuses to start on %s', (_label, entry) => {
-    expect(() => assertEmailVerifyingIssuersUsable([entry])).toThrow(InvalidConfigurationError);
+    expect(() => assertEmailVerifyingIssuersUsable([entry])).toThrow(
+      InvalidConfigurationError
+    );
   });
 });

@@ -42,9 +42,13 @@ describe('migration 0055 (the SSF subject sweep reads the event store through a 
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0054', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0054_admin_approvals_no_request_body');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0054_admin_approvals_no_request_body'
+    );
   });
 
   it('creates the function and takes it from PUBLIC, and nothing else', () => {
@@ -59,17 +63,24 @@ describe('migration 0055 (the SSF subject sweep reads the event store through a 
 
   it('runs as the owner with a pinned search path, and reads every table by its schema', () => {
     const [create = ''] = statements;
-    expect(create).toContain(' STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp ');
-    const tables = [...create.matchAll(/(?:FROM|JOIN) (\S+)/g)].map((match) => match[1]);
+    expect(create).toContain(
+      ' STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp '
+    );
+    const tables = [...create.matchAll(/(?:FROM|JOIN) (\S+)/g)].map(
+      (match) => match[1]
+    );
     expect(tables.length).toBeGreaterThan(0);
-    for (const table of tables) expect(table, table).toMatch(/^public\."[a-z_]+"$/);
+    for (const table of tables)
+      expect(table, table).toMatch(/^public\."[a-z_]+"$/);
   });
 
   it('answers only a boolean, about the stream it is given and a user subject', () => {
     const [create = ''] = statements;
     expect(create).toContain('RETURNS boolean');
     expect(create).toContain('AS $$ SELECT EXISTS (');
-    expect(create).toContain(`WHERE s."id" = p_stream_id AND e."subject_type" = 'user'`);
+    expect(create).toContain(
+      `WHERE s."id" = p_stream_id AND e."subject_type" = 'user'`
+    );
     expect(create).toContain(`d."destination_id" = p_stream_id::text`);
     expect(create).toContain(`d."destination_kind" = 'ssf'`);
     expect(create).toContain(`p."destination_kind" = 'ssf'`);

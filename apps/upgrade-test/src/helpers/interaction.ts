@@ -31,10 +31,15 @@ interface StepView {
   readonly error?: unknown;
 }
 
-async function readJson(label: string, response: Response): Promise<Record<string, unknown>> {
+async function readJson(
+  label: string,
+  response: Response
+): Promise<Record<string, unknown>> {
   const text = await response.text();
   if (response.status !== 200) {
-    throw new Error(`${label} answered ${response.status}: ${text.slice(0, 600)}`);
+    throw new Error(
+      `${label} answered ${response.status}: ${text.slice(0, 600)}`
+    );
   }
   return JSON.parse(text) as Record<string, unknown>;
 }
@@ -96,7 +101,8 @@ export async function answerInteraction(
       fields = { otp: await account.mailedCode() };
     } else if (kind === 'new_password' && account.mailedCode !== undefined) {
       fields = { new_password: account.password };
-    } else if (kind === 'profile' && account.mailedCode !== undefined) fields = {};
+    } else if (kind === 'profile' && account.mailedCode !== undefined)
+      fields = {};
     else throw new Error(`the test has no answer for the step ${view.step}`);
 
     const label = `POST ${API_PREFIX}${id}/answer (${kind})`;
@@ -114,7 +120,10 @@ export async function answerInteraction(
     });
     jar.storeFrom(response);
     const answer = await readJson(label, response);
-    if (answer['result'] === 'redirect' && typeof answer['location'] === 'string') {
+    if (
+      answer['result'] === 'redirect' &&
+      typeof answer['location'] === 'string'
+    ) {
       return { location: new URL(answer['location'], page.origin), steps };
     }
     if (answer['result'] !== 'step') {

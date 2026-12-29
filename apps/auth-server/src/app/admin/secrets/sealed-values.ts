@@ -62,7 +62,8 @@ export async function sealBindingOf(
   route: Pick<AdminOperationRoute, 'sealScope'>,
   params: Readonly<Record<string, unknown>>
 ): Promise<SealBinding | undefined> {
-  const scope = route.sealScope === undefined ? null : await route.sealScope(params);
+  const scope =
+    route.sealScope === undefined ? null : await route.sealScope(params);
   if (scope === undefined) return undefined;
   if (scope !== null && typeof scope !== 'string') {
     throw new TypeError('A sealScope answers a string, or undefined');
@@ -88,7 +89,10 @@ export function sealedValueContext(
     .sort()
     .map((name) => [name, binding.params[name] ?? null]);
   const digest = createHash('sha256')
-    .update(JSON.stringify([operationId, member, params, binding.scope]), 'utf8')
+    .update(
+      JSON.stringify([operationId, member, params, binding.scope]),
+      'utf8'
+    )
     .digest('base64url');
   return `${ADMIN_SEALED_VALUE_CONTEXT_PREFIX}${operationId}:${digest}`;
 }
@@ -135,7 +139,9 @@ export function declaresSecretMember(
   return (
     operation !== undefined &&
     isSecretMember(member) &&
-    (operation.secretMembers ?? []).some((pattern) => secretMemberMatches(pattern, member))
+    (operation.secretMembers ?? []).some((pattern) =>
+      secretMemberMatches(pattern, member)
+    )
   );
 }
 
@@ -145,7 +151,9 @@ function requireDeclaredMember(
   member: string
 ): void {
   if (!declaresSecretMember(operation, member)) {
-    throw new Error(`The admin operation ${operation.id} declares no secret member ${member}`);
+    throw new Error(
+      `The admin operation ${operation.id} declares no secret member ${member}`
+    );
   }
 }
 
@@ -217,11 +225,15 @@ export async function openRequestSealedValue(
   const { operationId } = requestClassification(request);
   const operation = request.server.adminApi.registry.get(operationId);
   if (operation === undefined) {
-    throw new Error(`The admin operation ${operationId} is not in the registry`);
+    throw new Error(
+      `The admin operation ${operationId} is not in the registry`
+    );
   }
   const route = request.server.adminApi.routeOf(operationId);
   if (route === undefined) {
-    throw new Error(`The admin operation ${operationId} has no route on this listener`);
+    throw new Error(
+      `The admin operation ${operationId} has no route on this listener`
+    );
   }
   const params = (request.params ?? {}) as Readonly<Record<string, unknown>>;
   const binding = await sealBindingOf(route, params);

@@ -9,7 +9,11 @@ import {
   type PlannedExtras,
   type UpstreamIdentity,
 } from './import-users-realm';
-import { type ImportRecord, parseImportRecord, type RecordRefusal } from './import-users-record';
+import {
+  type ImportRecord,
+  parseImportRecord,
+  type RecordRefusal,
+} from './import-users-record';
 
 /**
  * THE USER IMPORT'S RUN (`db:import-users`, issue #648; ADR-017 Decision 12):
@@ -72,14 +76,18 @@ export interface ImportStore {
   /** What the realm has now of all a record may name. */
   realm(): Promise<ImportRealm>;
   /** The `sub` of the account that holds each identity, by its key; one nobody holds is absent. */
-  identityHoldersOf(identities: readonly UpstreamIdentity[]): Promise<ReadonlyMap<string, string>>;
+  identityHoldersOf(
+    identities: readonly UpstreamIdentity[]
+  ): Promise<ReadonlyMap<string, string>>;
   /** Whether a TOTP secret can be sealed here for the realm, as the server seals its own. */
   sealsTotp(): Promise<boolean>;
   /**
    * Create the accounts and their events in one transaction. The answer has
    * one entry per account.
    */
-  create(accounts: readonly ImportAccount[]): Promise<readonly CreatedAccount[]>;
+  create(
+    accounts: readonly ImportAccount[]
+  ): Promise<readonly CreatedAccount[]>;
 }
 
 /** What became of an account to create: its `sub`, or what another account took first. */
@@ -284,7 +292,10 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
       const recorded = imported.get(holder);
       // The same source subject, or an import that had none for a record that
       // has none: the account is this record's.
-      if (recorded !== undefined && recorded.sourceSubject === (sourceSubject ?? null)) {
+      if (
+        recorded !== undefined &&
+        recorded.sourceSubject === (sourceSubject ?? null)
+      ) {
         const differs =
           id !== undefined && id !== holder
             ? 'id_differs'
@@ -292,25 +303,45 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
               ? undefined
               : 'identity_proof_differs';
         return differs === undefined
-          ? { line, status: 'already_imported', ...subjectOf(record), sub: holder }
-          : { line, status: 'skipped', reason: differs, ...subjectOf(record), sub: holder, email };
+          ? {
+              line,
+              status: 'already_imported',
+              ...subjectOf(record),
+              sub: holder,
+            }
+          : {
+              line,
+              status: 'skipped',
+              reason: differs,
+              ...subjectOf(record),
+              sub: holder,
+              email,
+            };
       }
       return skip(
         line,
         record,
-        record.passwordHash === undefined ? 'upstream_identity_exists' : 'address_exists'
+        record.passwordHash === undefined
+          ? 'upstream_identity_exists'
+          : 'address_exists'
       );
     }
     if (sourceSubject !== undefined && importedSubjects.has(sourceSubject)) {
       return skip(line, record, 'source_subject_exists');
     }
-    return id !== undefined && taken.has(id) ? refuse(line, record, 'id_in_use') : undefined;
+    return id !== undefined && taken.has(id)
+      ? refuse(line, record, 'id_in_use')
+      : undefined;
   };
 
   /** What the realm has of what the batch's records name, and who holds their identities. */
   const lookUp = async (
     records: readonly ImportRecord[]
-  ): Promise<{ realm?: ImportRealm; holders: ReadonlyMap<string, string>; seals: boolean }> => ({
+  ): Promise<{
+    realm?: ImportRealm;
+    holders: ReadonlyMap<string, string>;
+    seals: boolean;
+  }> => ({
     ...(records.some(namesRealm) ? { realm: await store.realm() } : {}),
     holders: records.some(({ upstreamLinks }) => upstreamLinks !== undefined)
       ? await store.identityHoldersOf(records.flatMap(identitiesOf))
@@ -322,15 +353,20 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
 
   const finish = async (batch: readonly Pending[]): Promise<void> => {
     if (batch.length === 0) return;
-    const records = batch.flatMap((item) => ('record' in item ? [item.record] : []));
+    const records = batch.flatMap((item) =>
+      'record' in item ? [item.record] : []
+    );
     const identifiers = records.flatMap(({ email, passwordHash }) =>
       passwordHash === undefined ? [] : [email]
     );
     const holders =
-      identifiers.length === 0 ? new Map<string, string>() : await store.holdersOf(identifiers);
+      identifiers.length === 0
+        ? new Map<string, string>()
+        : await store.holdersOf(identifiers);
     const { realm, holders: identityHolders, seals } = await lookUp(records);
     const named = records.flatMap(({ id }) => id ?? []);
-    const taken = named.length === 0 ? new Set<string>() : await store.idsInUse(named);
+    const taken =
+      named.length === 0 ? new Set<string>() : await store.idsInUse(named);
 
     const entries = new Map<number, ReportEntry>();
     const fresh: Fresh[] = [];
@@ -355,7 +391,10 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
         realm === undefined || !namesRealm(record)
           ? { planned: undefined, leftOut: [] }
           : planExtras(realm, record, identityHolders);
-      if (record.passwordHash === undefined && (planned?.links ?? []).length === 0) {
+      if (
+        record.passwordHash === undefined &&
+        (planned?.links ?? []).length === 0
+      ) {
         entries.set(line, refuse(line, record, 'no_way_in', leftOut));
       } else if (record.totpSecret !== undefined && !seals) {
         entries.set(line, refuse(line, record, 'totp_not_sealed'));
@@ -403,7 +442,9 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
             skip(
               line,
               record,
-              account.taken === 'identity' ? 'upstream_identity_exists' : 'address_exists'
+              account.taken === 'identity'
+                ? 'upstream_identity_exists'
+                : 'address_exists'
             )
           );
         }
@@ -451,7 +492,8 @@ export async function importUsers(run: ImportRun): Promise<ImportCounts> {
           : own.some((identity) => identities.has(identity))
             ? 'duplicate_upstream_identity'
             : undefined;
-    if (duplicate !== undefined) return { line, entry: refuse(line, record, duplicate) };
+    if (duplicate !== undefined)
+      return { line, entry: refuse(line, record, duplicate) };
     addresses.add(record.email);
     for (const identity of own) identities.add(identity);
     if (record.sourceSubject !== undefined) subjects.add(record.sourceSubject);

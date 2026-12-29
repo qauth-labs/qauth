@@ -40,7 +40,12 @@ scenarios:
     signIn: false
     open: '{passkeyApp}/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8'
     setup:
-      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+      - run:
+          [
+            node,
+            apps/ui-checks/scripts/new-passkey.mjs,
+            dist/ui-checks/passkey.json,
+          ]
 
 events:
   # The codes are a page of flows/core/recovery-code; this graph only says that they are confirmed.
@@ -57,10 +62,18 @@ states:
           credentialId: '{passkey.credentialId}'
           privateKey: '{passkey.privateKey}'
           userHandle: '{passkey.userHandle}'
-  offeringSet: { url: '{passkeyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk' }
-  addressOnly: { url: '{passkeyApp}/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0' }
+  offeringSet:
+    {
+      url: '{passkeyApp}/ui/interaction/cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk',
+    }
+  addressOnly:
+    {
+      url: '{passkeyApp}/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0',
+    }
   switchedToSignIn:
-    { url: '{passkeyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU' }
+    {
+      url: '{passkeyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
   registered: { url: '{client}/**' }
 
 nodes:

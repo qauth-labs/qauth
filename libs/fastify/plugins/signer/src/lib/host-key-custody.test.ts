@@ -23,7 +23,10 @@ function provider(byte: number): KekProvider {
   });
 }
 
-async function storedKey(sealer: KekProvider, kid = 'canary-kid'): Promise<WrappedSignerKey> {
+async function storedKey(
+  sealer: KekProvider,
+  kid = 'canary-kid'
+): Promise<WrappedSignerKey> {
   const identity = {
     realmId: REALM_ID,
     purpose: 'token_signing',
@@ -37,7 +40,9 @@ async function storedKey(sealer: KekProvider, kid = 'canary-kid'): Promise<Wrapp
 
 function storeOf(keys: readonly WrappedSignerKey[]): KekCanaryStore {
   return {
-    listKekCanaries: vi.fn(async () => keys.map(({ realmId, kid }) => ({ realmId, kid }))),
+    listKekCanaries: vi.fn(async () =>
+      keys.map(({ realmId, kid }) => ({ realmId, kid }))
+    ),
     getWrappedKey: async (realmId: string, kid: string) =>
       keys.find((key) => key.realmId === realmId && key.kid === kid),
   };
@@ -47,7 +52,10 @@ describe('proveKeyCustody', () => {
   it('resolves when the KEK opens the stored keys', async () => {
     const kek = provider(0x11);
     await expect(
-      proveKeyCustody(kek, storeOf([await storedKey(kek), await storedKey(kek, 'second')]))
+      proveKeyCustody(
+        kek,
+        storeOf([await storedKey(kek), await storedKey(kek, 'second')])
+      )
     ).resolves.toBeUndefined();
   });
 
@@ -55,11 +63,15 @@ describe('proveKeyCustody', () => {
     const kek = provider(0x11);
     const down: KekProvider = {
       ...kek,
-      health: async () => ({ ok: false, provider: 'local', reason: 'backend down' }),
+      health: async () => ({
+        ok: false,
+        provider: 'local',
+        reason: 'backend down',
+      }),
     };
-    await expect(proveKeyCustody(down, storeOf([await storedKey(kek)]))).rejects.toBeInstanceOf(
-      KekUnavailableError
-    );
+    await expect(
+      proveKeyCustody(down, storeOf([await storedKey(kek)]))
+    ).rejects.toBeInstanceOf(KekUnavailableError);
   });
 
   it('refuses a provider whose unwrap fails', async () => {
@@ -70,9 +82,9 @@ describe('proveKeyCustody', () => {
         throw new KekUnavailableError({ cause: new Error('the KMS refused') });
       },
     };
-    await expect(proveKeyCustody(failing, storeOf([await storedKey(kek)]))).rejects.toBeInstanceOf(
-      KeyCustodyError
-    );
+    await expect(
+      proveKeyCustody(failing, storeOf([await storedKey(kek)]))
+    ).rejects.toBeInstanceOf(KeyCustodyError);
   });
 
   it('refuses a KEK that is not the one the stored keys are wrapped under', async () => {
@@ -84,12 +96,16 @@ describe('proveKeyCustody', () => {
 
   it('refuses when there is no stored key to open: a usable provider alone proves nothing', async () => {
     const kek = provider(0x11);
-    await expect(proveKeyCustody(kek, storeOf([]))).rejects.toBeInstanceOf(KekUnavailableError);
+    await expect(proveKeyCustody(kek, storeOf([]))).rejects.toBeInstanceOf(
+      KekUnavailableError
+    );
     const vanished: KekCanaryStore = {
       listKekCanaries: async () => [{ realmId: REALM_ID, kid: 'gone' }],
       getWrappedKey: async () => undefined,
     };
-    await expect(proveKeyCustody(kek, vanished)).rejects.toBeInstanceOf(KekUnavailableError);
+    await expect(proveKeyCustody(kek, vanished)).rejects.toBeInstanceOf(
+      KekUnavailableError
+    );
   });
 });
 

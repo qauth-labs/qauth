@@ -14,8 +14,10 @@ export const CHALLENGE_HOST = 'http://127.0.0.1:4434';
 export const CHALLENGE_FRAME = `${CHALLENGE_HOST}/ui/challenge/`;
 
 /** A hosted Turnstile challenge before a registration, and a hosted hCaptcha one before a password. */
-export const HOSTED_TURNSTILE = '/ui/interaction/aG9zdGVkLXR1cm5zdGlsZS1zaWduLXVwLWludGVyYWM';
-export const HOSTED_HCAPTCHA = '/ui/interaction/aG9zdGVkLWhjYXB0Y2hhLXNpZ24taW4taW50ZXJhY3Q';
+export const HOSTED_TURNSTILE =
+  '/ui/interaction/aG9zdGVkLXR1cm5zdGlsZS1zaWduLXVwLWludGVyYWM';
+export const HOSTED_HCAPTCHA =
+  '/ui/interaction/aG9zdGVkLWhjYXB0Y2hhLXNpZ24taW4taW50ZXJhY3Q';
 
 /** The providers' script hosts, as the challenge host's policy names them. */
 export const PROVIDER_HOSTS = [
@@ -62,7 +64,8 @@ export async function standInProviders(page: Page): Promise<void> {
   for (const api of ['turnstile', 'hcaptcha'] as const) {
     await page.route(
       (url) => url.href.startsWith(`${SCRIPTS[api]}?`),
-      (route) => route.fulfill({ contentType: 'text/javascript', body: standIn(api) })
+      (route) =>
+        route.fulfill({ contentType: 'text/javascript', body: standIn(api) })
     );
   }
 }

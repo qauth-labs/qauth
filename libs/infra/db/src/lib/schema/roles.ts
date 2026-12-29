@@ -64,8 +64,12 @@ export const roles = pgTable(
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
     /** Raised by one with every change: the role's `ETag` in the admin API. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     // A realm role's name is unique in its realm, a client role's in its
@@ -101,8 +105,12 @@ export const userRoles = pgTable(
     roleId: uuid('role_id')
       .notNull()
       .references(() => roles.id, { onDelete: 'cascade' }),
-    assignedAt: bigint('assigned_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    assignedBy: uuid('assigned_by').references(() => users.id, { onDelete: 'set null' }),
+    assignedAt: bigint('assigned_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    assignedBy: uuid('assigned_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.roleId], name: 'user_roles_pk' }),
@@ -133,15 +141,22 @@ export const groups = pgTable(
     isDefault: boolean('is_default').notNull().default(false),
     /** Raised by one with every change of the group itself: its `ETag` in the admin API. */
     version: integer('version').notNull().default(1),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     unique('groups_realm_name_unique').on(t.realmId, t.name),
     // The target of the composite foreign keys that keep a member and a role
     // of the group in its realm.
     unique('groups_id_realm_id_unique').on(t.id, t.realmId),
-    check('groups_attributes_object', sql`jsonb_typeof(${t.attributes}) = 'object'`),
+    check(
+      'groups_attributes_object',
+      sql`jsonb_typeof(${t.attributes}) = 'object'`
+    ),
     // The default groups a new account of the realm joins.
     index('idx_groups_realm_default')
       .on(t.realmId)
@@ -155,7 +170,9 @@ export const groupMembers = pgTable(
     realmId: uuid('realm_id').notNull(),
     groupId: uuid('group_id').notNull(),
     userId: uuid('user_id').notNull(),
-    addedAt: bigint('added_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    addedAt: bigint('added_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     primaryKey({ columns: [t.groupId, t.userId], name: 'group_members_pk' }),
@@ -179,7 +196,9 @@ export const groupRoles = pgTable(
     realmId: uuid('realm_id').notNull(),
     groupId: uuid('group_id').notNull(),
     roleId: uuid('role_id').notNull(),
-    addedAt: bigint('added_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    addedAt: bigint('added_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     primaryKey({ columns: [t.groupId, t.roleId], name: 'group_roles_pk' }),
@@ -210,10 +229,15 @@ export const oauthClientRoles = pgTable(
     /** The client whose service account holds the role. */
     oauthClientId: uuid('oauth_client_id').notNull(),
     roleId: uuid('role_id').notNull(),
-    assignedAt: bigint('assigned_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    assignedAt: bigint('assigned_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    primaryKey({ columns: [t.oauthClientId, t.roleId], name: 'oauth_client_roles_pk' }),
+    primaryKey({
+      columns: [t.oauthClientId, t.roleId],
+      name: 'oauth_client_roles_pk',
+    }),
     foreignKey({
       columns: [t.oauthClientId, t.realmId],
       foreignColumns: [oauthClients.id, oauthClients.realmId],
@@ -240,5 +264,8 @@ export const rolesRelations = relations(roles, ({ one, many }) => ({
 export const userRolesRelations = relations(userRoles, ({ one }) => ({
   user: one(users, { fields: [userRoles.userId], references: [users.id] }),
   role: one(roles, { fields: [userRoles.roleId], references: [roles.id] }),
-  assignedByUser: one(users, { fields: [userRoles.assignedBy], references: [users.id] }),
+  assignedByUser: one(users, {
+    fields: [userRoles.assignedBy],
+    references: [users.id],
+  }),
 }));

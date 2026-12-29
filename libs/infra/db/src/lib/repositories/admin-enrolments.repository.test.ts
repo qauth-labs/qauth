@@ -4,14 +4,17 @@ import { describe, expect, it } from 'vitest';
 
 import { adminEnrolmentTokenHash } from './admin-enrolments.repository';
 
-const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const BASE64URL =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 describe('adminEnrolmentTokenHash (#602)', () => {
   it('hashes the 32 bytes of a token in its one canonical form', () => {
     const bytes = Buffer.alloc(32, 0xfb);
     const token = bytes.toString('base64url');
     expect(token).toHaveLength(43);
-    expect(adminEnrolmentTokenHash(token)).toEqual(createHash('sha256').update(bytes).digest());
+    expect(adminEnrolmentTokenHash(token)).toEqual(
+      createHash('sha256').update(bytes).digest()
+    );
   });
 
   it('names no hash for another length, padding or alphabet', () => {

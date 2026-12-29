@@ -22,7 +22,12 @@ import {
   verifyHybrid,
 } from './hybrid-signing';
 import { generateSigningKeyPair } from './key-management';
-import type { MlDsaKey, SigningKeyPair, SlhDsaKey, SlhDsaKeyPair } from './keys';
+import type {
+  MlDsaKey,
+  SigningKeyPair,
+  SlhDsaKey,
+  SlhDsaKeyPair,
+} from './keys';
 import { sign } from './signing';
 
 /**
@@ -68,7 +73,9 @@ afterEach(() => {
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
 const headerOf = (token: string): Record<string, unknown> =>
-  JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8'));
+  JSON.parse(
+    Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
+  );
 
 function signThree(claims: Record<string, unknown> = { sub: 'user-1' }) {
   return signHybrid(
@@ -96,7 +103,9 @@ const verifyKeys = (): HybridVerifyKey => ({
  * with real ML-DSA-87 and SLH-DSA signatures over its signing input: only the
  * header differs from one signHybrid makes.
  */
-async function tokenWithHeader(header: Record<string, unknown>): Promise<HybridSignedToken> {
+async function tokenWithHeader(
+  header: Record<string, unknown>
+): Promise<HybridSignedToken> {
   const token = await sign({ sub: 'u' }, ec.privateKey, 'ES384', {
     ...signOpts,
     header: { kid: EC_KID, ...header },
@@ -141,7 +150,9 @@ describe('signHybrid with an SLH-DSA key (#1247)', () => {
     expect(hybrid.pqcHbsAlg).toBe('SLH-DSA-SHA2-128f');
     // FIPS 205, Table 2: 17088 bytes, 22784 base64url characters.
     expect(hybrid.pqcHbsSignature).toHaveLength(22784);
-    expect(Buffer.from(hybrid.pqcHbsSignature ?? '', 'base64url')).toHaveLength(17088);
+    expect(Buffer.from(hybrid.pqcHbsSignature ?? '', 'base64url')).toHaveLength(
+      17088
+    );
     expect(hybrid.token).not.toContain(hybrid.pqcHbsSignature);
 
     const claims = await verifyHybrid(hybrid, verifyKeys(), {
@@ -152,11 +163,15 @@ describe('signHybrid with an SLH-DSA key (#1247)', () => {
     expect(claims).toMatchObject({ sub: 'user-1', role: 'admin' });
 
     // A stock JOSE verifier with no PQC awareness, on ES384 alone.
-    const { payload, protectedHeader } = await jwtVerify(hybrid.token, ec.publicKey, {
-      algorithms: ['ES384'],
-      issuer: ISSUER,
-      audience: AUDIENCE,
-    });
+    const { payload, protectedHeader } = await jwtVerify(
+      hybrid.token,
+      ec.publicKey,
+      {
+        algorithms: ['ES384'],
+        issuer: ISSUER,
+        audience: AUDIENCE,
+      }
+    );
     expect(payload['sub']).toBe('user-1');
     expect(protectedHeader['crit']).toBeUndefined();
   });
@@ -165,13 +180,20 @@ describe('signHybrid with an SLH-DSA key (#1247)', () => {
     const hybrid = await signThree();
     const input = extractJwsSigningInput(hybrid.token);
     const signature = Buffer.from(hybrid.pqcHbsSignature ?? '', 'base64url');
-    expect(slh_dsa_sha2_128f.verify(signature, input, slh.publicKey.material())).toBe(true);
+    expect(
+      slh_dsa_sha2_128f.verify(signature, input, slh.publicKey.material())
+    ).toBe(true);
   });
 
   it('keeps v1-rc.0 on a token without an SLH-DSA key, with no hash-based member', async () => {
     const hybrid = await signHybrid(
       { sub: 'u' },
-      { ed: ec.privateKey, classicalAlg: 'ES384', mlDsa: ml.privateKey, mlDsaKid: ML_KID },
+      {
+        ed: ec.privateKey,
+        classicalAlg: 'ES384',
+        mlDsa: ml.privateKey,
+        mlDsaKid: ML_KID,
+      },
       { ...signOpts, enabledSignatureAlgorithms: ENABLED }
     );
     const header = headerOf(hybrid.token);
@@ -199,15 +221,26 @@ describe('signHybrid with an SLH-DSA key (#1247)', () => {
   });
 
   it('refuses an SLH-DSA key without its key id, and a key that is not an SLH-DSA key', async () => {
-    const keys = { ed: ec.privateKey, classicalAlg: 'ES384' as const, mlDsa: ml.privateKey };
+    const keys = {
+      ed: ec.privateKey,
+      classicalAlg: 'ES384' as const,
+      mlDsa: ml.privateKey,
+    };
     const options = { ...signOpts, enabledSignatureAlgorithms: ENABLED };
     await expect(
-      signHybrid({ sub: 'u' }, { ...keys, slhDsa: { key: slh.privateKey, kid: '' } }, options)
+      signHybrid(
+        { sub: 'u' },
+        { ...keys, slhDsa: { key: slh.privateKey, kid: '' } },
+        options
+      )
     ).rejects.toThrow(/pqc_hbs_kid/);
     await expect(
       signHybrid(
         { sub: 'u' },
-        { ...keys, slhDsa: { key: ml.privateKey as unknown as SlhDsaKey, kid: SLH_KID } },
+        {
+          ...keys,
+          slhDsa: { key: ml.privateKey as unknown as SlhDsaKey, kid: SLH_KID },
+        },
         options
       )
     ).rejects.toThrow(/not a hash-based algorithm/);
@@ -265,9 +298,15 @@ describe('verifyHybrid: the hash-based signature (#1247)', () => {
       `${signature}=`,
       `${signature.slice(0, 100)} ${signature.slice(100)}`,
     ]) {
-      expect(Buffer.from(respelled, 'base64url').toString('base64url')).toBe(signature);
+      expect(Buffer.from(respelled, 'base64url').toString('base64url')).toBe(
+        signature
+      );
       await expect(
-        verifyHybrid({ ...hybrid, pqcHbsSignature: respelled }, verifyKeys(), policy)
+        verifyHybrid(
+          { ...hybrid, pqcHbsSignature: respelled },
+          verifyKeys(),
+          policy
+        )
       ).rejects.toEqual(refusal(/not canonical base64url/));
     }
   });
@@ -299,7 +338,9 @@ describe('verifyHybrid: the hash-based signature (#1247)', () => {
           policy
         )
       ).rejects.toEqual(
-        refusal(/SLH-DSA-SHA2-128f signature verification failed|^signature verification failed$/)
+        refusal(
+          /SLH-DSA-SHA2-128f signature verification failed|^signature verification failed$/
+        )
       );
     }
   });
@@ -307,7 +348,11 @@ describe('verifyHybrid: the hash-based signature (#1247)', () => {
   it('refuses the hash-based signature of another token', async () => {
     const [a, b] = [await signThree(), await signThree({ sub: 'other' })];
     await expect(
-      verifyHybrid({ ...a, pqcHbsSignature: b.pqcHbsSignature }, verifyKeys(), policy)
+      verifyHybrid(
+        { ...a, pqcHbsSignature: b.pqcHbsSignature },
+        verifyKeys(),
+        policy
+      )
     ).rejects.toThrow(CryptoVerificationError);
   });
 
@@ -321,7 +366,9 @@ describe('verifyHybrid: the hash-based signature (#1247)', () => {
       )
     ).rejects.toEqual(refusal(/pqcHbsAlg does not match/));
     const { pqcHbsAlg: _, ...withoutHint } = hybrid;
-    await expect(verifyHybrid(withoutHint, verifyKeys(), policy)).resolves.toMatchObject({
+    await expect(
+      verifyHybrid(withoutHint, verifyKeys(), policy)
+    ).resolves.toMatchObject({
       sub: 'user-1',
     });
   });
@@ -376,7 +423,11 @@ describe('verifyHybrid: the hash-based signature (#1247)', () => {
       )
     ).rejects.toEqual(refusal(/the key for its pqc_hbs_kid is ML-DSA-87/));
     await expect(
-      verifyHybrid(hybrid, { ...verifyKeys(), slhDsa: otherSlh.publicKey }, policy)
+      verifyHybrid(
+        hybrid,
+        { ...verifyKeys(), slhDsa: otherSlh.publicKey },
+        policy
+      )
     ).rejects.toThrow(CryptoVerificationError);
   });
 
@@ -408,7 +459,10 @@ describe('verifyHybrid: the header rules of v1-rc.1 (#1247)', () => {
       })
     ).rejects.toEqual(refusal(/unsupported signed pqc_ver/));
     await expect(
-      verifyHybrid(hybrid, verifyKeys(), { ...policy, pqcVersions: [PQC_PARALLEL_HYBRID_ID] })
+      verifyHybrid(hybrid, verifyKeys(), {
+        ...policy,
+        pqcVersions: [PQC_PARALLEL_HYBRID_ID],
+      })
     ).resolves.toMatchObject({ sub: 'user-1' });
   });
 
@@ -421,13 +475,23 @@ describe('verifyHybrid: the header rules of v1-rc.1 (#1247)', () => {
   it('refuses a v1-rc.0 header that carries a hash-based member', async () => {
     for (const header of [
       { ...fullHeader, pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0 },
-      { ...fullHeader, pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, pqc_hbs_alg: undefined },
-      { ...fullHeader, pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, pqc_hbs_kid: undefined },
+      {
+        ...fullHeader,
+        pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+        pqc_hbs_alg: undefined,
+      },
+      {
+        ...fullHeader,
+        pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+        pqc_hbs_kid: undefined,
+      },
     ]) {
       await expect(
         verifyHybrid(await tokenWithHeader(header), verifyKeys(), policy)
       ).rejects.toEqual(
-        refusal(/pqc_ver urn:qauth:jws:parallel-hybrid:v1-rc\.0 carries a hash-based/)
+        refusal(
+          /pqc_ver urn:qauth:jws:parallel-hybrid:v1-rc\.0 carries a hash-based/
+        )
       );
     }
   });
@@ -436,7 +500,10 @@ describe('verifyHybrid: the header rules of v1-rc.1 (#1247)', () => {
     // No pqc_ver: the version check refuses it, rather than reading it as classical.
     await expect(
       verifyHybrid(
-        await tokenWithHeader({ pqc_hbs_alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F, pqc_hbs_kid: SLH_KID }),
+        await tokenWithHeader({
+          pqc_hbs_alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+          pqc_hbs_kid: SLH_KID,
+        }),
         verifyKeys(),
         policy
       )
@@ -461,13 +528,25 @@ describe('verifyHybrid: the header rules of v1-rc.1 (#1247)', () => {
       { pqc_hbs_alg: 'SLH-DSA-SHA2-128s' },
       /unsupported signed pqc_hbs_alg: SLH-DSA-SHA2-128s/,
     ],
-    ['an ML-DSA pqc_hbs_alg', { pqc_hbs_alg: 'ML-DSA-87' }, /unsupported signed pqc_hbs_alg/],
+    [
+      'an ML-DSA pqc_hbs_alg',
+      { pqc_hbs_alg: 'ML-DSA-87' },
+      /unsupported signed pqc_hbs_alg/,
+    ],
     ['no pqc_hbs_alg', { pqc_hbs_alg: undefined }, /carries no pqc_hbs_alg/],
     ['no pqc_hbs_kid', { pqc_hbs_kid: undefined }, /carries no pqc_hbs_kid/],
-    ['a pqc_hbs_kid that is not a string', { pqc_hbs_kid: 7 }, /pqc_hbs_kid is not a string/],
+    [
+      'a pqc_hbs_kid that is not a string',
+      { pqc_hbs_kid: 7 },
+      /pqc_hbs_kid is not a string/,
+    ],
   ])('refuses %s', async (_, change, detail) => {
     await expect(
-      verifyHybrid(await tokenWithHeader({ ...fullHeader, ...change }), verifyKeys(), policy)
+      verifyHybrid(
+        await tokenWithHeader({ ...fullHeader, ...change }),
+        verifyKeys(),
+        policy
+      )
     ).rejects.toEqual(refusal(detail));
   });
 });
@@ -476,12 +555,20 @@ describe('verifyHybrid: the requirePqcHbs policy (#1247)', () => {
   const requiring = { ...policy, requirePqcHbs: true };
 
   it('accepts a v1-rc.1 header without the hash-based members only where the policy allows it', async () => {
-    const header = { pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-87', pqc_kid: ML_KID };
+    const header = {
+      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_alg: 'ML-DSA-87',
+      pqc_kid: ML_KID,
+    };
     const hybrid = await tokenWithHeader(header);
     // The version never decides whether the hash-based signature is required.
-    await expect(verifyHybrid(hybrid, verifyKeys(), policy)).resolves.toMatchObject({ sub: 'u' });
+    await expect(
+      verifyHybrid(hybrid, verifyKeys(), policy)
+    ).resolves.toMatchObject({ sub: 'u' });
     await expect(verifyHybrid(hybrid, verifyKeys(), requiring)).rejects.toEqual(
-      refusal(/hash-based signature is required but the signed header carries no pqc_hbs_alg/)
+      refusal(
+        /hash-based signature is required but the signed header carries no pqc_hbs_alg/
+      )
     );
   });
 
@@ -495,7 +582,9 @@ describe('verifyHybrid: the requirePqcHbs policy (#1247)', () => {
     await expect(verifyHybrid(hybrid, verifyKeys(), requiring)).rejects.toEqual(
       refusal(/carries no pqc_hbs_alg/)
     );
-    await expect(verifyHybrid(hybrid, verifyKeys(), policy)).resolves.toMatchObject({ sub: 'u' });
+    await expect(
+      verifyHybrid(hybrid, verifyKeys(), policy)
+    ).resolves.toMatchObject({ sub: 'u' });
   });
 
   it('refuses a classical token: requirePqcHbs implies requirePqc', async () => {
@@ -504,7 +593,9 @@ describe('verifyHybrid: the requirePqcHbs policy (#1247)', () => {
       header: { kid: EC_KID },
     });
     const hybrid = { token, pqcSignature: '', pqcAlg: 'ML-DSA-87' as const };
-    await expect(verifyHybrid(hybrid, verifyKeys(), policy)).resolves.toMatchObject({ sub: 'u' });
+    await expect(
+      verifyHybrid(hybrid, verifyKeys(), policy)
+    ).resolves.toMatchObject({ sub: 'u' });
     await expect(verifyHybrid(hybrid, verifyKeys(), requiring)).rejects.toEqual(
       refusal(/asserts none/)
     );

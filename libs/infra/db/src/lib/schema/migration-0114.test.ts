@@ -46,35 +46,53 @@ function statementsOf(tag: string): string[] {
 }
 
 /** The `(scope, text)` pairs a statement seeds, in its order. */
-function seededPairs(statement: string): Array<[string, Record<string, string>]> {
-  return [...statement.matchAll(/'([^']+)', '(\{[^']*\})'::jsonb/g)].map((match) => [
-    defined(match[1]),
-    JSON.parse(defined(match[2])) as Record<string, string>,
-  ]);
+function seededPairs(
+  statement: string
+): Array<[string, Record<string, string>]> {
+  return [...statement.matchAll(/'([^']+)', '(\{[^']*\})'::jsonb/g)].map(
+    (match) => [
+      defined(match[1]),
+      JSON.parse(defined(match[2])) as Record<string, string>,
+    ]
+  );
 }
 
-const SYSTEM_PAIRS = SYSTEM_SCOPES.map(({ scope, text }) => [scope, { ...text }]);
+const SYSTEM_PAIRS = SYSTEM_SCOPES.map(({ scope, text }) => [
+  scope,
+  { ...text },
+]);
 
 describe('migration 0114 (the scope catalog)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0113', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0113_user_attributes_profile_values');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0113_user_attributes_profile_values'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -108,7 +126,9 @@ describe('migration 0114 (the scope catalog)', () => {
         'realm_scopes_system_meaning',
       ])
     );
-    expect(statements[0]).toContain(`CHECK ("realm_scopes"."scope" !~ '^[qQ][aA][uU][tT][hH]:')`);
+    expect(statements[0]).toContain(
+      `CHECK ("realm_scopes"."scope" !~ '^[qQ][aA][uU][tT][hH]:')`
+    );
   });
 
   it('names exactly the system scopes of the validation rules as system', () => {
@@ -122,7 +142,9 @@ describe('migration 0114 (the scope catalog)', () => {
   });
 
   it('seeds every realm that exists with the system scopes and their texts', () => {
-    const seed = statements.find((statement) => statement.startsWith('INSERT INTO "realm_scopes"'));
+    const seed = statements.find((statement) =>
+      statement.startsWith('INSERT INTO "realm_scopes"')
+    );
     expect(seed).toBeDefined();
     expect(seed).toContain('FROM "realms" r');
     expect(seed).toContain('ON CONFLICT ("realm_id", "scope") DO NOTHING');

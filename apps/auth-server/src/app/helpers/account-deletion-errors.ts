@@ -19,12 +19,13 @@
  */
 export type AccountDeletionRefusal = 'service_account' | 'administrator';
 
-const MESSAGES: Readonly<Record<AccountDeletionRefusal, string>> = Object.freeze({
-  service_account:
-    "The account is a service account's: disable or remove the service account instead, and its account goes with it.",
-  administrator:
-    'The account holds an admin grant: remove its grants through the admin operations first, under the two-admin rule.',
-});
+const MESSAGES: Readonly<Record<AccountDeletionRefusal, string>> =
+  Object.freeze({
+    service_account:
+      "The account is a service account's: disable or remove the service account instead, and its account goes with it.",
+    administrator:
+      'The account holds an admin grant: remove its grants through the admin operations first, under the two-admin rule.',
+  });
 
 /**
  * An account `users.delete` does not delete as it stands: `409`, the

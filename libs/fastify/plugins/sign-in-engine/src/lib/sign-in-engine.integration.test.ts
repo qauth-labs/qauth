@@ -64,7 +64,9 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
     const users = createUsersRepository(db);
     const userCredentials = createUserCredentialsRepository(db);
 
-    const realm = await createRealmsRepository(db).create({ name: 'sign-in-engine' });
+    const realm = await createRealmsRepository(db).create({
+      name: 'sign-in-engine',
+    });
     realmId = realm.id;
     const hash = await hasher.hashPassword(PASSWORD);
     const seed = async (identifier: string, enabled: boolean) => {
@@ -124,7 +126,10 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
     return result;
   }
 
-  function context(records: SignInAuditRecord[], loginHint?: string): RoundContext {
+  function context(
+    records: SignInAuditRecord[],
+    loginHint?: string
+  ): RoundContext {
     return {
       realm: { id: realmId },
       client: { id: 'native-app' },
@@ -137,7 +142,10 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
 
   const password = (value: string, loginHint?: string) => ({
     step: STEP_URNS.password,
-    fields: { password: value, ...(loginHint === undefined ? {} : { login_hint: loginHint }) },
+    fields: {
+      password: value,
+      ...(loginHint === undefined ? {} : { login_hint: loginHint }),
+    },
   });
 
   it('never completes a disabled user’s sign-in and changes nothing, its right password included', async (testCtx) => {
@@ -149,8 +157,15 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
     const records: SignInAuditRecord[] = [];
 
     // Two rounds: the identifier from the request, then the right password.
-    const first = await engine.advance(null, null, context(records, 'disabled@example.com'));
-    expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    const first = await engine.advance(
+      null,
+      null,
+      context(records, 'disabled@example.com')
+    );
+    expect(first).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'password' } },
+    });
     const second = await engine.advance(
       first.transaction as SignInTransaction,
       password(PASSWORD),
@@ -175,7 +190,8 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
       expect.objectContaining({ step: 'password', reason: 'account_disabled' }),
       expect.objectContaining({ step: 'password', reason: 'account_disabled' }),
     ]);
-    for (const record of records) expect(() => signInAuditEvent(record)).not.toThrow();
+    for (const record of records)
+      expect(() => signInAuditEvent(record)).not.toThrow();
 
     // No row of any table changed: no session, no code, no token, no user update.
     expect(await snapshot()).toEqual(before);
@@ -188,8 +204,18 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
     }
     const answers = [];
     for (const identifier of ['disabled@example.com', 'nobody@example.com']) {
-      const result = await engine.advance(null, password(PASSWORD, identifier), context([]));
-      answers.push(JSON.stringify({ ...result, transaction: undefined, personal: undefined }));
+      const result = await engine.advance(
+        null,
+        password(PASSWORD, identifier),
+        context([])
+      );
+      answers.push(
+        JSON.stringify({
+          ...result,
+          transaction: undefined,
+          personal: undefined,
+        })
+      );
     }
     expect(answers[0]).toBe(answers[1]);
   });
@@ -205,7 +231,10 @@ describe('the sign-in engine over the server adapters (real Postgres)', () => {
       password(PASSWORD, 'enabled@example.com'),
       context([])
     );
-    expect(result).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd'] },
+    });
     // The transport mints the session or the code; the engine writes nothing.
     expect(await snapshot()).toEqual(before);
   });

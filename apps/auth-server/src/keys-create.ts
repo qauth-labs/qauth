@@ -17,14 +17,23 @@
  * ever printed or returned.
  */
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
-import { bootMlDsaBackend, createRealmKey } from '@qauth-labs/fastify-plugin-signer';
+import {
+  bootMlDsaBackend,
+  createRealmKey,
+} from '@qauth-labs/fastify-plugin-signer';
 import Fastify from 'fastify';
 
-import { KeysCreateUsageError, parseKeysCreateArguments } from './app/helpers/keys-create';
+import {
+  KeysCreateUsageError,
+  parseKeysCreateArguments,
+} from './app/helpers/keys-create';
 import { env } from './config/env';
 
 async function main(): Promise<void> {
-  const input = parseKeysCreateArguments(process.argv.slice(2), env.DEFAULT_REALM_NAME);
+  const input = parseKeysCreateArguments(
+    process.argv.slice(2),
+    env.DEFAULT_REALM_NAME
+  );
 
   // Only the database: no route, no cache, no listening port.
   const server = Fastify({ logger: { level: 'warn' } });

@@ -26,7 +26,9 @@ const BINDING_CLAIMS = ['birth_date', 'family_name', 'given_name'] as const;
  * the only way it can actually reach this layer: a cast. The compiler forbids it
  * outright, so the cast is the test.
  */
-function withForgedIssuer(credential: ValidatedCredential): ValidatedCredential {
+function withForgedIssuer(
+  credential: ValidatedCredential
+): ValidatedCredential {
   return {
     ...credential,
     issuer: { identifier: TEST_ISSUER, keyResolution: 'issuer-metadata' },
@@ -56,15 +58,21 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       // Fixed length is what lets `constantTimeEquals` compare without falling
       // out early, and what stops the stored value's length from describing the
       // claims behind it.
-      expect(binding).toMatch(new RegExp(`^${WALLET_BINDING_PREFIX}[0-9a-f]{64}$`));
+      expect(binding).toMatch(
+        new RegExp(`^${WALLET_BINDING_PREFIX}[0-9a-f]{64}$`)
+      );
     });
 
     it('differs when the VALIDATED issuer differs, same claims', async () => {
       // Without the issuer in the composite, a credential from any other trusted
       // issuer asserting the same attributes would satisfy a binding one of them
       // established.
-      const ours = await validatedFixtureCredential({ issuer: 'https://issuer.example.com' });
-      const theirs = await validatedFixtureCredential({ issuer: 'https://other.example.com' });
+      const ours = await validatedFixtureCredential({
+        issuer: 'https://issuer.example.com',
+      });
+      const theirs = await validatedFixtureCredential({
+        issuer: 'https://other.example.com',
+      });
 
       expect(deriveWalletBinding(ours, [...BINDING_CLAIMS])).not.toBe(
         deriveWalletBinding(theirs, [...BINDING_CLAIMS])
@@ -85,7 +93,11 @@ describe('subject binding derivation (#300, ADR-009)', () => {
     it('differs when a single bound claim value differs', async () => {
       const alice = await validatedFixtureCredential();
       const bob = await validatedFixtureCredential({
-        claims: { given_name: 'Bob', family_name: 'Doe', birth_date: '1990-01-01' },
+        claims: {
+          given_name: 'Bob',
+          family_name: 'Doe',
+          birth_date: '1990-01-01',
+        },
       });
 
       expect(deriveWalletBinding(alice, [...BINDING_CLAIMS])).not.toBe(
@@ -101,7 +113,9 @@ describe('subject binding derivation (#300, ADR-009)', () => {
         claims: { given_name: 'Alice', family_name: 'Doe' },
       });
 
-      expect(deriveWalletBinding(credential, [...BINDING_CLAIMS])).toBeUndefined();
+      expect(
+        deriveWalletBinding(credential, [...BINDING_CLAIMS])
+      ).toBeUndefined();
     });
 
     it('refuses when the issuer identity is not a genuine ValidatedIssuer', async () => {
@@ -134,8 +148,12 @@ describe('subject binding derivation (#300, ADR-009)', () => {
 
       const subject = deriveIssuerScopedSubject(first, 'employee_number');
 
-      expect(subject).toMatch(new RegExp(`^${ISSUER_SCOPED_SUBJECT_PREFIX}[0-9a-f]{64}$`));
-      expect(subject).toBe(deriveIssuerScopedSubject(second, 'employee_number'));
+      expect(subject).toMatch(
+        new RegExp(`^${ISSUER_SCOPED_SUBJECT_PREFIX}[0-9a-f]{64}$`)
+      );
+      expect(subject).toBe(
+        deriveIssuerScopedSubject(second, 'employee_number')
+      );
     });
 
     it('scopes the value to the issuer — the same number from two issuers is two people', async () => {
@@ -152,7 +170,9 @@ describe('subject binding derivation (#300, ADR-009)', () => {
         claims: { personal_administrative_number: '12345' },
       });
 
-      expect(deriveIssuerScopedSubject(first, 'personal_administrative_number')).not.toBe(
+      expect(
+        deriveIssuerScopedSubject(first, 'personal_administrative_number')
+      ).not.toBe(
         deriveIssuerScopedSubject(second, 'personal_administrative_number')
       );
     });
@@ -163,7 +183,9 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       // `asserted-lookup` — never a value derived from what was left.
       const credential = await validatedFixtureCredential();
 
-      expect(deriveIssuerScopedSubject(credential, 'employee_number')).toBeUndefined();
+      expect(
+        deriveIssuerScopedSubject(credential, 'employee_number')
+      ).toBeUndefined();
     });
 
     it('refuses a forged issuer identity', async () => {
@@ -172,7 +194,10 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       });
 
       expect(
-        deriveIssuerScopedSubject(withForgedIssuer(credential), 'employee_number')
+        deriveIssuerScopedSubject(
+          withForgedIssuer(credential),
+          'employee_number'
+        )
       ).toBeUndefined();
     });
 
@@ -201,7 +226,10 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       // #234 builds the claim set with `Object.defineProperty` precisely so a
       // `__proto__` claim name cannot reach the prototype; reading it back with
       // `name in claims` would undo that defence at the consumer.
-      const claims = Object.create({ inherited: 'from-prototype' }) as Record<string, unknown>;
+      const claims = Object.create({ inherited: 'from-prototype' }) as Record<
+        string,
+        unknown
+      >;
 
       expect(readBindingClaim(claims, 'inherited')).toBeUndefined();
       expect(readBindingClaim({}, 'toString')).toBeUndefined();
@@ -215,22 +243,36 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       ['an empty string', { nested: '' }],
       ['NaN', { nested: Number.NaN }],
       ['Infinity', { nested: Number.POSITIVE_INFINITY }],
-      ['an integer a double cannot hold', JSON.parse('{"nested":202601150000001234}')],
-      ['the first integer past the safe range', JSON.parse('{"nested":9007199254740992}')],
+      [
+        'an integer a double cannot hold',
+        JSON.parse('{"nested":202601150000001234}'),
+      ],
+      [
+        'the first integer past the safe range',
+        JSON.parse('{"nested":9007199254740992}'),
+      ],
       ['its negative', JSON.parse('{"nested":-9007199254740992}')],
       ['a fraction', JSON.parse('{"nested":20260115.0000001234}')],
-      ['an over-long string', { nested: 'x'.repeat(MAX_BINDING_CLAIM_VALUE_LENGTH + 1) }],
+      [
+        'an over-long string',
+        { nested: 'x'.repeat(MAX_BINDING_CLAIM_VALUE_LENGTH + 1) },
+      ],
     ])('refuses %s', (_label, claims) => {
       // Objects and arrays have no canonical string form this module can commit
       // to (JSON key order), and the numeric edge cases do not round-trip
       // through JSON as themselves — a binding derived from `NaN` would collide
       // with one derived from `null`, and one derived from a rounded number with
       // every other number that rounds to it.
-      expect(readBindingClaim(claims as Record<string, unknown>, 'nested')).toBeUndefined();
+      expect(
+        readBindingClaim(claims as Record<string, unknown>, 'nested')
+      ).toBeUndefined();
     });
 
     it('still reads the largest and smallest integers that are exact', () => {
-      const claims = { max: Number.MAX_SAFE_INTEGER, min: Number.MIN_SAFE_INTEGER };
+      const claims = {
+        max: Number.MAX_SAFE_INTEGER,
+        min: Number.MIN_SAFE_INTEGER,
+      };
 
       expect(readBindingClaim(claims, 'max')).toBe(Number.MAX_SAFE_INTEGER);
       expect(readBindingClaim(claims, 'min')).toBe(Number.MIN_SAFE_INTEGER);
@@ -240,23 +282,38 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       // Neighbouring 18-digit employee numbers, as an issuer with 64-bit
       // integers writes them.
       ['integers past 2^53', '202601150000001234', '202601150000001235'],
-      ['fractions past 17 significant digits', '20260115.0000001234', '20260115.00000012341'],
-    ])('derives nothing from %s the issuer told apart', async (_label, one, other) => {
-      // `JSON.parse` rounds both to the same double, so deriving anything from
-      // them would make two people one account.
-      const alice = await validatedFixtureCredential({
-        claims: JSON.parse(`{"employee_number":${one}}`),
-      });
-      const mallory = await validatedFixtureCredential({
-        claims: JSON.parse(`{"employee_number":${other}}`),
-      });
-      expect(alice.claims['employee_number']).toBe(mallory.claims['employee_number']);
+      [
+        'fractions past 17 significant digits',
+        '20260115.0000001234',
+        '20260115.00000012341',
+      ],
+    ])(
+      'derives nothing from %s the issuer told apart',
+      async (_label, one, other) => {
+        // `JSON.parse` rounds both to the same double, so deriving anything from
+        // them would make two people one account.
+        const alice = await validatedFixtureCredential({
+          claims: JSON.parse(`{"employee_number":${one}}`),
+        });
+        const mallory = await validatedFixtureCredential({
+          claims: JSON.parse(`{"employee_number":${other}}`),
+        });
+        expect(alice.claims['employee_number']).toBe(
+          mallory.claims['employee_number']
+        );
 
-      expect(deriveWalletBinding(alice, ['employee_number'])).toBeUndefined();
-      expect(deriveWalletBinding(mallory, ['employee_number'])).toBeUndefined();
-      expect(deriveIssuerScopedSubject(alice, 'employee_number')).toBeUndefined();
-      expect(deriveIssuerScopedSubject(mallory, 'employee_number')).toBeUndefined();
-    });
+        expect(deriveWalletBinding(alice, ['employee_number'])).toBeUndefined();
+        expect(
+          deriveWalletBinding(mallory, ['employee_number'])
+        ).toBeUndefined();
+        expect(
+          deriveIssuerScopedSubject(alice, 'employee_number')
+        ).toBeUndefined();
+        expect(
+          deriveIssuerScopedSubject(mallory, 'employee_number')
+        ).toBeUndefined();
+      }
+    );
   });
 
   describe('normalizeAssertedIdentifier', () => {
@@ -264,7 +321,9 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       // ADR-009 §1 puts the asserted identifier in the same `external_sub`
       // column `PasswordProvider` fills. Two normalizations would mean two
       // definitions of "the same account".
-      expect(normalizeAssertedIdentifier('  Alice@Example.COM ')).toBe('alice@example.com');
+      expect(normalizeAssertedIdentifier('  Alice@Example.COM ')).toBe(
+        'alice@example.com'
+      );
     });
 
     it.each([
@@ -273,7 +332,10 @@ describe('subject binding derivation (#300, ADR-009)', () => {
       ['undefined', undefined],
       ['empty', ''],
       ['whitespace only', '   '],
-      ['over-long', `${'a'.repeat(MAX_ASSERTED_IDENTIFIER_LENGTH)}@example.com`],
+      [
+        'over-long',
+        `${'a'.repeat(MAX_ASSERTED_IDENTIFIER_LENGTH)}@example.com`,
+      ],
     ])('refuses %s', (_label, raw) => {
       expect(normalizeAssertedIdentifier(raw)).toBeUndefined();
     });
@@ -282,15 +344,23 @@ describe('subject binding derivation (#300, ADR-009)', () => {
     // subjects, whose `isc1:` hash is computed from public inputs. A typed value
     // of that form would pre-register someone else's future subject.
     it.each([
-      ['an issuer-scoped subject', `${ISSUER_SCOPED_SUBJECT_PREFIX}${'a'.repeat(64)}`],
-      ['an issuer-scoped subject in upper case with padding', `  ISC1:${'A'.repeat(64)}  `],
+      [
+        'an issuer-scoped subject',
+        `${ISSUER_SCOPED_SUBJECT_PREFIX}${'a'.repeat(64)}`,
+      ],
+      [
+        'an issuer-scoped subject in upper case with padding',
+        `  ISC1:${'A'.repeat(64)}  `,
+      ],
       ['a wallet binding', `${WALLET_BINDING_PREFIX}${'b'.repeat(64)}`],
     ])('refuses %s (a server-derived form)', (_label, raw) => {
       expect(normalizeAssertedIdentifier(raw)).toBeUndefined();
     });
 
     it('still accepts an ordinary identifier that merely contains the prefix text', () => {
-      expect(normalizeAssertedIdentifier('user+isc1:@example.com')).toBe('user+isc1:@example.com');
+      expect(normalizeAssertedIdentifier('user+isc1:@example.com')).toBe(
+        'user+isc1:@example.com'
+      );
     });
   });
 

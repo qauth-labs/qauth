@@ -47,7 +47,10 @@ export interface UpgradeState {
     readonly idToken: string | null;
   };
   /** The consent the end user granted the app client. */
-  readonly consent: { readonly clientId: string; readonly scopes: readonly string[] };
+  readonly consent: {
+    readonly clientId: string;
+    readonly scopes: readonly string[];
+  };
   readonly apiKey: {
     readonly id: string;
     readonly key: string;
@@ -106,7 +109,8 @@ function at(document: unknown, path: string): unknown {
  * @throws {StateFileError} naming the first field that is missing or of the wrong type
  */
 export function parseState(path: string, document: unknown): UpgradeState {
-  if (!isObject(document)) throw new StateFileError(path, 'is not a JSON object.');
+  if (!isObject(document))
+    throw new StateFileError(path, 'is not a JSON object.');
   if (document['format'] !== STATE_FORMAT) {
     throw new StateFileError(
       path,
@@ -126,10 +130,16 @@ export function parseState(path: string, document: unknown): UpgradeState {
   }
   const idToken = at(document, 'tokens.idToken');
   if (idToken !== null && typeof idToken !== 'string') {
-    throw new StateFileError(path, 'has a tokens.idToken that is neither a string nor null.');
+    throw new StateFileError(
+      path,
+      'has a tokens.idToken that is neither a string nor null.'
+    );
   }
   const scopes = at(document, 'consent.scopes');
-  if (!Array.isArray(scopes) || !scopes.every((scope) => typeof scope === 'string')) {
+  if (
+    !Array.isArray(scopes) ||
+    !scopes.every((scope) => typeof scope === 'string')
+  ) {
     throw new StateFileError(path, 'has no consent.scopes list.');
   }
   return document as unknown as UpgradeState;

@@ -1,4 +1,8 @@
-import { AdminApiError, type AdminClient, type AdminSchemas } from '@qauth-labs/admin';
+import {
+  AdminApiError,
+  type AdminClient,
+  type AdminSchemas,
+} from '@qauth-labs/admin';
 
 import { failureOf, type ListFailure } from './administration';
 import { loadConsoleView, requireSignedIn } from './console-data';
@@ -118,8 +122,13 @@ export function runClientLogoAction(
   const path = { realmId: input.realmId, clientId: input.clientId };
   return runLogoChange(input, {
     put: async ({ ifMatch, image }) =>
-      (await admin.clients.logo.put({ path, headers: { 'if-match': ifMatch }, body: { image } }))
-        .data,
+      (
+        await admin.clients.logo.put({
+          path,
+          headers: { 'if-match': ifMatch },
+          body: { image },
+        })
+      ).data,
     remove: () => admin.clients.logo.delete({ path }),
   });
 }

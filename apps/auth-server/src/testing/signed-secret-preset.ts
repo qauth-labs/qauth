@@ -15,7 +15,8 @@ import { z } from 'zod';
  */
 
 /** The package's npm name, the value `AUTH_METHOD_PLUGINS` lists. */
-export const SIGNED_SECRET_PRESET_PACKAGE = '@example/qauth-plugin-signed-secret-idp';
+export const SIGNED_SECRET_PRESET_PACKAGE =
+  '@example/qauth-plugin-signed-secret-idp';
 
 /** The preset's AuthMethod id, the admin API's name for it. */
 export const SIGNED_SECRET_PRESET_ID = 'signed-secret-idp';
@@ -24,7 +25,8 @@ export const SIGNED_SECRET_PRESET_ID = 'signed-secret-idp';
 export const SIGNED_SECRET_PRESET_TYPE = 'signed_secret_idp';
 
 /** The provider's issuer and one origin. */
-export const SIGNED_SECRET_PRESET_ISSUER = 'https://appleid.signed-secret.example';
+export const SIGNED_SECRET_PRESET_ISSUER =
+  'https://appleid.signed-secret.example';
 
 /** The preset's config: what an admin sets for a realm. */
 export const signedSecretPresetConfigSchema = z.strictObject({
@@ -33,10 +35,17 @@ export const signedSecretPresetConfigSchema = z.strictObject({
     .string()
     .regex(/^[A-Z0-9]{10}$/)
     .optional(),
-  clientSecret: z.string().min(1).max(1024).meta({ writeOnly: true }).optional(),
+  clientSecret: z
+    .string()
+    .min(1)
+    .max(1024)
+    .meta({ writeOnly: true })
+    .optional(),
 });
 
-export type SignedSecretPresetConfig = z.output<typeof signedSecretPresetConfigSchema>;
+export type SignedSecretPresetConfig = z.output<
+  typeof signedSecretPresetConfigSchema
+>;
 
 /** The preset, as the package exports it. */
 export function signedSecretPreset() {
@@ -55,7 +64,9 @@ export function signedSecretPreset() {
           ? {
               method: 'signed_client_secret',
               signingAlgorithm: 'ES256',
-              ...(config.teamId === undefined ? {} : { assertionIssuer: config.teamId }),
+              ...(config.teamId === undefined
+                ? {}
+                : { assertionIssuer: config.teamId }),
             }
           : { method: 'client_secret_post', clientSecret: config.clientSecret },
       responseMode: 'form_post',
@@ -75,6 +86,8 @@ export function signedSecretPreset() {
 }
 
 /** The preset's package, as `import()` answers it. */
-export function signedSecretPresetPackage(): { readonly upstreamOidcPreset: unknown } {
+export function signedSecretPresetPackage(): {
+  readonly upstreamOidcPreset: unknown;
+} {
   return Object.freeze({ upstreamOidcPreset: signedSecretPreset() });
 }

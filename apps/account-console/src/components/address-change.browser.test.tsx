@@ -18,8 +18,16 @@ const PASSWORD: ConsoleAddresses = {
   signInAddressChange: 'allowed',
 };
 const NEW = 'new-address@example.com';
-const CHANGED: ConsoleAddresses = { ...PASSWORD, signInAddress: NEW, contactAddress: NEW };
-const STARTED = { use: 'sign_in', address: NEW, expiresAt: '2026-12-21T09:40:00Z' };
+const CHANGED: ConsoleAddresses = {
+  ...PASSWORD,
+  signInAddress: NEW,
+  contactAddress: NEW,
+};
+const STARTED = {
+  use: 'sign_in',
+  address: NEW,
+  expiresAt: '2026-12-21T09:40:00Z',
+};
 
 beforeEach(() => window.history.replaceState(null, '', '/profile/address'));
 
@@ -40,9 +48,14 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
-const inEnglish = (node: React.ReactNode) => <I18nProvider locale="en">{node}</I18nProvider>;
+const inEnglish = (node: React.ReactNode) => (
+  <I18nProvider locale="en">{node}</I18nProvider>
+);
 
-async function renderPage(addresses: ConsoleAddresses = PASSWORD, preview?: AddressChangeView) {
+async function renderPage(
+  addresses: ConsoleAddresses = PASSWORD,
+  preview?: AddressChangeView
+) {
   await render(
     inEnglish(
       <AddressChangePage
@@ -60,7 +73,11 @@ async function renderResumed(
   addresses: ConsoleAddresses = PASSWORD,
   parameter: 'resume' | 'renewed' = 'resume'
 ) {
-  window.history.replaceState(null, '', `/profile/address?${parameter}=AAAAAAAAAAAAAAAAAAAAAA`);
+  window.history.replaceState(
+    null,
+    '',
+    `/profile/address?${parameter}=AAAAAAAAAAAAAAAAAAAAAA`
+  );
   const post = vi.fn<ActionPost>(async () => result);
   await render(
     inEnglish(
@@ -74,31 +91,45 @@ async function renderResumed(
 const button = (name: string) => page.getByRole('button', { name });
 const addressField = page.getByLabelText(en.t('account.address.form.label'));
 const codeField = page.getByLabelText(en.t('account.address.code.label'));
-const textOf = (selector: string) => () => document.querySelector(selector)?.textContent;
+const textOf = (selector: string) => () =>
+  document.querySelector(selector)?.textContent;
 const current = textOf('[data-current-address]');
 const outcome = () => document.querySelector('[data-address-outcome]');
 const codeSentTo = textOf('[data-code-sent-to]');
 
 /** Type `value` in `field` and send its form. */
-async function submit(field: typeof addressField, value: string, label: string) {
+async function submit(
+  field: typeof addressField,
+  value: string,
+  label: string
+) {
   await userEvent.fill(field, value);
   await userEvent.click(button(label));
 }
 
 const sendAddress = (value: string) =>
   submit(addressField, value, en.t('account.address.form.submit'));
-const sendCode = (value: string) => submit(codeField, value, en.t('account.address.code.submit'));
+const sendCode = (value: string) =>
+  submit(codeField, value, en.t('account.address.code.submit'));
 
 describe('the address page’s form', () => {
   it('shows the address the account signs in with, and a field for a new one', async () => {
     await renderPage();
     expect(current()).toBe('person@example.com');
-    expect(document.querySelector('h1')?.textContent).toBe(en.t('account.address.title'));
-    expect(document.body.textContent).toContain(en.t('account.address.current.sign-in'));
-    expect(document.body.textContent).toContain(en.t('account.address.form.heading.sign-in'));
+    expect(document.querySelector('h1')?.textContent).toBe(
+      en.t('account.address.title')
+    );
+    expect(document.body.textContent).toContain(
+      en.t('account.address.current.sign-in')
+    );
+    expect(document.body.textContent).toContain(
+      en.t('account.address.form.heading.sign-in')
+    );
     await expect.element(addressField).toHaveAttribute('type', 'email');
     await expect.element(addressField).toHaveAttribute('autocomplete', 'email');
-    await expect.element(addressField).toHaveAttribute('aria-describedby', 'new-address-hint');
+    await expect
+      .element(addressField)
+      .toHaveAttribute('aria-describedby', 'new-address-hint');
     // The form posts by script: without it, to the action route, never as a query.
     const form = addressField.element().closest('form');
     expect(form?.getAttribute('method')).toBe('post');
@@ -108,44 +139,72 @@ describe('the address page’s form', () => {
   it('adds a contact address to a passkey-only account with none', async () => {
     await renderPage(ADDRESSES_PREVIEWS['no-contact']);
     expect(current()).toBe(en.t('account.address.current.none'));
-    expect(document.body.textContent).toContain(en.t('account.address.current.contact'));
-    expect(document.body.textContent).toContain(en.t('account.address.form.heading.add'));
-    expect(document.body.textContent).toContain(en.t('account.address.intro.add'));
+    expect(document.body.textContent).toContain(
+      en.t('account.address.current.contact')
+    );
+    expect(document.body.textContent).toContain(
+      en.t('account.address.form.heading.add')
+    );
+    expect(document.body.textContent).toContain(
+      en.t('account.address.intro.add')
+    );
   });
 
   it('shows no form when the realm lets only an admin change the address', async () => {
     await renderPage(ADDRESSES_PREVIEWS.blocked);
     await expect.element(addressField).not.toBeInTheDocument();
-    expect(textOf('[data-address-blocked]')()).toBe(en.t('account.address.blocked'));
+    expect(textOf('[data-address-blocked]')()).toBe(
+      en.t('account.address.blocked')
+    );
     expect(current()).toBe('person@example.com');
   });
 
   it('says what is no address under the field, and sends nothing', async () => {
-    const bodies = answering({ kind: 'done', name: 'addressChange.start', data: STARTED });
+    const bodies = answering({
+      kind: 'done',
+      name: 'addressChange.start',
+      data: STARTED,
+    });
     await renderPage();
     await sendAddress('not an address');
-    await expect.poll(textOf('#new-address-error')).toBe(en.t('account.address.form.invalid'));
+    await expect
+      .poll(textOf('#new-address-error'))
+      .toBe(en.t('account.address.form.invalid'));
     expect(bodies).toEqual([]);
     await expect.element(addressField).toHaveAttribute('aria-invalid', 'true');
     await expect.element(addressField).toHaveFocus();
   });
 
   it('starts the change, and asks for the code sent to the new address, the old one still current', async () => {
-    const bodies = answering({ kind: 'done', name: 'addressChange.start', data: STARTED });
+    const bodies = answering({
+      kind: 'done',
+      name: 'addressChange.start',
+      data: STARTED,
+    });
     await renderPage();
     await sendAddress(`  ${NEW} `);
-    await expect
-      .poll(codeSentTo)
-      .toBe(en.t('account.address.code.sent', { digits: 8, address: NEW, minutes: 10 }));
+    await expect.poll(codeSentTo).toBe(
+      en.t('account.address.code.sent', {
+        digits: 8,
+        address: NEW,
+        minutes: 10,
+      })
+    );
     expect(bodies.map((body) => [body['name'], body['input']])).toEqual([
       ['addressChange.start', { address: NEW }],
     ]);
     expect(current()).toBe('person@example.com');
     await expect.element(codeField).toHaveAttribute('inputmode', 'numeric');
-    await expect.element(codeField).toHaveAttribute('autocomplete', 'one-time-code');
+    await expect
+      .element(codeField)
+      .toHaveAttribute('autocomplete', 'one-time-code');
     await expect.element(codeField).toHaveFocus();
     // The new address is in no link of the page.
-    expect([...document.querySelectorAll('a')].some((link) => link.href.includes(NEW))).toBe(false);
+    expect(
+      [...document.querySelectorAll('a')].some((link) =>
+        link.href.includes(NEW)
+      )
+    ).toBe(false);
   });
 
   for (const [code, status, key] of [
@@ -157,7 +216,9 @@ describe('the address page’s form', () => {
       await renderPage();
       await sendAddress(NEW);
       await expect.poll(textOf('#new-address-error')).toBe(en.t(key));
-      await expect.element(addressField).toHaveAttribute('aria-invalid', 'true');
+      await expect
+        .element(addressField)
+        .toHaveAttribute('aria-invalid', 'true');
       await expect.element(addressField).toHaveFocus();
     });
   }
@@ -171,7 +232,9 @@ describe('the address page’s form', () => {
     });
     await renderPage();
     await sendAddress(NEW);
-    await expect.poll(textOf('[data-address-form]')).toContain(en.t('account.address.throttled'));
+    await expect
+      .poll(textOf('[data-address-form]'))
+      .toContain(en.t('account.address.throttled'));
     await expect.element(addressField).not.toHaveAttribute('aria-invalid');
   });
 
@@ -193,7 +256,11 @@ describe('the address page’s code step', () => {
   const codeStep: AddressChangeView = { step: { at: 'code', address: NEW } };
 
   it('says a code that is not eight digits under the field, and sends nothing', async () => {
-    const bodies = answering({ kind: 'done', name: 'addressChange.confirm', data: CHANGED });
+    const bodies = answering({
+      kind: 'done',
+      name: 'addressChange.confirm',
+      data: CHANGED,
+    });
     await renderPage(PASSWORD, codeStep);
     await sendCode('1234');
     await expect
@@ -211,8 +278,13 @@ describe('the address page’s code step', () => {
     });
     await renderPage(PASSWORD, codeStep);
     await sendCode(' 4071-8263 ');
-    await expect.poll(textOf('#address-code-error')).toBe(en.t('account.address.code.wrong'));
-    expect(bodies[0]).toMatchObject({ name: 'addressChange.confirm', input: { code: '40718263' } });
+    await expect
+      .poll(textOf('#address-code-error'))
+      .toBe(en.t('account.address.code.wrong'));
+    expect(bodies[0]).toMatchObject({
+      name: 'addressChange.confirm',
+      input: { code: '40718263' },
+    });
     await expect.element(codeField).toHaveValue('');
     await expect.element(codeField).toHaveFocus();
     expect(codeSentTo()).toContain(NEW);
@@ -223,7 +295,12 @@ describe('the address page’s code step', () => {
     ['conflict', 409, en.t('account.address.code.taken')],
   ] as const) {
     it(`offers to start again after ${code}, which goes back to the form`, async () => {
-      answering({ kind: 'refused', status, code, name: 'addressChange.confirm' });
+      answering({
+        kind: 'refused',
+        status,
+        code,
+        name: 'addressChange.confirm',
+      });
       await renderPage(PASSWORD, codeStep);
       await sendCode('40718263');
       await expect.poll(textOf('[data-address-code]')).toContain(message);
@@ -262,10 +339,18 @@ describe('the address page’s code step', () => {
 
 describe('the address page after a new sign-in', () => {
   it('opens the code step a resumed start answered, with the address it went to', async () => {
-    await renderResumed({ kind: 'done', name: 'addressChange.start', data: STARTED });
-    await expect
-      .poll(codeSentTo)
-      .toBe(en.t('account.address.code.sent', { digits: 8, address: NEW, minutes: 10 }));
+    await renderResumed({
+      kind: 'done',
+      name: 'addressChange.start',
+      data: STARTED,
+    });
+    await expect.poll(codeSentTo).toBe(
+      en.t('account.address.code.sent', {
+        digits: 8,
+        address: NEW,
+        minutes: 10,
+      })
+    );
     // The page says it, not the shell.
     expect(document.querySelector('[data-resumed-action]')).toBeNull();
   });
@@ -279,8 +364,12 @@ describe('the address page after a new sign-in', () => {
     });
     await expect
       .poll(codeSentTo)
-      .toBe(en.t('account.address.code.sent-unnamed', { digits: 8, minutes: 10 }));
-    expect(textOf('#address-code-error')()).toBe(en.t('account.address.code.wrong'));
+      .toBe(
+        en.t('account.address.code.sent-unnamed', { digits: 8, minutes: 10 })
+      );
+    expect(textOf('#address-code-error')()).toBe(
+      en.t('account.address.code.wrong')
+    );
   });
 
   it('says the new sign-in address after the renewal, the old one told and other sessions ended', async () => {
@@ -321,7 +410,8 @@ describe('the profile’s email address', () => {
         csrf="check"
       />
     );
-  const renderProfile = async (addresses: ConsoleAddresses) => await render(profileOf(addresses));
+  const renderProfile = async (addresses: ConsoleAddresses) =>
+    await render(profileOf(addresses));
   const links = () =>
     [...document.querySelectorAll('[data-profile-email] a')].map((link) => [
       link.textContent,
@@ -333,12 +423,16 @@ describe('the profile’s email address', () => {
     expect(textOf('[data-profile-email]')()).toContain(
       en.t('account.profile.email.sign-in', { address: 'person@example.com' })
     );
-    expect(links()).toEqual([[en.t('account.profile.email.change'), '/profile/address']]);
+    expect(links()).toEqual([
+      [en.t('account.profile.email.change'), '/profile/address'],
+    ]);
   });
 
   it('says only an admin changes it when the realm blocks the change, with no link', async () => {
     await renderProfile(ADDRESSES_PREVIEWS.blocked);
-    expect(document.body.textContent).toContain(en.t('account.profile.email.blocked'));
+    expect(document.body.textContent).toContain(
+      en.t('account.profile.email.blocked')
+    );
     expect(links()).toEqual([]);
   });
 
@@ -347,11 +441,15 @@ describe('the profile’s email address', () => {
     expect(document.body.textContent).toContain(
       en.t('account.profile.email.contact', { address: 'notices@example.com' })
     );
-    expect(links()).toEqual([[en.t('account.profile.email.change-contact'), '/profile/address']]);
+    expect(links()).toEqual([
+      [en.t('account.profile.email.change-contact'), '/profile/address'],
+    ]);
     await screen.rerender(profileOf(ADDRESSES_PREVIEWS['no-contact']));
     await expect
       .poll(() => document.body.textContent)
       .toContain(en.t('account.profile.email.none'));
-    expect(links()).toEqual([[en.t('account.profile.email.add-contact'), '/profile/address']]);
+    expect(links()).toEqual([
+      [en.t('account.profile.email.add-contact'), '/profile/address'],
+    ]);
   });
 });

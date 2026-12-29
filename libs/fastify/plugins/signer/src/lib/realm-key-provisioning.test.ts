@@ -1,12 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const boots = vi.hoisted(() => [] as { deps: Record<string, unknown>; options: unknown }[]);
+const boots = vi.hoisted(
+  () => [] as { deps: Record<string, unknown>; options: unknown }[]
+);
 
 vi.mock('./realm-keys', () => ({
-  bootRealmKeysByName: vi.fn(async (deps: Record<string, unknown>, options: unknown) => {
-    boots.push({ deps, options });
-    return { imported: [], replaced: [], alreadyStored: [], inactive: [], generated: [] };
-  }),
+  bootRealmKeysByName: vi.fn(
+    async (deps: Record<string, unknown>, options: unknown) => {
+      boots.push({ deps, options });
+      return {
+        imported: [],
+        replaced: [],
+        alreadyStored: [],
+        inactive: [],
+        generated: [],
+      };
+    }
+  ),
 }));
 
 import { createRealmKeyProvisioning } from './realm-key-provisioning';
@@ -32,6 +42,9 @@ describe('createRealmKeyProvisioning (#694)', () => {
 
     expect(boots).toHaveLength(1);
     expect(boots[0]?.deps).toMatchObject({ db: tx, kekProvider, log });
-    expect(boots[0]?.options).toEqual({ realmName: 'acme', environmentKeys: {} });
+    expect(boots[0]?.options).toEqual({
+      realmName: 'acme',
+      environmentKeys: {},
+    });
   });
 });

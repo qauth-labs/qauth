@@ -1,7 +1,10 @@
 import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
-import { CLIENT_LOGO_ACTION_PATH, clientLogoImageHref } from './server/client-logo-path';
+import {
+  CLIENT_LOGO_ACTION_PATH,
+  clientLogoImageHref,
+} from './server/client-logo-path';
 import { csrfValue } from './server/csrf';
 import {
   ACME_MOBILE_ID,
@@ -13,8 +16,16 @@ import {
   NIGHTLY_EXPORT_ID,
   REPORT_AGENT_ID,
 } from './testing/fake-clients';
-import { EMPTY_REALM_ID, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
-import { BILLING_ROLE_ID, EDITOR_ROLE_ID, SUPPORT_ROLE_ID } from './testing/fake-roles-groups';
+import {
+  EMPTY_REALM_ID,
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
+import {
+  BILLING_ROLE_ID,
+  EDITOR_ROLE_ID,
+  SUPPORT_ROLE_ID,
+} from './testing/fake-roles-groups';
 import { CONSOLE_ORIGIN } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
 
@@ -27,7 +38,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * revoking one refresh family is a write, which runs at once.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -35,7 +48,10 @@ const SESSION_COOKIE = '__Host-qauth-session';
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 /** A client as the fake realm names its version, read from its page. */
 const versionOf = (html: string, id: string) => {
@@ -47,7 +63,10 @@ const versionOf = (html: string, id: string) => {
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const post = async (body: Record<string, unknown>) => {
     const response = await setup.browser.fetch('/actions/step-up', {
       method: 'POST',
@@ -57,10 +76,14 @@ async function signedIn() {
     return (await response.json()) as Record<string, unknown>;
   };
   /** Start `operation`, approve its approval as the approval page would, and run it. */
-  const runApproved = async (operation: string, request: Record<string, unknown>) => {
+  const runApproved = async (
+    operation: string,
+    request: Record<string, unknown>
+  ) => {
     const started = await post({ action: 'start', operation, request });
     expect(started['kind'], JSON.stringify(started)).toBe('approval');
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     setup.realm.decide(approvalId, 'approved');
     return post({ action: 'continue', approvalId });
   };
@@ -74,7 +97,12 @@ describe('the client list', () => {
     const html = await page('/clients');
     expect(html).toContain('<title>Clients · Admin console</title>');
     expect(html).toContain('href="/clients" aria-current="page"');
-    for (const id of [DOCS_APP_ID, BILLING_PORTAL_ID, CIMD_CLIENT_UUID, REPORT_AGENT_ID]) {
+    for (const id of [
+      DOCS_APP_ID,
+      BILLING_PORTAL_ID,
+      CIMD_CLIENT_UUID,
+      REPORT_AGENT_ID,
+    ]) {
       expect(html, id).toContain(`href="/clients/${id}"`);
     }
     // Another realm's clients are not listed.
@@ -86,7 +114,9 @@ describe('the client list', () => {
     expect(html).toContain('role="search"');
     // Each row shows the environment the client runs in: the operator realm's ceiling makes the
     // report agent's declared development production.
-    expect(html).toContain('data-client="report-agent" data-effective-environment="production"');
+    expect(html).toContain(
+      'data-client="report-agent" data-effective-environment="production"'
+    );
   });
 
   it('searches by name or client ID, and filters by kind and status', async () => {
@@ -121,10 +151,16 @@ describe('the client list', () => {
   it('lists Acme’s clients on Acme', async () => {
     const { page } = await signedIn();
     const html = await page(`/clients?realm=${TENANT_REALM_ID}`);
-    expect(html).toContain(`href="/clients/${ACME_PORTAL_ID}?realm=${TENANT_REALM_ID}"`);
-    expect(html).toContain(`href="/clients/${ACME_MOBILE_ID}?realm=${TENANT_REALM_ID}"`);
+    expect(html).toContain(
+      `href="/clients/${ACME_PORTAL_ID}?realm=${TENANT_REALM_ID}"`
+    );
+    expect(html).toContain(
+      `href="/clients/${ACME_MOBILE_ID}?realm=${TENANT_REALM_ID}"`
+    );
     // Acme's ceiling is development, so a staging client stays staging.
-    expect(html).toContain('data-client="acme-portal" data-effective-environment="staging"');
+    expect(html).toContain(
+      'data-client="acme-portal" data-effective-environment="staging"'
+    );
   });
 });
 
@@ -149,15 +185,29 @@ describe('a client’s page', () => {
     expect(html).toContain('<title>Client · Admin console</title>');
     expect(html).toContain('docs-app');
     expect(html).toContain(
-      escaped(en.t('admin.clients.effective.same', { environment: 'Production' }))
+      escaped(
+        en.t('admin.clients.effective.same', { environment: 'Production' })
+      )
     );
-    expect(html).toContain(`href="/clients/${DOCS_APP_ID}" aria-current="page"`);
-    for (const tab of ['access', 'credentials', 'sessions', 'roles', 'danger']) {
+    expect(html).toContain(
+      `href="/clients/${DOCS_APP_ID}" aria-current="page"`
+    );
+    for (const tab of [
+      'access',
+      'credentials',
+      'sessions',
+      'roles',
+      'danger',
+    ]) {
       expect(html, tab).toContain(`href="/clients/${DOCS_APP_ID}?tab=${tab}"`);
     }
     // Every field links its explanation in the docs.
-    expect(html).toContain('https://docs.qauth.dev/operate/clients/#token-lifetimes');
-    expect(html).toContain(escaped(en.t('admin.clients.summary.access-lifetime')));
+    expect(html).toContain(
+      'https://docs.qauth.dev/operate/clients/#token-lifetimes'
+    );
+    expect(html).toContain(
+      escaped(en.t('admin.clients.summary.access-lifetime'))
+    );
   });
 
   it('shows the environment the realm’s ceiling makes stricter', async () => {
@@ -166,7 +216,9 @@ describe('a client’s page', () => {
     const html = await page(`/clients/${REPORT_AGENT_ID}`);
     expect(html).toContain('data-effective-environment="production"');
     // On Acme, whose ceiling is development, a staging client runs as staging.
-    const acme = await page(`/clients/${ACME_PORTAL_ID}?realm=${TENANT_REALM_ID}`);
+    const acme = await page(
+      `/clients/${ACME_PORTAL_ID}?realm=${TENANT_REALM_ID}`
+    );
     expect(acme).toContain('data-effective-environment="staging"');
   });
 
@@ -183,11 +235,15 @@ describe('a client’s page', () => {
       const html = await page(`/clients/${CIMD_CLIENT_UUID}${tab}`);
       expect(html, tab).toContain('data-cimd=""');
       expect(html, tab).toContain(`href="${CIMD_CLIENT_ID}"`);
-      expect(html, tab).toMatch(/<button(?=[^>]*type="submit")(?=[^>]*disabled="")/);
+      expect(html, tab).toMatch(
+        /<button(?=[^>]*type="submit")(?=[^>]*disabled="")/
+      );
     }
     const danger = await page(`/clients/${CIMD_CLIENT_UUID}?tab=danger`);
     expect(danger).toContain(escaped(en.t('admin.clients.delete.cimd')));
-    expect(danger).not.toContain(`>${escaped(en.t('admin.clients.delete.open'))}</button>`);
+    expect(danger).not.toContain(
+      `>${escaped(en.t('admin.clients.delete.open'))}</button>`
+    );
   });
 
   it('lists the secrets, sessions, refresh families and client roles', async () => {
@@ -204,13 +260,21 @@ describe('a client’s page', () => {
     expect(roles).toContain(en.t('admin.clients.roles.new'));
     // A developer's client holds no client role.
     const developers = await page(`/clients/${BILLING_PORTAL_ID}?tab=roles`);
-    expect(developers).toContain(escaped(en.t('admin.clients.roles.not-managed')));
+    expect(developers).toContain(
+      escaped(en.t('admin.clients.roles.not-managed'))
+    );
   });
 
   it('says a client the realm does not hold, or another realm’s, is not found', async () => {
     const { page } = await signedIn();
-    for (const id of ['c1000000-0000-4000-8000-0000000000ff', ACME_PORTAL_ID, 'not-a-uuid']) {
-      expect(await page(`/clients/${id}`), id).toContain(en.t('admin.clients.not-found.heading'));
+    for (const id of [
+      'c1000000-0000-4000-8000-0000000000ff',
+      ACME_PORTAL_ID,
+      'not-a-uuid',
+    ]) {
+      expect(await page(`/clients/${id}`), id).toContain(
+        en.t('admin.clients.not-found.heading')
+      );
     }
   });
 });
@@ -222,7 +286,10 @@ describe('the client operations of the step-up function', () => {
     const { page, post, runApproved } = await signedIn();
     const etag = versionOf(await page(`/clients/${DOCS_APP_ID}`), DOCS_APP_ID);
     const body = {
-      redirectUris: ['https://docs.example.com/callback', 'https://docs.example.com/other'],
+      redirectUris: [
+        'https://docs.example.com/callback',
+        'https://docs.example.com/other',
+      ],
     };
     const preview = await post({
       action: 'preview',
@@ -234,7 +301,9 @@ describe('the client operations of the step-up function', () => {
       etag,
       class: 'security',
       approvalRequired: true,
-      changes: [{ path: 'redirectUris', direction: 'loosening', class: 'security' }],
+      changes: [
+        { path: 'redirectUris', direction: 'loosening', class: 'security' },
+      ],
     });
     const done = await runApproved('clients.update', {
       path: docsPath,
@@ -246,7 +315,11 @@ describe('the client operations of the step-up function', () => {
     const again = await post({
       action: 'start',
       operation: 'clients.update',
-      request: { path: docsPath, headers: { 'if-match': etag }, body: { redirectUris: [] } },
+      request: {
+        path: docsPath,
+        headers: { 'if-match': etag },
+        body: { redirectUris: [] },
+      },
     });
     expect(again).toMatchObject({ kind: 'refused', status: 412 });
   });
@@ -283,7 +356,9 @@ describe('the client operations of the step-up function', () => {
       body: { label: 'Rotation' },
     });
     expect(added).toMatchObject({ kind: 'done', status: 201 });
-    expect((added['data'] as Record<string, unknown>)['clientSecret']).toMatch(/^qcs_/);
+    expect((added['data'] as Record<string, unknown>)['clientSecret']).toMatch(
+      /^qcs_/
+    );
     const moved = versionOf(await page(`/clients/${DOCS_APP_ID}`), DOCS_APP_ID);
     const third = await runApproved('clients.secrets.create', {
       path: docsPath,
@@ -298,13 +373,20 @@ describe('the client operations of the step-up function', () => {
     const session = await post({
       action: 'start',
       operation: 'clients.sessions.delete',
-      request: { path: { ...docsPath, sessionId: 'e1000000-0000-4000-8000-000000000001' } },
+      request: {
+        path: {
+          ...docsPath,
+          sessionId: 'e1000000-0000-4000-8000-000000000001',
+        },
+      },
     });
     expect(session).toMatchObject({ kind: 'done', status: 204 });
     const family = await post({
       action: 'start',
       operation: 'clients.refreshFamilies.delete',
-      request: { path: { ...docsPath, familyId: 'e1000000-0000-4000-8000-000000000011' } },
+      request: {
+        path: { ...docsPath, familyId: 'e1000000-0000-4000-8000-000000000011' },
+      },
     });
     expect(family).toMatchObject({ kind: 'done', status: 204 });
     expect(realm.approvals()).toHaveLength(asked);
@@ -312,7 +394,9 @@ describe('the client operations of the step-up function', () => {
     const gone = await post({
       action: 'start',
       operation: 'clients.refreshFamilies.delete',
-      request: { path: { ...docsPath, familyId: 'e1000000-0000-4000-8000-000000000011' } },
+      request: {
+        path: { ...docsPath, familyId: 'e1000000-0000-4000-8000-000000000011' },
+      },
     });
     expect(gone).toMatchObject({ kind: 'refused', status: 404 });
   });
@@ -347,7 +431,11 @@ describe('the client operations of the step-up function', () => {
         tokenEndpointAuthMethod: 'client_secret_basic',
       },
     });
-    expect(done).toMatchObject({ kind: 'done', status: 201, data: { name: 'Ledger' } });
+    expect(done).toMatchObject({
+      kind: 'done',
+      status: 201,
+      data: { name: 'Ledger' },
+    });
     expect(realm.createdClients()).toHaveLength(1);
   });
 });
@@ -367,10 +455,16 @@ describe('a client’s own sign-in policy (#1511)', () => {
     ]) {
       expect(html, setting).toContain(`data-setting="${setting}"`);
     }
-    expect(html).toContain('https://docs.qauth.dev/operate/clients/#a-clients-own-sign-in-policy');
-    expect(html).toContain(escaped(en.t('admin.clients.sign-in.realm-value', { value: 'Off' })));
+    expect(html).toContain(
+      'https://docs.qauth.dev/operate/clients/#a-clients-own-sign-in-policy'
+    );
+    expect(html).toContain(
+      escaped(en.t('admin.clients.sign-in.realm-value', { value: 'Off' }))
+    );
     expect(html).not.toContain('data-not-yet');
-    expect(await page(`/clients/${DOCS_APP_ID}?tab=roles`)).not.toContain('data-not-yet');
+    expect(await page(`/clients/${DOCS_APP_ID}?tab=roles`)).not.toContain(
+      'data-not-yet'
+    );
   });
 
   it('asks for more at once, a write, and for less only once approved', async () => {
@@ -386,12 +480,18 @@ describe('a client’s own sign-in policy (#1511)', () => {
     expect(preview['preview']).toMatchObject({
       class: 'write',
       approvalRequired: false,
-      changes: [{ path: 'signInPolicy', direction: 'tightening', class: 'write' }],
+      changes: [
+        { path: 'signInPolicy', direction: 'tightening', class: 'write' },
+      ],
     });
     const saved = await post({
       action: 'start',
       operation: 'clients.update',
-      request: { path: docsPath, headers: { 'if-match': etag }, body: stricter },
+      request: {
+        path: docsPath,
+        headers: { 'if-match': etag },
+        body: stricter,
+      },
     });
     expect(saved).toMatchObject({ kind: 'done', status: 200 });
     expect(realm.approvals()).toHaveLength(asked);
@@ -413,7 +513,10 @@ describe('a client’s own sign-in policy (#1511)', () => {
     const refused = await post({
       action: 'preview',
       operation: 'clients.update',
-      request: { path: docsPath, body: { signInPolicy: { stepUp: { freshSignInSeconds: 900 } } } },
+      request: {
+        path: docsPath,
+        body: { signInPolicy: { stepUp: { freshSignInSeconds: 900 } } },
+      },
     });
     expect(refused).toMatchObject({
       kind: 'refused',
@@ -430,8 +533,14 @@ const ONE_PIXEL_PNG =
 describe('a client’s logo (#1511)', () => {
   async function logoSession() {
     const setup = await signedIn();
-    const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
-    const logo = async (body: Record<string, unknown>, from = CONSOLE_ORIGIN) => {
+    const csrf = csrfValue(
+      TEST_SESSION_SECRET,
+      setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+    );
+    const logo = async (
+      body: Record<string, unknown>,
+      from = CONSOLE_ORIGIN
+    ) => {
       const response = await setup.browser.fetch(CLIENT_LOGO_ACTION_PATH, {
         method: 'POST',
         headers: { origin: from, 'content-type': 'application/json' },
@@ -448,7 +557,9 @@ describe('a client’s logo (#1511)', () => {
       };
     };
     const picture = (path: string, site: string | null = 'same-origin') =>
-      setup.browser.fetch(path, { headers: site === null ? {} : { 'sec-fetch-site': site } });
+      setup.browser.fetch(path, {
+        headers: site === null ? {} : { 'sec-fetch-site': site },
+      });
     return { ...setup, logo, picture };
   }
 
@@ -459,14 +570,23 @@ describe('a client’s logo (#1511)', () => {
     expect(html).toContain(escaped(en.t('admin.clients.logo.body')));
     expect(html).toContain(escaped(en.t('admin.brand.logo.none')));
     // A metadata document's client holds none: whoever hosts the document describes it.
-    expect(await page(`/clients/${CIMD_CLIENT_UUID}`)).not.toContain('data-client-logo');
+    expect(await page(`/clients/${CIMD_CLIENT_UUID}`)).not.toContain(
+      'data-client-logo'
+    );
   });
 
   it('is uploaded at once, shown from the console’s own origin, and removed', async () => {
     const { logo, page, picture, realm } = await logoSession();
     const asked = realm.approvals().length;
-    const stored = await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG });
-    expect(stored.body).toMatchObject({ kind: 'done', logo: { width: 1, height: 1 } });
+    const stored = await logo({
+      action: 'put',
+      ifMatch: '"none"',
+      image: ONE_PIXEL_PNG,
+    });
+    expect(stored.body).toMatchObject({
+      kind: 'done',
+      logo: { width: 1, height: 1 },
+    });
     expect(stored.body['logo']).not.toHaveProperty('image');
     expect(realm.approvals()).toHaveLength(asked);
     const { sha256 } = stored.body['logo'] as { sha256: string };
@@ -487,24 +607,38 @@ describe('a client’s logo (#1511)', () => {
     }
 
     // Another logo is stored now: an upload that names none is refused, never overwritten.
-    const stale = await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG });
+    const stale = await logo({
+      action: 'put',
+      ifMatch: '"none"',
+      image: ONE_PIXEL_PNG,
+    });
     expect(stale.body).toMatchObject({ kind: 'refused', status: 412 });
-    expect((await logo({ action: 'delete' })).body).toEqual({ kind: 'done', logo: null });
+    expect((await logo({ action: 'delete' })).body).toEqual({
+      kind: 'done',
+      logo: null,
+    });
     expect((await picture(href)).status).toBe(404);
   });
 
   it('is answered to nobody signed out', async () => {
     const { app } = await logoSession();
-    const response = await app.fetch(clientLogoImageHref(DOCS_APP_ID, 'a'.repeat(64)), {
-      headers: { 'sec-fetch-site': 'same-origin' },
-    });
+    const response = await app.fetch(
+      clientLogoImageHref(DOCS_APP_ID, 'a'.repeat(64)),
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+      }
+    );
     expect(response.status).toBe(401);
   });
 
   it('is refused when it is no PNG, on a document’s client, and from another origin', async () => {
     const { logo } = await logoSession();
-    const notPng = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
-    expect((await logo({ action: 'put', ifMatch: '"none"', image: notPng })).body).toMatchObject({
+    const notPng = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg"/>'
+    ).toString('base64');
+    expect(
+      (await logo({ action: 'put', ifMatch: '"none"', image: notPng })).body
+    ).toMatchObject({
       kind: 'refused',
       status: 422,
       refusal: 'The logo is not a PNG; only image/png is taken.',
@@ -519,7 +653,9 @@ describe('a client’s logo (#1511)', () => {
         })
       ).body
     ).toMatchObject({ kind: 'refused', status: 409 });
-    expect((await logo({ action: 'delete' }, 'https://evil.example')).status).toBe(403);
+    expect(
+      (await logo({ action: 'delete' }, 'https://evil.example')).status
+    ).toBe(403);
     expect((await logo({ action: 'delete', csrf: 'nope' })).status).toBe(403);
     for (const body of [
       { action: 'put', ifMatch: '*', image: ONE_PIXEL_PNG },
@@ -533,7 +669,10 @@ describe('a client’s logo (#1511)', () => {
 });
 
 describe('a client’s service-account roles (#1511)', () => {
-  const nightlyPath = { realmId: OPERATOR_REALM_ID, clientId: NIGHTLY_EXPORT_ID };
+  const nightlyPath = {
+    realmId: OPERATOR_REALM_ID,
+    clientId: NIGHTLY_EXPORT_ID,
+  };
 
   it('lists what the client holds as itself, and offers the realm’s other roles', async () => {
     const { page } = await signedIn();
@@ -547,10 +686,15 @@ describe('a client’s service-account roles (#1511)', () => {
   it('offers none to a client that obtains no token as itself, and says why', async () => {
     const { page } = await signedIn();
     const web = await page(`/clients/${DOCS_APP_ID}?tab=roles`);
-    expect(web).toContain(escaped(en.t('admin.clients.service-roles.no-grant')));
+    expect(web).toContain(
+      escaped(en.t('admin.clients.service-roles.no-grant'))
+    );
     const document = await page(`/clients/${CIMD_CLIENT_UUID}?tab=roles`);
-    expect(document).toContain(escaped(en.t('admin.clients.service-roles.cimd')));
-    for (const html of [web, document]) expect(html).not.toContain('<option value="f1');
+    expect(document).toContain(
+      escaped(en.t('admin.clients.service-roles.cimd'))
+    );
+    for (const html of [web, document])
+      expect(html).not.toContain('<option value="f1');
   });
 
   it('assigns one and takes one away only once approved', async () => {
@@ -560,15 +704,25 @@ describe('a client’s service-account roles (#1511)', () => {
       headers: { 'if-match': '*' },
     });
     expect(
-      await runApproved('clients.serviceAccountRoles.assign', request(EDITOR_ROLE_ID))
+      await runApproved(
+        'clients.serviceAccountRoles.assign',
+        request(EDITOR_ROLE_ID)
+      )
     ).toMatchObject({ kind: 'done', data: { held: true, changed: true } });
     expect(
-      await runApproved('clients.serviceAccountRoles.remove', request(SUPPORT_ROLE_ID))
+      await runApproved(
+        'clients.serviceAccountRoles.remove',
+        request(SUPPORT_ROLE_ID)
+      )
     ).toMatchObject({ kind: 'done', data: { held: false, changed: true } });
-    const html = await page(`/clients/${NIGHTLY_EXPORT_ID}?tab=roles&done=service-role-removed`);
+    const html = await page(
+      `/clients/${NIGHTLY_EXPORT_ID}?tab=roles&done=service-role-removed`
+    );
     expect(html).toContain(`data-service-role="${EDITOR_ROLE_ID}"`);
     expect(html).not.toContain(`data-service-role="${SUPPORT_ROLE_ID}"`);
-    expect(html).toContain(escaped(en.t('admin.clients.done.service-role-removed')));
+    expect(html).toContain(
+      escaped(en.t('admin.clients.done.service-role-removed'))
+    );
   });
 
   it('refuses one for a client without the client credentials flow before any approval', async () => {
@@ -577,7 +731,11 @@ describe('a client’s service-account roles (#1511)', () => {
       action: 'start',
       operation: 'clients.serviceAccountRoles.assign',
       request: {
-        path: { realmId: OPERATOR_REALM_ID, clientId: DOCS_APP_ID, roleId: EDITOR_ROLE_ID },
+        path: {
+          realmId: OPERATOR_REALM_ID,
+          clientId: DOCS_APP_ID,
+          roleId: EDITOR_ROLE_ID,
+        },
         headers: { 'if-match': '*' },
       },
     });

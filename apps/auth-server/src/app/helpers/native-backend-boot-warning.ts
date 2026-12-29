@@ -21,7 +21,9 @@ export const NATIVE_BACKEND_CLIENTS_NAMED = 50;
 
 /** A client a boot warning reads: what names it, and what its profile resolves from. */
 export type NativeBackendClient = Awaited<
-  ReturnType<FastifyInstance['repositories']['oauthClients']['findPkceWaivingClients']>
+  ReturnType<
+    FastifyInstance['repositories']['oauthClients']['findPkceWaivingClients']
+  >
 >[number];
 
 /** What a boot warning looks for, and how it says it. */
@@ -44,12 +46,17 @@ export async function logNativeBackendClients(
   log: Pick<FastifyBaseLogger, 'warn'>
 ): Promise<void> {
   // One more than is named, to know whether there are more.
-  const reading = Promise.resolve().then(() => read(NATIVE_BACKEND_CLIENTS_NAMED + 1));
+  const reading = Promise.resolve().then(() =>
+    read(NATIVE_BACKEND_CLIENTS_NAMED + 1)
+  );
   // A read the boot stopped waiting for may still fail later, unheard.
   reading.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<typeof NOT_WAITED_FOR>((resolve) => {
-    timer = setTimeout(() => resolve(NOT_WAITED_FOR), NATIVE_BACKEND_WARNING_WAIT_MS);
+    timer = setTimeout(
+      () => resolve(NOT_WAITED_FOR),
+      NATIVE_BACKEND_WARNING_WAIT_MS
+    );
   });
   let found;
   try {
@@ -72,7 +79,9 @@ export async function logNativeBackendClients(
   }
   // Only a list is read: anything else is no answer, and the boot goes on.
   if (!Array.isArray(found)) return;
-  for (const client of found.filter(applies).slice(0, NATIVE_BACKEND_CLIENTS_NAMED)) {
+  for (const client of found
+    .filter(applies)
+    .slice(0, NATIVE_BACKEND_CLIENTS_NAMED)) {
     log.warn(
       { realm: client.realmName, clientId: client.clientId },
       warning(client.realmName, client.clientId)

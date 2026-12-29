@@ -6,10 +6,22 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -50,23 +62,29 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * (`requireDockerOrSkip`).
  */
 
-const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+const network = vi.hoisted(() => ({
+  current: undefined as EgressTransport | undefined,
+}));
 
-vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  const current = (): EgressTransport => {
-    if (network.current === undefined) throw new Error('no fixture network');
-    return network.current;
-  };
-  return {
-    ...actual,
-    NODE_TRANSPORT: {
-      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
-        current().resolveHost(...args),
-      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
-    },
-  };
-});
+vi.mock(
+  '../../../../libs/server/egress/src/lib/transport',
+  async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    const current = (): EgressTransport => {
+      if (network.current === undefined) throw new Error('no fixture network');
+      return network.current;
+    };
+    return {
+      ...actual,
+      NODE_TRANSPORT: {
+        resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+          current().resolveHost(...args),
+        exchange: (...args: Parameters<EgressTransport['exchange']>) =>
+          current().exchange(...args),
+      },
+    };
+  }
+);
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
@@ -136,7 +154,11 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     if (!dockerUp || !infra || !jwt || !net) return;
     network.current = net.transport;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT, ...DELIVERY_SETTINGS },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        ...DELIVERY_SETTINGS,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -158,7 +180,8 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     answer = { status: 204, body: '' };
     network.current = net.transport;
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -184,7 +207,10 @@ describe('the delivery history of a webhook subscription (#538, real containers)
   async function adminWith(role: 'viewer' | 'security-admin') {
     const realm = await defaultRealm();
     const userId = (
-      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+      await app().repositories.users.create(
+        { realmId: realm.id },
+        testPrimaryCredential()
+      )
     ).id;
     await app().repositories.adminGrants.create({
       userId,
@@ -198,7 +224,11 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       aud: ADMIN,
       scope: ALL_ADMIN_SCOPES,
     });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+    };
   }
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
@@ -214,7 +244,9 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       method,
       url,
       headers: { ...(await adminCallHeaders(token, method, path)), ...headers },
-      ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      ...(payload === undefined
+        ? {}
+        : { payload: payload as Record<string, unknown> }),
     });
   }
 
@@ -247,7 +279,11 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       approver: requester.approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    const { challenge } = await engine.startApproval(
+      app(),
+      test.factor,
+      decision
+    );
     await engine.completeApproval(app(), test.factor, {
       ...decision,
       response: test.answer(challenge, requester.approver),
@@ -267,7 +303,11 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     }
     const id = randomUUID();
     return app().db.transaction(async (tx) => {
-      const generated = await secrets.create({ realmId, subscriptionId: id, tx });
+      const generated = await secrets.create({
+        realmId,
+        subscriptionId: id,
+        tx,
+      });
       await app().repositories.webhookSubscriptions.create(
         realmId,
         {
@@ -302,7 +342,9 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     );
   }
 
-  async function deliveryStatus(subscriptionId: string): Promise<string | undefined> {
+  async function deliveryStatus(
+    subscriptionId: string
+  ): Promise<string | undefined> {
     const { rows } = await app().dbPool.query<{ status: string }>(
       `SELECT status FROM event_deliveries
         WHERE destination_kind = 'webhook' AND destination_id = $1`,
@@ -319,7 +361,10 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     const securityAdmin = await adminWith('security-admin');
     const viewer = await adminWith('viewer');
     const path = `/hooks/${randomUUID()}`;
-    const hook = await storedSubscription(realm.id, `https://hooks.egress.test${path}`);
+    const hook = await storedSubscription(
+      realm.id,
+      `https://hooks.egress.test${path}`
+    );
     await fanOutStarted(realm.id);
 
     // The receiver fails with a long answer: the delivery fails for good.
@@ -330,15 +375,25 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       actor: { type: 'user', id: randomUUID() },
       data: { method: 'password' },
     });
-    await vi.waitFor(async () => expect(await deliveryStatus(hook.id)).toBe('failed'), {
-      timeout: 30_000,
-      interval: 250,
-    });
+    await vi.waitFor(
+      async () => expect(await deliveryStatus(hook.id)).toBe('failed'),
+      {
+        timeout: 30_000,
+        interval: 250,
+      }
+    );
 
-    const listed = await send('GET', deliveriesPath(realm.id, hook.id), viewer.token);
+    const listed = await send(
+      'GET',
+      deliveriesPath(realm.id, hook.id),
+      viewer.token
+    );
     expect(listed.statusCode, listed.body).toBe(200);
     expect(listed.headers['cache-control']).toBe('no-store');
-    const page = listed.json<{ items: Delivery[]; nextCursor: string | null }>();
+    const page = listed.json<{
+      items: Delivery[];
+      nextCursor: string | null;
+    }>();
     expect(page.nextCursor).toBeNull();
     expect(page.items).toHaveLength(1);
     // A UUID in capitals names the same subscription, and the same deliveries.
@@ -348,9 +403,9 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       viewer.token
     );
     expect(shouted.statusCode, shouted.body).toBe(200);
-    expect(shouted.json<{ items: Delivery[] }>().items.map((item) => item.id)).toEqual(
-      page.items.map((item) => item.id)
-    );
+    expect(
+      shouted.json<{ items: Delivery[] }>().items.map((item) => item.id)
+    ).toEqual(page.items.map((item) => item.id));
     const [failed] = page.items;
     assert.isDefined(failed);
     expect(failed).toMatchObject({
@@ -360,13 +415,15 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       attemptCount: 2,
     });
     expect(
-      failed.attempts.map(({ attempt, result, statusCode, errorClass, responseExcerpt }) => ({
-        attempt,
-        result,
-        statusCode,
-        errorClass,
-        responseExcerpt,
-      }))
+      failed.attempts.map(
+        ({ attempt, result, statusCode, errorClass, responseExcerpt }) => ({
+          attempt,
+          result,
+          statusCode,
+          errorClass,
+          responseExcerpt,
+        })
+      )
     ).toEqual([
       {
         attempt: 1,
@@ -384,7 +441,9 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       },
     ]);
     for (const attempt of failed.attempts) {
-      expect(Date.parse(attempt.finishedAt)).toBeGreaterThanOrEqual(Date.parse(attempt.startedAt));
+      expect(Date.parse(attempt.finishedAt)).toBeGreaterThanOrEqual(
+        Date.parse(attempt.startedAt)
+      );
     }
     // Never a secret, a signature or the whole answer.
     expect(listed.body).not.toContain(ANSWER_TAIL);
@@ -393,14 +452,21 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     for (const request of receiver.requests) {
       const signature = request.headers['webhook-signature'];
       expect(typeof signature).toBe('string');
-      expect(listed.body).not.toContain((signature as string).slice('v1,'.length));
+      expect(listed.body).not.toContain(
+        (signature as string).slice('v1,'.length)
+      );
     }
 
     // Redelivered once approved: the same event, so the same webhook-id.
     answer = { status: 204, body: '' };
     const params = { subscriptionId: hook.id, deliveryId: failed.id };
     const redeliverPath = `${deliveriesPath(realm.id, hook.id)}/${failed.id}/redeliver`;
-    const unapproved = await send('POST', redeliverPath, securityAdmin.token, {});
+    const unapproved = await send(
+      'POST',
+      redeliverPath,
+      securityAdmin.token,
+      {}
+    );
     expect(unapproved.statusCode).toBe(403);
     expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
     const approvalId = await fileAndApprove(
@@ -420,23 +486,39 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       }
     );
     expect(redelivered.statusCode, redelivered.body).toBe(202);
-    expect(redelivered.json()).toMatchObject({ deliveryId: failed.id, eventId });
-    await vi.waitFor(async () => expect(await deliveryStatus(hook.id)).toBe('delivered'), {
-      timeout: 20_000,
-      interval: 250,
+    expect(redelivered.json()).toMatchObject({
+      deliveryId: failed.id,
+      eventId,
     });
+    await vi.waitFor(
+      async () => expect(await deliveryStatus(hook.id)).toBe('delivered'),
+      {
+        timeout: 20_000,
+        interval: 250,
+      }
+    );
     const sent = receiver.requests.filter((request) => request.url === path);
     expect(sent).toHaveLength(3);
-    expect(new Set(sent.map((request) => request.headers['webhook-id']))).toEqual(
-      new Set([eventId])
-    );
+    expect(
+      new Set(sent.map((request) => request.headers['webhook-id']))
+    ).toEqual(new Set([eventId]));
 
-    const after = await send('GET', deliveriesPath(realm.id, hook.id), viewer.token);
+    const after = await send(
+      'GET',
+      deliveriesPath(realm.id, hook.id),
+      viewer.token
+    );
     expect(after.statusCode, after.body).toBe(200);
     const [redone] = after.json<{ items: Delivery[] }>().items;
     assert.isDefined(redone);
-    expect(redone).toMatchObject({ id: failed.id, status: 'delivered', attemptCount: 1 });
-    expect(redone.attempts.map(({ attempt, result }) => [attempt, result])).toEqual([
+    expect(redone).toMatchObject({
+      id: failed.id,
+      status: 'delivered',
+      attemptCount: 1,
+    });
+    expect(
+      redone.attempts.map(({ attempt, result }) => [attempt, result])
+    ).toEqual([
       [1, 'retry'],
       [2, 'failed'],
       [1, 'delivered'],
@@ -458,24 +540,34 @@ describe('the delivery history of a webhook subscription (#538, real containers)
   it('filters the history by result and by event type, page by page, and shows the newest delivery beside the subscription (#1509)', async () => {
     const realm = await defaultRealm();
     const viewer = await adminWith('viewer');
-    const hook = await storedSubscription(realm.id, 'https://hooks.egress.test/hooks/filtered', [
-      SIGNED_IN,
-      SIGNED_OUT,
-    ]);
-    const silent = await storedSubscription(realm.id, 'https://hooks.egress.test/hooks/silent', [
-      'urn:qauth:event:user.registered:v1-rc.0',
-    ]);
+    const hook = await storedSubscription(
+      realm.id,
+      'https://hooks.egress.test/hooks/filtered',
+      [SIGNED_IN, SIGNED_OUT]
+    );
+    const silent = await storedSubscription(
+      realm.id,
+      'https://hooks.egress.test/hooks/silent',
+      ['urn:qauth:event:user.registered:v1-rc.0']
+    );
     await fanOutStarted(realm.id);
 
     const sent = async (type: typeof SIGNED_IN | typeof SIGNED_OUT) => {
-      const event = { realm: realm.id, actor: { type: 'user' as const, id: randomUUID() } };
+      const event = {
+        realm: realm.id,
+        actor: { type: 'user' as const, id: randomUUID() },
+      };
       const eventId = await (type === SIGNED_IN
         ? app().repositories.events.emitInOwnTransaction({
             ...event,
             type,
             data: { method: 'password' },
           })
-        : app().repositories.events.emitInOwnTransaction({ ...event, type, data: {} }));
+        : app().repositories.events.emitInOwnTransaction({
+            ...event,
+            type,
+            data: {},
+          }));
       await vi.waitFor(
         async () => {
           const { rows } = await app().dbPool.query<{ status: string }>(
@@ -500,8 +592,14 @@ describe('the delivery history of a webhook subscription (#538, real containers)
         viewer.token
       );
       expect(response.statusCode, response.body).toBe(200);
-      const page = response.json<{ items: Delivery[]; nextCursor: string | null }>();
-      return { ids: page.items.map((item) => item.eventId), nextCursor: page.nextCursor };
+      const page = response.json<{
+        items: Delivery[];
+        nextCursor: string | null;
+      }>();
+      return {
+        ids: page.items.map((item) => item.eventId),
+        nextCursor: page.nextCursor,
+      };
     };
     const type = (value: string) => `eventType=${encodeURIComponent(value)}`;
     expect((await listed('')).ids).toEqual([third, second, first]);
@@ -509,8 +607,12 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     expect((await listed('?status=delivered')).ids).toEqual([second, first]);
     expect((await listed('?status=pending')).ids).toEqual([]);
     expect((await listed(`?${type(SIGNED_OUT)}`)).ids).toEqual([second]);
-    expect((await listed(`?${type(SIGNED_IN)}&status=delivered`)).ids).toEqual([first]);
-    expect((await listed(`?${type(SIGNED_IN)}&${type(SIGNED_OUT)}`)).ids).toHaveLength(3);
+    expect((await listed(`?${type(SIGNED_IN)}&status=delivered`)).ids).toEqual([
+      first,
+    ]);
+    expect(
+      (await listed(`?${type(SIGNED_IN)}&${type(SIGNED_OUT)}`)).ids
+    ).toHaveLength(3);
     // The cursor of a filtered page reads on under the same filter.
     const page = await listed(`?${type(SIGNED_IN)}&limit=1`);
     expect(page.ids).toEqual([third]);
@@ -532,7 +634,11 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       errorClass: 'http_status',
       updatedAt: expect.any(String),
     };
-    const list = await send('GET', `/admin/v1-rc.0/realms/${realm.id}/webhooks`, viewer.token);
+    const list = await send(
+      'GET',
+      `/admin/v1-rc.0/realms/${realm.id}/webhooks`,
+      viewer.token
+    );
     expect(list.statusCode, list.body).toBe(200);
     const byId = new Map(
       list
@@ -552,8 +658,14 @@ describe('the delivery history of a webhook subscription (#538, real containers)
   it('answers 404 for a delivery the subscription does not have, and 409 while it is disabled', async () => {
     const realm = await defaultRealm();
     const securityAdmin = await adminWith('security-admin');
-    const hook = await storedSubscription(realm.id, 'https://hooks.egress.test/hooks/quiet');
-    const other = await storedSubscription(realm.id, 'https://hooks.egress.test/hooks/other');
+    const hook = await storedSubscription(
+      realm.id,
+      'https://hooks.egress.test/hooks/quiet'
+    );
+    const other = await storedSubscription(
+      realm.id,
+      'https://hooks.egress.test/hooks/other'
+    );
     await fanOutStarted(realm.id);
     await app().repositories.events.emitInOwnTransaction({
       type: SIGNED_IN,
@@ -561,10 +673,13 @@ describe('the delivery history of a webhook subscription (#538, real containers)
       actor: { type: 'user', id: randomUUID() },
       data: { method: 'password' },
     });
-    await vi.waitFor(async () => expect(await deliveryStatus(other.id)).toBe('delivered'), {
-      timeout: 20_000,
-      interval: 250,
-    });
+    await vi.waitFor(
+      async () => expect(await deliveryStatus(other.id)).toBe('delivered'),
+      {
+        timeout: 20_000,
+        interval: 250,
+      }
+    );
     const { rows } = await app().dbPool.query<{ id: string }>(
       `SELECT id::text AS id FROM event_deliveries
         WHERE destination_kind = 'webhook' AND destination_id = $1`,
@@ -598,7 +713,10 @@ describe('the delivery history of a webhook subscription (#538, real containers)
         WHERE id = $1`,
       [other.id]
     );
-    const disabledParams = { subscriptionId: other.id, deliveryId: othersDelivery };
+    const disabledParams = {
+      subscriptionId: other.id,
+      deliveryId: othersDelivery,
+    };
     const disabled = await send(
       'POST',
       `${deliveriesPath(realm.id, other.id)}/${othersDelivery}/redeliver`,

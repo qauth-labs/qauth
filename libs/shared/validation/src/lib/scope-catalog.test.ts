@@ -51,17 +51,22 @@ describe('the system scopes (#702)', () => {
 
   it('keep their meaning only when not sensitive and open to every client', () => {
     expect(keepsSystemMeaning({})).toBe(true);
-    expect(keepsSystemMeaning({ sensitive: false, clients: 'any_client' })).toBe(true);
+    expect(
+      keepsSystemMeaning({ sensitive: false, clients: 'any_client' })
+    ).toBe(true);
     expect(keepsSystemMeaning({ sensitive: true })).toBe(false);
     expect(keepsSystemMeaning({ clients: ['app'] })).toBe(false);
   });
 });
 
 describe('the name of a scope an operator adds (#702)', () => {
-  it.each(['photos:read', 'read:notes', 'urn:example:scope', 'a'])('takes %s', (scope) => {
-    expect(catalogScopeNameProblem(scope)).toBeUndefined();
-    expect(catalogScopeNameSchema.safeParse(scope).success).toBe(true);
-  });
+  it.each(['photos:read', 'read:notes', 'urn:example:scope', 'a'])(
+    'takes %s',
+    (scope) => {
+      expect(catalogScopeNameProblem(scope)).toBeUndefined();
+      expect(catalogScopeNameSchema.safeParse(scope).success).toBe(true);
+    }
+  );
 
   it.each([
     ['openid', 'QAuth’s own'],
@@ -85,9 +90,13 @@ describe('the name of a scope an operator adds (#702)', () => {
 
 describe('who a scope is open to (#702)', () => {
   it('is every client, or a list of client_ids', () => {
-    expect(catalogScopeClientsSchema.safeParse('any_client').success).toBe(true);
+    expect(catalogScopeClientsSchema.safeParse('any_client').success).toBe(
+      true
+    );
     expect(catalogScopeClientsSchema.safeParse(['app']).success).toBe(true);
     expect(catalogScopeClientsSchema.safeParse([]).success).toBe(false);
-    expect(catalogScopeClientsSchema.safeParse(['app', 'app']).success).toBe(false);
+    expect(catalogScopeClientsSchema.safeParse(['app', 'app']).success).toBe(
+      false
+    );
   });
 });

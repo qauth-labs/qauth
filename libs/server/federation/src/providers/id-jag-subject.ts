@@ -19,7 +19,9 @@
  */
 
 /** The `credential_data` of a link the admin API writes: no sign-in reads it. */
-export const ID_JAG_SUBJECT_CREDENTIAL_DATA = Object.freeze({ kind: 'id_jag' } as const);
+export const ID_JAG_SUBJECT_CREDENTIAL_DATA = Object.freeze({
+  kind: 'id_jag',
+} as const);
 
 /** The prefix of the type, before the issuer identifier. */
 const PREFIX = 'oidc_';
@@ -39,5 +41,7 @@ export function isIdJagSubjectType(providerType: string): boolean {
 
 /** The issuer identifier of an enterprise subject's type; `undefined` for any other type. */
 export function idJagSubjectIssuer(providerType: string): string | undefined {
-  return isIdJagSubjectType(providerType) ? providerType.slice(PREFIX.length) : undefined;
+  return isIdJagSubjectType(providerType)
+    ? providerType.slice(PREFIX.length)
+    : undefined;
 }

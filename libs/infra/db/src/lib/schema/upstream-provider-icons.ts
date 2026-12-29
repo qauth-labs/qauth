@@ -56,7 +56,9 @@ export const upstreamProviderIcons = pgTable(
     /** The re-encoded PNG. */
     image: bytea('image').notNull(),
     sha256: varchar('sha256', { length: 64 }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
     check(
@@ -65,19 +67,31 @@ export const upstreamProviderIcons = pgTable(
     ),
     foreignKey({
       columns: [t.realmId, t.providerType],
-      foreignColumns: [realmUpstreamProviders.realmId, realmUpstreamProviders.type],
+      foreignColumns: [
+        realmUpstreamProviders.realmId,
+        realmUpstreamProviders.type,
+      ],
       name: 'upstream_provider_icons_provider_fk',
     }).onDelete('cascade'),
     foreignKey({
       columns: [t.realmId, t.pluginId],
-      foreignColumns: [realmAuthMethodPlugins.realmId, realmAuthMethodPlugins.pluginId],
+      foreignColumns: [
+        realmAuthMethodPlugins.realmId,
+        realmAuthMethodPlugins.pluginId,
+      ],
       name: 'upstream_provider_icons_plugin_fk',
     }).onDelete('cascade'),
     // One icon per provider. A NULL is distinct in a unique index, so each of
     // the two holds the rows of its own kind alone; they serve the cascades
     // of the providers, and the first the realm's.
-    uniqueIndex('idx_upstream_provider_icons_provider_unique').on(t.realmId, t.providerType),
-    uniqueIndex('idx_upstream_provider_icons_plugin_unique').on(t.realmId, t.pluginId),
+    uniqueIndex('idx_upstream_provider_icons_provider_unique').on(
+      t.realmId,
+      t.providerType
+    ),
+    uniqueIndex('idx_upstream_provider_icons_plugin_unique').on(
+      t.realmId,
+      t.pluginId
+    ),
     check(
       'upstream_provider_icons_dimensions',
       sql`${t.width} between 1 and ${sql.raw(String(UPSTREAM_PROVIDER_ICON_MAX_DIMENSION))} and ${t.height} between 1 and ${sql.raw(String(UPSTREAM_PROVIDER_ICON_MAX_DIMENSION))}`
@@ -86,6 +100,9 @@ export const upstreamProviderIcons = pgTable(
       'upstream_provider_icons_image_size',
       sql`octet_length(${t.image}) between 1 and ${sql.raw(String(UPSTREAM_PROVIDER_ICON_MAX_STORED_BYTES))}`
     ),
-    check('upstream_provider_icons_sha256_hex', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'upstream_provider_icons_sha256_hex',
+      sql`${t.sha256} ~ '^[0-9a-f]{64}$'`
+    ),
   ]
 );

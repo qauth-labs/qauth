@@ -38,7 +38,9 @@ function importedModules(file: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const { expression } = node;
-      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      const callee = ts.isPropertyAccessExpression(expression)
+        ? expression.name
+        : expression;
       const loads =
         callee.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(callee) && callee.text === 'require');
@@ -46,13 +48,17 @@ function importedModules(file: string, text: string): string[] {
     }
     node.forEachChild(visit);
   };
-  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(addStrings);
+  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(
+    addStrings
+  );
   visit(sourceFile);
   return [...named];
 }
 
 /** Every bare import of the modules reachable from `entry`, with the file that makes it. */
-function bareImports(entry: string): Array<{ file: string; specifier: string }> {
+function bareImports(
+  entry: string
+): Array<{ file: string; specifier: string }> {
   const found: Array<{ file: string; specifier: string }> = [];
   const seen = new Set<string>();
   const queue = [entry];
@@ -69,7 +75,8 @@ function bareImports(entry: string): Array<{ file: string; specifier: string }> 
       const next = [`${base}.ts`, join(base, 'index.ts')].find((candidate) =>
         existsSync(candidate)
       );
-      if (next === undefined) throw new Error(`${file} imports ${specifier}, which is not a file`);
+      if (next === undefined)
+        throw new Error(`${file} imports ${specifier}, which is not a file`);
       queue.push(next);
     }
   }
@@ -81,16 +88,23 @@ describe('the DPoP verifier library', () => {
     const imports = bareImports(ENTRY);
 
     expect(imports.length).toBeGreaterThan(0);
-    expect(imports.filter(({ specifier }) => !ALLOWED_IMPORTS.has(specifier))).toEqual([]);
+    expect(
+      imports.filter(({ specifier }) => !ALLOWED_IMPORTS.has(specifier))
+    ).toEqual([]);
   });
 
   it('depends at run time on jose and tslib alone', () => {
-    const manifest = JSON.parse(readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')) as {
+    const manifest = JSON.parse(
+      readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')
+    ) as {
       dependencies?: Record<string, string>;
       peerDependencies?: Record<string, string>;
     };
 
-    expect(Object.keys(manifest.dependencies ?? {}).sort()).toEqual(['jose', 'tslib']);
+    expect(Object.keys(manifest.dependencies ?? {}).sort()).toEqual([
+      'jose',
+      'tslib',
+    ]);
     expect(manifest.peerDependencies).toBeUndefined();
   });
 

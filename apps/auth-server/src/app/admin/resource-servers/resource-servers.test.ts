@@ -3,7 +3,10 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  classifyRequest,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import type { AdminRateLimitCheck } from '../pipeline';
@@ -34,7 +37,10 @@ import {
   adminResourceServerVersion,
   type ProtectedResourceRecord,
 } from './representation';
-import { resourceServerCreateBodySchema, resourceServerPatchBodySchema } from './routes';
+import {
+  resourceServerCreateBodySchema,
+  resourceServerPatchBodySchema,
+} from './routes';
 
 /**
  * The resource server operations of the admin API (#1087), without a
@@ -62,7 +68,9 @@ const NOTES_DELETE = {
 };
 
 /** A stored protected resource, as the repository returns it. */
-function row(overrides: Partial<ProtectedResourceRecord> = {}): ProtectedResourceRecord {
+function row(
+  overrides: Partial<ProtectedResourceRecord> = {}
+): ProtectedResourceRecord {
   return {
     id: SERVER,
     realmId: REALM,
@@ -82,8 +90,9 @@ function row(overrides: Partial<ProtectedResourceRecord> = {}): ProtectedResourc
   };
 }
 
-const server = (overrides: Partial<ProtectedResourceRecord> = {}): AdminResourceServer =>
-  adminResourceServerOf(row(overrides));
+const server = (
+  overrides: Partial<ProtectedResourceRecord> = {}
+): AdminResourceServer => adminResourceServerOf(row(overrides));
 
 const patch = (body: unknown) => ({
   method: 'PATCH',
@@ -104,7 +113,11 @@ const operation = (id: string) => {
  */
 function signerHolding(...algorithms: string[]) {
   const getVerificationKeys = vi.fn(async () =>
-    algorithms.map((algorithm, index) => ({ kid: `key-${index}`, algorithm, status: 'active' }))
+    algorithms.map((algorithm, index) => ({
+      kid: `key-${index}`,
+      algorithm,
+      status: 'active',
+    }))
   );
   return { getVerificationKeys };
 }
@@ -112,7 +125,13 @@ function signerHolding(...algorithms: string[]) {
 /** A server whose realm holds active `token_signing` keys of `algorithms`. */
 function serverHolding(...algorithms: string[]) {
   const signer = signerHolding(...algorithms);
-  return { signer, server: { signer } as unknown as Pick<FastifyInstance, 'signer' | 'jwtUtils'> };
+  return {
+    signer,
+    server: { signer } as unknown as Pick<
+      FastifyInstance,
+      'signer' | 'jwtUtils'
+    >,
+  };
 }
 
 /**
@@ -126,7 +145,10 @@ function pipelineRequest(
   const findById = vi.fn(async () => found);
   const signer = signerHolding(...algorithms);
   const request = {
-    adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: 'tx' },
+    adminPipeline: {
+      authority: { targetRealm: { id: REALM } },
+      transaction: 'tx',
+    },
     server: { repositories: { protectedResources: { findById } }, signer },
   } as unknown as FastifyRequest;
   return { request, findById, signer };
@@ -141,13 +163,32 @@ describe('the resource server operations in the registry (#1087)', () => {
     expect(shape).toEqual([
       ['resourceServers.list', 'read', [], ['resourceServers.read']],
       ['resourceServers.get', 'read', [], ['resourceServers.read']],
-      ['resourceServers.create', 'security', ['token-content'], ['resourceServers.security']],
-      ['resourceServers.update', 'security', ['token-content'], ['resourceServers.security']],
+      [
+        'resourceServers.create',
+        'security',
+        ['token-content'],
+        ['resourceServers.security'],
+      ],
+      [
+        'resourceServers.update',
+        'security',
+        ['token-content'],
+        ['resourceServers.security'],
+      ],
       ['resourceServers.preview', 'read', [], ['resourceServers.read']],
-      ['resourceServers.delete', 'security', ['token-content'], ['resourceServers.security']],
+      [
+        'resourceServers.delete',
+        'security',
+        ['token-content'],
+        ['resourceServers.security'],
+      ],
     ]);
-    expect(OPERATION_REGISTRY.permissions.get('resourceServers.read')?.class).toBe('read');
-    expect(OPERATION_REGISTRY.permissions.get('resourceServers.security')?.class).toBe('security');
+    expect(
+      OPERATION_REGISTRY.permissions.get('resourceServers.read')?.class
+    ).toBe('read');
+    expect(
+      OPERATION_REGISTRY.permissions.get('resourceServers.security')?.class
+    ).toBe('security');
   });
 
   it('takes the reserved ids, none classifying: every request needs its declaration', () => {
@@ -156,7 +197,9 @@ describe('the resource server operations in the registry (#1087)', () => {
       'resourceServers.update',
       'resourceServers.delete',
     ]) {
-      const entry = RESERVED_OPERATIONS.find((candidate) => candidate.id === id);
+      const entry = RESERVED_OPERATIONS.find(
+        (candidate) => candidate.id === id
+      );
       expect(entry, id).toMatchObject({ effects: ['token-content'] });
       expect(entry?.requestDependent, id).toBeUndefined();
       expect(entry?.source, id).toContain('#1087');
@@ -170,14 +213,22 @@ describe('the resource server operations in the registry (#1087)', () => {
   it('gives the permissions to the built-in roles that hold the client ones', () => {
     for (const role of Object.values(BUILT_IN_ROLES)) {
       const held = new Set(role.permissionIds);
-      expect(held.has('resourceServers.read'), role.name).toBe(held.has('clients.read'));
-      expect(held.has('resourceServers.security'), role.name).toBe(held.has('clients.security'));
+      expect(held.has('resourceServers.read'), role.name).toBe(
+        held.has('clients.read')
+      );
+      expect(held.has('resourceServers.security'), role.name).toBe(
+        held.has('clients.security')
+      );
     }
   });
 
   it('classifies an update as a security change on every request, a narrowing too, bound to the version', () => {
     const state = server();
-    for (const body of [{}, { scopes: [NOTES_READ] }, { clients: ['notes-app'] }]) {
+    for (const body of [
+      {},
+      { scopes: [NOTES_READ] },
+      { clients: ['notes-app'] },
+    ]) {
       const result = classifyRequest(
         OPERATION_REGISTRY,
         operation(RESOURCE_SERVER_OPERATION_IDS.update),
@@ -213,7 +264,9 @@ describe('the resource server representation (#1087)', () => {
       updatedAt: '2026-11-02T00:00:00.000Z',
     });
     expect(adminResourceServerSchema.parse(shown)).toEqual(shown);
-    expect(server({ anyClient: true, clientIds: [] }).clients).toBe('any_client');
+    expect(server({ anyClient: true, clientIds: [] }).clients).toBe(
+      'any_client'
+    );
   });
 
   it("shows the algorithm of its access tokens, null for the realm's own (#1177)", () => {
@@ -221,7 +274,10 @@ describe('the resource server representation (#1087)', () => {
     expect(rsa.accessTokenSigningAlg).toBe('RS256');
     expect(adminResourceServerSchema.parse(rsa)).toEqual(rsa);
     expect(
-      adminResourceServerSchema.safeParse({ ...rsa, accessTokenSigningAlg: 'EdDSA' }).success
+      adminResourceServerSchema.safeParse({
+        ...rsa,
+        accessTokenSigningAlg: 'EdDSA',
+      }).success
     ).toBe(false);
   });
 
@@ -244,7 +300,9 @@ describe('a merge patch of a resource server (#1087)', () => {
   it('replaces the scopes and the clients whole, and keeps what it leaves out', () => {
     const state = server();
     expect(
-      applyResourceServerPatch(state, { scopes: [{ ...NOTES_READ, sensitive: undefined }] })
+      applyResourceServerPatch(state, {
+        scopes: [{ ...NOTES_READ, sensitive: undefined }],
+      })
     ).toEqual({
       scopes: [{ ...NOTES_READ, sensitive: false }],
       clients: state.clients,
@@ -269,8 +327,14 @@ describe('a merge patch of a resource server (#1087)', () => {
   });
 
   it('sets the status and the name, keeps them when left out, and refuses a status of null (#605)', () => {
-    const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
-    expect(applyResourceServerPatch(pending, { status: 'approved' })).toMatchObject({
+    const pending = server({
+      status: 'pending',
+      name: 'Notes',
+      ownerUserId: SERVER,
+    });
+    expect(
+      applyResourceServerPatch(pending, { status: 'approved' })
+    ).toMatchObject({
       status: 'approved',
       name: 'Notes',
     });
@@ -278,40 +342,69 @@ describe('a merge patch of a resource server (#1087)', () => {
       status: 'pending',
       name: null,
     });
-    expect(applyResourceServerPatch(pending, { name: 'Notes MCP' })).toMatchObject({
+    expect(
+      applyResourceServerPatch(pending, { name: 'Notes MCP' })
+    ).toMatchObject({
       name: 'Notes MCP',
     });
     expect(resourceServerPatchProblems(pending, { status: null })).toEqual([
       { pointer: '/status', message: 'status is required and has no default' },
     ]);
-    expect(resourceServerPatchBodySchema.safeParse({ status: 'approved' }).success).toBe(true);
-    expect(resourceServerPatchBodySchema.safeParse({ status: 'Approved' }).success).toBe(false);
-    expect(resourceServerPatchBodySchema.safeParse({ name: ' padded' }).success).toBe(false);
-    expect(resourceServerPatchBodySchema.safeParse({ owner: SERVER }).success).toBe(false);
+    expect(
+      resourceServerPatchBodySchema.safeParse({ status: 'approved' }).success
+    ).toBe(true);
+    expect(
+      resourceServerPatchBodySchema.safeParse({ status: 'Approved' }).success
+    ).toBe(false);
+    expect(
+      resourceServerPatchBodySchema.safeParse({ name: ' padded' }).success
+    ).toBe(false);
+    expect(
+      resourceServerPatchBodySchema.safeParse({ owner: SERVER }).success
+    ).toBe(false);
   });
 
   it("sets the algorithm of its access tokens, keeps it when left out, and null gives back the realm's own (#1177)", () => {
     const own = server();
     const rsa = server({ accessTokenSigningAlg: 'RS256' });
-    expect(applyResourceServerPatch(own, { accessTokenSigningAlg: 'RS256' })).toMatchObject({
+    expect(
+      applyResourceServerPatch(own, { accessTokenSigningAlg: 'RS256' })
+    ).toMatchObject({
       accessTokenSigningAlg: 'RS256',
     });
-    expect(applyResourceServerPatch(rsa, { clients: 'any_client' })).toMatchObject({
+    expect(
+      applyResourceServerPatch(rsa, { clients: 'any_client' })
+    ).toMatchObject({
       accessTokenSigningAlg: 'RS256',
     });
-    expect(applyResourceServerPatch(rsa, { accessTokenSigningAlg: null })).toMatchObject({
+    expect(
+      applyResourceServerPatch(rsa, { accessTokenSigningAlg: null })
+    ).toMatchObject({
       accessTokenSigningAlg: null,
     });
     // null is no refusal here, as it is for scopes and clients.
-    expect(resourceServerPatchProblems(rsa, { accessTokenSigningAlg: null })).toEqual([]);
-    for (const body of [{ accessTokenSigningAlg: 'RS256' }, { accessTokenSigningAlg: null }]) {
-      expect(resourceServerPatchBodySchema.safeParse(body).success, JSON.stringify(body)).toBe(
-        true
-      );
-    }
-    for (const accessTokenSigningAlg of ['EdDSA', 'ES384', 'rs256', 'PS256', '']) {
+    expect(
+      resourceServerPatchProblems(rsa, { accessTokenSigningAlg: null })
+    ).toEqual([]);
+    for (const body of [
+      { accessTokenSigningAlg: 'RS256' },
+      { accessTokenSigningAlg: null },
+    ]) {
       expect(
-        resourceServerPatchBodySchema.safeParse({ accessTokenSigningAlg }).success,
+        resourceServerPatchBodySchema.safeParse(body).success,
+        JSON.stringify(body)
+      ).toBe(true);
+    }
+    for (const accessTokenSigningAlg of [
+      'EdDSA',
+      'ES384',
+      'rs256',
+      'PS256',
+      '',
+    ]) {
+      expect(
+        resourceServerPatchBodySchema.safeParse({ accessTokenSigningAlg })
+          .success,
         accessTokenSigningAlg
       ).toBe(false);
     }
@@ -326,14 +419,16 @@ describe('a merge patch of a resource server (#1087)', () => {
         clients: null,
       }).map(({ pointer }) => pointer)
     ).toEqual(['/resource', '/scopes', '/clients']);
-    expect(resourceServerPatchProblems(state, { resource: null })).toMatchObject([
-      { pointer: '/resource' },
-    ]);
+    expect(
+      resourceServerPatchProblems(state, { resource: null })
+    ).toMatchObject([{ pointer: '/resource' }]);
     // Named as it is stored, the indicator is no change.
-    expect(resourceServerPatchProblems(state, { resource: RESOURCE })).toEqual([]);
-    expect(() => assertResourceServerUpdate(state, { resource: 'https://x.example/' })).toThrow(
-      expect.objectContaining({ statusCode: 422 })
+    expect(resourceServerPatchProblems(state, { resource: RESOURCE })).toEqual(
+      []
     );
+    expect(() =>
+      assertResourceServerUpdate(state, { resource: 'https://x.example/' })
+    ).toThrow(expect.objectContaining({ statusCode: 422 }));
   });
 
   it('changes neither the state nor the body', () => {
@@ -341,21 +436,25 @@ describe('a merge patch of a resource server (#1087)', () => {
     const body = { scopes: [NOTES_READ], clients: ['notes-app'] };
     const before = structuredClone({ state, body });
     const settings = applyResourceServerPatch(state, body);
-    (defined(settings.scopes[0]).text as Record<string, string>)['en'] = 'Changed';
+    (defined(settings.scopes[0]).text as Record<string, string>)['en'] =
+      'Changed';
     expect({ state, body }).toEqual(before);
   });
 
   it('takes the shared rules: a QAuth scope, a scope without English and an empty client list are refused', () => {
-    expect(resourceServerPatchBodySchema.safeParse({ scopes: [NOTES_READ] }).success).toBe(true);
+    expect(
+      resourceServerPatchBodySchema.safeParse({ scopes: [NOTES_READ] }).success
+    ).toBe(true);
     for (const body of [
       { scopes: [{ scope: 'openid', text: { en: 'Sign you in' } }] },
       { scopes: [{ scope: 'notes:read', text: { de: 'Lesen' } }] },
       { clients: [] },
       { owner: 'unknown member' },
     ]) {
-      expect(resourceServerPatchBodySchema.safeParse(body).success, JSON.stringify(body)).toBe(
-        false
-      );
+      expect(
+        resourceServerPatchBodySchema.safeParse(body).success,
+        JSON.stringify(body)
+      ).toBe(false);
     }
   });
 });
@@ -363,10 +462,13 @@ describe('a merge patch of a resource server (#1087)', () => {
 describe('the state of a resource server operation (#1087)', () => {
   it('is 404 for a resource server the realm does not have, one of another realm included', async () => {
     const { request, findById } = pipelineRequest(undefined);
-    for (const id of [RESOURCE_SERVER_OPERATION_IDS.update, RESOURCE_SERVER_OPERATION_IDS.delete]) {
-      await expect(operation(id).loadState?.(request, patch({}))).rejects.toBeInstanceOf(
-        NotFoundError
-      );
+    for (const id of [
+      RESOURCE_SERVER_OPERATION_IDS.update,
+      RESOURCE_SERVER_OPERATION_IDS.delete,
+    ]) {
+      await expect(
+        operation(id).loadState?.(request, patch({}))
+      ).rejects.toBeInstanceOf(NotFoundError);
     }
     // Keyed by the realm of the path, in the handler's transaction.
     expect(findById).toHaveBeenCalledWith(REALM, SERVER, 'tx');
@@ -393,14 +495,19 @@ describe('the state of a resource server operation (#1087)', () => {
       })
     ).resolves.toMatchObject({ resource: RESOURCE, version: 3 });
     expect(
-      operation(RESOURCE_SERVER_OPERATION_IDS.delete).stateVersion?.(server({ version: 7 }))
+      operation(RESOURCE_SERVER_OPERATION_IDS.delete).stateVersion?.(
+        server({ version: 7 })
+      )
     ).toBe('7');
   });
 
   it('refuses RS256 before it is filed while the realm holds no active RS256 key, naming the key (#1177)', async () => {
     const update = operation(RESOURCE_SERVER_OPERATION_IDS.update);
     const without = pipelineRequest(row(), ['EdDSA']);
-    const refusal = update.loadState?.(without.request, patch({ accessTokenSigningAlg: 'RS256' }));
+    const refusal = update.loadState?.(
+      without.request,
+      patch({ accessTokenSigningAlg: 'RS256' })
+    );
     await expect(refusal).rejects.toMatchObject({ statusCode: 422 });
     const error = (await refusal?.catch((caught: unknown) => caught)) as {
       fields?: readonly { pointer: string; message: string }[];
@@ -419,14 +526,25 @@ describe('the state of a resource server operation (#1087)', () => {
 
     const held = pipelineRequest(row(), ['EdDSA', 'RS256']);
     await expect(
-      update.loadState?.(held.request, patch({ accessTokenSigningAlg: 'RS256' }))
+      update.loadState?.(
+        held.request,
+        patch({ accessTokenSigningAlg: 'RS256' })
+      )
     ).resolves.toMatchObject({ resource: RESOURCE });
 
     // Returning to the realm's own algorithm, or a change that leaves the
     // algorithm alone, reads no key.
-    for (const body of [{ accessTokenSigningAlg: null }, { clients: ['notes-app'] }]) {
-      const keyless = pipelineRequest(row({ accessTokenSigningAlg: 'RS256' }), []);
-      await expect(update.loadState?.(keyless.request, patch(body))).resolves.toBeDefined();
+    for (const body of [
+      { accessTokenSigningAlg: null },
+      { clients: ['notes-app'] },
+    ]) {
+      const keyless = pipelineRequest(
+        row({ accessTokenSigningAlg: 'RS256' }),
+        []
+      );
+      await expect(
+        update.loadState?.(keyless.request, patch(body))
+      ).resolves.toBeDefined();
       expect(keyless.signer.getVerificationKeys).not.toHaveBeenCalled();
     }
   });
@@ -434,7 +552,12 @@ describe('the state of a resource server operation (#1087)', () => {
   it('checks a registration that names RS256 the same way, and one that names none not at all (#1177)', async () => {
     const without = serverHolding('EdDSA');
     await expect(
-      assertAccessTokenKeyHeld(without.server, REALM, { accessTokenSigningAlg: 'RS256' }, true)
+      assertAccessTokenKeyHeld(
+        without.server,
+        REALM,
+        { accessTokenSigningAlg: 'RS256' },
+        true
+      )
     ).rejects.toMatchObject({ statusCode: 422 });
     await expect(
       assertAccessTokenKeyHeld(
@@ -445,10 +568,20 @@ describe('the state of a resource server operation (#1087)', () => {
       )
     ).resolves.toBeUndefined();
     await expect(
-      assertAccessTokenKeyHeld(without.server, REALM, { accessTokenSigningAlg: null }, true)
+      assertAccessTokenKeyHeld(
+        without.server,
+        REALM,
+        { accessTokenSigningAlg: null },
+        true
+      )
     ).resolves.toBeUndefined();
     await expect(
-      assertAccessTokenKeyHeld(without.server, REALM, { accessTokenSigningAlg: 'RS256' }, false)
+      assertAccessTokenKeyHeld(
+        without.server,
+        REALM,
+        { accessTokenSigningAlg: 'RS256' },
+        false
+      )
     ).resolves.toBeUndefined();
     expect(without.signer.getVerificationKeys).toHaveBeenCalledOnce();
   });
@@ -490,7 +623,10 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
       scopes: [NOTES_READ],
       clients: 'any_client',
     });
-    expect(open.fields?.at(-1)).toEqual({ label: 'clients', value: ANY_CLIENT_LINE });
+    expect(open.fields?.at(-1)).toEqual({
+      label: 'clients',
+      value: ANY_CLIENT_LINE,
+    });
   });
 
   it('shows the algorithm a registration asks for, a change of it, and a deletion of a resource that had one (#1177)', () => {
@@ -501,7 +637,10 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
       clients: 'any_client',
       accessTokenSigningAlg: 'RS256',
     });
-    expect(created.fields?.at(-1)).toEqual({ label: 'access tokens signed with', value: rsaLine });
+    expect(created.fields?.at(-1)).toEqual({
+      label: 'access tokens signed with',
+      value: rsaLine,
+    });
     // A registration that names none shows no line for it, nor null.
     for (const accessTokenSigningAlg of [undefined, null]) {
       const plain = render(RESOURCE_SERVER_OPERATION_IDS.create, {
@@ -510,30 +649,54 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
         clients: 'any_client',
         accessTokenSigningAlg,
       });
-      expect(plain.fields?.map((field) => field.label)).not.toContain('access tokens signed with');
+      expect(plain.fields?.map((field) => field.label)).not.toContain(
+        'access tokens signed with'
+      );
     }
 
     expect(
-      render(RESOURCE_SERVER_OPERATION_IDS.update, { accessTokenSigningAlg: 'RS256' }, server())
-        .fields
+      render(
+        RESOURCE_SERVER_OPERATION_IDS.update,
+        { accessTokenSigningAlg: 'RS256' },
+        server()
+      ).fields
     ).toEqual([
       { label: 'resource', value: RESOURCE },
-      { label: 'access tokens signed with', before: REALM_ALGORITHM_LINE, value: rsaLine },
+      {
+        label: 'access tokens signed with',
+        before: REALM_ALGORITHM_LINE,
+        value: rsaLine,
+      },
     ]);
     const rsa = server({ accessTokenSigningAlg: 'RS256' });
     expect(
-      render(RESOURCE_SERVER_OPERATION_IDS.update, { accessTokenSigningAlg: null }, rsa).fields
+      render(
+        RESOURCE_SERVER_OPERATION_IDS.update,
+        { accessTokenSigningAlg: null },
+        rsa
+      ).fields
     ).toEqual([
       { label: 'resource', value: RESOURCE },
-      { label: 'access tokens signed with', before: rsaLine, value: REALM_ALGORITHM_LINE },
+      {
+        label: 'access tokens signed with',
+        before: rsaLine,
+        value: REALM_ALGORITHM_LINE,
+      },
     ]);
     // Named as it is stored, the algorithm is no change.
     expect(
-      render(RESOURCE_SERVER_OPERATION_IDS.update, { accessTokenSigningAlg: 'RS256' }, rsa).fields
+      render(
+        RESOURCE_SERVER_OPERATION_IDS.update,
+        { accessTokenSigningAlg: 'RS256' },
+        rsa
+      ).fields
     ).toEqual([{ label: 'resource', value: RESOURCE }]);
 
     const deleted = render(RESOURCE_SERVER_OPERATION_IDS.delete, null, rsa);
-    expect(deleted.fields).toContainEqual({ label: 'access tokens signed with', value: rsaLine });
+    expect(deleted.fields).toContainEqual({
+      label: 'access tokens signed with',
+      value: rsaLine,
+    });
     expect(
       render(RESOURCE_SERVER_OPERATION_IDS.delete, null, server()).fields?.map(
         (field) => field.label
@@ -560,25 +723,46 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
     expect(shown.fields).toEqual([
       { label: 'resource', value: RESOURCE },
       { label: 'scope removed', value: 'notes:delete' },
-      { label: 'sensitive', before: 'notes:read: no', value: 'notes:read: yes' },
-      { label: 'consent text removed (de)', value: 'notes:read — Deine Notizen lesen' },
+      {
+        label: 'sensitive',
+        before: 'notes:read: no',
+        value: 'notes:read: yes',
+      },
+      {
+        label: 'consent text removed (de)',
+        value: 'notes:read — Deine Notizen lesen',
+      },
       {
         label: 'consent text (en)',
         before: 'notes:read — Read your notes',
         value: 'notes:read — Read all your notes',
       },
-      { label: 'consent text added (fr)', value: 'notes:read — Lire vos notes' },
+      {
+        label: 'consent text added (fr)',
+        value: 'notes:read — Lire vos notes',
+      },
       { label: 'scope added', value: 'notes:write' },
       { label: 'consent text (en)', value: 'notes:write — Write your notes' },
-      { label: 'client removed', value: 'https://agent.example.com/client.json' },
+      {
+        label: 'client removed',
+        value: 'https://agent.example.com/client.json',
+      },
       { label: 'client added', value: 'reports' },
     ]);
     // Opened to every client, and closed again to a list.
     expect(
-      render(RESOURCE_SERVER_OPERATION_IDS.update, { clients: 'any_client' }, server()).fields
+      render(
+        RESOURCE_SERVER_OPERATION_IDS.update,
+        { clients: 'any_client' },
+        server()
+      ).fields
     ).toEqual([
       { label: 'resource', value: RESOURCE },
-      { label: 'clients', before: 'only the clients listed', value: ANY_CLIENT_LINE },
+      {
+        label: 'clients',
+        before: 'only the clients listed',
+        value: ANY_CLIENT_LINE,
+      },
     ]);
     expect(
       render(
@@ -587,7 +771,11 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
         server({ anyClient: true, clientIds: [] })
       ).fields?.slice(1)
     ).toEqual([
-      { label: 'clients', before: ANY_CLIENT_LINE, value: 'only the clients listed below' },
+      {
+        label: 'clients',
+        before: ANY_CLIENT_LINE,
+        value: 'only the clients listed below',
+      },
       { label: 'client listed', value: 'notes-app' },
     ]);
   });
@@ -599,27 +787,43 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
       { label: 'resource', value: RESOURCE },
       {
         label: 'status',
-        value: 'approved: in force, its scopes bound to it and tokens issued for it',
+        value:
+          'approved: in force, its scopes bound to it and tokens issued for it',
       },
       { label: 'scopes', value: 'notes:read notes:delete' },
-      { label: 'clients', value: 'notes-app https://agent.example.com/client.json' },
+      {
+        label: 'clients',
+        value: 'notes-app https://agent.example.com/client.json',
+      },
     ]);
     expect(shown.fields?.at(-1)?.label).toBe('effect');
-    for (const id of [RESOURCE_SERVER_OPERATION_IDS.update, RESOURCE_SERVER_OPERATION_IDS.delete]) {
+    for (const id of [
+      RESOURCE_SERVER_OPERATION_IDS.update,
+      RESOURCE_SERVER_OPERATION_IDS.delete,
+    ]) {
       expect(() => render(id, {}), id).toThrow();
     }
   });
 
   it('shows an approval of a developer’s resource server, and a new name, beside what they replace (#605)', () => {
-    const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
-    const shown = render(RESOURCE_SERVER_OPERATION_IDS.update, { status: 'approved' }, pending);
+    const pending = server({
+      status: 'pending',
+      name: 'Notes',
+      ownerUserId: SERVER,
+    });
+    const shown = render(
+      RESOURCE_SERVER_OPERATION_IDS.update,
+      { status: 'approved' },
+      pending
+    );
     // All it then grants, each scope whole, not only the status.
     expect(shown.fields).toEqual([
       { label: 'resource', value: RESOURCE },
       {
         label: 'status',
         before: 'pending: waiting for an admin, not in force',
-        value: 'approved: in force, its scopes bound to it and tokens issued for it',
+        value:
+          'approved: in force, its scopes bound to it and tokens issued for it',
       },
       { label: 'scope', value: 'notes:read' },
       { label: 'consent text (en)', value: 'notes:read — Read your notes' },
@@ -630,10 +834,22 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
       { label: 'client', value: 'https://agent.example.com/client.json' },
     ]);
     // A rejection shows the status alone.
-    const rejected = render(RESOURCE_SERVER_OPERATION_IDS.update, { status: 'rejected' }, pending);
+    const rejected = render(
+      RESOURCE_SERVER_OPERATION_IDS.update,
+      { status: 'rejected' },
+      pending
+    );
     expect(rejected.fields).toHaveLength(2);
-    const renamed = render(RESOURCE_SERVER_OPERATION_IDS.update, { name: null }, pending);
-    expect(renamed.fields?.[1]).toEqual({ label: 'name', before: 'Notes', value: 'none' });
+    const renamed = render(
+      RESOURCE_SERVER_OPERATION_IDS.update,
+      { name: null },
+      pending
+    );
+    expect(renamed.fields?.[1]).toEqual({
+      label: 'name',
+      before: 'Notes',
+      value: 'none',
+    });
   });
 
   it('refuses a change an approver could not be shown whole, with 422', () => {
@@ -649,24 +865,34 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
       text: { en: `Scope ${index}` },
     }));
     const settings = applyResourceServerPatch(state, { scopes: many });
-    expect(resourceServerChangeLines(state, settings, UPDATE_HEADER_LINES).problems).toMatchObject([
-      { pointer: '' },
-    ]);
+    expect(
+      resourceServerChangeLines(state, settings, UPDATE_HEADER_LINES).problems
+    ).toMatchObject([{ pointer: '' }]);
     expect(() => assertResourceServerUpdate(state, { scopes: many })).toThrow(
       expect.objectContaining({ statusCode: 422 })
     );
     // A text in another script is shown as long as it is.
-    const japanese = { scope: 'notes:read', text: { en: 'Read', ja: 'あ'.repeat(280) } };
-    expect(() => assertResourceServerUpdate(state, { scopes: [japanese] })).not.toThrow();
+    const japanese = {
+      scope: 'notes:read',
+      text: { en: 'Read', ja: 'あ'.repeat(280) },
+    };
+    expect(() =>
+      assertResourceServerUpdate(state, { scopes: [japanese] })
+    ).not.toThrow();
   });
 
   it('refuses a registration an approver could not be shown whole, and splits only the indicator', () => {
-    const base = { resource: RESOURCE, scopes: [NOTES_READ], clients: 'any_client' };
+    const base = {
+      resource: RESOURCE,
+      scopes: [NOTES_READ],
+      clients: 'any_client',
+    };
     expect(resourceServerCreateBodySchema.safeParse(base).success).toBe(true);
     const many = Array.from({ length: 50 }, (_, index) => `client-${index}`);
-    expect(resourceServerCreateBodySchema.safeParse({ ...base, clients: many }).success).toBe(
-      false
-    );
+    expect(
+      resourceServerCreateBodySchema.safeParse({ ...base, clients: many })
+        .success
+    ).toBe(false);
     expect(
       resourceServerCreateBodySchema.safeParse({
         ...base,
@@ -675,9 +901,10 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
     ).toBe(false);
     // A long indicator is shown in parts, each marked, and never refused for it.
     const long = `https://notes.example.com/${'a'.repeat(1500)}`;
-    expect(resourceServerCreateBodySchema.safeParse({ ...base, resource: long }).success).toBe(
-      true
-    );
+    expect(
+      resourceServerCreateBodySchema.safeParse({ ...base, resource: long })
+        .success
+    ).toBe(true);
     const lines = resourceServerCreateLines({ ...base, resource: long }, 1);
     expect(lines.problems).toEqual([]);
     expect(lines.fields.slice(0, 2).map((field) => field.label)).toEqual([
@@ -705,7 +932,11 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
       ).toBe(false);
     }
     expect(
-      resourceServerCreateBodySchema.safeParse({ ...base, resource: RESOURCE, version: 1 }).success
+      resourceServerCreateBodySchema.safeParse({
+        ...base,
+        resource: RESOURCE,
+        version: 1,
+      }).success
     ).toBe(false);
   });
 });
@@ -772,14 +1003,20 @@ describe('the preview of a resource server update (#1087)', () => {
     expect(statusDirection('pending', 'disabled')).toBe('tightening');
     expect(statusDirection('disabled', 'rejected')).toBe('loosening');
     expect(statusDirection('approved', 'approved')).toBe('neutral');
-    const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
+    const pending = server({
+      status: 'pending',
+      name: 'Notes',
+      ownerUserId: SERVER,
+    });
     const preview = previewResourceServerPatch(
       OPERATION_REGISTRY,
       { realmId: REALM, resourceServerId: SERVER },
       { status: 'approved', name: 'Notes MCP' },
       pending
     );
-    expect(preview.changes.map(({ path, direction }) => [path, direction])).toEqual([
+    expect(
+      preview.changes.map(({ path, direction }) => [path, direction])
+    ).toEqual([
       ['status', 'loosening'],
       ['name', 'neutral'],
     ]);
@@ -787,16 +1024,24 @@ describe('the preview of a resource server update (#1087)', () => {
   });
 
   it('loosens with a scope added, a flag cleared or a text changed, and tightens only by taking away', () => {
-    expect(scopesDirection([NOTES_READ], [NOTES_READ, NOTES_DELETE])).toBe('loosening');
-    expect(scopesDirection([NOTES_DELETE], [{ ...NOTES_DELETE, sensitive: false }])).toBe(
+    expect(scopesDirection([NOTES_READ], [NOTES_READ, NOTES_DELETE])).toBe(
       'loosening'
     );
-    expect(scopesDirection([NOTES_READ], [{ ...NOTES_READ, text: { en: 'Other' } }])).toBe(
-      'loosening'
+    expect(
+      scopesDirection([NOTES_DELETE], [{ ...NOTES_DELETE, sensitive: false }])
+    ).toBe('loosening');
+    expect(
+      scopesDirection([NOTES_READ], [{ ...NOTES_READ, text: { en: 'Other' } }])
+    ).toBe('loosening');
+    expect(scopesDirection([NOTES_READ, NOTES_DELETE], [NOTES_DELETE])).toBe(
+      'tightening'
     );
-    expect(scopesDirection([NOTES_READ, NOTES_DELETE], [NOTES_DELETE])).toBe('tightening');
-    expect(scopesDirection([NOTES_READ], [{ ...NOTES_READ, sensitive: true }])).toBe('tightening');
-    expect(scopesDirection([NOTES_READ, NOTES_DELETE], [NOTES_DELETE, NOTES_READ])).toBe('neutral');
+    expect(
+      scopesDirection([NOTES_READ], [{ ...NOTES_READ, sensitive: true }])
+    ).toBe('tightening');
+    expect(
+      scopesDirection([NOTES_READ, NOTES_DELETE], [NOTES_DELETE, NOTES_READ])
+    ).toBe('neutral');
     expect(clientsDirection('any_client', ['a'])).toBe('tightening');
     expect(clientsDirection(['a'], 'any_client')).toBe('loosening');
     expect(clientsDirection(['a'], ['a', 'b'])).toBe('loosening');
@@ -807,15 +1052,21 @@ describe('the preview of a resource server update (#1087)', () => {
 
 describe('the resource server routes in the admin OpenAPI document (#1087)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { resourceServerRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -823,7 +1074,10 @@ describe('the resource server routes in the admin OpenAPI document (#1087)', () 
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -843,7 +1097,9 @@ describe('the resource server routes in the admin OpenAPI document (#1087)', () 
         '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}/preview',
       ]);
       const one = defined(
-        document.paths['/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}']
+        document.paths[
+          '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}'
+        ]
       );
       expect(one['patch']).toMatchObject({
         operationId: 'resourceServers.update',
@@ -853,8 +1109,12 @@ describe('the resource server routes in the admin OpenAPI document (#1087)', () 
       expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain(
         'AdminResourceServerPatch'
       );
-      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminResourceServer');
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain(
+        'AdminResourceServer'
+      );
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(6);
     } finally {
@@ -876,10 +1136,14 @@ describe('the resource server routes in the admin OpenAPI document (#1087)', () 
       adminApi: {
         registry: {
           get: (id: string) =>
-            id === RESOURCE_SERVER_OPERATION_IDS.list ? operation(id) : undefined,
+            id === RESOURCE_SERVER_OPERATION_IDS.list
+              ? operation(id)
+              : undefined,
         },
       },
     };
-    await expect(resourceServerRoutes(partial as never, {})).rejects.toThrow(/only some/);
+    await expect(resourceServerRoutes(partial as never, {})).rejects.toThrow(
+      /only some/
+    );
   });
 });

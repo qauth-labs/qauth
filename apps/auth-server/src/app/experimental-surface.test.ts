@@ -28,7 +28,16 @@ const FIXTURE_PATH = 'apps/wire-suite/src/fixtures/experimental.ts';
 /** The maximal OpenAPI export: every switch that registers a route turned on. */
 const MAXIMAL_EXPORT_PATH = 'apps/docs-site/public/openapi.json';
 
-const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+const HTTP_METHODS = [
+  'get',
+  'put',
+  'post',
+  'delete',
+  'options',
+  'head',
+  'patch',
+  'trace',
+];
 
 /** Oxfmt's command line, which formats with the repository's `.oxfmtrc.json`. */
 const OXFMT = join(
@@ -57,7 +66,10 @@ function experimentalOperations(document: OpenApiDocument): string[] {
 }
 
 /** The module, unformatted. */
-function renderFixture(operations: readonly string[], members: readonly string[]): string {
+function renderFixture(
+  operations: readonly string[],
+  members: readonly string[]
+): string {
   return `/**
  * What a default deployment must not serve or advertise (ADR-018 §5): the
  * experimental operations and the discovery members of experimental items.
@@ -94,7 +106,10 @@ beforeAll(() => {
   ) as OpenApiDocument;
   operations = experimentalOperations(maximal);
   members = EXPERIMENTAL_ITEMS.flatMap((item) => item.discoveryMembers);
-  fixture = formatAs(join(REPO_ROOT, FIXTURE_PATH), renderFixture(operations, members));
+  fixture = formatAs(
+    join(REPO_ROOT, FIXTURE_PATH),
+    renderFixture(operations, members)
+  );
 });
 
 describe("the wire suite's list of what a default deployment hides", () => {
@@ -108,7 +123,8 @@ describe("the wire suite's list of what a default deployment hides", () => {
 
   it('lists the discovery members of every registry item', () => {
     for (const item of EXPERIMENTAL_ITEMS) {
-      for (const member of item.discoveryMembers) expect(fixture).toContain(`'${member}'`);
+      for (const member of item.discoveryMembers)
+        expect(fixture).toContain(`'${member}'`);
     }
     expect(members.length).toBeGreaterThan(0);
   });

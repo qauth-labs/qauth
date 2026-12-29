@@ -26,9 +26,15 @@ async function realmWith(
   const signer = createTestSigner({ refreshIntervalMs: 0, mlDsa: true });
   const realmId = await signer.addRealm(options);
   const getIdTokenSigningAlgorithms = async ({ id }: { id: string }) => {
-    const keys = await signer.signer.getVerificationKeys('local', id, 'ml_dsa_token_signing');
+    const keys = await signer.signer.getVerificationKeys(
+      'local',
+      id,
+      'ml_dsa_token_signing'
+    );
     return keys
-      .filter((key) => key.status === 'active' && enabled.includes(key.algorithm))
+      .filter(
+        (key) => key.status === 'active' && enabled.includes(key.algorithm)
+      )
       .map((key) => key.algorithm);
   };
   const server = {
@@ -40,8 +46,14 @@ async function realmWith(
 
 describe('idTokenSigningOf', () => {
   it("names no algorithm for a client that registered none: the realm's rule", async () => {
-    const { server, realmId } = await realmWith({ issuer: 'https://a.example' });
-    expect(await idTokenSigningOf(server, realmId, { idTokenSignedResponseAlg: null })).toEqual({});
+    const { server, realmId } = await realmWith({
+      issuer: 'https://a.example',
+    });
+    expect(
+      await idTokenSigningOf(server, realmId, {
+        idTokenSignedResponseAlg: null,
+      })
+    ).toEqual({});
     expect(await idTokenSigningOf(server, realmId, {})).toEqual({});
   });
 
@@ -52,9 +64,15 @@ describe('idTokenSigningOf', () => {
       mlDsaTokenKeys: ['ML-DSA-65'],
     });
     expect(
-      await idTokenSigningOf(server, realmId, { idTokenSignedResponseAlg: 'ML-DSA-65' })
+      await idTokenSigningOf(server, realmId, {
+        idTokenSignedResponseAlg: 'ML-DSA-65',
+      })
     ).toEqual({ algorithm: 'ML-DSA-65' });
-    expect(await idTokenSigningOf(server, realmId, { idTokenSignedResponseAlg: 'ES384' })).toEqual({
+    expect(
+      await idTokenSigningOf(server, realmId, {
+        idTokenSignedResponseAlg: 'ES384',
+      })
+    ).toEqual({
       algorithm: 'ES384',
     });
   });
@@ -64,7 +82,11 @@ describe('idTokenSigningOf', () => {
       issuer: 'https://a.example',
       mlDsaTokenKeys: ['ML-DSA-87'],
     });
-    const keys = await signer.signer.getVerificationKeys('local', realmId, 'ml_dsa_token_signing');
+    const keys = await signer.signer.getVerificationKeys(
+      'local',
+      realmId,
+      'ml_dsa_token_signing'
+    );
     const kid = keys.find((key) => key.algorithm === 'ML-DSA-87')?.kid;
     if (kid === undefined) throw new Error('no ML-DSA-87 key');
     signer.setKeyStatus(realmId, kid, 'retired');
@@ -96,7 +118,9 @@ describe('idTokenSigningOf', () => {
   });
 
   it('refuses a stored value that is no ID-token algorithm, whatever keys the realm holds', async () => {
-    const { server, realmId } = await realmWith({ issuer: 'https://a.example' });
+    const { server, realmId } = await realmWith({
+      issuer: 'https://a.example',
+    });
     for (const value of ['none', 'HS256', 'ml-dsa-65']) {
       const error = await idTokenSigningOf(server, realmId, {
         idTokenSignedResponseAlg: value,
@@ -111,13 +135,23 @@ describe('idTokenSigningOf', () => {
 
 describe('idTokenAlgorithmProblem', () => {
   const fastify = {
-    jwtUtils: { getIdTokenSigningAlgorithms: vi.fn(async () => ['EdDSA', 'ML-DSA-44'] as const) },
+    jwtUtils: {
+      getIdTokenSigningAlgorithms: vi.fn(
+        async () => ['EdDSA', 'ML-DSA-44'] as const
+      ),
+    },
   } as unknown as Pick<FastifyInstance, 'jwtUtils'>;
 
   it('passes an unset value and one the realm signs ID tokens with', async () => {
-    expect(await idTokenAlgorithmProblem(fastify, { id: 'r' }, null)).toBeUndefined();
-    expect(await idTokenAlgorithmProblem(fastify, { id: 'r' }, undefined)).toBeUndefined();
-    expect(await idTokenAlgorithmProblem(fastify, { id: 'r' }, 'ML-DSA-44')).toBeUndefined();
+    expect(
+      await idTokenAlgorithmProblem(fastify, { id: 'r' }, null)
+    ).toBeUndefined();
+    expect(
+      await idTokenAlgorithmProblem(fastify, { id: 'r' }, undefined)
+    ).toBeUndefined();
+    expect(
+      await idTokenAlgorithmProblem(fastify, { id: 'r' }, 'ML-DSA-44')
+    ).toBeUndefined();
   });
 
   it('names what the realm signs with for any other value', async () => {

@@ -94,8 +94,10 @@ nodes:
     type: field
     component: TextField
     role: textbox
-    name: { key: Profile.field.required, params: { requiredLabel: requiredLabel } }
-    text: { key: Profile.field.required, params: { requiredLabel: requiredLabel } }
+    name:
+      { key: Profile.field.required, params: { requiredLabel: requiredLabel } }
+    text:
+      { key: Profile.field.required, params: { requiredLabel: requiredLabel } }
     in: [offeringProfile, profileRefused]
     source: apps/ceremony-app/src/screens/profile/profile-screen.tsx
   optionalField:

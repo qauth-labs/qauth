@@ -62,7 +62,9 @@ export async function loadRecoveryCodes(): Promise<ConsoleRecoveryCodes> {
   }
   const codes = recoveryCodesOf(status, methods);
   if (codes === undefined) {
-    throw new Error('the account API answered recovery codes the console cannot read');
+    throw new Error(
+      'the account API answered recovery codes the console cannot read'
+    );
   }
   return codes;
 }
@@ -73,7 +75,9 @@ export const RECOVERY_CODES_REGENERATE: AccountAction = {
     const { data } = await api.call('POST', '/recovery-codes/regenerate');
     const set = recoveryCodeSetOf(data);
     if (set === undefined) {
-      throw new Error('the account API answered recovery codes the console cannot read');
+      throw new Error(
+        'the account API answered recovery codes the console cannot read'
+      );
     }
     return set;
   },

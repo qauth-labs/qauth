@@ -40,7 +40,11 @@ export interface RecoveryCodeRepositories<Tx> {
       realmId: string,
       userId: string,
       tx?: Tx
-    ): Promise<{ readonly issued: boolean; readonly unused: number; readonly confirmed: boolean }>;
+    ): Promise<{
+      readonly issued: boolean;
+      readonly unused: number;
+      readonly confirmed: boolean;
+    }>;
     findUnused(
       realmId: string,
       userId: string,
@@ -85,7 +89,9 @@ export interface RecoveryCodeRepositories<Tx> {
 }
 
 /** One database transaction: `work` commits with it, and a throw rolls it back. */
-export type RecoveryCodeTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => Promise<T>;
+export type RecoveryCodeTransaction<Tx> = <T>(
+  work: (tx: Tx) => Promise<T>
+) => Promise<T>;
 
 /** A code taken at sign-in. */
 export interface RecoveryCodeUse extends RecoveryCodeAccount {
@@ -117,7 +123,9 @@ export interface RecoveryCodeNotices<Tx> {
 }
 
 /** Options of {@link createRepositoryRecoveryCodes}. */
-export interface RepositoryRecoveryCodesOptions<Tx> extends RecoveryCodeNotices<Tx> {
+export interface RepositoryRecoveryCodesOptions<
+  Tx,
+> extends RecoveryCodeNotices<Tx> {
   /** The password hasher (Argon2id), by shape. */
   readonly hasher: RecoveryCodeHasher;
   /** The clock a code is taken and a set issued by. The system's by default. */
@@ -134,7 +142,10 @@ export interface RepositoryRecoveryCodesOptions<Tx> extends RecoveryCodeNotices<
    * account's row first. `false` writes nothing, and `issue` answers
    * `reset_since`. Absent: every sign-in's set is written.
    */
-  readonly signInStands?: (account: RecoveryCodeAccount, tx: Tx) => Promise<boolean>;
+  readonly signInStands?: (
+    account: RecoveryCodeAccount,
+    tx: Tx
+  ) => Promise<boolean>;
 }
 
 /** The engine's port, and the regeneration the account API calls. */
@@ -171,7 +182,10 @@ export function createRepositoryRecoveryCodes<Tx>(
   options: RepositoryRecoveryCodesOptions<Tx>
 ): RepositoryRecoveryCodes<Tx> {
   const codes = repos.userRecoveryCodes;
-  const after = async (what: string, work: () => Promise<void>): Promise<void> => {
+  const after = async (
+    what: string,
+    work: () => Promise<void>
+  ): Promise<void> => {
     try {
       await work();
     } catch (error) {
@@ -187,7 +201,15 @@ export function createRepositoryRecoveryCodes<Tx>(
     },
     confirm: ({ realmId, userId, setId, at }) =>
       codes.confirmSet({ realmId, userId, setId, confirmedAt: at }),
-    replace: ({ realmId, userId, hashes, lookupDigests, at, keepConfirmed, admit }) => {
+    replace: ({
+      realmId,
+      userId,
+      hashes,
+      lookupDigests,
+      at,
+      keepConfirmed,
+      admit,
+    }) => {
       const set = {
         realmId,
         userId,
@@ -208,17 +230,26 @@ export function createRepositoryRecoveryCodes<Tx>(
         return codes.replaceSet(set, tx);
       });
     },
-    findByLookupDigest: ({ realmId, digest }) => codes.findByLookupDigest(realmId, digest),
+    findByLookupDigest: ({ realmId, digest }) =>
+      codes.findByLookupDigest(realmId, digest),
     async take({ realmId, userId, id, at, clientId }) {
       const use = await transaction(async (tx) => {
-        if (!(await codes.markUsed({ realmId, userId, id, usedAt: at }, tx))) return undefined;
+        if (!(await codes.markUsed({ realmId, userId, id, usedAt: at }, tx)))
+          return undefined;
         const { unused } = await codes.status(realmId, userId, tx);
-        const taken: RecoveryCodeUse = { realmId, userId, clientId, unusedCodes: unused };
+        const taken: RecoveryCodeUse = {
+          realmId,
+          userId,
+          clientId,
+          unusedCodes: unused,
+        };
         await options.used(taken, tx);
         return taken;
       });
       if (use === undefined) return false;
-      await after('the recovery-code-used notice', () => options.committed(use));
+      await after('the recovery-code-used notice', () =>
+        options.committed(use)
+      );
       return true;
     },
   };
@@ -230,14 +261,21 @@ export function createRepositoryRecoveryCodes<Tx>(
   });
 
   return Object.freeze({
-    ...(service.findAccount === undefined ? {} : { findAccount: service.findAccount }),
+    ...(service.findAccount === undefined
+      ? {}
+      : { findAccount: service.findAccount }),
     status: service.status,
     issue: service.issue,
     redeem: service.redeem,
     confirm: service.confirm,
-    async regenerate(account: RecoveryCodeAccount, admit?: RecoveryCodeAdmission<Tx>) {
+    async regenerate(
+      account: RecoveryCodeAccount,
+      admit?: RecoveryCodeAdmission<Tx>
+    ) {
       const issued = await service.replace(account, admit);
-      await after('the recovery-codes-regenerated notice', () => options.regenerated(account));
+      await after('the recovery-codes-regenerated notice', () =>
+        options.regenerated(account)
+      );
       return issued;
     },
     async ceilingReached(account: RecoveryCodeAccount) {

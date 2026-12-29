@@ -82,7 +82,10 @@ export interface WebAuthnApprovalFactorOptions {
  * `approval`: the approver's realm, then a digest of the approval, its
  * `op_hash` and the approver.
  */
-export function approvalTransactionOf(approval: ApprovalForFactor, approver: Approver): string {
+export function approvalTransactionOf(
+  approval: ApprovalForFactor,
+  approver: Approver
+): string {
   const digest = createHash('sha256')
     .update(
       canonicalizeJson({
@@ -100,11 +103,17 @@ export function approvalTransactionOf(approval: ApprovalForFactor, approver: App
 
 /** The credential id an answer names, or `undefined` when it names none. */
 function responseCredentialId(response: unknown): string | undefined {
-  if (typeof response !== 'object' || response === null || Array.isArray(response)) {
+  if (
+    typeof response !== 'object' ||
+    response === null ||
+    Array.isArray(response)
+  ) {
     return undefined;
   }
   const id = (response as { id?: unknown }).id;
-  return typeof id === 'string' && id.length > 0 && id.length <= MAX_CREDENTIAL_ID_LENGTH
+  return typeof id === 'string' &&
+    id.length > 0 &&
+    id.length <= MAX_CREDENTIAL_ID_LENGTH
     ? id
     : undefined;
 }
@@ -119,9 +128,16 @@ export function createWebAuthnApprovalFactor(
   const now = options.now ?? Date.now;
 
   /** The account's realm, which must exist: an approver lives in one. */
-  const realmOf = async (account: Approver, read: ApprovalFactorReadOptions) => {
-    const realm = await fastify.repositories.realms.findById(account.realmId, read.tx);
-    if (realm === undefined) throw new Error("an approver's realm that does not exist");
+  const realmOf = async (
+    account: Approver,
+    read: ApprovalFactorReadOptions
+  ) => {
+    const realm = await fastify.repositories.realms.findById(
+      account.realmId,
+      read.tx
+    );
+    if (realm === undefined)
+      throw new Error("an approver's realm that does not exist");
     return realm;
   };
 
@@ -129,12 +145,17 @@ export function createWebAuthnApprovalFactor(
    * The passkeys `account` may approve with: its live `webauthn` credentials
    * in its own realm, created under the realm's RP ID `rpId`.
    */
-  const passkeysOf = async (account: Approver, rpId: string, read: ApprovalFactorReadOptions) => {
-    const rows = await fastify.repositories.userCredentials.findAllByUserIdAndType(
-      account.accountId,
-      WEBAUTHN_PROVIDER_TYPE,
-      read.tx
-    );
+  const passkeysOf = async (
+    account: Approver,
+    rpId: string,
+    read: ApprovalFactorReadOptions
+  ) => {
+    const rows =
+      await fastify.repositories.userCredentials.findAllByUserIdAndType(
+        account.accountId,
+        WEBAUTHN_PROVIDER_TYPE,
+        read.tx
+      );
     return rows.filter((row) => {
       if (row.realmId !== account.realmId) return false;
       if (row.disabledAt !== null && row.disabledAt !== undefined) return false;
@@ -151,7 +172,9 @@ export function createWebAuthnApprovalFactor(
       const rpId = resolveRpId(realm);
       const passkeys = await passkeysOf(approver, rpId, {});
       if (passkeys.length === 0) {
-        throw new ApprovalFactorError('the approver holds no passkey of its realm to approve with');
+        throw new ApprovalFactorError(
+          'the approver holds no passkey of its realm to approve with'
+        );
       }
       const started = await provider.startAuthentication({
         transactionId: approvalTransactionOf(approval, approver),
@@ -160,7 +183,8 @@ export function createWebAuthnApprovalFactor(
         // The realm's own pages: an approval has no client.
         origins: passkeyCeremonyOrigins(realm, []),
         allowCredentials: passkeys.map((row) => ({ id: row.externalSub })),
-        deriveChallenge: (nonce) => approvalChallengeOf(approval, approver, nonce),
+        deriveChallenge: (nonce) =>
+          approvalChallengeOf(approval, approver, nonce),
         notAfter: approval.expiresAt,
       });
       return { challenge: started.challenge };
@@ -171,15 +195,18 @@ export function createWebAuthnApprovalFactor(
       /** Spend the ceremony an answer cannot be checked against, and refuse it. */
       const refuse = async (reason: string): Promise<never> => {
         await challenges.take(transactionId);
-        throw new ApprovalFactorError(`the passkey answer was refused: ${reason}`);
+        throw new ApprovalFactorError(
+          `the passkey answer was refused: ${reason}`
+        );
       };
       const credentialId = responseCredentialId(response);
       if (credentialId === undefined) return refuse('malformed-response');
-      const row = await fastify.repositories.userCredentials.findByRealmProviderSub(
-        approver.realmId,
-        WEBAUTHN_PROVIDER_TYPE,
-        credentialId
-      );
+      const row =
+        await fastify.repositories.userCredentials.findByRealmProviderSub(
+          approver.realmId,
+          WEBAUTHN_PROVIDER_TYPE,
+          credentialId
+        );
       // A passkey of another realm, of another account of this one, or one
       // that was disabled, approves nothing.
       if (row === undefined) return refuse('unknown-credential');
@@ -193,14 +220,20 @@ export function createWebAuthnApprovalFactor(
         const verified = await provider.verify({
           transactionId,
           response,
-          credential: { externalSub: row.externalSub, credentialData: row.credentialData },
+          credential: {
+            externalSub: row.externalSub,
+            credentialData: row.credentialData,
+          },
         });
         claims = verified.rawClaims as WebAuthnRawClaims;
       } catch (error) {
         if (!(error instanceof WebAuthnRejection)) throw error;
-        throw new ApprovalFactorError(`the passkey answer was refused: ${error.reason}`, {
-          cause: error,
-        });
+        throw new ApprovalFactorError(
+          `the passkey answer was refused: ${error.reason}`,
+          {
+            cause: error,
+          }
+        );
       }
       // The provider required both for this ceremony; a ceremony of another
       // purpose under this transaction would be a server fault.
@@ -231,23 +264,27 @@ export function createWebAuthnApprovalFactor(
     // credential's account and realm, and the RP ID is checked where a
     // challenge is made (`passkeysOf`) and an answer verified (the provider).
     async isRegisteredTo(credentialId, account, read = {}) {
-      const rows = await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
-        account.realmId,
-        account.accountId,
-        WEBAUTHN_PROVIDER_TYPE,
-        read.tx
-      );
+      const rows =
+        await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
+          account.realmId,
+          account.accountId,
+          WEBAUTHN_PROVIDER_TYPE,
+          read.tx
+        );
       return rows.some((row) => row.externalSub === credentialId);
     },
 
     async credentialsOf(account, read = {}) {
-      const rows = await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
-        account.realmId,
-        account.accountId,
-        WEBAUTHN_PROVIDER_TYPE,
-        read.tx
-      );
-      return rows.filter((row) => row.disabledAt === null).map((row) => row.externalSub);
+      const rows =
+        await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
+          account.realmId,
+          account.accountId,
+          WEBAUTHN_PROVIDER_TYPE,
+          read.tx
+        );
+      return rows
+        .filter((row) => row.disabledAt === null)
+        .map((row) => row.externalSub);
     },
   };
 }

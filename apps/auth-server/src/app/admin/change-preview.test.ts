@@ -13,7 +13,11 @@ import {
  * save, its secrets masked whatever it is handed.
  */
 
-const WRITE = { class: 'write' as const, effects: [], permissions: ['realms.policies.write'] };
+const WRITE = {
+  class: 'write' as const,
+  effects: [],
+  permissions: ['realms.policies.write'],
+};
 const SECURITY = {
   class: 'security' as const,
   effects: ['credential-path' as const],
@@ -38,9 +42,15 @@ describe('the change preview (#589)', () => {
         ['realms.policies.security', 'realms.read', 'realms.policies.write'],
         PERMISSION_REGISTRY
       )
-    ).toEqual(['qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security']);
+    ).toEqual([
+      'qauth:admin:read',
+      'qauth:admin:write',
+      'qauth:admin:security',
+    ]);
     expect(scopesOf([], PERMISSION_REGISTRY)).toEqual([]);
-    expect(() => scopesOf(['realms.unknown'], PERMISSION_REGISTRY)).toThrow('not in the catalog');
+    expect(() => scopesOf(['realms.unknown'], PERMISSION_REGISTRY)).toThrow(
+      'not in the catalog'
+    );
   });
 
   it('says a security save needs an approval, and names it', () => {
@@ -70,19 +80,34 @@ describe('the change preview (#589)', () => {
     const preview = changePreview(
       {
         etag: '"4"',
-        classification: { ...SECURITY, permissions: ['realms.read', ...SECURITY.permissions] },
+        classification: {
+          ...SECURITY,
+          permissions: ['realms.read', ...SECURITY.permissions],
+        },
         changes: [
-          change({ path: 'mail.smtp.password', before: true, after: 'hunter2', secret: true }),
-          change({ path: 'mail.resend.apiKey', before: 'key', after: false, secret: true }),
+          change({
+            path: 'mail.smtp.password',
+            before: true,
+            after: 'hunter2',
+            secret: true,
+          }),
+          change({
+            path: 'mail.resend.apiKey',
+            before: 'key',
+            after: false,
+            secret: true,
+          }),
         ],
         approval: { twoAdmin: 'recommended', eligibleApprovers: 2 },
       },
       PERMISSION_REGISTRY
     );
-    expect(preview.changes.map(({ before, after }) => [before, after])).toEqual([
-      ['set', 'not set'],
-      ['not set', 'not set'],
-    ]);
+    expect(preview.changes.map(({ before, after }) => [before, after])).toEqual(
+      [
+        ['set', 'not set'],
+        ['not set', 'not set'],
+      ]
+    );
     expect(JSON.stringify(preview)).not.toMatch(/hunter2|"key"/);
   });
 
@@ -96,14 +121,19 @@ describe('the change preview (#589)', () => {
         approval: { twoAdmin: 'recommended'; eligibleApprovers: number } | null
       ) =>
       () =>
-        changePreview({ etag: '"1"', classification, changes: [], approval }, PERMISSION_REGISTRY);
-    expect(build(WRITE, { twoAdmin: 'recommended', eligibleApprovers: 1 })).toThrow(
+        changePreview(
+          { etag: '"1"', classification, changes: [], approval },
+          PERMISSION_REGISTRY
+        );
+    expect(
+      build(WRITE, { twoAdmin: 'recommended', eligibleApprovers: 1 })
+    ).toThrow('exactly when the save is a security save');
+    expect(build(SECURITY, null)).toThrow(
       'exactly when the save is a security save'
     );
-    expect(build(SECURITY, null)).toThrow('exactly when the save is a security save');
-    expect(build({ class: 'read', effects: [], permissions: ['realms.read'] }, null)).toThrow(
-      'never a read'
-    );
+    expect(
+      build({ class: 'read', effects: [], permissions: ['realms.read'] }, null)
+    ).toThrow('never a read');
     expect(build(WRITE, null)()).toMatchObject({
       class: 'write',
       approvalRequired: false,

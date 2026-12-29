@@ -69,7 +69,10 @@ const LIST_KEYS: Readonly<Record<string, string>> = {
 };
 
 /** The client authentication methods that use a client secret. */
-const SECRET_METHODS: ReadonlySet<string> = new Set(['client_secret_basic', 'client_secret_post']);
+const SECRET_METHODS: ReadonlySet<string> = new Set([
+  'client_secret_basic',
+  'client_secret_post',
+]);
 
 /** The environments, from the strictest to the laxest. */
 const ENVIRONMENTS = ['production', 'staging', 'development'] as const;
@@ -184,10 +187,18 @@ export function realmFilesTitleOf(operation: string): string | undefined {
   return operation === 'realms.imports.apply' ? IMPORT_TITLE : undefined;
 }
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
+const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...headers,
+    },
   });
 
 const problem = (
@@ -210,20 +221,26 @@ const problem = (
 
 /** A 422 naming each member at fault, as the admin API refuses a realm file. */
 const refusedFile = (issues: readonly Issue[], detail: string): Response =>
-  problem(422, 'unprocessable_content', 'Unprocessable Content', { detail, errors: issues });
+  problem(422, 'unprocessable_content', 'Unprocessable Content', {
+    detail,
+    errors: issues,
+  });
 
 const REFUSED_FILE = 'The realm file cannot be imported into this realm.';
-const REFUSED_PROMOTION = "The sandbox's configuration cannot be promoted into this realm.";
+const REFUSED_PROMOTION =
+  "The sandbox's configuration cannot be promoted into this realm.";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** A segment of a JSON Pointer (RFC 6901 §4). */
 const pointerSegment = (segment: string): string =>
@@ -253,18 +270,26 @@ function unknownSection(key: string): string {
 }
 
 /** The leaves of a policy document, by dotted path; a list is one leaf. */
-function leaves(value: Record<string, unknown>, prefix = ''): Map<string, unknown> {
+function leaves(
+  value: Record<string, unknown>,
+  prefix = ''
+): Map<string, unknown> {
   const out = new Map<string, unknown>();
   for (const [member, entry] of Object.entries(value)) {
     const path = prefix === '' ? member : `${prefix}.${member}`;
-    if (isRecord(entry)) for (const [inner, leaf] of leaves(entry, path)) out.set(inner, leaf);
+    if (isRecord(entry))
+      for (const [inner, leaf] of leaves(entry, path)) out.set(inner, leaf);
     else out.set(path, entry);
   }
   return out;
 }
 
 /** `value` with the leaf at the dotted `path` set to `leaf`. */
-function setLeaf(value: Record<string, unknown>, path: string, leaf: unknown): void {
+function setLeaf(
+  value: Record<string, unknown>,
+  path: string,
+  leaf: unknown
+): void {
   const segments = path.split('.');
   let node = value;
   for (const segment of segments.slice(0, -1)) {
@@ -275,7 +300,11 @@ function setLeaf(value: Record<string, unknown>, path: string, leaf: unknown): v
 }
 
 /** Which way a value moves on an ordered scale, `stricter` first. */
-function along(before: unknown, after: unknown, order: readonly unknown[]): Direction {
+function along(
+  before: unknown,
+  after: unknown,
+  order: readonly unknown[]
+): Direction {
   const from = order.indexOf(before);
   const to = order.indexOf(after);
   if (from === -1 || to === -1) return 'loosening';
@@ -283,8 +312,13 @@ function along(before: unknown, after: unknown, order: readonly unknown[]): Dire
 }
 
 /** Which way a number moves when a higher one is stricter (`higherIsStricter`) or a lower. */
-function numeric(before: unknown, after: unknown, higherIsStricter: boolean): Direction {
-  if (typeof before !== 'number' || typeof after !== 'number') return 'loosening';
+function numeric(
+  before: unknown,
+  after: unknown,
+  higherIsStricter: boolean
+): Direction {
+  if (typeof before !== 'number' || typeof after !== 'number')
+    return 'loosening';
   if (before === after) return 'neutral';
   return after > before === higherIsStricter ? 'tightening' : 'loosening';
 }
@@ -297,22 +331,42 @@ function policyRule(
 ): { direction: Direction; security: boolean; environmentBound: boolean } {
   switch (path) {
     case 'password.minLength':
-      return { ...tightOrLoose(numeric(before, after, true)), environmentBound: false };
+      return {
+        ...tightOrLoose(numeric(before, after, true)),
+        environmentBound: false,
+      };
     case 'sessions.idleTimeoutMinutes':
-      return { ...tightOrLoose(numeric(before, after, false)), environmentBound: false };
+      return {
+        ...tightOrLoose(numeric(before, after, false)),
+        environmentBound: false,
+      };
     case 'posture.maxEnvironmentLaxity':
-      return { ...tightOrLoose(along(before, after, ENVIRONMENTS)), environmentBound: true };
+      return {
+        ...tightOrLoose(along(before, after, ENVIRONMENTS)),
+        environmentBound: true,
+      };
     default:
       // Where mail goes, and what carries a link, is a security change whichever way it moves.
       if (path.startsWith('mail.')) {
-        return { direction: 'neutral', security: true, environmentBound: false };
+        return {
+          direction: 'neutral',
+          security: true,
+          environmentBound: false,
+        };
       }
-      return { direction: 'loosening', security: true, environmentBound: false };
+      return {
+        direction: 'loosening',
+        security: true,
+        environmentBound: false,
+      };
   }
 }
 
 /** A tightening or a neutral change is a write; a loosening one is a security change. */
-const tightOrLoose = (direction: Direction) => ({ direction, security: direction === 'loosening' });
+const tightOrLoose = (direction: Direction) => ({
+  direction,
+  security: direction === 'loosening',
+});
 
 /** The scopes the permissions of a change need. */
 const scopesOf = (security: boolean): string[] => [
@@ -320,7 +374,11 @@ const scopesOf = (security: boolean): string[] => [
 ];
 
 /** The permissions of a change of `section`, by its class. */
-function permissionsOf(section: string, op: FakeChange['op'], security: boolean): string[] {
+function permissionsOf(
+  section: string,
+  op: FakeChange['op'],
+  security: boolean
+): string[] {
   switch (section) {
     case 'policies':
       return [security ? 'realms.policies.security' : 'realms.policies.write'];
@@ -342,7 +400,9 @@ function effectsOf(section: string, security: boolean): string[] {
 }
 
 /** The promotion path of a change (`/policies/password/minLength`, `/clients/web/redirect_uris`). */
-function changePath(change: Pick<FakeChange, 'section' | 'key' | 'path'>): string {
+function changePath(
+  change: Pick<FakeChange, 'section' | 'key' | 'path'>
+): string {
   if (change.section === 'policies') {
     return `/policies/${change.path.split('.').map(pointerSegment).join('/')}`;
   }
@@ -355,7 +415,11 @@ const covers = (path: string, selected: readonly string[]): boolean =>
   selected.some((entry) => entry === path || entry.startsWith(`${path}/`));
 
 /** The seeded realm file of each realm, and of the two sandboxes. */
-function seededFile(name: string, kind: 'operator' | 'live' | 'sandbox', prefix: string): FakeFile {
+function seededFile(
+  name: string,
+  kind: 'operator' | 'live' | 'sandbox',
+  prefix: string
+): FakeFile {
   if (kind === 'operator') {
     return {
       realm: name,
@@ -395,7 +459,10 @@ function seededFile(name: string, kind: 'operator' | 'live' | 'sandbox', prefix:
         environment: sandbox ? 'staging' : 'production',
         grant_types: ['authorization_code', 'refresh_token'],
         redirect_uris: sandbox
-          ? [`https://portal.${prefix}.example/callback`, 'http://localhost:3000/callback']
+          ? [
+              `https://portal.${prefix}.example/callback`,
+              'http://localhost:3000/callback',
+            ]
           : [`https://portal.${prefix}.example/callback`],
         token_endpoint_auth_method: 'client_secret_basic',
       },
@@ -418,7 +485,9 @@ function seededFile(name: string, kind: 'operator' | 'live' | 'sandbox', prefix:
 }
 
 /** The realm files of the fake's realms, with the paired sandboxes of Acme and Globex. */
-export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmFiles {
+export function createFakeRealmFiles(
+  options: FakeRealmFilesOptions
+): FakeRealmFiles {
   const { operatorRealmId, tenantRealmId, emptyRealmId } = options;
   const realm = (
     id: string,
@@ -438,9 +507,15 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
   const realms = new Map<string, FakeRealmState>(
     [
       realm(operatorRealmId, 'Operator', 'operator', 'operator'),
-      realm(tenantRealmId, 'Acme', 'live', 'acme', { sandbox: ACME_SANDBOX_REALM_ID }),
-      realm(ACME_SANDBOX_REALM_ID, 'Acme sandbox', 'sandbox', 'acme', { sandboxOf: tenantRealmId }),
-      realm(emptyRealmId, 'Globex', 'live', 'globex', { sandbox: GLOBEX_SANDBOX_REALM_ID }),
+      realm(tenantRealmId, 'Acme', 'live', 'acme', {
+        sandbox: ACME_SANDBOX_REALM_ID,
+      }),
+      realm(ACME_SANDBOX_REALM_ID, 'Acme sandbox', 'sandbox', 'acme', {
+        sandboxOf: tenantRealmId,
+      }),
+      realm(emptyRealmId, 'Globex', 'live', 'globex', {
+        sandbox: GLOBEX_SANDBOX_REALM_ID,
+      }),
       realm(GLOBEX_SANDBOX_REALM_ID, 'Globex sandbox', 'sandbox', 'globex', {
         sandboxOf: emptyRealmId,
       }),
@@ -459,21 +534,33 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
         byCodeUnit(String(a['client_id']), String(b['client_id']))
       ),
       ...(file.scopes === undefined ? {} : { scopes: clone(file.scopes) }),
-      roles: clone(file.roles).sort((a, b) => byCodeUnit(String(a['role']), String(b['role']))),
+      roles: clone(file.roles).sort((a, b) =>
+        byCodeUnit(String(a['role']), String(b['role']))
+      ),
       ...(file.groups === undefined ? {} : { groups: clone(file.groups) }),
     };
   }
 
   /** The file a request carries, checked as the format checks it: its issues, or the file. */
-  function parsed(raw: unknown, at: string): { file?: FakeFile; issues: Issue[] } {
+  function parsed(
+    raw: unknown,
+    at: string
+  ): { file?: FakeFile; issues: Issue[] } {
     if (!isRecord(raw)) {
-      return { issues: [{ pointer: at, message: 'is not a realm file: a JSON object' }] };
+      return {
+        issues: [
+          { pointer: at, message: 'is not a realm file: a JSON object' },
+        ],
+      };
     }
     const issues: Issue[] = [];
     for (const key of Object.keys(raw)) {
       if (key === 'format' || key === 'realm') continue;
       if (!(FILE_SECTIONS as readonly string[]).includes(key)) {
-        issues.push({ pointer: `${at}/${pointerSegment(key)}`, message: unknownSection(key) });
+        issues.push({
+          pointer: `${at}/${pointerSegment(key)}`,
+          message: unknownSection(key),
+        });
       }
     }
     if (raw['format'] !== undefined && raw['format'] !== REALM_FILE_FORMAT) {
@@ -483,17 +570,26 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
       });
     }
     if (typeof raw['realm'] !== 'string' || raw['realm'] === '') {
-      issues.push({ pointer: `${at}/realm`, message: 'is the name of a realm' });
+      issues.push({
+        pointer: `${at}/realm`,
+        message: 'is the name of a realm',
+      });
     }
     if (raw['policies'] !== undefined && !isRecord(raw['policies'])) {
-      issues.push({ pointer: `${at}/policies`, message: 'is an object of policy groups' });
+      issues.push({
+        pointer: `${at}/policies`,
+        message: 'is an object of policy groups',
+      });
     }
     for (const [section, key] of Object.entries(LIST_KEYS)) {
       const list = raw[section];
       if (list === undefined) continue;
       if (
         !Array.isArray(list) ||
-        !list.every((item) => isRecord(item) && typeof item[key] === 'string' && item[key] !== '')
+        !list.every(
+          (item) =>
+            isRecord(item) && typeof item[key] === 'string' && item[key] !== ''
+        )
       ) {
         issues.push({
           pointer: `${at}/${section}`,
@@ -515,10 +611,16 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     const file: FakeFile = {
       realm: raw['realm'] as string,
       policies: isRecord(raw['policies']) ? clone(raw['policies']) : {},
-      clients: Array.isArray(raw['clients']) ? clone(raw['clients'] as Section) : [],
+      clients: Array.isArray(raw['clients'])
+        ? clone(raw['clients'] as Section)
+        : [],
       roles: Array.isArray(raw['roles']) ? clone(raw['roles'] as Section) : [],
-      ...(Array.isArray(raw['scopes']) ? { scopes: clone(raw['scopes'] as Section) } : {}),
-      ...(Array.isArray(raw['groups']) ? { groups: clone(raw['groups'] as Section) } : {}),
+      ...(Array.isArray(raw['scopes'])
+        ? { scopes: clone(raw['scopes'] as Section) }
+        : {}),
+      ...(Array.isArray(raw['groups'])
+        ? { groups: clone(raw['groups'] as Section) }
+        : {}),
       // A section the file leaves out says nothing: it is planned as unchanged.
       present: FILE_SECTIONS.filter((section) => raw[section] !== undefined),
     };
@@ -535,11 +637,14 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
   function environmentBound(live: FakeFile, sandbox: FakeFile): Withheld[] {
     const out: Withheld[] = [];
     const ceiling = (file: FakeFile) =>
-      (file.policies['posture'] as Record<string, unknown> | undefined)?.['maxEnvironmentLaxity'];
+      (file.policies['posture'] as Record<string, unknown> | undefined)?.[
+        'maxEnvironmentLaxity'
+      ];
     if (!same(ceiling(live), ceiling(sandbox))) {
       out.push({
         path: '/policies/posture/maxEnvironmentLaxity',
-        reason: "The environment ceiling: the laxest environment the realm's clients may declare.",
+        reason:
+          "The environment ceiling: the laxest environment the realm's clients may declare.",
       });
     }
     for (const client of sandbox.clients) {
@@ -586,9 +691,9 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
   ): FakeFile {
     const file = clone(sandbox);
     if (withheld.has('/policies/posture/maxEnvironmentLaxity')) {
-      const held = (live.policies['posture'] as Record<string, unknown> | undefined)?.[
-        'maxEnvironmentLaxity'
-      ];
+      const held = (
+        live.policies['posture'] as Record<string, unknown> | undefined
+      )?.['maxEnvironmentLaxity'];
       setLeaf(file.policies, 'posture.maxEnvironmentLaxity', held ?? null);
     }
     file.clients = file.clients.flatMap((client) => {
@@ -602,9 +707,14 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
       }
       const before = (held['redirect_uris'] as string[] | undefined) ?? [];
       const after = (client['redirect_uris'] as string[] | undefined) ?? [];
-      const uriPath = (uri: string) => `${item}/redirect_uris/${pointerSegment(uri)}`;
-      const kept = after.filter((uri) => before.includes(uri) || !withheld.has(uriPath(uri)));
-      const restored = before.filter((uri) => !after.includes(uri) && withheld.has(uriPath(uri)));
+      const uriPath = (uri: string) =>
+        `${item}/redirect_uris/${pointerSegment(uri)}`;
+      const kept = after.filter(
+        (uri) => before.includes(uri) || !withheld.has(uriPath(uri))
+      );
+      const restored = before.filter(
+        (uri) => !after.includes(uri) && withheld.has(uriPath(uri))
+      );
       if (client['redirect_uris'] !== undefined || restored.length > 0) {
         client['redirect_uris'] = [...kept, ...restored];
       }
@@ -624,7 +734,10 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     const key = LIST_KEYS[section] as string;
     const changes: FakeChange[] = [];
     const change = (
-      fields: Pick<FakeChange, 'key' | 'path' | 'op' | 'before' | 'after' | 'direction'> & {
+      fields: Pick<
+        FakeChange,
+        'key' | 'path' | 'op' | 'before' | 'after' | 'direction'
+      > & {
         security: boolean;
         environmentBound?: boolean;
         needsSecret?: boolean;
@@ -678,7 +791,10 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
         const from = held[member] ?? null;
         const to = item[member] ?? null;
         if (same(from, to)) continue;
-        if (section === 'clients' && (member === 'name' || member === 'description')) {
+        if (
+          section === 'clients' &&
+          (member === 'name' || member === 'description')
+        ) {
           changes.push(
             change({
               key: id,
@@ -700,10 +816,15 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
         } else if (Array.isArray(from) && Array.isArray(to)) {
           const added = to.filter((entry) => !from.includes(entry));
           const removed = from.filter((entry) => !to.includes(entry));
-          direction = added.length === 0 && removed.length > 0 ? 'tightening' : 'loosening';
+          direction =
+            added.length === 0 && removed.length > 0
+              ? 'tightening'
+              : 'loosening';
           bound =
             member === 'redirect_uris' &&
-            [...added, ...removed].some((uri) => typeof uri === 'string' && environmentUri(uri));
+            [...added, ...removed].some(
+              (uri) => typeof uri === 'string' && environmentUri(uri)
+            );
         }
         changes.push(
           change({
@@ -742,7 +863,10 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
   }
 
   /** The changes of the policies: each field the file holds that differs, by its path. */
-  function policyChanges(before: Record<string, unknown>, after: Record<string, unknown>) {
+  function policyChanges(
+    before: Record<string, unknown>,
+    after: Record<string, unknown>
+  ) {
     const held = leaves(before);
     const changes: FakeChange[] = [];
     for (const [path, value] of leaves(after)) {
@@ -782,21 +906,27 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
   ): { plan: FakePlan; planned: FakeFile } {
     const { prune, source, withheld } = options;
     const keep = new Set(withheld.map((entry) => entry.path));
-    const planned = keep.size === 0 ? file : withheldFile(state.file, file, keep);
+    const planned =
+      keep.size === 0 ? file : withheldFile(state.file, file, keep);
     const changes: FakeChange[] = [];
     if (present(planned, 'policies')) {
       changes.push(...policyChanges(state.file.policies, planned.policies));
     }
     for (const section of ['clients', 'scopes', 'roles', 'groups']) {
       if (!present(planned, section)) continue;
-      const before = (state.file as unknown as Record<string, Section | undefined>)[section] ?? [];
-      const after = (planned as unknown as Record<string, Section | undefined>)[section] ?? [];
+      const before =
+        (state.file as unknown as Record<string, Section | undefined>)[
+          section
+        ] ?? [];
+      const after =
+        (planned as unknown as Record<string, Section | undefined>)[section] ??
+        [];
       changes.push(...listChanges(section, before, after, prune, keep));
     }
     const secrets: string[] = [];
-    const transport = (planned.policies['mail'] as Record<string, unknown> | undefined)?.[
-      'transport'
-    ];
+    const transport = (
+      planned.policies['mail'] as Record<string, unknown> | undefined
+    )?.['transport'];
     const marked = changes.map((change): FakeChange => {
       const needsSmtp =
         change.section === 'policies' &&
@@ -806,14 +936,16 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
       return {
         ...change,
         needsSecret: change.needsSecret || needsSmtp,
-        selected: change.environmentBound && covers(changePath(change), source.select),
+        selected:
+          change.environmentBound && covers(changePath(change), source.select),
       };
     });
-    if (transport === 'smtp' && !state.smtpPasswordSet) secrets.push('mail.smtp.password');
+    if (transport === 'smtp' && !state.smtpPasswordSet)
+      secrets.push('mail.smtp.password');
     const security = marked.some((change) => change.class === 'security');
-    const permissions = [...new Set(marked.flatMap((change) => change.permissions))].sort(
-      byCodeUnit
-    );
+    const permissions = [
+      ...new Set(marked.flatMap((change) => change.permissions)),
+    ].sort(byCodeUnit);
     const digest = createHash('sha256')
       .update(
         JSON.stringify({
@@ -831,9 +963,13 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
       prune,
       digest,
       class: security ? 'security' : 'write',
-      effects: [...new Set(marked.flatMap((change) => change.effects))].sort(byCodeUnit),
+      effects: [...new Set(marked.flatMap((change) => change.effects))].sort(
+        byCodeUnit
+      ),
       permissions,
-      scopes: [...new Set(marked.flatMap((change) => change.scopes))].sort(byCodeUnit),
+      scopes: [...new Set(marked.flatMap((change) => change.scopes))].sort(
+        byCodeUnit
+      ),
       approvalRequired: security,
       secretsToSet: secrets,
       warnings:
@@ -856,7 +992,8 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     const prune = body['prune'] === true;
     const hasFile = body['file'] !== undefined;
     const hasSource = body['source'] !== undefined;
-    if (hasFile === hasSource) return problem(400, 'invalid_request', 'Bad Request');
+    if (hasFile === hasSource)
+      return problem(400, 'invalid_request', 'Bad Request');
     if (hasFile) {
       const { file, issues } = parsed(body['file'], '/file');
       if (file === undefined) return refusedFile(issues, REFUSED_FILE);
@@ -875,11 +1012,18 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
       return problem(400, 'invalid_request', 'Bad Request');
     }
     const select = source['select'] ?? [];
-    if (!Array.isArray(select) || !select.every((entry) => typeof entry === 'string')) {
+    if (
+      !Array.isArray(select) ||
+      !select.every((entry) => typeof entry === 'string')
+    ) {
       return problem(400, 'invalid_request', 'Bad Request');
     }
-    const sandbox = state.sandbox === null ? undefined : realms.get(state.sandbox);
-    if (sandbox === undefined || sandbox.id !== source['realmId'].toLowerCase()) {
+    const sandbox =
+      state.sandbox === null ? undefined : realms.get(state.sandbox);
+    if (
+      sandbox === undefined ||
+      sandbox.id !== source['realmId'].toLowerCase()
+    ) {
       return refusedFile(
         [
           {
@@ -909,8 +1053,14 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     }
     return planOf(state, file, {
       prune,
-      source: { type: 'sandbox', realmId: sandbox.id, select: [...(select as string[])] },
-      withheld: bound.filter((entry) => !(select as string[]).includes(entry.path)),
+      source: {
+        type: 'sandbox',
+        realmId: sandbox.id,
+        select: [...(select as string[])],
+      },
+      withheld: bound.filter(
+        (entry) => !(select as string[]).includes(entry.path)
+      ),
     });
   }
 
@@ -920,7 +1070,8 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     plan: FakePlan,
     planned: FakeFile
   ): { id: string; client_id: string; clientSecret: string }[] {
-    const secrets: { id: string; client_id: string; clientSecret: string }[] = [];
+    const secrets: { id: string; client_id: string; clientSecret: string }[] =
+      [];
     const file = state.file;
     for (const change of plan.changes) {
       if (change.section === 'policies') {
@@ -937,7 +1088,9 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
         continue;
       }
       const source = (
-        (planned as unknown as Record<string, Section | undefined>)[change.section] ?? []
+        (planned as unknown as Record<string, Section | undefined>)[
+          change.section
+        ] ?? []
       ).find((entry) => entry[key] === change.key);
       if (source === undefined) continue;
       if (change.op === 'create') {
@@ -969,7 +1122,10 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
   ): AdministrationRoute | undefined {
     const [resource, sub] = rest;
     const state = realms.get(realmId);
-    const read = (operation: string, run: () => Response): AdministrationRoute => ({
+    const read = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
@@ -994,7 +1150,8 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     if (sub === undefined) {
       return read('realms.imports.plan', () => {
         if (state === undefined) return problem(404, 'not_found', 'Not Found');
-        if (request['mode'] !== 'dry-run') return problem(400, 'invalid_request', 'Bad Request');
+        if (request['mode'] !== 'dry-run')
+          return problem(400, 'invalid_request', 'Bad Request');
         const made = requestPlan(state, request);
         return made instanceof Response ? made : json(200, made.plan, {});
       });
@@ -1005,11 +1162,15 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     const made = state === undefined ? undefined : requestPlan(state, request);
     const check = (): Response | undefined => {
       if (state === undefined) return problem(404, 'not_found', 'Not Found');
-      if (request['mode'] !== 'apply' || typeof request['planDigest'] !== 'string') {
+      if (
+        request['mode'] !== 'apply' ||
+        typeof request['planDigest'] !== 'string'
+      ) {
         return problem(400, 'invalid_request', 'Bad Request');
       }
       const ifMatch = headers.get('if-match');
-      if (ifMatch === null) return problem(428, 'precondition_required', 'Precondition Required');
+      if (ifMatch === null)
+        return problem(428, 'precondition_required', 'Precondition Required');
       if (ifMatch !== '*' && ifMatch !== `"${request['planDigest']}"`) {
         return problem(412, 'precondition_failed', 'Precondition Failed');
       }
@@ -1024,7 +1185,11 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
     };
     const run = (): Response => {
       const refused = check();
-      if (refused !== undefined || made === undefined || made instanceof Response) {
+      if (
+        refused !== undefined ||
+        made === undefined ||
+        made instanceof Response
+      ) {
         return refused ?? problem(404, 'not_found', 'Not Found');
       }
       const secrets = apply(state as FakeRealmState, made.plan, made.planned);
@@ -1032,7 +1197,9 @@ export function createFakeRealmFiles(options: FakeRealmFilesOptions): FakeRealmF
       return json(200, { ...made.plan, createdClientSecrets: secrets });
     };
     const security =
-      made !== undefined && !(made instanceof Response) && made.plan.class === 'security';
+      made !== undefined &&
+      !(made instanceof Response) &&
+      made.plan.class === 'security';
     return {
       operation: 'realms.imports.apply',
       security,

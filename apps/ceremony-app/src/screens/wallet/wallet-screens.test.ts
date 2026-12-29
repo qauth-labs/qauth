@@ -24,7 +24,11 @@ const CSRF = 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0';
 const urn = (name: string) => `urn:qauth:ia:${name}:v1-rc.0`;
 
 /** A step read at `step`, with `alternatives` and the step's own `params`. */
-function read(step: string, alternatives: readonly string[] = [], params?: object) {
+function read(
+  step: string,
+  alternatives: readonly string[] = [],
+  params?: object
+) {
   return {
     step: urn(step),
     alternatives: alternatives.map(urn),
@@ -37,7 +41,8 @@ function read(step: string, alternatives: readonly string[] = [], params?: objec
 
 /** The wait for a wallet: a sign-in's on another device, unless `params` says otherwise. */
 function wait(params: Record<string, unknown> = {}) {
-  const alternatives = params['purpose'] === 'link' ? ['wallet_link'] : ['wallet', 'sign_in'];
+  const alternatives =
+    params['purpose'] === 'link' ? ['wallet_link'] : ['wallet', 'sign_in'];
   return read('wallet_presentation', alternatives, {
     purpose: 'sign_in',
     device: 'other',
@@ -50,7 +55,8 @@ function wait(params: Record<string, unknown> = {}) {
 
 /** How a presentation ended. */
 function result(purpose: 'sign_in' | 'link', outcome: string) {
-  const alternatives = purpose === 'sign_in' && outcome !== 'signed_in' ? ['sign_in'] : [];
+  const alternatives =
+    purpose === 'sign_in' && outcome !== 'signed_in' ? ['sign_in'] : [];
   return read('wallet_result', alternatives, { purpose, outcome });
 }
 
@@ -120,7 +126,10 @@ describe('"Sign in with your wallet" on the first sign-in page (#620)', () => {
       }),
     };
     formOf(await page(passkey), 'wallet');
-    const without = await page({ ...passkey, alternatives: [urn('identifier'), urn('password')] });
+    const without = await page({
+      ...passkey,
+      alternatives: [urn('identifier'), urn('password')],
+    });
     expect(without).not.toContain('data-slot="wallet"');
   });
 });
@@ -131,7 +140,9 @@ describe('the wallet sign-in page (#620)', () => {
     expect(html).toContain('<title>Sign in</title>');
     expect(heading(html)).toBe('Sign in with your wallet');
     const form = formOf(html, 'wallet');
-    expect(form).toMatch(/<label[^>]*for="wallet-account"[^>]*>Email or username<\/label>/);
+    expect(form).toMatch(
+      /<label[^>]*for="wallet-account"[^>]*>Email or username<\/label>/
+    );
     const field = /<input[^>]*name="login_hint"[^>]*>/.exec(form)?.[0] ?? '';
     for (const attribute of [
       'id="wallet-account"',
@@ -144,8 +155,15 @@ describe('the wallet sign-in page (#620)', () => {
       expect(field).toContain(attribute);
     }
     // The first button, which Enter presses, is the wallet on another device.
-    const devices = [...form.matchAll(/<button[^>]*name="device"[^>]*>([^<]*)</g)];
-    expect(devices.map(([button, label]) => [/value="(\w+)"/.exec(button)?.[1], label])).toEqual([
+    const devices = [
+      ...form.matchAll(/<button[^>]*name="device"[^>]*>([^<]*)</g),
+    ];
+    expect(
+      devices.map(([button, label]) => [
+        /value="(\w+)"/.exec(button)?.[1],
+        label,
+      ])
+    ).toEqual([
       ['other', 'Scan with a wallet on another device'],
       ['this', 'Use a wallet on this device'],
     ]);
@@ -192,19 +210,28 @@ describe('the wait for a wallet (#620)', () => {
     const image = /<img[^>]*data-qr-code=""[^>]*>/.exec(html)?.[0] ?? '';
     expect(image).toContain(`src="${QR_CODE}"`);
     expect(image).toContain('alt="QR code of a wallet request"');
-    expect(html).toContain('Scan this code with the wallet on your other device.');
-    expect(html).toMatch(/<p[^>]*role="status"[^>]*>Waiting for your wallet…<\/p>/);
+    expect(html).toContain(
+      'Scan this code with the wallet on your other device.'
+    );
+    expect(html).toMatch(
+      /<p[^>]*role="status"[^>]*>Waiting for your wallet…<\/p>/
+    );
     expect(html).not.toContain('data-wallet-link');
   });
 
   it('shows a link alone for a wallet on this device, whose address the server never holds', async () => {
     const html = await page(wait({ device: 'this' }));
-    const link = /<a[^>]*data-wallet-link=""[^>]*>[^<]*<\/a>/.exec(html)?.[0] ?? '';
+    const link =
+      /<a[^>]*data-wallet-link=""[^>]*>[^<]*<\/a>/.exec(html)?.[0] ?? '';
     expect(link).toContain('hidden=""');
     expect(link).toContain('>Open my wallet</a>');
     expect(link).not.toContain('href');
-    expect(html).toMatch(/<div role="alert"(?![^>]*hidden)[^>]*data-wallet-no-link=""[^>]*>/);
-    expect(html).toContain('This page cannot open your wallet: JavaScript is off');
+    expect(html).toMatch(
+      /<div role="alert"(?![^>]*hidden)[^>]*data-wallet-no-link=""[^>]*>/
+    );
+    expect(html).toContain(
+      'This page cannot open your wallet: JavaScript is off'
+    );
     expect(html).not.toContain(QR_CODE);
   });
 
@@ -223,7 +250,9 @@ describe('the wait for a wallet (#620)', () => {
     const html = await page(wait());
     expect(html).toContain('<title>Sign in</title>');
     expect(formOf(html, 'wallet')).toContain('>Start again</button>');
-    expect(formOf(html, 'sign_in')).toContain('>Cancel and sign in with a password</button>');
+    expect(formOf(html, 'sign_in')).toContain(
+      '>Cancel and sign in with a password</button>'
+    );
     expect(html).not.toContain(`action="${CANCEL}"`);
   });
 
@@ -277,7 +306,9 @@ describe('how a wallet’s presentation ended (#620)', () => {
     expect(form).toContain(`>${button}</button>`);
     const done = ['signed_in', 'linked', 'rebound'].includes(outcome);
     expect(html).toContain(
-      done ? 'role="status" data-variant="success"' : 'role="alert" data-variant="error"'
+      done
+        ? 'role="status" data-variant="success"'
+        : 'role="alert" data-variant="error"'
     );
     // Only a sign-in the wallet completed goes on by itself.
     expect(form.includes('data-wallet="done"')).toBe(outcome === 'signed_in');
@@ -291,12 +322,16 @@ describe('how a wallet’s presentation ended (#620)', () => {
     expect(await page(result('link', 'linked'))).toContain(
       'Your wallet credential is now linked to this account.'
     );
-    expect(await page(result('link', 'rebound'))).toContain('Your wallet credential was updated.');
+    expect(await page(result('link', 'rebound'))).toContain(
+      'Your wallet credential was updated.'
+    );
   });
 
   it('says one sentence for every refused sign-in, and never why', async () => {
     const html = await page(result('sign_in', 'rejected'));
-    expect(html).toContain('We could not complete that sign-in. Please try again.');
+    expect(html).toContain(
+      'We could not complete that sign-in. Please try again.'
+    );
     // An outcome of a later contract reads as a refusal.
     const later = await page(result('sign_in', 'something_new'));
     expect(heading(later)).toBe('Sign-in was not completed');
@@ -304,11 +339,14 @@ describe('how a wallet’s presentation ended (#620)', () => {
 });
 
 describe('a wallet step without its params (#620)', () => {
-  it.each(['wallet_presentation', 'wallet_result'])('shows the error page for %s', async (step) => {
-    const app = createTestApp(() => json(200, read(step)));
-    const response = await app.fetch(START_PAGE);
-    const html = await response.text();
-    expect(html).not.toContain('Present a credential');
-    expect(formsAnswering(html, step)).toEqual([]);
-  });
+  it.each(['wallet_presentation', 'wallet_result'])(
+    'shows the error page for %s',
+    async (step) => {
+      const app = createTestApp(() => json(200, read(step)));
+      const response = await app.fetch(START_PAGE);
+      const html = await response.text();
+      expect(html).not.toContain('Present a credential');
+      expect(formsAnswering(html, step)).toEqual([]);
+    }
+  );
 });

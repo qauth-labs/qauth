@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { isIPv4, type Socket } from 'node:net';
 import type { Server as TlsServer, TLSSocket } from 'node:tls';
 
-import type { InternalPeerRole, InternalPeerRoles, ServiceRole } from '@qauth-labs/server-config';
+import type {
+  InternalPeerRole,
+  InternalPeerRoles,
+  ServiceRole,
+} from '@qauth-labs/server-config';
 import { ForbiddenError } from '@qauth-labs/shared-errors';
 import Fastify, {
   type FastifyBaseLogger,
@@ -132,7 +136,9 @@ declare module 'fastify' {
 export function requestPeerRole(request: FastifyRequest): InternalPeerRole {
   const role = request.peerRole;
   if (role === undefined) {
-    throw new Error('requestPeerRole: the request did not come through the internal listener');
+    throw new Error(
+      'requestPeerRole: the request did not come through the internal listener'
+    );
   }
   return role;
 }
@@ -178,7 +184,9 @@ export interface InternalServerOptions {
 export function requestPeerIdentity(request: FastifyRequest): string {
   const identity = request.peerIdentity;
   if (identity === undefined) {
-    throw new Error('requestPeerIdentity: the request did not come through the internal listener');
+    throw new Error(
+      'requestPeerIdentity: the request did not come through the internal listener'
+    );
   }
   return identity;
 }
@@ -194,7 +202,9 @@ type PeerSocket = Partial<
  */
 export function isLoopbackAddress(address: string | undefined): boolean {
   if (address === undefined) return false;
-  const v4 = address.startsWith('::ffff:') ? address.slice('::ffff:'.length) : address;
+  const v4 = address.startsWith('::ffff:')
+    ? address.slice('::ffff:'.length)
+    : address;
   return address === '::1' || (isIPv4(v4) && v4.startsWith('127.'));
 }
 
@@ -226,7 +236,8 @@ function resolveSocketPeer(
   };
   if (typeof socket.getPeerX509Certificate !== 'function') {
     // A plain-HTTP connection: no TLS socket, so no certificate at all.
-    return plainHttpPeerRole !== undefined && isLoopbackAddress(socket.remoteAddress)
+    return plainHttpPeerRole !== undefined &&
+      isLoopbackAddress(socket.remoteAddress)
       ? {
           role: plainHttpPeerRole,
           identity: 'loopback',
@@ -308,7 +319,10 @@ const peerRolePlugin = fp<{
   readonly generations: TlsGenerations;
 }>(
   async (fastify, { peerRoles, plainHttpPeerRole, generations }) => {
-    const resolved = new WeakMap<object, SocketPeer & { readonly generation: number }>();
+    const resolved = new WeakMap<
+      object,
+      SocketPeer & { readonly generation: number }
+    >();
     fastify.decorateRequest('peerRole', undefined);
     fastify.decorateRequest('peerIdentity', undefined);
     fastify.addHook('onRequest', async (request, reply) => {
@@ -316,7 +330,11 @@ const peerRolePlugin = fp<{
       let peer = resolved.get(socket);
       if (peer === undefined) {
         peer = {
-          ...resolveSocketPeer(socket as PeerSocket, peerRoles, plainHttpPeerRole),
+          ...resolveSocketPeer(
+            socket as PeerSocket,
+            peerRoles,
+            plainHttpPeerRole
+          ),
           generation: generations.of(socket),
         };
         resolved.set(socket, peer);
@@ -332,7 +350,10 @@ const peerRolePlugin = fp<{
       }
       if (Date.now() >= peer.notAfterMs) {
         request.log.warn(
-          { sans: peer.sans, notAfter: new Date(peer.notAfterMs).toISOString() },
+          {
+            sans: peer.sans,
+            notAfter: new Date(peer.notAfterMs).toISOString(),
+          },
           'Refused an internal request: the peer certificate has expired'
         );
         refuseInternalRequest(reply, 'The peer certificate has expired');
@@ -346,7 +367,10 @@ const peerRolePlugin = fp<{
         { refused: peer.refused, sans: peer.sans },
         'Refused an internal request: the peer certificate maps to no role in INTERNAL_PEER_ROLES'
       );
-      refuseInternalRequest(reply, 'The peer has no role on the internal listener');
+      refuseInternalRequest(
+        reply,
+        'The peer has no role on the internal listener'
+      );
     });
   },
   { name: '@qauth-labs/internal-peer-role' }
@@ -410,7 +434,10 @@ const MAX_SAMPLED_REASONS = 32;
  */
 class LogSampler {
   private readonly intervalMs: number;
-  private readonly reasons = new Map<string, { last: number; skipped: number }>();
+  private readonly reasons = new Map<
+    string,
+    { last: number; skipped: number }
+  >();
 
   constructor(intervalMs: number) {
     this.intervalMs = intervalMs;
@@ -419,8 +446,13 @@ class LogSampler {
   /** The count of events of `reason` skipped since the last one let through, or `undefined` to skip this one. */
   take(reason: string, now: number): number | undefined {
     const key =
-      this.reasons.has(reason) || this.reasons.size < MAX_SAMPLED_REASONS ? reason : 'other';
-    const entry = this.reasons.get(key) ?? { last: Number.NEGATIVE_INFINITY, skipped: 0 };
+      this.reasons.has(reason) || this.reasons.size < MAX_SAMPLED_REASONS
+        ? reason
+        : 'other';
+    const entry = this.reasons.get(key) ?? {
+      last: Number.NEGATIVE_INFINITY,
+      skipped: 0,
+    };
     this.reasons.set(key, entry);
     if (now - entry.last < this.intervalMs) {
       entry.skipped += 1;
@@ -447,7 +479,10 @@ interface PendingHandshake {
  * of this host at once, so its end alone names no connection.
  */
 function connectionKey(
-  socket: Pick<Socket, 'localAddress' | 'localPort' | 'remoteAddress' | 'remotePort'>
+  socket: Pick<
+    Socket,
+    'localAddress' | 'localPort' | 'remoteAddress' | 'remotePort'
+  >
 ): string {
   const { localAddress, localPort, remoteAddress, remotePort } = socket;
   return [localAddress, localPort, remoteAddress, remotePort].join(' ');
@@ -504,7 +539,11 @@ function followHandshakes(
     const address = clientAddressKey({ socket });
     // A connection closed whose 'close' has not run yet may have left its name.
     settle(key, pending.get(key));
-    const entry: PendingHandshake = { socket, address, generation: generations.current };
+    const entry: PendingHandshake = {
+      socket,
+      address,
+      generation: generations.current,
+    };
     pending.set(key, entry);
     const waiting = (perAddress.get(address) ?? 0) + 1;
     perAddress.set(address, waiting);
@@ -512,7 +551,9 @@ function followHandshakes(
     if (waiting > INTERNAL_MAX_PENDING_HANDSHAKES_PER_ADDRESS) {
       closeOldestOf(address);
     } else if (pending.size > INTERNAL_MAX_PENDING_HANDSHAKES) {
-      const [busiest] = [...perAddress].reduce((most, next) => (next[1] > most[1] ? next : most));
+      const [busiest] = [...perAddress].reduce((most, next) =>
+        next[1] > most[1] ? next : most
+      );
       closeOldestOf(busiest);
     }
   });
@@ -533,7 +574,11 @@ function followHandshakes(
  * connections: past it, a new connection is closed once its handshake ends,
  * before its first request is read, and a line a minute is logged.
  */
-function limitConnectionsPerPeer(tlsServer: TlsServer, max: number, log: FastifyBaseLogger): void {
+function limitConnectionsPerPeer(
+  tlsServer: TlsServer,
+  max: number,
+  log: FastifyBaseLogger
+): void {
   const open = new Map<string, number>();
   const closedLog = new LogSampler(REFUSAL_LOG_INTERVAL_MS);
   tlsServer.on('secureConnection', (socket: TLSSocket) => {
@@ -616,7 +661,9 @@ function isKeyExchangeRefusal(error: Error): boolean {
  *   peer certificate and {@link INTERNAL_MAX_PENDING_HANDSHAKES} that have
  *   not completed their handshake.
  */
-export function createInternalServer(options: InternalServerOptions): FastifyInstance {
+export function createInternalServer(
+  options: InternalServerOptions
+): FastifyInstance {
   const { tls } = options;
   const groups = internalTlsGroups(tls?.allowX25519Downgrade === true);
   const deadline = requestDeadlineOptions(env.REQUEST_TIMEOUT_MS);
@@ -664,7 +711,8 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
   void server.register(peerRolePlugin, {
     peerRoles: options.peerRoles,
     // Only a listener without TLS has plain-HTTP connections.
-    plainHttpPeerRole: tls === undefined ? options.plainHttpPeerRole : undefined,
+    plainHttpPeerRole:
+      tls === undefined ? options.plainHttpPeerRole : undefined,
     generations,
   });
   void server.register(unknownRoutePlugin);
@@ -680,7 +728,10 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
     const refusalLog = new LogSampler(REFUSAL_LOG_INTERVAL_MS);
     tlsServer.on('tlsClientError', (error, socket) => {
       const fields = {
-        err: { code: (error as NodeJS.ErrnoException).code, message: error.message },
+        err: {
+          code: (error as NodeJS.ErrnoException).code,
+          message: error.message,
+        },
         ...(socket.authorizationError === undefined
           ? {}
           : { authorizationError: String(socket.authorizationError) }),
@@ -697,7 +748,9 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
         // At most one line a minute per reason: a TLS health check that
         // presents no certificate would otherwise write one per probe.
         const reason = String(
-          socket.authorizationError ?? (error as NodeJS.ErrnoException).code ?? 'unknown'
+          socket.authorizationError ??
+            (error as NodeJS.ErrnoException).code ??
+            'unknown'
         );
         const suppressed = refusalLog.take(reason, Date.now());
         if (suppressed !== undefined) {
@@ -707,7 +760,10 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
           );
         }
       } else {
-        server.log.debug(fields, 'An internal TLS connection failed at the handshake');
+        server.log.debug(
+          fields,
+          'An internal TLS connection failed at the handshake'
+        );
       }
     });
     let watcher: { stop(): void } | undefined;
@@ -722,7 +778,9 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
           // generation now: the idle ones close, and the next request on a
           // busy one is refused with 403 and closes it, so each peer
           // connects again under the new files.
-          tlsServer.setSecureContext(internalSecureContextOptions(material, groups));
+          tlsServer.setSecureContext(
+            internalSecureContextOptions(material, groups)
+          );
           generations.bump();
           server.server.closeIdleConnections();
           server.log.info(
@@ -731,7 +789,9 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
           );
         },
         {
-          ...(tls.reloadIntervalMs === undefined ? {} : { intervalMs: tls.reloadIntervalMs }),
+          ...(tls.reloadIntervalMs === undefined
+            ? {}
+            : { intervalMs: tls.reloadIntervalMs }),
           onError: (error) => {
             server.log.warn(
               { err: { message: error.message } },
@@ -781,10 +841,18 @@ const IDLE_SWEEP_MS = 50;
  * flight finish, and closes each keep-alive connection as soon as it is idle,
  * and any still open after {@link INTERNAL_CLOSE_GRACE_MS}.
  */
-export async function closeInternalServer(internal: FastifyInstance): Promise<void> {
+export async function closeInternalServer(
+  internal: FastifyInstance
+): Promise<void> {
   const closing = internal.close();
-  const sweep = setInterval(() => internal.server.closeIdleConnections(), IDLE_SWEEP_MS);
-  const deadline = setTimeout(() => internal.server.closeAllConnections(), INTERNAL_CLOSE_GRACE_MS);
+  const sweep = setInterval(
+    () => internal.server.closeIdleConnections(),
+    IDLE_SWEEP_MS
+  );
+  const deadline = setTimeout(
+    () => internal.server.closeAllConnections(),
+    INTERNAL_CLOSE_GRACE_MS
+  );
   try {
     await closing;
   } finally {
@@ -861,7 +929,10 @@ export async function installInternalApi(
   await internal.after();
 
   const unplaced = registered
-    .map((route) => internalRouteProblem(route) ?? routeRolesProblem(route, options.roles))
+    .map(
+      (route) =>
+        internalRouteProblem(route) ?? routeRolesProblem(route, options.roles)
+    )
     .filter((problem) => problem !== undefined);
   if (unplaced.length > 0) throw new Error(unplaced.join('\n'));
 

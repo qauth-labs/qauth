@@ -74,9 +74,13 @@ states:
     call: '**/personal' # held until the page that waits for the list is checked
   account_chosen: { url: '{client}/**' }
   sign_in_started.another_account:
-    { url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU' }
+    {
+      url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
   sign_in_started.no_account_left:
-    { url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU' }
+    {
+      url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
 
 nodes:
   chooserPage: { role: main }

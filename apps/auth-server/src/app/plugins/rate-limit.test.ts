@@ -61,12 +61,20 @@ describe('the count a request spends', () => {
   it("counts a HEAD with its route's GET", async () => {
     const app = await buildApp();
     for (const method of ['GET', 'HEAD', 'GET'] as const) {
-      expect((await app.inject({ method, url: '/document' })).statusCode).toBe(200);
+      expect((await app.inject({ method, url: '/document' })).statusCode).toBe(
+        200
+      );
     }
-    expect((await app.inject({ method: 'HEAD', url: '/document' })).statusCode).toBe(429);
-    expect((await app.inject({ method: 'GET', url: '/document' })).statusCode).toBe(429);
+    expect(
+      (await app.inject({ method: 'HEAD', url: '/document' })).statusCode
+    ).toBe(429);
+    expect(
+      (await app.inject({ method: 'GET', url: '/document' })).statusCode
+    ).toBe(429);
     // Another operation at the same path keeps its own.
-    expect((await app.inject({ method: 'POST', url: '/document' })).statusCode).toBe(200);
+    expect(
+      (await app.inject({ method: 'POST', url: '/document' })).statusCode
+    ).toBe(200);
   });
 
   it('counts every method of a route together when the route asks for it', async () => {
@@ -75,7 +83,10 @@ describe('the count a request spends', () => {
       expect((await app.inject({ method, url: '/form' })).statusCode).toBe(200);
     }
     for (const method of ['GET', 'POST', 'HEAD'] as const) {
-      expect((await app.inject({ method, url: '/form' })).statusCode, method).toBe(429);
+      expect(
+        (await app.inject({ method, url: '/form' })).statusCode,
+        method
+      ).toBe(429);
     }
   });
 });

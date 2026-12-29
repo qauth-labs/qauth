@@ -19,7 +19,9 @@ export const BRAND_LOGO_ACTION_PATH = '/actions/brand-logo';
 const IMAGE_PATH = /^\/settings\/brand\/logo\/(light|dark)$/;
 
 /** The scheme a logo picture's path names, or `undefined` for any other path. */
-export function brandLogoSchemeOf(pathname: string): BrandLogoScheme | undefined {
+export function brandLogoSchemeOf(
+  pathname: string
+): BrandLogoScheme | undefined {
   return IMAGE_PATH.exec(pathname)?.[1] as BrandLogoScheme | undefined;
 }
 

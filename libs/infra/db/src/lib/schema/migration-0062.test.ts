@@ -46,9 +46,13 @@ describe('migration 0062 (user session epochs)', () => {
   );
 
   it('is in the journal, after 0061', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0061_client_hosted_flows');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0061_client_hosted_flows'
+    );
   });
 
   it('locks realms and then users before anything else', () => {
@@ -56,7 +60,9 @@ describe('migration 0062 (user session epochs)', () => {
       'LOCK TABLE "realms" IN SHARE ROW EXCLUSIVE MODE;',
       'LOCK TABLE "users" IN SHARE ROW EXCLUSIVE MODE;',
     ]);
-    expect(statements.filter((statement) => statement.startsWith('LOCK '))).toHaveLength(2);
+    expect(
+      statements.filter((statement) => statement.startsWith('LOCK '))
+    ).toHaveLength(2);
   });
 
   it('creates and alters only its own table', () => {

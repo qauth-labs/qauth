@@ -11,8 +11,16 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ChangeOutcome, ListFailureNotice, ScreenHeading } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ChangeOutcome,
+  ListFailureNotice,
+  ScreenHeading,
+} from '../../components/administration';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { usersHref } from '../../components/users';
 import {
   eventsSummary,
@@ -21,7 +29,11 @@ import {
   webhookState,
 } from '../../components/webhooks';
 import type { ConsoleView } from '../../server/console-data';
-import { NEW_WEBHOOK_PATH, webhookPath, WEBHOOKS_PATH } from '../../server/webhook-path';
+import {
+  NEW_WEBHOOK_PATH,
+  webhookPath,
+  WEBHOOKS_PATH,
+} from '../../server/webhook-path';
 import { loadWebhooks, type WebhooksView } from '../../server/webhooks';
 import { useConsoleView } from '../_signed-in';
 
@@ -37,7 +49,11 @@ export const Route = createFileRoute('/_signed-in/webhooks')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.webhooks.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.webhooks.title')) },
+      ],
+    };
   },
   component: WebhooksPage,
 });
@@ -48,7 +64,10 @@ function WebhooksPage() {
   const data = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="webhooks">
-      <section aria-labelledby="webhooks-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="webhooks-heading"
+        className="flex flex-col gap-6"
+      >
         <ScreenHeading
           id="webhooks-heading"
           heading={t('admin.webhooks.heading')}
@@ -57,7 +76,10 @@ function WebhooksPage() {
         {data.kind === 'shown' ? (
           <WebhooksScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.webhooks.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.webhooks.refused')}
+          />
         )}
       </section>
     </ConsoleShell>
@@ -90,7 +112,9 @@ function WebhooksScreen({
             {webhook.url}
           </a>
           {webhook.description === null ? null : (
-            <span className="text-muted-foreground text-xs font-normal">{webhook.description}</span>
+            <span className="text-muted-foreground text-xs font-normal">
+              {webhook.description}
+            </span>
           )}
         </span>
       ),
@@ -113,7 +137,9 @@ function WebhooksScreen({
   ];
   return (
     <>
-      {data.deleted ? <ChangeOutcome>{t('admin.webhooks.done.deleted')}</ChangeOutcome> : null}
+      {data.deleted ? (
+        <ChangeOutcome>{t('admin.webhooks.done.deleted')}</ChangeOutcome>
+      ) : null}
       <p className="flex flex-wrap items-center gap-4">
         <a
           href={usersHref(view, NEW_WEBHOOK_PATH)}

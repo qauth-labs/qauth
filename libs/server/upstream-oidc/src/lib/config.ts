@@ -138,12 +138,14 @@ export function upstreamIssuerProblem(value: unknown): string | undefined {
 
 const endpointUrl = z.string().superRefine((value, context) => {
   const problem = upstreamUrlProblem(value);
-  if (problem !== undefined) context.addIssue({ code: 'custom', message: `the URL ${problem}` });
+  if (problem !== undefined)
+    context.addIssue({ code: 'custom', message: `the URL ${problem}` });
 });
 
 const issuerUrl = z.string().superRefine((value, context) => {
   const problem = upstreamIssuerProblem(value);
-  if (problem !== undefined) context.addIssue({ code: 'custom', message: `the issuer ${problem}` });
+  if (problem !== undefined)
+    context.addIssue({ code: 'custom', message: `the issuer ${problem}` });
 });
 
 /** A client secret: write-only, so an admin API never returns it. */
@@ -172,7 +174,9 @@ export function upstreamClientIdProblem(value: unknown): string | undefined {
  * {@link MAX_UPSTREAM_ASSERTION_ISSUER_LENGTH} characters, no control
  * character.
  */
-export function upstreamAssertionIssuerProblem(value: unknown): string | undefined {
+export function upstreamAssertionIssuerProblem(
+  value: unknown
+): string | undefined {
   if (typeof value !== 'string') return 'is not a string';
   if (value.length === 0) return 'is empty';
   if (value.length > MAX_UPSTREAM_ASSERTION_ISSUER_LENGTH) {
@@ -184,29 +188,37 @@ export function upstreamAssertionIssuerProblem(value: unknown): string | undefin
 }
 
 /** A signed client secret's `iss`, when it is not the client id (#1073). */
-const upstreamAssertionIssuerSchema = z.string().superRefine((value, context) => {
-  const problem = upstreamAssertionIssuerProblem(value);
-  if (problem !== undefined) {
-    context.addIssue({ code: 'custom', message: `the assertion issuer ${problem}` });
-  }
-});
+const upstreamAssertionIssuerSchema = z
+  .string()
+  .superRefine((value, context) => {
+    const problem = upstreamAssertionIssuerProblem(value);
+    if (problem !== undefined) {
+      context.addIssue({
+        code: 'custom',
+        message: `the assertion issuer ${problem}`,
+      });
+    }
+  });
 
 /** How the client authenticates at the token endpoint. */
-export const upstreamClientAuthenticationSchema = z.discriminatedUnion('method', [
-  z.strictObject({
-    method: z.literal('client_secret_basic'),
-    clientSecret: upstreamClientSecretSchema,
-  }),
-  z.strictObject({
-    method: z.literal('client_secret_post'),
-    clientSecret: upstreamClientSecretSchema,
-  }),
-  z.strictObject({
-    method: z.literal('private_key_jwt'),
-    /** The algorithm of the key registered with the provider. */
-    signingAlgorithm: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).default('RS256'),
-  }),
-]);
+export const upstreamClientAuthenticationSchema = z.discriminatedUnion(
+  'method',
+  [
+    z.strictObject({
+      method: z.literal('client_secret_basic'),
+      clientSecret: upstreamClientSecretSchema,
+    }),
+    z.strictObject({
+      method: z.literal('client_secret_post'),
+      clientSecret: upstreamClientSecretSchema,
+    }),
+    z.strictObject({
+      method: z.literal('private_key_jwt'),
+      /** The algorithm of the key registered with the provider. */
+      signingAlgorithm: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).default('RS256'),
+    }),
+  ]
+);
 
 /**
  * How a preset plugin's client authenticates at the token endpoint: the
@@ -214,21 +226,24 @@ export const upstreamClientAuthenticationSchema = z.discriminatedUnion('method',
  * client secret the signer role signs for each token request, which only a
  * preset may name.
  */
-export const upstreamPresetClientAuthenticationSchema = z.discriminatedUnion('method', [
-  ...upstreamClientAuthenticationSchema.options,
-  z.strictObject({
-    method: z.literal(UPSTREAM_SIGNED_CLIENT_SECRET),
-    /** The algorithm of the key registered with the provider. */
-    signingAlgorithm: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).default('ES256'),
-    /**
-     * The `iss` of the signed client secret when it is not the client id
-     * (#1073), such as Sign in with Apple's Team ID: the realm's admin sets
-     * it through the preset's config, and the signer role reads it from the
-     * realm's stored record of the provider, never from a signing request.
-     */
-    assertionIssuer: upstreamAssertionIssuerSchema.optional(),
-  }),
-]);
+export const upstreamPresetClientAuthenticationSchema = z.discriminatedUnion(
+  'method',
+  [
+    ...upstreamClientAuthenticationSchema.options,
+    z.strictObject({
+      method: z.literal(UPSTREAM_SIGNED_CLIENT_SECRET),
+      /** The algorithm of the key registered with the provider. */
+      signingAlgorithm: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).default('ES256'),
+      /**
+       * The `iss` of the signed client secret when it is not the client id
+       * (#1073), such as Sign in with Apple's Team ID: the realm's admin sets
+       * it through the preset's config, and the signer role reads it from the
+       * realm's stored record of the provider, never from a signing request.
+       */
+      assertionIssuer: upstreamAssertionIssuerSchema.optional(),
+    }),
+  ]
+);
 
 /**
  * A tenant id as an issuer template takes it: letters, digits and `-`, as a
@@ -243,7 +258,9 @@ export const UPSTREAM_TENANT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
  * takes the place of its one {@link UPSTREAM_TENANT_PLACEHOLDER}, which lies
  * in its path, so the tenant never names the host.
  */
-export function upstreamTenantIssuerProblem(template: unknown): string | undefined {
+export function upstreamTenantIssuerProblem(
+  template: unknown
+): string | undefined {
   if (typeof template !== 'string') return 'is not a string';
   const at = template.indexOf(UPSTREAM_TENANT_PLACEHOLDER);
   if (at < 0 || template.indexOf(UPSTREAM_TENANT_PLACEHOLDER, at + 1) >= 0) {
@@ -252,7 +269,8 @@ export function upstreamTenantIssuerProblem(template: unknown): string | undefin
   const sample = template.replace(UPSTREAM_TENANT_PLACEHOLDER, 'tenant');
   const problem = upstreamIssuerProblem(sample);
   if (problem !== undefined) return problem;
-  if (at <= new URL(sample).origin.length) return 'holds the tenant id outside its path';
+  if (at <= new URL(sample).origin.length)
+    return 'holds the tenant id outside its path';
   return undefined;
 }
 
@@ -269,7 +287,10 @@ export const upstreamTenantIssuerSchema = z.strictObject({
   template: z.string().superRefine((value, context) => {
     const problem = upstreamTenantIssuerProblem(value);
     if (problem !== undefined) {
-      context.addIssue({ code: 'custom', message: `the issuer template ${problem}` });
+      context.addIssue({
+        code: 'custom',
+        message: `the issuer template ${problem}`,
+      });
     }
   }),
   /** The ID token claim that names the tenant, such as `tid`. */
@@ -306,7 +327,9 @@ const upstreamOidcConfigMembers = z.strictObject({
     .min(1)
     .max(32)
     .default([...DEFAULT_UPSTREAM_SCOPES])
-    .refine((scopes) => scopes.includes('openid'), { message: 'scopes must include openid' })
+    .refine((scopes) => scopes.includes('openid'), {
+      message: 'scopes must include openid',
+    })
     .refine((scopes) => new Set(scopes).size === scopes.length, {
       message: 'scopes must not repeat',
     }),
@@ -337,7 +360,8 @@ const upstreamOidcConfigMembers = z.strictObject({
  * as `invalid_config` rather than each `start()` failing: userinfo reads
  * with endpoints set by hand that name no userinfo endpoint.
  */
-export const upstreamOidcConfigSchema = upstreamOidcConfigMembers.superRefine(userinfoReachable);
+export const upstreamOidcConfigSchema =
+  upstreamOidcConfigMembers.superRefine(userinfoReachable);
 
 /**
  * The provider config a preset plugin's `upstreamConfig` makes (#671): the
@@ -367,7 +391,9 @@ export const upstreamOidcSettingsSchema = upstreamOidcConfigMembers
       z.strictObject({
         method: z.literal('private_key_jwt'),
         /** The algorithm of the key registered with the provider. */
-        signingAlgorithm: z.enum(UPSTREAM_ASSERTION_ALGORITHMS).default('RS256'),
+        signingAlgorithm: z
+          .enum(UPSTREAM_ASSERTION_ALGORITHMS)
+          .default('RS256'),
       }),
     ]),
   })
@@ -389,7 +415,8 @@ function userinfoReachable(
     context.addIssue({
       code: 'custom',
       path: ['endpoints', 'userinfo'],
-      message: 'fetchUserinfo needs a userinfo endpoint among the endpoints set by hand',
+      message:
+        'fetchUserinfo needs a userinfo endpoint among the endpoints set by hand',
     });
   }
 }
@@ -404,26 +431,37 @@ export type UpstreamOidcConfigInput = z.input<typeof upstreamOidcConfigSchema>;
  * The config the client runs on: the generic client's, or the one a preset
  * plugin makes ({@link upstreamOidcClientConfigSchema}), parsed.
  */
-export type UpstreamOidcClientConfig = z.output<typeof upstreamOidcClientConfigSchema>;
+export type UpstreamOidcClientConfig = z.output<
+  typeof upstreamOidcClientConfigSchema
+>;
 
 /** A preset plugin's provider config, before parsing. */
-export type UpstreamOidcClientConfigInput = z.input<typeof upstreamOidcClientConfigSchema>;
+export type UpstreamOidcClientConfigInput = z.input<
+  typeof upstreamOidcClientConfigSchema
+>;
 
 /** A generic provider's settings, parsed: its config without the client secret. */
 export type UpstreamOidcSettings = z.output<typeof upstreamOidcSettingsSchema>;
 
 /** A generic provider's settings, before parsing. */
-export type UpstreamOidcSettingsInput = z.input<typeof upstreamOidcSettingsSchema>;
+export type UpstreamOidcSettingsInput = z.input<
+  typeof upstreamOidcSettingsSchema
+>;
 
 /**
  * What the provider's metadata is read and checked against: a config with or
  * without its client secret.
  */
-export type UpstreamOidcMetadataConfig = Omit<UpstreamOidcClientConfig, 'clientAuthentication'> & {
+export type UpstreamOidcMetadataConfig = Omit<
+  UpstreamOidcClientConfig,
+  'clientAuthentication'
+> & {
   readonly clientAuthentication:
     | { readonly method: 'client_secret_basic' | 'client_secret_post' }
     | {
-        readonly method: 'private_key_jwt' | typeof UPSTREAM_SIGNED_CLIENT_SECRET;
+        readonly method:
+          | 'private_key_jwt'
+          | typeof UPSTREAM_SIGNED_CLIENT_SECRET;
         readonly signingAlgorithm: (typeof UPSTREAM_ASSERTION_ALGORITHMS)[number];
       };
 };
@@ -443,7 +481,10 @@ export interface UpstreamOidcTrust {
 /** The trust of a config, stored, parsed or as an admin set it. */
 export function upstreamOidcTrust(config: {
   readonly issuer: string;
-  readonly endpoints?: { readonly jwks: string; readonly token: string } | null | undefined;
+  readonly endpoints?:
+    | { readonly jwks: string; readonly token: string }
+    | null
+    | undefined;
 }): UpstreamOidcTrust {
   return {
     issuer: config.issuer,
@@ -458,7 +499,10 @@ export function upstreamOidcTrust(config: {
  * and endpoints set by hand is a change, whatever the endpoints are: the
  * document is the issuer's own word, the endpoints the admin's.
  */
-export function sameUpstreamOidcTrust(left: UpstreamOidcTrust, right: UpstreamOidcTrust): boolean {
+export function sameUpstreamOidcTrust(
+  left: UpstreamOidcTrust,
+  right: UpstreamOidcTrust
+): boolean {
   return (
     left.issuer === right.issuer &&
     left.endpoints?.jwks === right.endpoints?.jwks &&

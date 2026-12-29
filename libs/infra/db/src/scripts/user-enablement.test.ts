@@ -12,7 +12,9 @@ describe('parseUserEnablementArgs', () => {
   const USER_ID = '0199f9a1-0000-7000-8000-00000000000a';
 
   it('disables by default', () => {
-    expect(parseUserEnablementArgs(argv('--realm=master', `--user-id=${USER_ID}`))).toEqual({
+    expect(
+      parseUserEnablementArgs(argv('--realm=master', `--user-id=${USER_ID}`))
+    ).toEqual({
       realm: 'master',
       userId: USER_ID,
       enable: false,

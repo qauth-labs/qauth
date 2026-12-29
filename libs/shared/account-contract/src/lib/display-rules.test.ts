@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { ACCOUNT_OPENAPI } from './openapi';
-import { DISPLAY_SOURCES, DISPLAY_TEXT_PATTERN, type JsonSchema } from './schema-kit';
+import {
+  DISPLAY_SOURCES,
+  DISPLAY_TEXT_PATTERN,
+  type JsonSchema,
+} from './schema-kit';
 
 /**
  * The acceptance criterion "no schema allows HTML or free end-user text", as
@@ -16,8 +20,13 @@ import { DISPLAY_SOURCES, DISPLAY_TEXT_PATTERN, type JsonSchema } from './schema
  */
 
 const document = ACCOUNT_OPENAPI as Record<string, unknown>;
-const schemas = (document['components'] as { schemas: Record<string, JsonSchema> }).schemas;
-const paths = document['paths'] as Record<string, Record<string, Record<string, unknown>>>;
+const schemas = (
+  document['components'] as { schemas: Record<string, JsonSchema> }
+).schemas;
+const paths = document['paths'] as Record<
+  string,
+  Record<string, Record<string, unknown>>
+>;
 
 /** Strings no schema may admit: markup, a bidirectional override, controls, invisible format characters. */
 const FORBIDDEN_SAMPLES = [
@@ -45,7 +54,12 @@ interface StringNode {
 
 const SUBSCHEMA_LISTS = ['oneOf', 'anyOf', 'allOf', 'prefixItems'];
 /** `not` is left out: what it holds is a value never carried. */
-const SUBSCHEMAS = ['items', 'additionalProperties', 'propertyNames', 'contains'];
+const SUBSCHEMAS = [
+  'items',
+  'additionalProperties',
+  'propertyNames',
+  'contains',
+];
 
 const isStringSchema = (schema: JsonSchema) => {
   const type = schema['type'];
@@ -53,7 +67,8 @@ const isStringSchema = (schema: JsonSchema) => {
     type === 'string' ||
     (Array.isArray(type) && type.includes('string')) ||
     typeof schema['const'] === 'string' ||
-    (Array.isArray(schema['enum']) && schema['enum'].some((value) => typeof value === 'string'))
+    (Array.isArray(schema['enum']) &&
+      schema['enum'].some((value) => typeof value === 'string'))
   );
 };
 
@@ -115,8 +130,14 @@ function bodies(kind: 'response' | 'request'): Body[] {
         { content?: Record<string, { schema: JsonSchema }> }
       >;
       for (const [status, response] of Object.entries(responses)) {
-        for (const [mediaType, media] of Object.entries(response.content ?? {})) {
-          found.push({ at: `${at} ${status}`, schema: media.schema, mediaType });
+        for (const [mediaType, media] of Object.entries(
+          response.content ?? {}
+        )) {
+          found.push({
+            at: `${at} ${status}`,
+            schema: media.schema,
+            mediaType,
+          });
         }
       }
     }
@@ -124,10 +145,14 @@ function bodies(kind: 'response' | 'request'): Body[] {
   return found;
 }
 
-function walk(kind: 'response' | 'request'): { strings: StringNode[]; reached: Set<string> } {
+function walk(kind: 'response' | 'request'): {
+  strings: StringNode[];
+  reached: Set<string>;
+} {
   const strings: StringNode[] = [];
   const reached = new Set<string>();
-  for (const { at, schema } of bodies(kind)) collectStrings(schema, at, strings, reached);
+  for (const { at, schema } of bodies(kind))
+    collectStrings(schema, at, strings, reached);
   return { strings, reached };
 }
 
@@ -150,27 +175,40 @@ function assertBoundedAndPatterned({ at, schema }: StringNode): void {
     }
     return;
   }
-  expect(schema['maxLength'], `${at} has a length cap`).toEqual(expect.any(Number));
+  expect(schema['maxLength'], `${at} has a length cap`).toEqual(
+    expect.any(Number)
+  );
   expect(schema['maxLength'] as number, at).toBeLessThanOrEqual(MAX_LENGTH_CAP);
   expect(schema['pattern'], `${at} has a pattern`).toEqual(expect.any(String));
   const pattern = new RegExp(String(schema['pattern']), 'u');
   for (const sample of FORBIDDEN_SAMPLES) {
-    expect(pattern.test(sample), `${at} refuses ${JSON.stringify(sample)}`).toBe(false);
+    expect(
+      pattern.test(sample),
+      `${at} refuses ${JSON.stringify(sample)}`
+    ).toBe(false);
   }
 }
 
 describe('the display rule (ADR-019 Decision 6)', () => {
   it('reaches every component from the operations', () => {
-    const reached = new Set([...walk('response').reached, ...walk('request').reached]);
+    const reached = new Set([
+      ...walk('response').reached,
+      ...walk('request').reached,
+    ]);
     expect([...reached].sort()).toEqual(Object.keys(schemas).sort());
   });
 
   it('answers only JSON and problem documents, never HTML', () => {
     for (const { at, mediaType } of bodies('response')) {
-      expect(['application/json', 'application/problem+json'], at).toContain(mediaType);
+      expect(['application/json', 'application/problem+json'], at).toContain(
+        mediaType
+      );
     }
     for (const { at, mediaType } of bodies('request')) {
-      expect(['application/json', 'application/merge-patch+json'], at).toContain(mediaType);
+      expect(
+        ['application/json', 'application/merge-patch+json'],
+        at
+      ).toContain(mediaType);
     }
     expect(JSON.stringify(document)).not.toMatch(/"text\/html"/);
   });
@@ -179,14 +217,19 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     const { strings } = walk('response');
     expect(strings.length).toBeGreaterThan(60);
     for (const node of strings) {
-      expect(isPassword(node.schema), `${node.at} is a password in a response`).toBe(false);
+      expect(
+        isPassword(node.schema),
+        `${node.at} is a password in a response`
+      ).toBe(false);
       assertBoundedAndPatterned(node);
     }
   });
 
   it('takes no request string that is not an enum, a constant or a bounded, patterned value, but a password', () => {
     const { strings } = walk('request');
-    const passwords = strings.filter(({ schema }) => isPassword(schema)).map(({ at }) => at);
+    const passwords = strings
+      .filter(({ schema }) => isPassword(schema))
+      .map(({ at }) => at);
     expect(passwords.sort()).toEqual([
       'PasswordChangeRequest.currentPassword',
       'PasswordChangeRequest.newPassword',
@@ -201,18 +244,28 @@ describe('the display rule (ADR-019 Decision 6)', () => {
   });
 
   it('marks every display value with its source and a pattern that refuses blank or padded text', () => {
-    const display = [...walk('response').strings, ...walk('request').strings].filter(
-      ({ schema }) => 'x-qauth-display' in schema
-    );
+    const display = [
+      ...walk('response').strings,
+      ...walk('request').strings,
+    ].filter(({ schema }) => 'x-qauth-display' in schema);
     expect(display.length).toBeGreaterThan(15);
     for (const { at, schema } of display) {
       expect(DISPLAY_SOURCES, at).toContain(schema['x-qauth-display']);
       expect(schema['minLength'] as number, at).toBeGreaterThanOrEqual(1);
       const pattern = new RegExp(String(schema['pattern']), 'u');
-      for (const sample of [' ', ' padded', 'padded ', String.fromCodePoint(0x3164)]) {
-        expect(pattern.test(sample), `${at} refuses ${JSON.stringify(sample)}`).toBe(false);
+      for (const sample of [
+        ' ',
+        ' padded',
+        'padded ',
+        String.fromCodePoint(0x3164),
+      ]) {
+        expect(
+          pattern.test(sample),
+          `${at} refuses ${JSON.stringify(sample)}`
+        ).toBe(false);
       }
-      if (!/address$/i.test(at)) expect(schema['pattern'], at).toBe(DISPLAY_TEXT_PATTERN);
+      if (!/address$/i.test(at))
+        expect(schema['pattern'], at).toBe(DISPLAY_TEXT_PATTERN);
     }
   });
 
@@ -220,7 +273,8 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     const declared = walk('response')
       .strings.filter(
         ({ schema }) =>
-          schema['x-qauth-display'] === 'declared' || schema['x-qauth-declared'] === true
+          schema['x-qauth-display'] === 'declared' ||
+          schema['x-qauth-declared'] === true
       )
       .map(({ at }) => at);
     expect(declared.sort()).toEqual(
@@ -249,14 +303,18 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         visit(schemas[name] ?? {}, name);
         return;
       }
-      if (!typed.some((keyword) => keyword in schema)) problems.push(`${at} has no type`);
+      if (!typed.some((keyword) => keyword in schema))
+        problems.push(`${at} has no type`);
       if (schema['type'] === 'object') {
         objects++;
         const additional = schema['additionalProperties'];
         const closed =
           additional === false ||
-          (typeof additional === 'object' && additional !== null && 'propertyNames' in schema);
-        if (!closed && !OPEN_OBJECTS.includes(at)) problems.push(`${at} is not closed`);
+          (typeof additional === 'object' &&
+            additional !== null &&
+            'propertyNames' in schema);
+        if (!closed && !OPEN_OBJECTS.includes(at))
+          problems.push(`${at} is not closed`);
       }
       for (const [name, inner] of Object.entries(
         (schema['properties'] ?? {}) as Record<string, JsonSchema>
@@ -270,10 +328,12 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       }
       for (const key of ['items', 'additionalProperties']) {
         const inner = schema[key];
-        if (typeof inner === 'object' && inner !== null) visit(inner as JsonSchema, `${at}.${key}`);
+        if (typeof inner === 'object' && inner !== null)
+          visit(inner as JsonSchema, `${at}.${key}`);
       }
     };
-    for (const { at, schema } of [...bodies('response'), ...bodies('request')]) visit(schema, at);
+    for (const { at, schema } of [...bodies('response'), ...bodies('request')])
+      visit(schema, at);
     expect(problems).toEqual([]);
     expect(objects).toBeGreaterThan(30);
   });

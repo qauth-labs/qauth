@@ -138,7 +138,9 @@ export const oid4vpDirectPostRequestSchema = z.union([
   oid4vpCleartextDirectPostRequestSchema,
 ]);
 
-export type Oid4vpDirectPostRequest = z.infer<typeof oid4vpDirectPostRequestSchema>;
+export type Oid4vpDirectPostRequest = z.infer<
+  typeof oid4vpDirectPostRequestSchema
+>;
 
 /**
  * Whether a parsed body is the encrypted member of the union.
@@ -204,4 +206,6 @@ export const oid4vpDirectPostResponseSchema = z
     'Transport-level acknowledgement (OID4VP 1.0 §8.2): HTTP 200 with a JSON object. Confirms the response was well-formed and correlated with a pending presentation request. For a same-device request the object carries `redirect_uri` — an absolute URI under the issuer with a fresh, single-use Response Code — which the wallet MUST redirect the user agent to (HAIP 1.0 §5.1); for a cross-device request it is empty and the wallet is not required to perform any further steps. It does NOT assert that any credential was verified or that any user was authenticated.'
   );
 
-export type Oid4vpDirectPostResponse = z.infer<typeof oid4vpDirectPostResponseSchema>;
+export type Oid4vpDirectPostResponse = z.infer<
+  typeof oid4vpDirectPostResponseSchema
+>;

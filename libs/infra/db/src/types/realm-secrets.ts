@@ -22,7 +22,11 @@ export interface RealmSecretValue {
  */
 export interface RealmSecretsRepository {
   /** The row of the secret `name` of the realm, or `undefined` when it has none. */
-  find(realmId: string, name: string, tx?: DbClient): Promise<RealmSecret | undefined>;
+  find(
+    realmId: string,
+    name: string,
+    tx?: DbClient
+  ): Promise<RealmSecret | undefined>;
   /** Set the secret `name` of the realm to `value`, or to none with `null`, creating its row. */
   write(
     realmId: string,

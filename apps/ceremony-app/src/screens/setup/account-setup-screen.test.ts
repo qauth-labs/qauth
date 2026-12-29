@@ -24,12 +24,18 @@ const OPTIONS = {
   rp: { id: 'auth.example.com', name: 'Example realm' },
   pubKeyCredParams: [{ type: 'public-key', alg: -8 }],
   timeout: 300000,
-  authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  authenticatorSelection: {
+    residentKey: 'required',
+    userVerification: 'required',
+  },
   attestation: 'none',
 };
 
 /** An account set-up's read: what it offers, and an error when given. */
-function setupRead(params: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+function setupRead(
+  params: Record<string, unknown>,
+  extra: Record<string, unknown> = {}
+) {
   return {
     step: SETUP,
     alternatives: [],
@@ -53,12 +59,12 @@ async function page(body: unknown): Promise<string> {
 
 /** The forms of `html`: where each posts and the step it answers, in the page's order. */
 function forms(html: string): string[] {
-  return [...html.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(
-    ([, action, inner]) => {
-      const step = /name="type" value="([^"]+)"/.exec(inner ?? '')?.[1];
-      return step === undefined ? `${action}` : `${action} ${step}`;
-    }
-  );
+  return [
+    ...html.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g),
+  ].map(([, action, inner]) => {
+    const step = /name="type" value="([^"]+)"/.exec(inner ?? '')?.[1];
+    return step === undefined ? `${action}` : `${action} ${step}`;
+  });
 }
 
 /** The scripts the page names, besides the theme's. */
@@ -74,12 +80,18 @@ afterEach(() => {
 
 describe('the account set-up page (#1388)', () => {
   it('offers a passkey and a password, each answering the set-up step, and a cancel', async () => {
-    const html = await page(setupRead({ password: PASSWORD, options: OPTIONS }));
+    const html = await page(
+      setupRead({ password: PASSWORD, options: OPTIONS })
+    );
 
     expect(html).toContain('<title>Set up your account</title>');
     expect(html).toContain('Set up your account</h1>');
     expect(html).toContain('Choose how you will sign in');
-    expect(forms(html)).toEqual([`${ANSWER} ${SETUP}`, `${ANSWER} ${SETUP}`, CANCEL]);
+    expect(forms(html)).toEqual([
+      `${ANSWER} ${SETUP}`,
+      `${ANSWER} ${SETUP}`,
+      CANCEL,
+    ]);
     // The passkey's options are the engine's; nothing personal is in the page.
     expect(html).toContain('data-passkey="create"');
     expect(html).toContain('c3R1Yi1wYXNza2V5LWNoYWxsZW5nZS1vZi0zMi1ieXQ');
@@ -108,14 +120,22 @@ describe('the account set-up page (#1388)', () => {
 
     expect(html).not.toContain('name="new_password"');
     expect(html).toContain('Create a passkey on this device');
-    expect(html).toContain('Turn JavaScript on or open the link in another browser.');
+    expect(html).toContain(
+      'Turn JavaScript on or open the link in another browser.'
+    );
   });
 
   it("lists a refused password's reasons, tied to the field", async () => {
     const html = await page(
       setupRead(
-        { password: { ...PASSWORD, reasons: ['too_short', 'blocklisted'] }, options: OPTIONS },
-        { error: 'password_rejected', trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b' }
+        {
+          password: { ...PASSWORD, reasons: ['too_short', 'blocklisted'] },
+          options: OPTIONS,
+        },
+        {
+          error: 'password_rejected',
+          trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+        }
       )
     );
 
@@ -130,7 +150,10 @@ describe('the account set-up page (#1388)', () => {
     const html = await page(
       setupRead(
         { password: PASSWORD, options: OPTIONS },
-        { error: 'invalid_credentials', trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b' }
+        {
+          error: 'invalid_credentials',
+          trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+        }
       )
     );
 

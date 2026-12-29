@@ -27,7 +27,9 @@ export type UserProfileView =
   | Exclude<RealmPoliciesView, { readonly kind: 'shown' }>;
 
 /** The names of the fields of a stored `userProfile.fields`, as far as it holds names. */
-export function profileFieldNames(policies: Readonly<Record<string, unknown>>): string[] {
+export function profileFieldNames(
+  policies: Readonly<Record<string, unknown>>
+): string[] {
   const group = policies['userProfile'];
   const fields =
     typeof group === 'object' && group !== null && !Array.isArray(group)
@@ -68,7 +70,10 @@ export async function loadUserProfileSettings(): Promise<UserProfileView> {
     return held.flat();
   }).catch((error: unknown) => {
     // The screen still edits the schema: it asks before removing any field.
-    failureOf(error, 'the console could not tell which profile fields hold values');
+    failureOf(
+      error,
+      'the console could not tell which profile fields hold values'
+    );
     return null;
   });
   return { ...shown, stored };

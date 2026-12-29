@@ -13,7 +13,15 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { realms } from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
@@ -73,15 +81,25 @@ describe('the scope catalog (real Postgres, #702)', () => {
     const rows = await repo.listByRealm(alpha);
     expect(
       rows
-        .map(({ scope, text, sensitive, anyClient, clientIds, system, version }) => ({
-          scope,
-          text,
-          sensitive,
-          anyClient,
-          clientIds,
-          system,
-          version,
-        }))
+        .map(
+          ({
+            scope,
+            text,
+            sensitive,
+            anyClient,
+            clientIds,
+            system,
+            version,
+          }) => ({
+            scope,
+            text,
+            sensitive,
+            anyClient,
+            clientIds,
+            system,
+            version,
+          })
+        )
         .sort((a, b) => (a.scope < b.scope ? -1 : 1))
     ).toEqual(
       SYSTEM_SCOPES.map((entry) => ({
@@ -116,12 +134,20 @@ describe('the scope catalog (real Postgres, #702)', () => {
     expect(await repo.create(alpha, 'notes:read', SETTINGS)).toBeUndefined();
     await expect(repo.create(alpha, 'openid', SETTINGS)).rejects.toThrow();
     // Another realm holds its own.
-    expect(await repo.create(beta, 'notes:read', SETTINGS)).toMatchObject({ realmId: beta });
+    expect(await repo.create(beta, 'notes:read', SETTINGS)).toMatchObject({
+      realmId: beta,
+    });
 
-    expect(await repo.findById(alpha, created.id)).toMatchObject({ id: created.id });
+    expect(await repo.findById(alpha, created.id)).toMatchObject({
+      id: created.id,
+    });
     expect(await repo.findById(beta, created.id)).toBeUndefined();
-    expect(await repo.findByScope(alpha, 'notes:read')).toMatchObject({ id: created.id });
-    expect((await repo.listByRealm(alpha)).map((row) => row.scope)).toContain('notes:read');
+    expect(await repo.findByScope(alpha, 'notes:read')).toMatchObject({
+      id: created.id,
+    });
+    expect((await repo.listByRealm(alpha)).map((row) => row.scope)).toContain(
+      'notes:read'
+    );
     expect(await repo.listByRealm('not-a-uuid')).toEqual([]);
   });
 
@@ -154,7 +180,12 @@ describe('the scope catalog (real Postgres, #702)', () => {
     const changed = await repo.update(
       alpha,
       openid.id,
-      { text: { en: 'Prove who you are' }, sensitive: true, anyClient: false, clientIds: ['x'] },
+      {
+        text: { en: 'Prove who you are' },
+        sensitive: true,
+        anyClient: false,
+        clientIds: ['x'],
+      },
       openid.version
     );
     expect(changed).toMatchObject({
@@ -183,22 +214,35 @@ describe('the scope catalog (real Postgres, #702)', () => {
 
   it('refuses a qauth: scope, a text without English and a list beside any_client', async () => {
     const alpha = await realm('alpha');
-    const insert = (scope: string, text: string, anyClient: boolean, clientIds: string) =>
+    const insert = (
+      scope: string,
+      text: string,
+      anyClient: boolean,
+      clientIds: string
+    ) =>
       database().pool.query(
         `INSERT INTO realm_scopes (realm_id, scope, text, any_client, client_ids)
          VALUES ($1, $2, $3::jsonb, $4, $5::jsonb)`,
         [alpha, scope, text, anyClient, clientIds]
       );
-    await expect(insert('qauth:admin:read', '{"en":"x"}', true, '[]')).rejects.toMatchObject({
+    await expect(
+      insert('qauth:admin:read', '{"en":"x"}', true, '[]')
+    ).rejects.toMatchObject({
       constraint: 'realm_scopes_scope_not_qauth',
     });
-    await expect(insert('QAuth:thing', '{"en":"x"}', true, '[]')).rejects.toMatchObject({
+    await expect(
+      insert('QAuth:thing', '{"en":"x"}', true, '[]')
+    ).rejects.toMatchObject({
       constraint: 'realm_scopes_scope_not_qauth',
     });
-    await expect(insert('notes:read', '{"de":"x"}', true, '[]')).rejects.toMatchObject({
+    await expect(
+      insert('notes:read', '{"de":"x"}', true, '[]')
+    ).rejects.toMatchObject({
       constraint: 'realm_scopes_text_english',
     });
-    await expect(insert('notes:read', '{"en":"x"}', true, '["app"]')).rejects.toMatchObject({
+    await expect(
+      insert('notes:read', '{"en":"x"}', true, '["app"]')
+    ).rejects.toMatchObject({
       constraint: 'realm_scopes_any_client_lists_none',
     });
   });

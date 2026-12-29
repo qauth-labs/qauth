@@ -30,7 +30,8 @@ import { ASSET_RATE_LIMIT } from './assets/ui';
 const LOGO_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 /** The answer is an image alone: opened as a page, it loads and runs nothing. */
-const LOGO_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'; sandbox";
+const LOGO_CONTENT_SECURITY_POLICY =
+  "default-src 'none'; frame-ancestors 'none'; sandbox";
 
 export default async function (fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();

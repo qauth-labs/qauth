@@ -1,6 +1,14 @@
-import type { ClientRequest, IncomingHttpHeaders, IncomingMessage } from 'node:http';
+import type {
+  ClientRequest,
+  IncomingHttpHeaders,
+  IncomingMessage,
+} from 'node:http';
 import { Agent, request as httpsRequest } from 'node:https';
-import { createSecureContext, type PeerCertificate, type SecureContext } from 'node:tls';
+import {
+  createSecureContext,
+  type PeerCertificate,
+  type SecureContext,
+} from 'node:tls';
 
 import { observeTlsConnections } from '@qauth-labs/core-crypto';
 import { parsePeerSan, type PeerSan } from '@qauth-labs/server-config';
@@ -143,7 +151,11 @@ export class InternalClientError extends Error {
   /** The platform's error code behind it, such as `ECONNREFUSED`, when there is one. */
   readonly platformCode?: string;
 
-  constructor(code: InternalClientErrorCode, message: string, platformCode?: string) {
+  constructor(
+    code: InternalClientErrorCode,
+    message: string,
+    platformCode?: string
+  ) {
     super(message);
     this.name = 'InternalClientError';
     this.code = code;
@@ -181,28 +193,42 @@ interface Pool {
 }
 
 /** The errors of a request sent on a connection the server had closed. */
-const STALE_CONNECTION_CODES: ReadonlySet<string> = new Set(['ECONNRESET', 'EPIPE']);
+const STALE_CONNECTION_CODES: ReadonlySet<string> = new Set([
+  'ECONNRESET',
+  'EPIPE',
+]);
 
-function positiveInteger(value: number | undefined, fallback: number, name: string): number {
+function positiveInteger(
+  value: number | undefined,
+  fallback: number,
+  name: string
+): number {
   if (value === undefined) return fallback;
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new TypeError(`createInternalClient: ${name} must be a positive integer`);
+    throw new TypeError(
+      `createInternalClient: ${name} must be a positive integer`
+    );
   }
   return value;
 }
 
 /** The base URL, checked: `https`, no credentials, no query or fragment. */
 function baseUrl(text: string): URL {
-  if (!URL.canParse(text)) throw new TypeError('createInternalClient: url must be a URL');
+  if (!URL.canParse(text))
+    throw new TypeError('createInternalClient: url must be a URL');
   const url = new URL(text);
   if (url.protocol !== 'https:') {
-    throw new TypeError('createInternalClient: url must be https: internal traffic is mutual TLS');
+    throw new TypeError(
+      'createInternalClient: url must be https: internal traffic is mutual TLS'
+    );
   }
   if (url.username !== '' || url.password !== '') {
     throw new TypeError('createInternalClient: url must not carry credentials');
   }
   if (url.search !== '' || url.hash !== '') {
-    throw new TypeError('createInternalClient: url must not carry a query or a fragment');
+    throw new TypeError(
+      'createInternalClient: url must not carry a query or a fragment'
+    );
   }
   return url;
 }
@@ -215,25 +241,38 @@ const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
 
 /** The URL of `path` below `base`, on `base`'s origin and below its path only. */
 function targetOf(base: URL, path: string): URL {
-  if (!path.startsWith('/') || path.startsWith('//') || /[\s\\\p{Cc}]/u.test(path)) {
+  if (
+    !path.startsWith('/') ||
+    path.startsWith('//') ||
+    /[\s\\\p{Cc}]/u.test(path)
+  ) {
     throw new TypeError(
       'InternalClient.request: path must start with a single / and hold no white space'
     );
   }
   const [pathPart = ''] = path.split(/[?#]/, 1);
   if (pathPart.split('/').some((segment) => DOT_SEGMENT.test(segment))) {
-    throw new TypeError('InternalClient.request: path must hold no . or .. segment');
+    throw new TypeError(
+      'InternalClient.request: path must hold no . or .. segment'
+    );
   }
   const basePath = base.pathname.replace(/\/+$/, '');
   const target = new URL(`${basePath}${path}`, base.origin);
-  if (target.origin !== base.origin || !target.pathname.startsWith(`${basePath}/`)) {
-    throw new TypeError('InternalClient.request: path must stay on the base URL');
+  if (
+    target.origin !== base.origin ||
+    !target.pathname.startsWith(`${basePath}/`)
+  ) {
+    throw new TypeError(
+      'InternalClient.request: path must stay on the base URL'
+    );
   }
   return target;
 }
 
 /** Make an internal listener's client: see the module's comment for its limits. */
-export function createInternalClient(options: InternalClientOptions): InternalClient {
+export function createInternalClient(
+  options: InternalClientOptions
+): InternalClient {
   const base = baseUrl(options.url);
   const parsedSan = parsePeerSan(options.expectedServerSan);
   if ('problem' in parsedSan) {
@@ -242,7 +281,11 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
     );
   }
   const expected: PeerSan = parsedSan.san;
-  const timeoutMs = positiveInteger(options.timeoutMs, DEFAULT_INTERNAL_TIMEOUT_MS, 'timeoutMs');
+  const timeoutMs = positiveInteger(
+    options.timeoutMs,
+    DEFAULT_INTERNAL_TIMEOUT_MS,
+    'timeoutMs'
+  );
   const maxResponseBytes = positiveInteger(
     options.maxResponseBytes,
     DEFAULT_INTERNAL_MAX_RESPONSE_BYTES,
@@ -256,7 +299,10 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
   const groups = internalTlsGroups(options.allowX25519Downgrade === true);
   const { onSecureConnection } = options;
 
-  const checkServerIdentity = (_host: string, certificate: PeerCertificate): Error | undefined =>
+  const checkServerIdentity = (
+    _host: string,
+    certificate: PeerCertificate
+  ): Error | undefined =>
     holdsSan(certificateSans(certificate.subjectaltname), expected)
       ? undefined
       : new InternalClientError(
@@ -269,7 +315,9 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
    * not the certificate's own, or material that does not parse, is refused
    * here, before any request, and never replaces credentials that work.
    */
-  const secureContextOf = (credentials: InternalClientCredentials): SecureContext => {
+  const secureContextOf = (
+    credentials: InternalClientCredentials
+  ): SecureContext => {
     try {
       return createSecureContext({
         cert: credentials.cert,
@@ -296,7 +344,9 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
       maxCachedSessions: 0,
     };
     const observed = (agent: Agent): Agent =>
-      onSecureConnection === undefined ? agent : observeTlsConnections(agent, onSecureConnection);
+      onSecureConnection === undefined
+        ? agent
+        : observeTlsConnections(agent, onSecureConnection);
     return {
       agent: observed(
         new Agent({
@@ -340,17 +390,25 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
    * connection it did not open, failing with {@link STALE_CONNECTION_CODES},
    * is sent again, and only once, within the same deadline.
    */
-  const send = (request: InternalRequest, used: Pool): Promise<InternalResponse> =>
+  const send = (
+    request: InternalRequest,
+    used: Pool
+  ): Promise<InternalResponse> =>
     new Promise((resolve, reject) => {
       const target = targetOf(base, request.path);
       if (request.signal?.aborted) {
-        reject(new InternalClientError('aborted', 'The internal request was aborted'));
+        reject(
+          new InternalClientError('aborted', 'The internal request was aborted')
+        );
         return;
       }
-      const body = request.body === undefined ? undefined : Buffer.from(request.body);
+      const body =
+        request.body === undefined ? undefined : Buffer.from(request.body);
       const headers = {
         ...request.headers,
-        ...(body === undefined ? {} : { 'content-length': String(body.length) }),
+        ...(body === undefined
+          ? {}
+          : { 'content-length': String(body.length) }),
       };
       let outgoing: ClientRequest | undefined;
       let settled = false;
@@ -369,7 +427,9 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
         });
       };
       const onAbort = (): void =>
-        fail(new InternalClientError('aborted', 'The internal request was aborted'));
+        fail(
+          new InternalClientError('aborted', 'The internal request was aborted')
+        );
       const deadline = setTimeout(() => {
         fail(
           new InternalClientError(
@@ -490,7 +550,11 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
 
   return {
     async request(request: InternalRequest): Promise<InternalResponse> {
-      if (closed) throw new InternalClientError('closed', 'The internal client is closed');
+      if (closed)
+        throw new InternalClientError(
+          'closed',
+          'The internal client is closed'
+        );
       const used = pool;
       used.active += 1;
       try {
@@ -516,7 +580,9 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
       // The requests in flight, and those queued in the pool for a socket,
       // which destroying the agent alone would still send.
       for (const fail of [...pending]) {
-        fail(new InternalClientError('closed', 'The internal client is closed'));
+        fail(
+          new InternalClientError('closed', 'The internal client is closed')
+        );
       }
       destroyPool(pool);
       for (const old of retired) destroyPool(old);

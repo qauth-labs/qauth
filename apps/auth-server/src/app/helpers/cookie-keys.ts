@@ -83,7 +83,10 @@ export interface CookieKeyRing {
 }
 
 /** What {@link createCookieKeyRing} reads the secrets from: the signer. */
-export type CookieSecretSource = Pick<FastifyInstance['signer'], 'getCookieSecrets'>;
+export type CookieSecretSource = Pick<
+  FastifyInstance['signer'],
+  'getCookieSecrets'
+>;
 
 /** What a cookie helper needs of the Fastify instance: its signer. */
 export interface CookieKeyHolder {
@@ -118,7 +121,8 @@ export function createCookieKeyRing(
   source: CookieSecretSource,
   options: CookieKeyRingOptions = {}
 ): CookieKeyRing {
-  const refreshIntervalMs = options.refreshIntervalMs ?? COOKIE_KEY_REFRESH_INTERVAL_MS;
+  const refreshIntervalMs =
+    options.refreshIntervalMs ?? COOKIE_KEY_REFRESH_INTERVAL_MS;
   // Read through `Date` at each call, so a test that moves the clock moves this one too.
   const now = options.now ?? (() => Date.now());
   const cache = new Map<string, CachedKeys>();
@@ -144,12 +148,14 @@ export function createCookieKeyRing(
           const entry: CachedKeys = {
             keys: Object.freeze({
               current: importKey(secrets.current),
-              previous: secrets.previous === null ? null : importKey(secrets.previous),
+              previous:
+                secrets.previous === null ? null : importKey(secrets.previous),
             }),
             readAt,
           };
           const held = cache.get(realmId);
-          if (held === undefined || held.readAt <= readAt) cache.set(realmId, entry);
+          if (held === undefined || held.readAt <= readAt)
+            cache.set(realmId, entry);
           return entry;
         })
         .finally(() => {
@@ -160,9 +166,13 @@ export function createCookieKeyRing(
     return shared;
   }
 
-  async function cached(realmId: string, trustedForMs: number): Promise<CachedKeys> {
+  async function cached(
+    realmId: string,
+    trustedForMs: number
+  ): Promise<CachedKeys> {
     const entry = cache.get(realmId);
-    if (entry !== undefined && now() - entry.readAt < trustedForMs) return entry;
+    if (entry !== undefined && now() - entry.readAt < trustedForMs)
+      return entry;
     return read(realmId);
   }
 
@@ -175,12 +185,17 @@ export function createCookieKeyRing(
       const known = named((await cached(realmId, refreshIntervalMs)).keys, kid);
       if (known !== null) return { status: 'found', key: known };
       const last = forcedAt.get(realmId);
-      if (last !== undefined && now() - last < COOKIE_KEY_FORCED_REFRESH_INTERVAL_MS) {
+      if (
+        last !== undefined &&
+        now() - last < COOKIE_KEY_FORCED_REFRESH_INTERVAL_MS
+      ) {
         return { status: 'unchecked' };
       }
       forcedAt.set(realmId, now());
       const again = named((await read(realmId, kid)).keys, kid);
-      return again === null ? { status: 'absent' } : { status: 'found', key: again };
+      return again === null
+        ? { status: 'absent' }
+        : { status: 'found', key: again };
     },
   });
 }
@@ -192,9 +207,15 @@ function named(keys: RealmCookieKeys, kid: string): CookieKey | null {
 }
 
 /** Import a secret the signer handed out, then zero the buffer: it belongs to this caller. */
-function importKey(secret: { readonly kid: string; readonly secret: Buffer }): CookieKey {
+function importKey(secret: {
+  readonly kid: string;
+  readonly secret: Buffer;
+}): CookieKey {
   try {
-    return Object.freeze({ kid: secret.kid, key: createSecretKey(secret.secret) });
+    return Object.freeze({
+      kid: secret.kid,
+      key: createSecretKey(secret.secret),
+    });
   } finally {
     secret.secret.fill(0);
   }
@@ -210,7 +231,9 @@ const rings = new WeakMap<object, CookieKeyRing>();
 export function cookieKeyRing(fastify: CookieKeyHolder): CookieKeyRing {
   const { signer } = fastify;
   if (signer === undefined || signer === null) {
-    throw new Error('The cookie keys come from fastify.signer, which this instance does not have');
+    throw new Error(
+      'The cookie keys come from fastify.signer, which this instance does not have'
+    );
   }
   let ring = rings.get(signer);
   if (ring === undefined) {

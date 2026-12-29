@@ -71,7 +71,7 @@ nodes:
       - consentRevoked
       - exported
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:130
   # The way back to the list.
   backLink:
     type: action
@@ -96,7 +96,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:107
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:133
   # The tabs: links that load the page again, the current one marked aria-current="page".
   tabOverview:
     type: action
@@ -121,7 +121,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
   tabSessions:
     type: action
     component: LinkButton
@@ -145,7 +145,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
   tabConsents:
     type: action
     component: LinkButton
@@ -169,7 +169,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
   tabLinked:
     type: action
     component: LinkButton
@@ -193,7 +193,7 @@ nodes:
         signedOut,
         consentRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:388
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -201,9 +201,16 @@ nodes:
     role: status
     tone: success
     text:
-      { oneOf: [UserData.doneSessionEnded, UserData.doneSignedOut, UserData.doneConsentRevoked] }
+      {
+        oneOf:
+          [
+            UserData.doneSessionEnded,
+            UserData.doneSignedOut,
+            UserData.doneConsentRevoked,
+          ],
+      }
     in: [sessionEnded, signedOut, consentRevoked]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -212,7 +219,7 @@ nodes:
     tone: warning
     text: { key: UserData.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:356
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:408
   reloadLink:
     type: action
     component: LinkButton
@@ -221,7 +228,7 @@ nodes:
     text: { key: UserData.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
 
   # The Sessions tab. Its changes are disabled while a review is open.
   sessionsHeading:
@@ -243,7 +250,7 @@ nodes:
         sessionEnded,
         signedOut,
       ]
-    source: apps/admin-console/src/components/user-data.tsx:198
+    source: apps/admin-console/src/components/user-data.tsx:204
   sessionsBody:
     type: text
     component: Text
@@ -262,14 +269,14 @@ nodes:
         sessionEnded,
         signedOut,
       ]
-    source: apps/admin-console/src/components/user-data.tsx:201
+    source: apps/admin-console/src/components/user-data.tsx:207
   sessionsNone:
     type: text
     component: Text
     text: { key: UserData.sessionsNone }
     when: "tab == 'sessions' and sessions == 'none'"
     in: [sessionsShown, accountMoved, signedOut]
-    source: apps/admin-console/src/components/user-data.tsx:206
+    source: apps/admin-console/src/components/user-data.tsx:215
   # A session: its kind and when and how it signed in, then the apps it signed in to, each by what the server
   # verified.
   sessionKind:
@@ -277,22 +284,29 @@ nodes:
     component: Text
     text: { key: UserData.sessionSummary, params: { kind: kind, time: time } }
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
-    source: apps/admin-console/src/components/user-data.tsx:219
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:233
   sessionSignedIn:
     type: text
     component: Text
-    text: { key: UserData.sessionSignedIn, params: { time: time, methods: methods } }
+    text:
+      {
+        key: UserData.sessionSignedIn,
+        params: { time: time, methods: methods },
+      }
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
-    source: apps/admin-console/src/components/user-data.tsx:224
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:240
   sessionClients:
     type: text
     component: Text
     text: { key: UserData.sessionClients }
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
-    source: apps/admin-console/src/components/user-data.tsx:255
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:285
   endButton:
     type: action
     component: Button
@@ -302,9 +316,10 @@ nodes:
     text: { key: UserData.end }
     emits: END_SESSION
     when: canEnd
-    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    in:
+      [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
     disabledIn: [reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:272
+    source: apps/admin-console/src/components/user-data.tsx:302
   signOutHeading:
     type: text
     component: Heading
@@ -324,7 +339,7 @@ nodes:
         sessionEnded,
         signedOut,
       ]
-    source: apps/admin-console/src/components/user-data.tsx:290
+    source: apps/admin-console/src/components/user-data.tsx:325
   signOutBody:
     type: text
     component: Text
@@ -343,7 +358,7 @@ nodes:
         sessionEnded,
         signedOut,
       ]
-    source: apps/admin-console/src/components/user-data.tsx:293
+    source: apps/admin-console/src/components/user-data.tsx:328
   # Disabled while a review is open, and while the page holds no current version of the account.
   signOutButton:
     type: action
@@ -368,8 +383,9 @@ nodes:
         sessionEnded,
         signedOut,
       ]
-    disabledIn: [reviewing, sending, sendNotMade, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/user-data.tsx:295
+    disabledIn:
+      [reviewing, sending, sendNotMade, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:330
 
   # The Consents tab.
   consentsHeading:
@@ -378,22 +394,38 @@ nodes:
     role: heading
     text: { key: UserData.consentsHeading }
     when: onConsents
-    in: [consentsShown, confirming, reviewing, sending, sendNotMade, consentRevoked]
-    source: apps/admin-console/src/components/user-data.tsx:357
+    in:
+      [
+        consentsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        consentRevoked,
+      ]
+    source: apps/admin-console/src/components/user-data.tsx:399
   consentsBody:
     type: text
     component: Text
     text: { key: UserData.consentsBody }
     when: onConsents
-    in: [consentsShown, confirming, reviewing, sending, sendNotMade, consentRevoked]
-    source: apps/admin-console/src/components/user-data.tsx:360
+    in:
+      [
+        consentsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        consentRevoked,
+      ]
+    source: apps/admin-console/src/components/user-data.tsx:402
   consentsNone:
     type: text
     component: Text
     text: { key: UserData.consentsNone }
     when: "tab == 'consents' and consents == 'none'"
     in: [consentsShown, consentRevoked]
-    source: apps/admin-console/src/components/user-data.tsx:364
+    source: apps/admin-console/src/components/user-data.tsx:409
   # Who the app is, in the consent screen's order: what the server verified first, a declared name only as declared.
   clientLead:
     type: text
@@ -401,21 +433,21 @@ nodes:
     text: { oneOf: [UserData.clientHost, UserData.clientUnverified] }
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:573
+    source: apps/admin-console/src/components/user-data.tsx:673
   clientDeclared:
     type: text
     component: Text
     text: { key: UserData.declared, params: { name: name } }
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:593
+    source: apps/admin-console/src/components/user-data.tsx:699
   consentScopes:
     type: text
     component: Text
     text: { key: UserData.scopes, params: { scopes: scopes } }
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:378
+    source: apps/admin-console/src/components/user-data.tsx:430
   revokeButton:
     type: action
     component: Button
@@ -427,7 +459,7 @@ nodes:
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
     disabledIn: [reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:392
+    source: apps/admin-console/src/components/user-data.tsx:453
 
   # The Linked accounts tab: read only.
   linkedHeading:
@@ -436,13 +468,13 @@ nodes:
     role: heading
     text: { key: UserData.linkedHeading }
     in: [linkedShown]
-    source: apps/admin-console/src/components/user-data.tsx:427
+    source: apps/admin-console/src/components/user-data.tsx:497
   linkedBody:
     type: text
     component: Text
     text: { key: UserData.linkedBody }
     in: [linkedShown]
-    source: apps/admin-console/src/components/user-data.tsx:431
+    source: apps/admin-console/src/components/user-data.tsx:501
   credentialsLink:
     type: action
     component: LinkButton
@@ -451,14 +483,14 @@ nodes:
     text: { key: UserData.linkedCredentials }
     emits: NAVIGATE
     in: [linkedShown]
-    source: apps/admin-console/src/components/user-data.tsx:432
+    source: apps/admin-console/src/components/user-data.tsx:502
   # One linked account, or that there is none.
   linkedRow:
     type: text
     component: Text
     text: { oneOf: [UserData.linkedProvider, UserData.linkedNone] }
     in: [linkedShown]
-    source: apps/admin-console/src/components/user-data.tsx:449
+    source: apps/admin-console/src/components/user-data.tsx:532
 
   # The Overview's export.
   exportHeading:
@@ -467,13 +499,13 @@ nodes:
     role: heading
     text: { key: UserData.exportHeading }
     in: [overviewShown, exporting, exported]
-    source: apps/admin-console/src/components/user-data.tsx:488
+    source: apps/admin-console/src/components/user-data.tsx:580
   exportBody:
     type: text
     component: Text
     text: { key: UserData.exportBody }
     in: [overviewShown, exporting, exported]
-    source: apps/admin-console/src/components/user-data.tsx:491
+    source: apps/admin-console/src/components/user-data.tsx:583
   downloadLink:
     type: action
     component: LinkButton
@@ -482,7 +514,7 @@ nodes:
     text: { key: UserData.download }
     emits: EXPORT
     in: [overviewShown]
-    source: apps/admin-console/src/components/user-data.tsx:493
+    source: apps/admin-console/src/components/user-data.tsx:585
 
   # The confirmation: an alert dialog with Cancel and the change.
   confirmDialog:
@@ -496,13 +528,25 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [UserData.confirmEnd, UserData.confirmSignOut, UserData.confirmRevoke] }
+    text:
+      {
+        oneOf:
+          [
+            UserData.confirmEnd,
+            UserData.confirmSignOut,
+            UserData.confirmRevoke,
+          ],
+      }
     in: [confirming]
     source: apps/admin-console/src/components/user-data.tsx:73
   confirmBody:
     type: text
     component: Text
-    text: { oneOf: [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke] }
+    text:
+      {
+        oneOf:
+          [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke],
+      }
     in: [confirming]
     source: apps/admin-console/src/components/user-data.tsx:81
   cancelButton:
@@ -514,7 +558,7 @@ nodes:
     text: { key: UserData.cancel }
     emits: CANCEL
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:957
+    source: apps/admin-console/src/components/user-credentials.tsx:1047
   confirmButton:
     type: action
     component: Button
@@ -525,29 +569,37 @@ nodes:
     text: { oneOf: [UserData.end, UserData.signOut, UserData.revokeConfirm] }
     emits: CONFIRM
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:960
+    source: apps/admin-console/src/components/user-credentials.tsx:1050
 
   # The review: what the change ends, its diff, then Save: at once for a write, through the step-up for the sign-out.
   reviewHeading:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [UserData.reviewEnd, UserData.reviewSignOut, UserData.reviewRevoke] }
+    text:
+      {
+        oneOf:
+          [UserData.reviewEnd, UserData.reviewSignOut, UserData.reviewRevoke],
+      }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:148
+    source: apps/admin-console/src/components/administration.tsx:150
   reviewNote:
     type: text
     component: Text
-    text: { oneOf: [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke] }
+    text:
+      {
+        oneOf:
+          [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke],
+      }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:375
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
   changesTable:
     type: list
     component: List
     role: table
     name: { key: UserData.changesCaption }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
-    source: libs/ui/src/interactive/diff-before-save.tsx:176
+    source: libs/ui/src/interactive/diff-before-save.tsx:183
   saveButton:
     type: action
     component: Button
@@ -558,7 +610,7 @@ nodes:
     emits: SAVE
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
     disabledIn: [sending, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:266
+    source: libs/ui/src/interactive/diff-before-save.tsx:287
   backButton:
     type: action
     component: Button
@@ -569,7 +621,7 @@ nodes:
     emits: CANCEL
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
     disabledIn: [sending, steppingUp]
-    source: libs/ui/src/interactive/diff-before-save.tsx:263
+    source: libs/ui/src/interactive/diff-before-save.tsx:279
   # Why a write did not run: the admin API refused it, or the session ended.
   sendNotMadeAlert:
     type: alert
@@ -578,7 +630,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserData.refusedChange, UserData.signedOut] }
     in: [sendNotMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
   # Why the sign-out did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -586,9 +638,17 @@ nodes:
     role: alert
     tone: warning
     text:
-      { oneOf: [UserData.closed, UserData.refusedChange, UserData.signInAgain, UserData.signedOut] }
+      {
+        oneOf:
+          [
+            UserData.closed,
+            UserData.refusedChange,
+            UserData.signInAgain,
+            UserData.signedOut,
+          ],
+      }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

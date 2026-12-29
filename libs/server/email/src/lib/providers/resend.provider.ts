@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto';
 import type { CreateEmailOptions, CreateEmailResponse } from 'resend';
 import { Resend } from 'resend';
 
-import type { EmailOptions, EmailProvider, EmailResult, ResendProviderConfig } from '../../types';
+import type {
+  EmailOptions,
+  EmailProvider,
+  EmailResult,
+  ResendProviderConfig,
+} from '../../types';
 
 /** How many times a send is tried again after a transient failure. */
 const MAX_RETRIES = 3;
@@ -41,7 +46,11 @@ interface Failure {
 /** How one attempt ended. */
 type Attempt =
   | { readonly kind: 'sent'; readonly messageId: string | undefined }
-  | { readonly kind: 'transient'; readonly reason: string; readonly retryAfterMs?: number }
+  | {
+      readonly kind: 'transient';
+      readonly reason: string;
+      readonly retryAfterMs?: number;
+    }
   | { readonly kind: 'final'; readonly reason: string };
 
 /**
@@ -67,7 +76,9 @@ function failureOf(error: unknown): Failure {
 /** A failure as the provider reports it: status and name, never Resend's message. */
 function describeFailure(failure: Failure): string {
   const status =
-    failure.statusCode === null ? 'none' : (failure.statusCode?.toString() ?? 'unknown');
+    failure.statusCode === null
+      ? 'none'
+      : (failure.statusCode?.toString() ?? 'unknown');
   return `status ${status}, ${failure.name ?? 'unknown'}`;
 }
 
@@ -93,9 +104,14 @@ function isTransient(failure: Failure): boolean {
  * (RFC 9110 §10.2.3: a number of seconds or an HTTP date), or `undefined` when
  * it has none the provider can read.
  */
-function retryAfterOf(headers: CreateEmailResponse['headers'], now: number): number | undefined {
+function retryAfterOf(
+  headers: CreateEmailResponse['headers'],
+  now: number
+): number | undefined {
   if (headers === null || typeof headers !== 'object') return undefined;
-  const entry = Object.entries(headers).find(([key]) => key.toLowerCase() === 'retry-after');
+  const entry = Object.entries(headers).find(
+    ([key]) => key.toLowerCase() === 'retry-after'
+  );
   const value = typeof entry?.[1] === 'string' ? entry[1].trim() : '';
   if (value === '') return undefined;
   if (/^\d+$/.test(value)) return Number(value) * 1000;
@@ -161,7 +177,10 @@ export class ResendEmailProvider implements EmailProvider {
    * an attempt this provider aborted for taking too long (transient), or a
    * fault of the request itself (final).
    */
-  private async attempt(payload: CreateEmailOptions, idempotencyKey: string): Promise<Attempt> {
+  private async attempt(
+    payload: CreateEmailOptions,
+    idempotencyKey: string
+  ): Promise<Attempt> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ATTEMPT_TIMEOUT_MS);
     try {
@@ -206,7 +225,8 @@ export class ResendEmailProvider implements EmailProvider {
     if (!from) {
       return {
         success: false,
-        error: 'From address is required. Set it in options or provider config.',
+        error:
+          'From address is required. Set it in options or provider config.',
       };
     }
 
@@ -226,7 +246,11 @@ export class ResendEmailProvider implements EmailProvider {
     const idempotencyKey = randomUUID();
 
     let outcome = await this.attempt(payload, idempotencyKey);
-    for (let retry = 1; outcome.kind === 'transient' && retry <= MAX_RETRIES; retry++) {
+    for (
+      let retry = 1;
+      outcome.kind === 'transient' && retry <= MAX_RETRIES;
+      retry++
+    ) {
       const { retryAfterMs } = outcome;
       if (retryAfterMs !== undefined && retryAfterMs > RETRY_AFTER_CEILING_MS) {
         return {
@@ -234,7 +258,9 @@ export class ResendEmailProvider implements EmailProvider {
           error: `Failed to send email via Resend: it asked for a wait of more than ${RETRY_AFTER_CEILING_MS / 1000} s before a retry (${outcome.reason})`,
         };
       }
-      await wait(Math.max(Math.pow(2, retry) * BACKOFF_UNIT_MS, retryAfterMs ?? 0));
+      await wait(
+        Math.max(Math.pow(2, retry) * BACKOFF_UNIT_MS, retryAfterMs ?? 0)
+      );
       outcome = await this.attempt(payload, idempotencyKey);
     }
 
@@ -242,7 +268,10 @@ export class ResendEmailProvider implements EmailProvider {
       case 'sent':
         return { success: true, messageId: outcome.messageId };
       case 'final':
-        return { success: false, error: `Failed to send email via Resend (${outcome.reason})` };
+        return {
+          success: false,
+          error: `Failed to send email via Resend (${outcome.reason})`,
+        };
       case 'transient':
         return {
           success: false,

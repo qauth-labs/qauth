@@ -29,7 +29,12 @@ const NO_PLACE = 'the workspace has as many replays at work';
 /** The pinned delurio, as a command. */
 export const DELURIO: readonly string[] = Object.freeze([
   process.execPath,
-  join(dirname(createRequire(import.meta.url).resolve('@delurio/cli/package.json')), 'js/cli.js'),
+  join(
+    dirname(
+      createRequire(import.meta.url).resolve('@delurio/cli/package.json')
+    ),
+    'js/cli.js'
+  ),
 ]);
 
 export interface ReplayOptions {
@@ -51,12 +56,18 @@ export interface ReplayOptions {
 
 /** Whether a run that started then (in ms) wrote the last file of a flow's report. */
 export function isReported(folder: string, since: number): boolean {
-  const at = statSync(join(folder, 'coverage.json'), { throwIfNoEntry: false })?.mtimeMs;
+  const at = statSync(join(folder, 'coverage.json'), {
+    throwIfNoEntry: false,
+  })?.mtimeMs;
   return at !== undefined && at >= since;
 }
 
 /** Ends the process once `reported` was true for `grace` ms; gives back whether it had to, and how to stop looking. */
-function endAfterReports(child: ChildProcess, reported: () => boolean, grace: number) {
+function endAfterReports(
+  child: ChildProcess,
+  reported: () => boolean,
+  grace: number
+) {
   const watch = { ended: false, stop: () => clearInterval(timer) };
   let since: number | undefined;
   const timer = setInterval(
@@ -104,14 +115,17 @@ export async function replay(
       said += text;
       process.stderr.write(text);
     });
-    const watch = reported && endAfterReports(child, () => reported(since), grace);
+    const watch =
+      reported && endAfterReports(child, () => reported(since), grace);
     const [code] = (await once(child, 'close')) as [number | null];
     watch?.stop();
     if (watch?.ended) return ENDED_AFTER_REPORTS;
     if (code !== COULD_NOT_RUN) return code ?? COULD_NOT_RUN;
     const full = said.includes(NO_PLACE);
     if (full ? Date.now() + every > until : left-- <= 0) return code;
-    const why = full ? 'for a place at delur.io' : 'and starting the replay again';
+    const why = full
+      ? 'for a place at delur.io'
+      : 'and starting the replay again';
     console.error(`waiting ${Math.round(every / 1000)} seconds ${why}`);
     await sleep(every);
   }

@@ -1,4 +1,16 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
@@ -9,7 +21,10 @@ import {
   type EventDeliveryStatus,
 } from '../schema/event-deliveries';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
-import { type WebhookEventCategory, webhookSubscriptions } from '../schema/webhook-subscriptions';
+import {
+  type WebhookEventCategory,
+  webhookSubscriptions,
+} from '../schema/webhook-subscriptions';
 
 /**
  * The webhook subscriptions of a realm (#537): `webhook_subscriptions`. The
@@ -168,9 +183,17 @@ export interface EndedWebhookSecretOverlap {
 /** The webhook subscription repository (#537). Every id-keyed method takes the realm first. */
 export interface WebhookSubscriptionsRepository {
   /** One page of the realm's subscriptions, newest first by `created_at` and then `id`. */
-  pageByRealm(realmId: string, page: KeysetPage, tx?: DbClient): Promise<WebhookSubscription[]>;
+  pageByRealm(
+    realmId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<WebhookSubscription[]>;
   /** The subscription `id` of the realm, or `undefined`. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<WebhookSubscription | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<WebhookSubscription | undefined>;
   /**
    * The subscription `id` of the realm, locked `FOR NO KEY UPDATE` in `tx`
    * until it commits, or `undefined`.
@@ -209,7 +232,10 @@ export interface WebhookSubscriptionsRepository {
     realmId: string,
     id: string,
     settings: WebhookSubscriptionSettings,
-    options: { readonly expectedVersion: number; readonly resetFailures: boolean },
+    options: {
+      readonly expectedVersion: number;
+      readonly resetFailures: boolean;
+    },
     tx?: DbClient
   ): Promise<WebhookSubscription | undefined>;
   /**
@@ -222,7 +248,10 @@ export interface WebhookSubscriptionsRepository {
   recordSecretRotation(
     realmId: string,
     id: string,
-    rotation: { readonly secretRef: string; readonly previousSecretExpiresAt: number | null },
+    rotation: {
+      readonly secretRef: string;
+      readonly previousSecretExpiresAt: number | null;
+    },
     expectedVersion: number,
     tx?: DbClient
   ): Promise<WebhookSubscription | undefined>;
@@ -231,7 +260,12 @@ export interface WebhookSubscriptionsRepository {
    * whether a row was removed. Its keys are the caller's to delete, in the
    * same transaction.
    */
-  delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
+  delete(
+    realmId: string,
+    id: string,
+    expectedVersion: number,
+    tx?: DbClient
+  ): Promise<boolean>;
   /**
    * The rotations, of every realm, whose overlap ran out at or before `now`
    * (epoch ms), oldest first, at most `limit`.
@@ -246,7 +280,12 @@ export interface WebhookSubscriptionsRepository {
    * `expiresAt`: one secret signs from now on. The version stays: no admin
    * changed anything. Answers whether the row changed.
    */
-  endSecretOverlap(realmId: string, id: string, expiresAt: number, tx: DbClient): Promise<boolean>;
+  endSecretOverlap(
+    realmId: string,
+    id: string,
+    expiresAt: number,
+    tx: DbClient
+  ): Promise<boolean>;
   /**
    * Queue the event `eventId`, written in `tx`, for the subscription alone
    * (`webhooks.test`): one `event_deliveries` row of the `webhook` route.
@@ -255,7 +294,11 @@ export interface WebhookSubscriptionsRepository {
    */
   enqueueForEvent(
     tx: DbClient,
-    request: { readonly subscriptionId: string; readonly eventId: string; readonly now: number }
+    request: {
+      readonly subscriptionId: string;
+      readonly eventId: string;
+      readonly now: number;
+    }
   ): Promise<boolean>;
   /**
    * One page of the subscription's deliveries (#538), newest first, each with
@@ -303,7 +346,9 @@ export interface WebhookSubscriptionsRepository {
       readonly deliveryId: string;
       readonly now: number;
     }
-  ): Promise<{ readonly id: string; readonly nextAttemptAt: number } | undefined>;
+  ): Promise<
+    { readonly id: string; readonly nextAttemptAt: number } | undefined
+  >;
 }
 
 /**
@@ -378,7 +423,10 @@ async function withAttempts<Row extends DeliveryRow>(
     });
     byDelivery.set(deliveryId, list);
   }
-  return rows.map((row) => ({ ...row, attempts: byDelivery.get(row.id) ?? [] }));
+  return rows.map((row) => ({
+    ...row,
+    attempts: byDelivery.get(row.id) ?? [],
+  }));
 }
 
 /** One row of `event_deliveries_read_history`: node-postgres answers a `bigint` as text. */
@@ -399,7 +447,9 @@ type HistoryRow = {
 };
 
 /** A row of the history as a delivery, before its attempts. */
-function historyDeliveryOf(row: HistoryRow): Omit<WebhookHistoryDelivery, 'attempts'> {
+function historyDeliveryOf(
+  row: HistoryRow
+): Omit<WebhookHistoryDelivery, 'attempts'> {
   return {
     id: row.id,
     eventId: row.event_id,
@@ -418,7 +468,8 @@ function historyDeliveryOf(row: HistoryRow): Omit<WebhookHistoryDelivery, 'attem
 /** The advisory lock a realm's creations take in turn, followed by the realm's id. */
 const CREATION_LOCK_PREFIX = 'qauth:webhook-subscriptions:create:';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Refuse an id Postgres would refuse with an error (22P02) before it reaches it. */
 const isUuid = (value: unknown): value is string =>
@@ -448,7 +499,10 @@ export function createWebhookSubscriptionsRepository(
   defaultDb: DbClient
 ): WebhookSubscriptionsRepository {
   const ofRealm = (realmId: string, id: string) =>
-    and(eq(webhookSubscriptions.realmId, realmId), eq(webhookSubscriptions.id, id));
+    and(
+      eq(webhookSubscriptions.realmId, realmId),
+      eq(webhookSubscriptions.id, id)
+    );
 
   return {
     async pageByRealm(realmId, page, tx) {
@@ -471,7 +525,10 @@ export function createWebhookSubscriptionsRepository(
                 )
           )
         )
-        .orderBy(desc(webhookSubscriptions.createdAt), desc(webhookSubscriptions.id))
+        .orderBy(
+          desc(webhookSubscriptions.createdAt),
+          desc(webhookSubscriptions.id)
+        )
         .limit(page.limit);
     },
 
@@ -498,7 +555,9 @@ export function createWebhookSubscriptionsRepository(
 
     async countForCreate(realmId, tx) {
       if (!isUuid(realmId)) {
-        throw new TypeError('webhookSubscriptions.countForCreate: the realm id must be a UUID');
+        throw new TypeError(
+          'webhookSubscriptions.countForCreate: the realm id must be a UUID'
+        );
       }
       // Held to the end of the transaction, so a creation counts the one
       // before it. A statement of its own: the count's snapshot is taken once
@@ -514,9 +573,12 @@ export function createWebhookSubscriptionsRepository(
     },
 
     async newId(tx) {
-      const { rows } = await tx.execute<{ id: string }>(sql`select uuidv7()::text as "id"`);
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`select uuidv7()::text as "id"`
+      );
       const id = rows[0]?.id;
-      if (id === undefined) throw new Error('webhookSubscriptions.newId: uuidv7() returned no row');
+      if (id === undefined)
+        throw new Error('webhookSubscriptions.newId: uuidv7() returned no row');
       return id;
     },
 
@@ -536,12 +598,18 @@ export function createWebhookSubscriptionsRepository(
           createdBy: input.createdBy,
         })
         .returning();
-      if (row === undefined) throw new Error('webhookSubscriptions.create: no row was written');
+      if (row === undefined)
+        throw new Error('webhookSubscriptions.create: no row was written');
       return row;
     },
 
     async update(realmId, id, settings, options, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(options.expectedVersion)) return undefined;
+      if (
+        !isUuid(realmId) ||
+        !isUuid(id) ||
+        !isVersion(options.expectedVersion)
+      )
+        return undefined;
       const [row] = await (tx ?? defaultDb)
         .update(webhookSubscriptions)
         .set({
@@ -550,13 +618,19 @@ export function createWebhookSubscriptionsRepository(
           version: sql`${webhookSubscriptions.version} + 1`,
           updatedAt: EPOCH_MS_NOW,
         })
-        .where(and(ofRealm(realmId, id), eq(webhookSubscriptions.version, options.expectedVersion)))
+        .where(
+          and(
+            ofRealm(realmId, id),
+            eq(webhookSubscriptions.version, options.expectedVersion)
+          )
+        )
         .returning();
       return row;
     },
 
     async recordSecretRotation(realmId, id, rotation, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return undefined;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return undefined;
       const [row] = await (tx ?? defaultDb)
         .update(webhookSubscriptions)
         .set({
@@ -565,22 +639,38 @@ export function createWebhookSubscriptionsRepository(
           version: sql`${webhookSubscriptions.version} + 1`,
           updatedAt: EPOCH_MS_NOW,
         })
-        .where(and(ofRealm(realmId, id), eq(webhookSubscriptions.version, expectedVersion)))
+        .where(
+          and(
+            ofRealm(realmId, id),
+            eq(webhookSubscriptions.version, expectedVersion)
+          )
+        )
         .returning();
       return row;
     },
 
     async delete(realmId, id, expectedVersion, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return false;
+      if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion))
+        return false;
       const removed = await (tx ?? defaultDb)
         .delete(webhookSubscriptions)
-        .where(and(ofRealm(realmId, id), eq(webhookSubscriptions.version, expectedVersion)))
+        .where(
+          and(
+            ofRealm(realmId, id),
+            eq(webhookSubscriptions.version, expectedVersion)
+          )
+        )
         .returning({ id: webhookSubscriptions.id });
       return removed.length > 0;
     },
 
     async listEndedSecretOverlaps(now, limit, tx) {
-      if (!Number.isSafeInteger(now) || !Number.isSafeInteger(limit) || limit < 1) return [];
+      if (
+        !Number.isSafeInteger(now) ||
+        !Number.isSafeInteger(limit) ||
+        limit < 1
+      )
+        return [];
       const rows = await (tx ?? defaultDb)
         .select({
           realmId: webhookSubscriptions.realmId,
@@ -594,7 +684,10 @@ export function createWebhookSubscriptionsRepository(
             lte(webhookSubscriptions.previousSecretExpiresAt, now)
           )
         )
-        .orderBy(asc(webhookSubscriptions.previousSecretExpiresAt), asc(webhookSubscriptions.id))
+        .orderBy(
+          asc(webhookSubscriptions.previousSecretExpiresAt),
+          asc(webhookSubscriptions.id)
+        )
         .limit(limit);
       return rows.map((row) => ({
         realmId: row.realmId,
@@ -604,12 +697,16 @@ export function createWebhookSubscriptionsRepository(
     },
 
     async endSecretOverlap(realmId, id, expiresAt, tx) {
-      if (!isUuid(realmId) || !isUuid(id) || !Number.isSafeInteger(expiresAt)) return false;
+      if (!isUuid(realmId) || !isUuid(id) || !Number.isSafeInteger(expiresAt))
+        return false;
       const ended = await tx
         .update(webhookSubscriptions)
         .set({ previousSecretExpiresAt: null })
         .where(
-          and(ofRealm(realmId, id), eq(webhookSubscriptions.previousSecretExpiresAt, expiresAt))
+          and(
+            ofRealm(realmId, id),
+            eq(webhookSubscriptions.previousSecretExpiresAt, expiresAt)
+          )
         )
         .returning({ id: webhookSubscriptions.id });
       return ended.length > 0;
@@ -642,7 +739,8 @@ export function createWebhookSubscriptionsRepository(
     },
 
     async pageDeliveries(realmId, subscriptionId, page, filters = {}, tx) {
-      if (!isUuid(realmId) || !isUuid(subscriptionId)) return { deliveries: [], scannedTo: null };
+      if (!isUuid(realmId) || !isUuid(subscriptionId))
+        return { deliveries: [], scannedTo: null };
       const db = tx ?? defaultDb;
       const { rows } = await db.execute<HistoryRow>(sql`
         select "id"::text as "id", "event_id"::text as "event_id", "event_type", "status",
@@ -661,7 +759,9 @@ export function createWebhookSubscriptionsRepository(
       // behind it, whether that last row is on the page or not.
       const last = rows.at(-1);
       const scannedTo =
-        last?.window_end === true ? { at: Number(last.created_at), id: last.id } : null;
+        last?.window_end === true
+          ? { at: Number(last.created_at), id: last.id }
+          : null;
       return { deliveries, scannedTo };
     },
 
@@ -703,12 +803,18 @@ export function createWebhookSubscriptionsRepository(
     },
 
     async findDelivery(realmId, subscriptionId, deliveryId, tx) {
-      if (!isUuid(realmId) || !isUuid(subscriptionId) || !isUuid(deliveryId)) return undefined;
+      if (!isUuid(realmId) || !isUuid(subscriptionId) || !isUuid(deliveryId))
+        return undefined;
       const db = tx ?? defaultDb;
       const rows = await db
         .select(DELIVERY_COLUMNS)
         .from(eventDeliveries)
-        .where(and(ofSubscription(realmId, subscriptionId), eq(eventDeliveries.id, deliveryId)))
+        .where(
+          and(
+            ofSubscription(realmId, subscriptionId),
+            eq(eventDeliveries.id, deliveryId)
+          )
+        )
         .limit(1);
       const [delivery] = await withAttempts(db, rows);
       return delivery;
@@ -723,9 +829,14 @@ export function createWebhookSubscriptionsRepository(
         return undefined;
       }
       if (!Number.isSafeInteger(request.now) || request.now < 0) {
-        throw new TypeError('webhookSubscriptions.redeliver: now must be epoch milliseconds');
+        throw new TypeError(
+          'webhookSubscriptions.redeliver: now must be epoch milliseconds'
+        );
       }
-      const result = await tx.execute<{ id: string; next_attempt_at: string | number }>(sql`
+      const result = await tx.execute<{
+        id: string;
+        next_attempt_at: string | number;
+      }>(sql`
         select "id", "next_attempt_at"
         from "event_deliveries_redeliver"(${request.realmId}::uuid,
           ${request.subscriptionId}::uuid, ${request.deliveryId}::uuid, ${request.now}::bigint)

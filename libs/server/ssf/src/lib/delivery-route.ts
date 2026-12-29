@@ -1,4 +1,8 @@
-import { type EgressClient, type EgressLimits, isEgressError } from '@qauth-labs/server-egress';
+import {
+  type EgressClient,
+  type EgressLimits,
+  isEgressError,
+} from '@qauth-labs/server-egress';
 import type {
   DeliveryOutcome,
   DeliveryRoute,
@@ -39,7 +43,10 @@ export interface SsfRouteStream {
   readonly audience: string;
   readonly eventsRequested: readonly string[];
   /** The event store subjects of the subjects its receiver added. */
-  readonly subjects: ReadonlyArray<{ readonly type: string; readonly id: string }>;
+  readonly subjects: ReadonlyArray<{
+    readonly type: string;
+    readonly id: string;
+  }>;
 }
 
 /** A stream as one delivery attempt reads it. */
@@ -109,7 +116,11 @@ const SET_ERROR_CODES = new Set([
  * not fetched yet, or credentials it had not set up. Those are retried; any
  * other refusal of the SET is final.
  */
-const RETRIED_SET_ERRORS = new Set(['invalid_key', 'authentication_failed', 'access_denied']);
+const RETRIED_SET_ERRORS = new Set([
+  'invalid_key',
+  'authentication_failed',
+  'access_denied',
+]);
 
 const DEFAULT_PUSH_LIMITS: Partial<EgressLimits> = {
   maxRedirects: 0,
@@ -128,7 +139,9 @@ const UNREACHABLE_ERROR_CLASSES = new Set(['destination_blocked', 'network']);
  * the logs and the metrics keep the class as recorded.
  */
 export function receiverErrorClass(errorClass: string): string {
-  return UNREACHABLE_ERROR_CLASSES.has(errorClass) ? 'destination_unreachable' : errorClass;
+  return UNREACHABLE_ERROR_CLASSES.has(errorClass)
+    ? 'destination_unreachable'
+    : errorClass;
 }
 
 /**
@@ -137,10 +150,14 @@ export function receiverErrorClass(errorClass: string): string {
  * credential event is matched on its client; a type sent only to its own
  * client reaches only the stream whose receiver that client is.
  */
-function typeRuleOf(mapping: SsfEventMapping, audience: string): DestinationTypeRule | undefined {
+function typeRuleOf(
+  mapping: SsfEventMapping,
+  audience: string
+): DestinationTypeRule | undefined {
   const rule: { subjectFrom?: 'client' | 'none'; clientId?: string } = {};
   if (mapping.subject === 'client') rule.subjectFrom = 'client';
-  if (mapping.subject === 'key' || mapping.subject === 'realm') rule.subjectFrom = 'none';
+  if (mapping.subject === 'key' || mapping.subject === 'realm')
+    rule.subjectFrom = 'none';
   if (mapping.clientOnly) rule.clientId = audience;
   return Object.keys(rule).length > 0 ? rule : undefined;
 }
@@ -161,7 +178,9 @@ function subjectOf(
         : ssfSubjectOf({ type: 'client', id: event.client.id }, issuer ?? '');
     case 'key': {
       const keyId = event.data['keyId'];
-      return typeof keyId === 'string' ? { format: 'opaque', id: keyId } : undefined;
+      return typeof keyId === 'string'
+        ? { format: 'opaque', id: keyId }
+        : undefined;
     }
     case 'realm':
       // The realm is named by its issuer; a realm with none names nothing.
@@ -170,7 +189,11 @@ function subjectOf(
       if (event.subject === undefined) return undefined;
       // A user is named under the realm's issuer; a realm with none names no user.
       if (event.subject.type === 'user' && issuer === null) return undefined;
-      if (event.subject.type === 'user' && mapping.session !== undefined && issuer !== null) {
+      if (
+        event.subject.type === 'user' &&
+        mapping.session !== undefined &&
+        issuer !== null
+      ) {
         // A user's event that names one session sends the user and the
         // session together (SSF 1.0 §3.2, #675); the fan-out matched it on
         // the user, so every stream that added the user receives it.
@@ -199,22 +222,32 @@ function matchedSubjectOf(
     case 'realm':
       return null;
     case 'client':
-      return event.client === undefined ? undefined : { type: 'client', id: event.client.id };
+      return event.client === undefined
+        ? undefined
+        : { type: 'client', id: event.client.id };
     default:
       return event.subject;
   }
 }
 
 /** A refusal no retry changes: the delivery ends `failed` at once. */
-const refused = (errorClass: string): DeliveryOutcome => ({ ok: false, errorClass, retry: false });
+const refused = (errorClass: string): DeliveryOutcome => ({
+  ok: false,
+  errorClass,
+  retry: false,
+});
 
 /** The `err` code of a receiver's `400` answer (RFC 8935 §2.3), if it is a known one. */
 function setErrorCode(body: Buffer): string | undefined {
   try {
     const parsed: unknown = JSON.parse(body.toString('utf8'));
     const code =
-      parsed !== null && typeof parsed === 'object' ? (parsed as { err?: unknown }).err : undefined;
-    return typeof code === 'string' && SET_ERROR_CODES.has(code) ? code : undefined;
+      parsed !== null && typeof parsed === 'object'
+        ? (parsed as { err?: unknown }).err
+        : undefined;
+    return typeof code === 'string' && SET_ERROR_CODES.has(code)
+      ? code
+      : undefined;
   } catch {
     return undefined;
   }
@@ -264,7 +297,9 @@ function setErrorCode(body: Buffer): string | undefined {
  *   the stream is enabled. A disabled, deleted or inactive stream's
  *   deliveries end at once.
  */
-export function createSsfDeliveryRoute(options: SsfDeliveryRouteOptions): DeliveryRoute {
+export function createSsfDeliveryRoute(
+  options: SsfDeliveryRouteOptions
+): DeliveryRoute {
   const definitions = options.eventTypes ?? EVENT_TYPES;
   const limits = { ...DEFAULT_PUSH_LIMITS, ...options.limits };
   const mappings = new Map<string, SsfEventMapping>();
@@ -285,8 +320,15 @@ export function createSsfDeliveryRoute(options: SsfDeliveryRouteOptions): Delive
     if (event.type === ssfStreamVerificationRequested.type) {
       // Only the stream the event names: the verification endpoint wrote this
       // row for it, and a stream never gets another stream's verification.
-      if (event.subject?.type !== 'ssf_stream' || event.subject.id !== stream.id) return undefined;
-      const state = typeof event.data['state'] === 'string' ? event.data['state'] : undefined;
+      if (
+        event.subject?.type !== 'ssf_stream' ||
+        event.subject.id !== stream.id
+      )
+        return undefined;
+      const state =
+        typeof event.data['state'] === 'string'
+          ? event.data['state']
+          : undefined;
       return {
         claims: verificationSetClaims(event, stream.audience, stream.id, state),
         requiredSubject: null,
@@ -299,15 +341,22 @@ export function createSsfDeliveryRoute(options: SsfDeliveryRouteOptions): Delive
     if (!stream.eventsRequested.includes(mapping.event)) return undefined;
     // The fan-out wrote this row only for the event's own client; checked
     // again, so a row written under other rules never reaches another one.
-    if (mapping.clientOnly && event.client?.id !== stream.audience) return undefined;
+    if (mapping.clientOnly && event.client?.id !== stream.audience)
+      return undefined;
     const requiredSubject = matchedSubjectOf(mapping, event);
     const subject = subjectOf(mapping, event, stream.issuer);
     const members = ssfEventMembers(mapping, event);
-    if (requiredSubject === undefined || subject === undefined || members === undefined) {
+    if (
+      requiredSubject === undefined ||
+      subject === undefined ||
+      members === undefined
+    ) {
       return undefined;
     }
     return {
-      claims: setClaims(event, stream.audience, subject, { [mapping.event]: members }),
+      claims: setClaims(event, stream.audience, subject, {
+        [mapping.event]: members,
+      }),
       requiredSubject,
     };
   }
@@ -322,23 +371,34 @@ export function createSsfDeliveryRoute(options: SsfDeliveryRouteOptions): Delive
         const typeRules: Record<string, DestinationTypeRule> = {};
         for (const type of types) {
           const mapping = mappings.get(type);
-          const rule = mapping === undefined ? undefined : typeRuleOf(mapping, stream.audience);
+          const rule =
+            mapping === undefined
+              ? undefined
+              : typeRuleOf(mapping, stream.audience);
           if (rule !== undefined) typeRules[type] = rule;
         }
         return {
           id: stream.id,
           realmId: stream.realmId,
           types,
-          subjects: stream.subjects.map((subject) => ({ type: subject.type, id: subject.id })),
+          subjects: stream.subjects.map((subject) => ({
+            type: subject.type,
+            id: subject.id,
+          })),
           ...(Object.keys(typeRules).length > 0 ? { typeRules } : {}),
         };
       });
     },
 
     async deliver(delivery, event, context): Promise<DeliveryOutcome> {
-      const stream = await options.streams.findForDelivery(delivery.destinationId);
+      const stream = await options.streams.findForDelivery(
+        delivery.destinationId
+      );
       if (stream === undefined) return refused('stream_deleted');
-      if (stream.realmId !== delivery.realmId || event.realm !== stream.realmId) {
+      if (
+        stream.realmId !== delivery.realmId ||
+        event.realm !== stream.realmId
+      ) {
         return refused('realm_mismatch');
       }
       if (!stream.active) return refused('stream_inactive');
@@ -410,7 +470,8 @@ export function createSsfDeliveryRoute(options: SsfDeliveryRouteOptions): Delive
         return { ok: false, errorClass: error.reason };
       }
 
-      if (status >= 200 && status < 300) return { ok: true, statusCode: status };
+      if (status >= 200 && status < 300)
+        return { ok: true, statusCode: status };
       const code = status === 400 ? setErrorCode(body) : undefined;
       if (code !== undefined) {
         return {

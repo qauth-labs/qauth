@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
 import { defineStep } from '../grammar';
-import { array, closedEnum, displayText, integer, map, matching, object } from '../zod-kit';
+import {
+  array,
+  closedEnum,
+  displayText,
+  integer,
+  map,
+  matching,
+  object,
+} from '../zod-kit';
 import { accountIdentifier } from './shared';
 
 /** The most fields a realm's user profile schema holds. */
@@ -9,15 +17,21 @@ const MAX_FIELDS = 64;
 
 /** A profile field's name: lower camelCase, as the realm's profile schema writes it. */
 const fieldName = (description: string) =>
-  matching(z.string().max(64), '^[a-z][a-zA-Z0-9]{0,63}$').meta({ description });
+  matching(z.string().max(64), '^[a-z][a-zA-Z0-9]{0,63}$').meta({
+    description,
+  });
 
 /** An RFC 3339 full date. */
 const fullDate = (description: string) =>
-  matching(z.string().max(10), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$').meta({ description });
+  matching(z.string().max(10), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$').meta({
+    description,
+  });
 
 const profileField = object(
   {
-    name: fieldName('The field’s name: the member of `values` that answers it.'),
+    name: fieldName(
+      'The field’s name: the member of `values` that answers it.'
+    ),
     label: displayText('realm', 64, 'What the form calls the field.'),
     help: displayText(
       'realm',
@@ -54,7 +68,10 @@ const profileField = object(
     ).optional(),
     options: array(
       object({
-        value: matching(z.string().min(1).max(64), '^[A-Za-z0-9_.-]{1,64}$').meta({
+        value: matching(
+          z.string().min(1).max(64),
+          '^[A-Za-z0-9_.-]{1,64}$'
+        ).meta({
           description: 'The value an answer carries.',
         }),
         label: displayText('realm', 64, 'What the form shows for it.'),

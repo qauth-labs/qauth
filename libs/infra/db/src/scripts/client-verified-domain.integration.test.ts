@@ -11,8 +11,14 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createOAuthClientsRepository, createRealmsRepository } from '../lib/repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import {
+  createOAuthClientsRepository,
+  createRealmsRepository,
+} from '../lib/repositories';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../lib/repositories/integration-setup';
 import { oauthClients } from '../lib/schema/core';
 import { events } from '../lib/schema/events';
 import type { NewOAuthClient } from '../types';
@@ -45,8 +51,14 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
     return ctx.database.db;
   }
 
-  async function seed(realmName: string, clientId: string, extra: Partial<NewOAuthClient> = {}) {
-    const realm = await createRealmsRepository(db()).create({ name: realmName });
+  async function seed(
+    realmName: string,
+    clientId: string,
+    extra: Partial<NewOAuthClient> = {}
+  ) {
+    const realm = await createRealmsRepository(db()).create({
+      name: realmName,
+    });
     const client = await createOAuthClientsRepository(db()).create({
       realmId: realm.id,
       clientId,
@@ -61,7 +73,10 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
   }
 
   async function row(id: string) {
-    const [r] = await db().select().from(oauthClients).where(eq(oauthClients.id, id));
+    const [r] = await db()
+      .select()
+      .from(oauthClients)
+      .where(eq(oauthClients.id, id));
     return r;
   }
 
@@ -96,9 +111,16 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
     expect(after.verifiedDomain).toBe('xn--bcher-kva.example');
     expect(after.updatedAt).toBeGreaterThan(1);
     // The secret, the redirect URIs and the marker stay as they were.
-    expect({ ...after, verifiedDomain: null, updatedAt: before.updatedAt }).toEqual(before);
+    expect({
+      ...after,
+      verifiedDomain: null,
+      updatedAt: before.updatedAt,
+    }).toEqual(before);
     // The change is on record, committed with it.
-    const [event, ...rest] = await db().select().from(events).where(eq(events.realmId, realm.id));
+    const [event, ...rest] = await db()
+      .select()
+      .from(events)
+      .where(eq(events.realmId, realm.id));
     expect(rest).toEqual([]);
     expect(event).toMatchObject({
       type: CHANGED,
@@ -112,7 +134,9 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
   });
 
   it('replaces, keeps and clears the domain, writing only when it changes', async () => {
-    const { realm, client } = await seed('vd-2', 'notes', { verifiedDomain: 'old.example.com' });
+    const { realm, client } = await seed('vd-2', 'notes', {
+      verifiedDomain: 'old.example.com',
+    });
 
     await expect(
       setClientVerifiedDomain(db(), {
@@ -133,11 +157,18 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
         clientId: 'notes',
         domain: 'NOTES.example.com',
       })
-    ).resolves.toMatchObject({ status: 'unchanged', verifiedDomain: 'notes.example.com' });
+    ).resolves.toMatchObject({
+      status: 'unchanged',
+      verifiedDomain: 'notes.example.com',
+    });
     expect((await row(client.id))?.updatedAt).toBe(set.updatedAt);
 
     await expect(
-      setClientVerifiedDomain(db(), { realm: 'vd-2', clientId: 'notes', domain: null })
+      setClientVerifiedDomain(db(), {
+        realm: 'vd-2',
+        clientId: 'notes',
+        domain: null,
+      })
     ).resolves.toMatchObject({
       status: 'cleared',
       previous: 'notes.example.com',
@@ -146,12 +177,19 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
     expect((await row(client.id))?.verifiedDomain).toBeNull();
 
     await expect(
-      setClientVerifiedDomain(db(), { realm: 'vd-2', clientId: 'notes', domain: null })
+      setClientVerifiedDomain(db(), {
+        realm: 'vd-2',
+        clientId: 'notes',
+        domain: null,
+      })
     ).resolves.toMatchObject({ status: 'unchanged', verifiedDomain: null });
 
     // One event per change, none for a run that changed nothing.
     expect(await recorded(realm.id)).toEqual([
-      { type: CHANGED, data: { from: 'old.example.com', to: 'notes.example.com' } },
+      {
+        type: CHANGED,
+        data: { from: 'old.example.com', to: 'notes.example.com' },
+      },
       { type: CHANGED, data: { from: 'notes.example.com', to: null } },
     ]);
   });
@@ -179,7 +217,10 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
         clientId: 'portal-app',
         domain: 'portal.example.com',
       })
-    ).resolves.toEqual({ status: 'not_operator_provisioned', clientId: 'portal-app' });
+    ).resolves.toEqual({
+      status: 'not_operator_provisioned',
+      clientId: 'portal-app',
+    });
     await expect(
       setClientVerifiedDomain(db(), {
         realm: 'vd-3',
@@ -192,7 +233,10 @@ describe('setClientVerifiedDomain (real Postgres)', () => {
       .select({ verifiedDomain: oauthClients.verifiedDomain })
       .from(oauthClients)
       .where(eq(oauthClients.realmId, realm.id));
-    expect(stored).toEqual([{ verifiedDomain: null }, { verifiedDomain: null }]);
+    expect(stored).toEqual([
+      { verifiedDomain: null },
+      { verifiedDomain: null },
+    ]);
     expect(await recorded(realm.id)).toEqual([]);
   });
 

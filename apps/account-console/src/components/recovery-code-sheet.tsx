@@ -55,7 +55,9 @@ export function RecoveryCodeSheet({
   }, []);
 
   const download = () => {
-    const url = URL.createObjectURL(new Blob([recoveryCodesText(set)], { type: 'text/plain' }));
+    const url = URL.createObjectURL(
+      new Blob([recoveryCodesText(set)], { type: 'text/plain' })
+    );
     const link = document.createElement('a');
     link.href = url;
     link.download = RECOVERY_CODES_FILE_NAME;
@@ -83,7 +85,13 @@ export function RecoveryCodeSheet({
       data-recovery-code-sheet=""
     >
       <div className="flex flex-col gap-2">
-        <Heading level={2} id={headingId} ref={headingRef} tabIndex={-1} className="outline-none">
+        <Heading
+          level={2}
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="outline-none"
+        >
           {t('account.recovery-codes.sheet.heading')}
         </Heading>
         <Text tone="muted">{t('account.recovery-codes.sheet.lead')}</Text>
@@ -105,16 +113,30 @@ export function RecoveryCodeSheet({
       </div>
       <div className="flex flex-wrap gap-2">
         {hydrated && canCopy() ? (
-          <Button type="button" variant="outline" onClick={() => copy(recoveryCodesText(set))}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => copy(recoveryCodesText(set))}
+          >
             {copied
               ? t('account.recovery-codes.sheet.copied')
               : t('account.recovery-codes.sheet.copy')}
           </Button>
         ) : null}
-        <Button type="button" variant="outline" disabled={!hydrated} onClick={download}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!hydrated}
+          onClick={download}
+        >
           {t('account.recovery-codes.sheet.download')}
         </Button>
-        <Button type="button" variant="outline" disabled={!hydrated} onClick={() => window.print()}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!hydrated}
+          onClick={() => window.print()}
+        >
           {t('account.recovery-codes.sheet.print')}
         </Button>
       </div>
@@ -135,19 +157,28 @@ export function RecoveryCodeSheet({
               onChange={() => setUnconfirmed(false)}
               className="accent-primary mt-0.5 size-4 shrink-0 cursor-pointer"
               {...(unconfirmed
-                ? { 'aria-invalid': true, 'aria-describedby': 'recovery-codes-saved-error' }
+                ? {
+                    'aria-invalid': true,
+                    'aria-describedby': 'recovery-codes-saved-error',
+                  }
                 : {})}
             />
             <span>{t('account.recovery-codes.sheet.confirm')}</span>
           </label>
           {unconfirmed ? (
-            <Text id="recovery-codes-saved-error" size="sm" className="text-destructive">
+            <Text
+              id="recovery-codes-saved-error"
+              size="sm"
+              className="text-destructive"
+            >
               {t('account.recovery-codes.sheet.confirm-needed')}
             </Text>
           ) : null}
         </div>
         <div>
-          <Button type="submit">{t('account.recovery-codes.sheet.done')}</Button>
+          <Button type="submit">
+            {t('account.recovery-codes.sheet.done')}
+          </Button>
         </div>
       </form>
     </section>

@@ -27,9 +27,16 @@ function requestWithId(id: string): FastifyRequest {
 
 describe('ceremonyErrorPageOf (#1106)', () => {
   it("reads the realm's policy, none by default", () => {
-    expect(ceremonyErrorPageOf({ policyStore: testPolicyStore() } as never, REALM)).toBeNull();
-    const store = testPolicyStore({}, { ceremonyApp: { errorPage: '/ui/error' } });
-    expect(ceremonyErrorPageOf({ policyStore: store } as never, REALM)).toBe('/ui/error');
+    expect(
+      ceremonyErrorPageOf({ policyStore: testPolicyStore() } as never, REALM)
+    ).toBeNull();
+    const store = testPolicyStore(
+      {},
+      { ceremonyApp: { errorPage: '/ui/error' } }
+    );
+    expect(ceremonyErrorPageOf({ policyStore: store } as never, REALM)).toBe(
+      '/ui/error'
+    );
     expect(store.ofRealm).toHaveBeenCalledWith(REALM);
   });
 });
@@ -37,7 +44,11 @@ describe('ceremonyErrorPageOf (#1106)', () => {
 describe('ceremonyErrorPageUrl (#1106)', () => {
   it("builds the page's URL on the realm's issuer, with the code and the request's id", () => {
     const url = new URL(
-      ceremonyErrorPageUrl(requestWithId('9b2c4f1e-trace'), '/ui/error', 'interaction_expired')
+      ceremonyErrorPageUrl(
+        requestWithId('9b2c4f1e-trace'),
+        '/ui/error',
+        'interaction_expired'
+      )
     );
     expect(url.origin + url.pathname).toBe(`${REALM.issuer}/ui/error`);
     expect([...url.searchParams]).toEqual([
@@ -48,10 +59,15 @@ describe('ceremonyErrorPageUrl (#1106)', () => {
 
   it("adds a logout's facts, the host as text", () => {
     const url = new URL(
-      ceremonyErrorPageUrl(requestWithId('req-1'), '/ui/a/b', 'logout_finished', {
-        signedOut: true,
-        host: 'notes.example.com',
-      })
+      ceremonyErrorPageUrl(
+        requestWithId('req-1'),
+        '/ui/a/b',
+        'logout_finished',
+        {
+          signedOut: true,
+          host: 'notes.example.com',
+        }
+      )
     );
     expect(url.pathname).toBe('/ui/a/b');
     expect([...url.searchParams]).toEqual([
@@ -62,9 +78,14 @@ describe('ceremonyErrorPageUrl (#1106)', () => {
     ]);
     expect(
       new URL(
-        ceremonyErrorPageUrl(requestWithId('req-2'), '/ui/error', 'logout_finished', {
-          signedOut: false,
-        })
+        ceremonyErrorPageUrl(
+          requestWithId('req-2'),
+          '/ui/error',
+          'logout_finished',
+          {
+            signedOut: false,
+          }
+        )
       ).searchParams.get('signed_out')
     ).toBe('false');
   });
@@ -72,9 +93,14 @@ describe('ceremonyErrorPageUrl (#1106)', () => {
   it('adds whether an admin enrolment stored its passkey (#621)', () => {
     for (const enrolled of [true, false]) {
       const url = new URL(
-        ceremonyErrorPageUrl(requestWithId('req-4'), '/ui/error', 'admin_enrolment_finished', {
-          enrolled,
-        })
+        ceremonyErrorPageUrl(
+          requestWithId('req-4'),
+          '/ui/error',
+          'admin_enrolment_finished',
+          {
+            enrolled,
+          }
+        )
       );
       expect([...url.searchParams]).toEqual([
         ['code', 'admin_enrolment_finished'],
@@ -86,7 +112,9 @@ describe('ceremonyErrorPageUrl (#1106)', () => {
 
   it('leaves out a request id a trace_id cannot carry', () => {
     for (const id of ['x'.repeat(129), 'has space', 'quote"d', 'é']) {
-      const url = new URL(ceremonyErrorPageUrl(requestWithId(id), '/ui/error', 'logout_refused'));
+      const url = new URL(
+        ceremonyErrorPageUrl(requestWithId(id), '/ui/error', 'logout_refused')
+      );
       expect([...url.searchParams], id).toEqual([['code', 'logout_refused']]);
     }
   });
@@ -113,10 +141,15 @@ describe('sendToCeremonyErrorPage (#1106)', () => {
 describe('ceremonyErrorPageUrl — the facts of #708', () => {
   it('adds accounts=all to a logout of every account, and the reason of a refused request', () => {
     const all = new URL(
-      ceremonyErrorPageUrl(requestWithId('req-4'), '/ui/error', 'logout_finished', {
-        signedOut: true,
-        accounts: 'all',
-      })
+      ceremonyErrorPageUrl(
+        requestWithId('req-4'),
+        '/ui/error',
+        'logout_finished',
+        {
+          signedOut: true,
+          accounts: 'all',
+        }
+      )
     );
     expect([...all.searchParams]).toEqual([
       ['code', 'logout_finished'],
@@ -125,9 +158,14 @@ describe('ceremonyErrorPageUrl — the facts of #708', () => {
       ['accounts', 'all'],
     ]);
     const refused = new URL(
-      ceremonyErrorPageUrl(requestWithId('req-5'), '/ui/error', 'authorization_refused', {
-        reason: 'request',
-      })
+      ceremonyErrorPageUrl(
+        requestWithId('req-5'),
+        '/ui/error',
+        'authorization_refused',
+        {
+          reason: 'request',
+        }
+      )
     );
     expect([...refused.searchParams]).toEqual([
       ['code', 'authorization_refused'],
@@ -157,7 +195,9 @@ describe('withRefusalReason and refusalReasonOf (#708)', () => {
 
 describe('sendAuthorizationRefusal (#708)', () => {
   function from(errorPage: string | null) {
-    return { policyStore: testPolicyStore({}, { ceremonyApp: { errorPage } }) } as never;
+    return {
+      policyStore: testPolicyStore({}, { ceremonyApp: { errorPage } }),
+    } as never;
   }
 
   function reply() {
@@ -184,12 +224,22 @@ describe('sendAuthorizationRefusal (#708)', () => {
   it('throws an unmarked error, or any error in a realm that names no page', () => {
     const unmarked = new Error('server_error');
     expect(() =>
-      sendAuthorizationRefusal(from('/ui/error'), requestWithId('r'), reply() as never, unmarked)
+      sendAuthorizationRefusal(
+        from('/ui/error'),
+        requestWithId('r'),
+        reply() as never,
+        unmarked
+      )
     ).toThrow(unmarked);
     const marked = withRefusalReason(new Error('invalid_request'), 'request');
     const sent = reply();
     expect(() =>
-      sendAuthorizationRefusal(from(null), requestWithId('r'), sent as never, marked)
+      sendAuthorizationRefusal(
+        from(null),
+        requestWithId('r'),
+        sent as never,
+        marked
+      )
     ).toThrow(marked);
     expect(sent.redirect).not.toHaveBeenCalled();
   });

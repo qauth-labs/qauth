@@ -11,7 +11,11 @@ import { safeLink } from '../../brand';
  * `links.terms`, as the page shell's footer writes it: an `http` or `https`
  * URL, or no line at all.
  */
-export function TermsLine({ interaction }: { readonly interaction: Pick<Interaction, 'brand'> }) {
+export function TermsLine({
+  interaction,
+}: {
+  readonly interaction: Pick<Interaction, 'brand'>;
+}) {
   const { rich } = useTranslator();
   const href = safeLink(interaction.brand?.links?.terms);
   if (href === undefined) return null;

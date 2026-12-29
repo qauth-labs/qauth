@@ -3,7 +3,11 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { ConsoleShell, headTranslator, pageTitle } from '../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../components/console-shell';
 import { loadSignedOut } from '../server/pages';
 
 const signedOut = createServerOnlyFn(loadSignedOut);
@@ -18,7 +22,9 @@ const signedOut = createServerOnlyFn(loadSignedOut);
  * sign-in is not set up says so instead, and offers nothing to click.
  */
 export const Route = createFileRoute('/signed-out')({
-  validateSearch: (search: Record<string, unknown>): { failed?: true; deleted?: true } =>
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { failed?: true; deleted?: true } =>
     search['deleted'] !== undefined
       ? { deleted: true }
       : search['failed'] === undefined
@@ -45,7 +51,10 @@ function SignedOutPage() {
   if (!signInSetUp) {
     return (
       <ConsoleShell>
-        <section aria-labelledby="signed-out-heading" className="flex flex-col gap-4">
+        <section
+          aria-labelledby="signed-out-heading"
+          className="flex flex-col gap-4"
+        >
           <Heading level={1} id="signed-out-heading">
             {t('account.signed-out.not-set-up.heading')}
           </Heading>
@@ -57,13 +66,18 @@ function SignedOutPage() {
   }
   return (
     <ConsoleShell>
-      <section aria-labelledby="signed-out-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="signed-out-heading"
+        className="flex flex-col gap-4"
+      >
         <Heading level={1} id="signed-out-heading">
           {deleted === true
             ? t('account.signed-out.deleted.heading')
             : t('account.signed-out.heading')}
         </Heading>
-        {failed === true ? <Alert variant="error">{t('account.signed-out.failed')}</Alert> : null}
+        {failed === true ? (
+          <Alert variant="error">{t('account.signed-out.failed')}</Alert>
+        ) : null}
         {deleted === true ? (
           <>
             <Text>{t('account.signed-out.deleted.status')}</Text>

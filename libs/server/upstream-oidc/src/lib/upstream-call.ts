@@ -1,4 +1,7 @@
-import type { AuthMethodEgress, AuthMethodEgressResponse } from '@qauth-labs/server-federation';
+import type {
+  AuthMethodEgress,
+  AuthMethodEgressResponse,
+} from '@qauth-labs/server-federation';
 
 import { invalidResponse, UpstreamOidcError } from './errors';
 
@@ -109,7 +112,9 @@ export async function upstreamCall(
     clearTimeout(timer);
   }
   if (response.body.byteLength > call.caps.maxBytes) {
-    throw invalidResponse(`${call.purpose}: the answer is larger than ${call.caps.maxBytes} bytes`);
+    throw invalidResponse(
+      `${call.purpose}: the answer is larger than ${call.caps.maxBytes} bytes`
+    );
   }
   if (response.url !== url) {
     throw invalidResponse(`${call.purpose}: the answer came from another URL`);
@@ -136,9 +141,13 @@ export function jsonObjectBody(
   }
   let value: unknown;
   try {
-    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.body));
+    value = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(response.body)
+    );
   } catch (cause) {
-    throw invalidResponse(`${purpose}: the answer is not well-formed JSON`, { cause });
+    throw invalidResponse(`${purpose}: the answer is not well-formed JSON`, {
+      cause,
+    });
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw invalidResponse(`${purpose}: the answer is not a JSON object`);

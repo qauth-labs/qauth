@@ -56,7 +56,8 @@ import type { Oid4vpAuthorizationRequest } from './authorization-request';
 export const OID4VP_REQUEST_OBJECT_TYP = 'oauth-authz-req+jwt';
 
 /** Media type the request-object endpoint serves (RFC 9101 §10.8). */
-export const OID4VP_REQUEST_OBJECT_MEDIA_TYPE = 'application/oauth-authz-req+jwt';
+export const OID4VP_REQUEST_OBJECT_MEDIA_TYPE =
+  'application/oauth-authz-req+jwt';
 
 /**
  * Default request-object lifetime, in seconds.
@@ -85,7 +86,9 @@ export interface RequestObjectSigningInput {
  * `client_id`) then `claims`, with the key the chain's leaf names. In the auth
  * server it is the signer's `signRequestObject` (#546).
  */
-export type SignRequestObject = (input: RequestObjectSigningInput) => Promise<string>;
+export type SignRequestObject = (
+  input: RequestObjectSigningInput
+) => Promise<string>;
 
 /** Inputs to {@link signOid4vpRequestObject}. */
 export interface SignOid4vpRequestObjectOptions {
@@ -139,7 +142,8 @@ export async function signOid4vpRequestObject(
   }
 
   const issuedAt = Math.floor(now.getTime() / 1000);
-  const lifetime = options.lifetimeSeconds ?? DEFAULT_REQUEST_OBJECT_LIFETIME_SECONDS;
+  const lifetime =
+    options.lifetimeSeconds ?? DEFAULT_REQUEST_OBJECT_LIFETIME_SECONDS;
 
   // RFC 9101 §4: the request object's claims ARE the authorization request
   // parameters. Spread rather than re-listed so a parameter added to

@@ -315,7 +315,9 @@
       "clientId": "authorization-no-code-response",
       "name": "Authorization replay client without the code response type",
       "description": "The authorization graph's client that is not registered for the code response type. Replay fixture: never seed it into a deployment that serves real users.",
-      "redirectUris": ["https://authorization-no-code-response.example/callback"],
+      "redirectUris": [
+        "https://authorization-no-code-response.example/callback"
+      ],
       "postLogoutRedirectUris": [],
       "backchannelLogoutUri": null,
       "backchannelLogoutUriSource": null,
@@ -609,7 +611,11 @@
       "idJagTargets": [],
       "requirePkce": true,
       "tokenEndpointAuthMethod": "client_secret_basic",
-      "grantTypes": ["authorization_code", "client_credentials", "refresh_token"],
+      "grantTypes": [
+        "authorization_code",
+        "client_credentials",
+        "refresh_token"
+      ],
       "responseTypes": ["code"],
       "isAgent": true,
       "maxAgentMode": "readonly",
@@ -752,7 +758,10 @@
       "idJagTargets": [],
       "requirePkce": true,
       "tokenEndpointAuthMethod": "client_secret_basic",
-      "grantTypes": ["client_credentials", "urn:ietf:params:oauth:grant-type:token-exchange"],
+      "grantTypes": [
+        "client_credentials",
+        "urn:ietf:params:oauth:grant-type:token-exchange"
+      ],
       "responseTypes": [],
       "isAgent": true,
       "maxAgentMode": "readonly",

@@ -3,7 +3,12 @@ import { createFileRoute } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
 import { CeremonyPage } from '../components/ceremony-page';
-import { IDENTIFIER_STEP, INTERACTION_API_PREFIX, PASSWORD_STEP, type StepRead } from '../contract';
+import {
+  IDENTIFIER_STEP,
+  INTERACTION_API_PREFIX,
+  PASSWORD_STEP,
+  type StepRead,
+} from '../contract';
 import personalScript from '../enhance/personal.js?url';
 import { readStep } from '../server/read-step';
 
@@ -62,8 +67,13 @@ function InteractionPage() {
             hidden
           />
           {read.error === 'invalid_credentials' ? (
-            <p role="alert" className="text-destructive text-sm" data-testid="step-error">
-              That password is not right, or this account cannot sign in with one. Try again.
+            <p
+              role="alert"
+              className="text-destructive text-sm"
+              data-testid="step-error"
+            >
+              That password is not right, or this account cannot sign in with
+              one. Try again.
             </p>
           ) : null}
           <AnswerForm action={answerUrl} read={read} submit="Sign in">
@@ -75,7 +85,9 @@ function InteractionPage() {
                 autoComplete="current-password"
                 required
                 maxLength={256}
-                aria-invalid={read.error === 'invalid_credentials' ? true : undefined}
+                aria-invalid={
+                  read.error === 'invalid_credentials' ? true : undefined
+                }
               />
             </FormField>
           </AnswerForm>

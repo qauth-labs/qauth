@@ -25,7 +25,9 @@ import { createPkcePair } from '../../helpers/pkce';
 const { baseUrl } = wireConfig();
 
 /** A code exchange by the seeded confidential client, for a code the server never issued. */
-function exchangeUnknownCode(fields: Record<string, string>): Promise<Response> {
+function exchangeUnknownCode(
+  fields: Record<string, string>
+): Promise<Response> {
   return call('POST /oauth/token', {
     headers: { authorization: basicAuthorization(confidentialClient()) },
     form: {
@@ -39,7 +41,9 @@ function exchangeUnknownCode(fields: Record<string, string>): Promise<Response> 
 
 /** The discovery document and the key set it names. */
 async function discovery(): Promise<Record<string, unknown>> {
-  const { body } = await getJsonObject(serverPath(baseUrl, '/.well-known/openid-configuration'));
+  const { body } = await getJsonObject(
+    serverPath(baseUrl, '/.well-known/openid-configuration')
+  );
   return body;
 }
 
@@ -67,7 +71,10 @@ function signingInputDigest(token: string): string {
 
 /** A refresh request for a refresh token, by the seeded client. */
 function refresh(refreshToken: string): Promise<Response> {
-  return tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken });
+  return tokenRequest({
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+  });
 }
 
 /**
@@ -129,14 +136,20 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
   });
 
   it('[POST /oauth/token] answers the token request with an id_token beside a Bearer access token, never cached (§3.1.3.3; RFC 6749 §5.1)', () => {
-    expect(tokenHeaders.get('content-type') ?? '').toMatch(/^application\/json\b/i);
+    expect(tokenHeaders.get('content-type') ?? '').toMatch(
+      /^application\/json\b/i
+    );
     expect(tokenHeaders.get('cache-control') ?? '').toMatch(/no-store/i);
     expect(tokens.token_type.toLowerCase()).toBe('bearer');
-    expect(Number.isInteger(tokens.expires_in) && tokens.expires_in > 0).toBe(true);
+    expect(Number.isInteger(tokens.expires_in) && tokens.expires_in > 0).toBe(
+      true
+    );
     expect(tokens.id_token).toBeTypeOf('string');
     // The user remembered the decision, so the grant may outlive the access token.
     expect(tokens.refresh_token).toBeTypeOf('string');
-    expect(String(tokens.scope).split(' ')).toEqual(expect.arrayContaining(['openid', 'profile']));
+    expect(String(tokens.scope).split(' ')).toEqual(
+      expect.arrayContaining(['openid', 'profile'])
+    );
   });
 
   it('issues an ID token with all required claims, verified against the JWKS: iss, aud, nonce, exp (§2, §3.1.3.7)', async () => {
@@ -168,7 +181,9 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
     const now = Math.floor(Date.now() / 1000);
 
     expect(payload['auth_time']).toBeTypeOf('number');
-    expect(payload['auth_time'] as number).toBeLessThanOrEqual(payload.iat as number);
+    expect(payload['auth_time'] as number).toBeLessThanOrEqual(
+      payload.iat as number
+    );
     expect(payload['auth_time'] as number).toBeGreaterThan(now - 600);
   });
 
@@ -187,7 +202,9 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
     const header = peekHeader(idToken);
     if (header['pqc_alg'] === undefined) {
       // Hybrid signing is off, or the key has no set yet: no member at all.
-      expect(Object.keys(tokens).filter((name) => name.startsWith('id_token_pqc'))).toEqual([]);
+      expect(
+        Object.keys(tokens).filter((name) => name.startsWith('id_token_pqc'))
+      ).toEqual([]);
       return;
     }
     expect(header['pqc_kid']).toBeTypeOf('string');
@@ -205,17 +222,23 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
     if (header['pqc_hbs_alg'] === undefined) {
       expect(tokens).not.toHaveProperty('id_token_pqc_hbs_signature');
     } else {
-      expect(tokens['id_token_pqc_hbs_signature']).toBe(reference['pqc_hbs_signature']);
+      expect(tokens['id_token_pqc_hbs_signature']).toBe(
+        reference['pqc_hbs_signature']
+      );
     }
   });
 
   it('issues an at+jwt access token for the client and the same user (RFC 9068 §2.1, §2.2)', async () => {
     const client = confidentialClient();
     const keys = remoteKeySet(metadata['jwks_uri'] as string);
-    const { payload: idToken } = await verifyJwt(tokens.id_token as string, keys, {
-      issuer: baseUrl,
-      audience: client.id,
-    });
+    const { payload: idToken } = await verifyJwt(
+      tokens.id_token as string,
+      keys,
+      {
+        issuer: baseUrl,
+        audience: client.id,
+      }
+    );
 
     const { header, payload } = await verifyJwt(tokens.access_token, keys, {
       issuer: baseUrl,
@@ -235,21 +258,31 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
 
   it('[POST /oauth/token] carries the sign-in’s auth_time and amr on the access token, as the ID token does, and keeps both across a refresh (RFC 9068 §2.2.1)', async () => {
     const keys = remoteKeySet(metadata['jwks_uri'] as string);
-    const { payload: idToken } = await verifyJwt(tokens.id_token as string, keys, {
-      issuer: baseUrl,
-      audience: confidentialClient().id,
-    });
+    const { payload: idToken } = await verifyJwt(
+      tokens.id_token as string,
+      keys,
+      {
+        issuer: baseUrl,
+        audience: confidentialClient().id,
+      }
+    );
     const signIn = { auth_time: idToken['auth_time'], amr: idToken['amr'] };
     expect(signIn.auth_time).toBeTypeOf('number');
 
-    const { payload: accessToken } = await verifyJwt(tokens.access_token, keys, {
-      issuer: baseUrl,
-      typ: 'at+jwt',
-    });
+    const { payload: accessToken } = await verifyJwt(
+      tokens.access_token,
+      keys,
+      {
+        issuer: baseUrl,
+        typ: 'at+jwt',
+      }
+    );
     expect(accessToken).toMatchObject(signIn);
 
     // A refresh issues a new access token for the same sign-in, not a new one.
-    const refreshed = await readTokenResponse(await refresh(tokens.refresh_token as string));
+    const refreshed = await readTokenResponse(
+      await refresh(tokens.refresh_token as string)
+    );
     const { payload: rotated } = await verifyJwt(refreshed.access_token, keys, {
       issuer: baseUrl,
       typ: 'at+jwt',
@@ -264,7 +297,9 @@ function expectSignedWithAdvertisedKey(
   header: ProtectedHeaderParameters,
   metadata: Record<string, unknown>
 ): void {
-  expect(metadata['id_token_signing_alg_values_supported']).toContain(header.alg);
+  expect(metadata['id_token_signing_alg_values_supported']).toContain(
+    header.alg
+  );
   expect(header.kid).toBeTypeOf('string');
 }
 
@@ -303,7 +338,9 @@ describe('[POST /oauth/token] RFC 7636 §4.6 — the token endpoint checks the v
     const issued = await issueCode(session);
 
     await expectOAuthError(
-      await exchangeCode(issued, { redirect_uri: 'http://127.0.0.1:9/wire-suite/elsewhere' }),
+      await exchangeCode(issued, {
+        redirect_uri: 'http://127.0.0.1:9/wire-suite/elsewhere',
+      }),
       { status: 400, error: 'invalid_grant' }
     );
   });
@@ -322,7 +359,10 @@ describe('[POST /oauth/token] OAuth 2.1 draft-16 §4.1.3 — a code returns toke
     expect(first.refresh_token).toBeTypeOf('string');
     expect((await introspect(first.access_token))['active']).toBe(true);
 
-    await expectOAuthError(await exchangeCode(issued), { status: 400, error: 'invalid_grant' });
+    await expectOAuthError(await exchangeCode(issued), {
+      status: 400,
+      error: 'invalid_grant',
+    });
 
     await expectOAuthError(await refresh(first.refresh_token as string), {
       status: 400,
@@ -341,7 +381,9 @@ describe('[POST /oauth/token] OAuth 2.1 draft-16 §4.1.3 — a code returns toke
     );
 
     expect((await introspect(first.access_token))['active']).toBe(true);
-    const rotated = await readTokenResponse(await refresh(first.refresh_token as string));
+    const rotated = await readTokenResponse(
+      await refresh(first.refresh_token as string)
+    );
     expect(rotated.refresh_token).toBeTypeOf('string');
   });
 });

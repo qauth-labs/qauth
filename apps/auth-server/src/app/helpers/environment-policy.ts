@@ -55,7 +55,9 @@ const ENVIRONMENT_STRICTNESS_RANK: Readonly<Record<Environment, number>> = {
  * silently downgraded to a laxer profile — it resolves to the strictest
  * (`production`), matching the NOT NULL `production` column defaults.
  */
-export function parseEnvironment(value: string | null | undefined): Environment {
+export function parseEnvironment(
+  value: string | null | undefined
+): Environment {
   if (typeof value !== 'string') return 'production';
   return (ENVIRONMENTS as readonly string[]).includes(value)
     ? (value as Environment)
@@ -71,8 +73,13 @@ export function parseEnvironment(value: string | null | undefined): Environment 
  * `stricterEnvironment('development', 'staging')`    → `'staging'`
  * `stricterEnvironment('development', 'development')`→ `'development'`
  */
-export function stricterEnvironment(a: Environment, b: Environment): Environment {
-  return ENVIRONMENT_STRICTNESS_RANK[a] >= ENVIRONMENT_STRICTNESS_RANK[b] ? a : b;
+export function stricterEnvironment(
+  a: Environment,
+  b: Environment
+): Environment {
+  return ENVIRONMENT_STRICTNESS_RANK[a] >= ENVIRONMENT_STRICTNESS_RANK[b]
+    ? a
+    : b;
 }
 
 /**
@@ -149,43 +156,43 @@ export interface EnvironmentPolicy {
  * `production` on every security knob and differs only on operational
  * conveniences (`rateLimitTier`, `accessTokenLifespanTier`).
  */
-export const ENVIRONMENT_PROFILES: Readonly<Record<Environment, EnvironmentPolicy>> = Object.freeze(
-  {
-    development: Object.freeze({
-      environment: 'development',
-      staticApiKeysAllowed: true,
-      localhostRedirectAllowed: true,
-      pkceRequired: false,
-      accessTokenLifespanTier: 'long',
-      refreshRotationRequired: false,
-      rateLimitTier: 'lenient',
-      openDynamicRegistration: true,
-      agentStepUpEnforced: false,
-    }),
-    staging: Object.freeze({
-      environment: 'staging',
-      staticApiKeysAllowed: false,
-      localhostRedirectAllowed: false,
-      pkceRequired: true,
-      accessTokenLifespanTier: 'short',
-      refreshRotationRequired: true,
-      rateLimitTier: 'lenient',
-      openDynamicRegistration: false,
-      agentStepUpEnforced: true,
-    }),
-    production: Object.freeze({
-      environment: 'production',
-      staticApiKeysAllowed: false,
-      localhostRedirectAllowed: false,
-      pkceRequired: true,
-      accessTokenLifespanTier: 'short',
-      refreshRotationRequired: true,
-      rateLimitTier: 'strict',
-      openDynamicRegistration: false,
-      agentStepUpEnforced: true,
-    }),
-  } satisfies Record<Environment, EnvironmentPolicy>
-);
+export const ENVIRONMENT_PROFILES: Readonly<
+  Record<Environment, EnvironmentPolicy>
+> = Object.freeze({
+  development: Object.freeze({
+    environment: 'development',
+    staticApiKeysAllowed: true,
+    localhostRedirectAllowed: true,
+    pkceRequired: false,
+    accessTokenLifespanTier: 'long',
+    refreshRotationRequired: false,
+    rateLimitTier: 'lenient',
+    openDynamicRegistration: true,
+    agentStepUpEnforced: false,
+  }),
+  staging: Object.freeze({
+    environment: 'staging',
+    staticApiKeysAllowed: false,
+    localhostRedirectAllowed: false,
+    pkceRequired: true,
+    accessTokenLifespanTier: 'short',
+    refreshRotationRequired: true,
+    rateLimitTier: 'lenient',
+    openDynamicRegistration: false,
+    agentStepUpEnforced: true,
+  }),
+  production: Object.freeze({
+    environment: 'production',
+    staticApiKeysAllowed: false,
+    localhostRedirectAllowed: false,
+    pkceRequired: true,
+    accessTokenLifespanTier: 'short',
+    refreshRotationRequired: true,
+    rateLimitTier: 'strict',
+    openDynamicRegistration: false,
+    agentStepUpEnforced: true,
+  }),
+} satisfies Record<Environment, EnvironmentPolicy>);
 
 /**
  * Minimal structural view of a client for the resolver. Accepts a bare
@@ -294,6 +301,9 @@ export interface RateLimitTierConfig {
  * (development/staging) returns the relaxed cap. The window itself is unchanged
  * by environment — only the cap moves, matching the profile table.
  */
-export function resolveRateLimitMax(tier: RateLimitTier, config: RateLimitTierConfig): number {
+export function resolveRateLimitMax(
+  tier: RateLimitTier,
+  config: RateLimitTierConfig
+): number {
   return tier === 'strict' ? config.strictMax : config.lenientMax;
 }

@@ -25,7 +25,9 @@ describe('manifestProblems', () => {
       devDependencies: { vitest: 'catalog:' },
     };
 
-    expect(manifestProblems(manifest, ['react', 'fastify', 'pino-pretty'])).toEqual([]);
+    expect(
+      manifestProblems(manifest, ['react', 'fastify', 'pino-pretty'])
+    ).toEqual([]);
   });
 
   it('passes a manifest with no dependencies when nothing is imported', () => {
@@ -34,15 +36,20 @@ describe('manifestProblems', () => {
 
   // The defect of #370: the workspace resolves the import, the image does not.
   it('refuses an import declared only in devDependencies', () => {
-    const manifest = { devDependencies: { '@qauth-labs/core-crypto': 'workspace:*' } };
+    const manifest = {
+      devDependencies: { '@qauth-labs/core-crypto': 'workspace:*' },
+    };
 
     expect(manifestProblems(manifest, ['@qauth-labs/core-crypto'])).toEqual([
-      expect.stringMatching(/^"@qauth-labs\/core-crypto" .* only in devDependencies/),
+      expect.stringMatching(
+        /^"@qauth-labs\/core-crypto" .* only in devDependencies/
+      ),
     ]);
   });
 
   it('refuses an import declared nowhere, with or without a dependencies section', () => {
-    const problem = '"zod" is imported by shipped source but not declared; add it to dependencies';
+    const problem =
+      '"zod" is imported by shipped source but not declared; add it to dependencies';
 
     expect(manifestProblems({}, ['zod'])).toEqual([problem]);
     expect(manifestProblems({ dependencies: {} }, ['zod'])).toEqual([problem]);
@@ -52,13 +59,17 @@ describe('manifestProblems', () => {
     'refuses a package in %s that nothing imports',
     (section) => {
       expect(manifestProblems({ [section]: { zod: 'catalog:' } }, [])).toEqual([
-        expect.stringMatching(new RegExp(`^"zod" is in ${section} but no shipped source imports`)),
+        expect.stringMatching(
+          new RegExp(`^"zod" is in ${section} but no shipped source imports`)
+        ),
       ]);
     }
   );
 
   it('ignores an unused devDependency', () => {
-    expect(manifestProblems({ devDependencies: { vitest: 'catalog:' } }, [])).toEqual([]);
+    expect(
+      manifestProblems({ devDependencies: { vitest: 'catalog:' } }, [])
+    ).toEqual([]);
   });
 
   it.each(['dependencies', 'peerDependencies', 'optionalDependencies'])(
@@ -74,15 +85,22 @@ describe('manifestProblems', () => {
 
   it('takes a range from the catalog or the workspace, and any range in devDependencies', () => {
     const manifest = {
-      dependencies: { '@qauth-labs/shared-errors': 'workspace:*', zod: 'catalog:' },
+      dependencies: {
+        '@qauth-labs/shared-errors': 'workspace:*',
+        zod: 'catalog:',
+      },
       devDependencies: { vitest: '^5.0.0' },
     };
 
-    expect(manifestProblems(manifest, ['@qauth-labs/shared-errors', 'zod'])).toEqual([]);
+    expect(
+      manifestProblems(manifest, ['@qauth-labs/shared-errors', 'zod'])
+    ).toEqual([]);
   });
 
   it('reports every problem, missing packages first', () => {
-    const manifest = { dependencies: { unused: 'catalog:', fastify: 'catalog:' } };
+    const manifest = {
+      dependencies: { unused: 'catalog:', fastify: 'catalog:' },
+    };
 
     expect(manifestProblems(manifest, ['zod', 'fastify', 'ajv'])).toEqual([
       expect.stringContaining('"ajv"'),
@@ -93,20 +111,27 @@ describe('manifestProblems', () => {
 
   it('reports an exempt package neither as missing nor as unused', () => {
     expect(manifestProblems({}, ['zod'], ['zod'])).toEqual([]);
-    expect(manifestProblems({ dependencies: { react: 'catalog:' } }, [], ['react'])).toEqual([]);
+    expect(
+      manifestProblems({ dependencies: { react: 'catalog:' } }, [], ['react'])
+    ).toEqual([]);
   });
 });
 
 describe('EXEMPT', () => {
-  it.each(Object.entries(EXEMPT))('%s still declares every package it names', (root, names) => {
-    const manifest = JSON.parse(readFileSync(resolve(REPO_ROOT, root, 'package.json'), 'utf8'));
-    const declared = Object.keys({
-      ...manifest.dependencies,
-      ...manifest.peerDependencies,
-      ...manifest.optionalDependencies,
-      ...manifest.devDependencies,
-    });
+  it.each(Object.entries(EXEMPT))(
+    '%s still declares every package it names',
+    (root, names) => {
+      const manifest = JSON.parse(
+        readFileSync(resolve(REPO_ROOT, root, 'package.json'), 'utf8')
+      );
+      const declared = Object.keys({
+        ...manifest.dependencies,
+        ...manifest.peerDependencies,
+        ...manifest.optionalDependencies,
+        ...manifest.devDependencies,
+      });
 
-    expect(declared).toEqual(expect.arrayContaining([...names]));
-  });
+      expect(declared).toEqual(expect.arrayContaining([...names]));
+    }
+  );
 });

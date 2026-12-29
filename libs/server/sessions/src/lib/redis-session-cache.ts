@@ -9,7 +9,12 @@ import type { CachedSession } from './types';
  */
 export interface SessionRedisClient {
   mget(...keys: string[]): Promise<(string | null)[]>;
-  set(key: string, value: string, mode: 'PX', milliseconds: number): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    mode: 'PX',
+    milliseconds: number
+  ): Promise<unknown>;
   del(...keys: string[]): Promise<number>;
 }
 
@@ -93,14 +98,17 @@ function ttlOf(ttlMs: number): number {
  * read takes both in one `MGET`: a tombstone wins over any entry, so a fill
  * racing the revocation cannot bring the session back.
  */
-export function createRedisSessionCache(redis: SessionRedisClient): SessionCache {
+export function createRedisSessionCache(
+  redis: SessionRedisClient
+): SessionCache {
   return {
     async read(realmId: string, sid: string): Promise<SessionCacheLookup> {
       const [raw, tombstone] = await redis.mget(
         sessionCacheKey(realmId, sid),
         sessionTombstoneKey(realmId, sid)
       );
-      if (tombstone !== null && tombstone !== undefined) return { kind: 'revoked' };
+      if (tombstone !== null && tombstone !== undefined)
+        return { kind: 'revoked' };
       if (raw === null || raw === undefined) return { kind: 'empty' };
       const entry = parseEntry(raw);
       return entry === null ? { kind: 'empty' } : { kind: 'entry', entry };
@@ -121,8 +129,17 @@ export function createRedisSessionCache(redis: SessionRedisClient): SessionCache
       );
     },
 
-    async markRevoked(realmId: string, sid: string, ttlMs: number): Promise<void> {
-      await redis.set(sessionTombstoneKey(realmId, sid), '1', 'PX', ttlOf(ttlMs));
+    async markRevoked(
+      realmId: string,
+      sid: string,
+      ttlMs: number
+    ): Promise<void> {
+      await redis.set(
+        sessionTombstoneKey(realmId, sid),
+        '1',
+        'PX',
+        ttlOf(ttlMs)
+      );
       await redis.del(sessionCacheKey(realmId, sid));
     },
   };

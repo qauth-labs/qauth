@@ -4,7 +4,16 @@ import type { DeliveryRoute } from '@qauth-labs/fastify-plugin-event-delivery';
 import { getEventType } from '@qauth-labs/shared-events';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -81,7 +90,8 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
   /** A route that takes every event of each realm, as the event API does. */
   const everyEvent: DeliveryRoute = {
     kind: ROUTE_KIND,
-    destinations: async () => routeRealms.map((realmId) => ({ id: `all-${realmId}`, realmId })),
+    destinations: async () =>
+      routeRealms.map((realmId) => ({ id: `all-${realmId}`, realmId })),
     async deliver(_delivery, event) {
       handed.push({ realm: event.realm, type: event.type, data: event.data });
       return { ok: true, statusCode: 200 };
@@ -123,19 +133,28 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
-    booted = await bootAuthServer(environment, { eventDeliveryRoutes: [everyEvent] });
+    booted = await bootAuthServer(environment, {
+      eventDeliveryRoutes: [everyEvent],
+    });
     await resetE2eState(booted.app);
     return booted.app;
   }
 
-  async function realmIdOf(app: FastifyInstance, name: string): Promise<string> {
+  async function realmIdOf(
+    app: FastifyInstance,
+    name: string
+  ): Promise<string> {
     const realm = await app.repositories.realms.findByName(name);
     if (!realm) throw new Error(`no realm ${name}`);
     return realm.id;
   }
 
   /** A second realm, with the keys a new realm gets when `withKeys`. */
-  async function newRealm(app: FastifyInstance, name: string, withKeys: boolean): Promise<string> {
+  async function newRealm(
+    app: FastifyInstance,
+    name: string,
+    withKeys: boolean
+  ): Promise<string> {
     const { realm } = await app.repositories.realms.createWithPrimaryHost(
       { name, issuer: `https://${name}.example.com`, enabled: true },
       `${name}.example.com`
@@ -148,7 +167,10 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
   }
 
   /** Wait until the delivery role fans out for the suite's route in each realm: from then on it is handed what they commit. */
-  async function routeStarted(app: FastifyInstance, realms: readonly string[]): Promise<void> {
+  async function routeStarted(
+    app: FastifyInstance,
+    realms: readonly string[]
+  ): Promise<void> {
     routeRealms = [...realms];
     await vi.waitFor(
       async () => {
@@ -156,14 +178,18 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
           `SELECT realm_id::text AS realm_id FROM event_delivery_positions WHERE destination_kind = $1`,
           [ROUTE_KIND]
         );
-        expect(rows.map((row) => row.realm_id).sort()).toEqual([...realms].sort());
+        expect(rows.map((row) => row.realm_id).sort()).toEqual(
+          [...realms].sort()
+        );
       },
       { timeout: 15_000, interval: 100 }
     );
   }
 
   /** The stored keys per `kek_ref`. */
-  async function keysPerRef(app: FastifyInstance): Promise<Record<string, number>> {
+  async function keysPerRef(
+    app: FastifyInstance
+  ): Promise<Record<string, number>> {
     const { rows } = await app.dbPool.query<{ kek_ref: string; n: number }>(
       'SELECT kek_ref, count(*)::int AS n FROM realm_keys GROUP BY kek_ref'
     );
@@ -172,7 +198,8 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
 
   /** The command's wiring over the server's database, with both KEKs, as the host runs it. */
   async function command(app: FastifyInstance) {
-    const { keysRewrapDependencies, runKeysRewrap } = await import('./helpers/keys-rewrap');
+    const { keysRewrapDependencies, runKeysRewrap } =
+      await import('./helpers/keys-rewrap');
     const out: string[] = [];
     const err: string[] = [];
     const deps = keysRewrapDependencies(app, {
@@ -251,7 +278,9 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     expect(audit.map((row) => row.realm_id)).toEqual(holders);
     const approvalId = audit[0]?.trace_id;
     expect(audit.every((row) => row.trace_id === approvalId)).toBe(true);
-    expect(audit.every((row) => row.actor_kind === 'break_glass_operator')).toBe(true);
+    expect(
+      audit.every((row) => row.actor_kind === 'break_glass_operator')
+    ).toBe(true);
     const data = {
       fromKekRef: OLD_REF,
       toKekRef: NEW_REF,
@@ -277,7 +306,9 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
       timeout: 15_000,
       interval: 100,
     });
-    expect(ofRun()).toEqual(holders.map((realm) => ({ realm, type: KEK_ROTATED, data })));
+    expect(ofRun()).toEqual(
+      holders.map((realm) => ({ realm, type: KEK_ROTATED, data }))
+    );
 
     // And the keys moved, after the announcement.
     expect(await keysPerRef(app)).toEqual({ [NEW_REF]: expect.any(Number) });
@@ -310,10 +341,14 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     try {
       expect(await run()).toBe(1);
     } finally {
-      await app.dbPool.query('DROP TRIGGER kek_rotation_test_refuse_event ON events');
+      await app.dbPool.query(
+        'DROP TRIGGER kek_rotation_test_refuse_event ON events'
+      );
       await app.dbPool.query('DROP FUNCTION kek_rotation_test_refuse_event()');
     }
-    expect(err[0]).toMatch(/^keys:rewrap: .*the event store refused the event \(test\)/);
+    expect(err[0]).toMatch(
+      /^keys:rewrap: .*the event store refused the event \(test\)/
+    );
     expect(err).toContain('Stored keys per kek_ref:');
     expect(out).toEqual([]);
 
@@ -327,11 +362,13 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     // and moves.
     const again = await command(app);
     expect(await again.run()).toBe(0);
-    expect((await announcements(app)).map((row) => row.realm_id)).toEqual([first, refused]);
-    expect((await auditRows(app, [master, beta])).map((row) => row.realm_id)).toEqual([
+    expect((await announcements(app)).map((row) => row.realm_id)).toEqual([
       first,
       refused,
     ]);
+    expect(
+      (await auditRows(app, [master, beta])).map((row) => row.realm_id)
+    ).toEqual([first, refused]);
     expect(await keysPerRef(app)).toEqual({ [NEW_REF]: before[OLD_REF] });
   }, 180_000);
 });

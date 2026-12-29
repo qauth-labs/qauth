@@ -19,7 +19,10 @@ const failing = vi.hoisted(() => ({ import: false }));
 
 vi.mock('./repository-key-stores', () => ({
   createRepositoryKeyStore: () => ({
-    async transaction<T>(work: (tx: unknown) => Promise<T>, outer?: unknown): Promise<T> {
+    async transaction<T>(
+      work: (tx: unknown) => Promise<T>,
+      outer?: unknown
+    ): Promise<T> {
       const result = await work(outer ?? 'own-tx');
       if (outer === undefined) events.push('commit');
       return result;
@@ -34,7 +37,8 @@ vi.mock('./repository-key-stores', () => ({
 }));
 
 vi.mock('@qauth-labs/server-keys/custody', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@qauth-labs/server-keys/custody')>();
+  const actual =
+    await importOriginal<typeof import('@qauth-labs/server-keys/custody')>();
   return {
     ...actual,
     createKeyFactory: () => ({
@@ -63,7 +67,11 @@ function keys(withSigner = true) {
     ...(withSigner
       ? {
           signerKeyLists: {
-            drop: (realmId: string, purpose: string, scopeId: string | null) => {
+            drop: (
+              realmId: string,
+              purpose: string,
+              scopeId: string | null
+            ) => {
               events.push(['drop', realmId, purpose, scopeId].join(' '));
             },
           },
@@ -92,14 +100,23 @@ describe('upstream client keys and the signer of this process (#1122)', () => {
   });
 
   it('drops the signer’s key list once its own switch transaction has committed', async () => {
-    await keys().activate({ realmId: REALM, providerId: PROVIDER, kid: 'NEXTKEY' });
+    await keys().activate({
+      realmId: REALM,
+      providerId: PROVIDER,
+      kid: 'NEXTKEY',
+    });
     expect(events).toEqual(['commit', DROP]);
   });
 
   it('leaves the drop to the caller of an outer transaction, which refreshSigner makes', async () => {
     const custody = keys();
     await custody.importKey({ ...importInput, tx: OUTER_TX });
-    await custody.activate({ realmId: REALM, providerId: PROVIDER, kid: 'NEXTKEY', tx: OUTER_TX });
+    await custody.activate({
+      realmId: REALM,
+      providerId: PROVIDER,
+      kid: 'NEXTKEY',
+      tx: OUTER_TX,
+    });
     expect(events).toEqual([]);
 
     custody.refreshSigner({ realmId: REALM, providerId: PROVIDER });
@@ -115,7 +132,9 @@ describe('upstream client keys and the signer of this process (#1122)', () => {
   it('changes nothing without the signer’s key lists', async () => {
     const custody = keys(false);
     await custody.importKey(importInput);
-    expect(() => custody.refreshSigner({ realmId: REALM, providerId: PROVIDER })).not.toThrow();
+    expect(() =>
+      custody.refreshSigner({ realmId: REALM, providerId: PROVIDER })
+    ).not.toThrow();
     expect(events).toEqual(['commit']);
   });
 });

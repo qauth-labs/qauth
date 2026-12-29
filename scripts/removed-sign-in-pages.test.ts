@@ -53,7 +53,9 @@ const ASSERTED_ABSENT = {
 function isAssertedAbsent(line: string): boolean {
   return (
     line.startsWith(`${ASSERTED_ABSENT.file}:`) &&
-    REMOVED.every((name) => line.includes(name) === (name === ASSERTED_ABSENT.name))
+    REMOVED.every(
+      (name) => line.includes(name) === (name === ASSERTED_ABSENT.name)
+    )
   );
 }
 
@@ -79,7 +81,15 @@ describe('the removed server-rendered sign-in pages (#709)', () => {
     () => {
       // The changelog says what was removed, by name.
       const exclude = [`:!${SELF}`, ':!*CHANGELOG.md'];
-      const found = namesFound(ROOT, '--', 'apps', 'libs', 'scripts', 'deploy', ...exclude);
+      const found = namesFound(
+        ROOT,
+        '--',
+        'apps',
+        'libs',
+        'scripts',
+        'deploy',
+        ...exclude
+      );
       expect(found.filter((line) => !isAssertedAbsent(line))).toEqual([]);
     }
   );

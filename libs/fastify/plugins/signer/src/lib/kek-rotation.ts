@@ -1,4 +1,8 @@
-import { createRealmKeysRepository, type DbClient, type DbTransaction } from '@qauth-labs/infra-db';
+import {
+  createRealmKeysRepository,
+  type DbClient,
+  type DbTransaction,
+} from '@qauth-labs/infra-db';
 import {
   type ApprovedOperation,
   type KekRotateOperation,
@@ -54,7 +58,10 @@ export interface RotateKekInput {
    * The audit hook, called once in the transaction that consumes the
    * approval, before any key moves: a throw stops the run with nothing moved.
    */
-  readonly onAudit: (entry: KekRotationRecord, tx: DbTransaction) => Promise<void>;
+  readonly onAudit: (
+    entry: KekRotationRecord,
+    tx: DbTransaction
+  ) => Promise<void>;
   /** Called after each key's write. */
   readonly onKey?: (progress: KekRewrapProgress) => Promise<void> | void;
   /** Stops the run between two keys. */
@@ -77,14 +84,19 @@ export async function rotateKek(
   deps: KekRotationDependencies,
   input: RotateKekInput
 ): Promise<KekRewrapReport> {
-  const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
+  const kekProvider = await loadKekProvider({
+    env: deps.kekEnv,
+    warn: deps.warn,
+  });
   try {
     let to = input.to;
     if (to === undefined) {
       const health = await kekProvider.health();
       if (!health.ok) {
         throw new KekUnavailableError({
-          cause: new Error(`${health.provider}: ${health.reason ?? 'no reason given'}`),
+          cause: new Error(
+            `${health.provider}: ${health.reason ?? 'no reason given'}`
+          ),
         });
       }
       to = health.kekRef;
@@ -121,7 +133,10 @@ export async function rotateKek(
 export async function countKeysPerKek(
   deps: KekRotationDependencies
 ): Promise<readonly KekRefCensus[]> {
-  const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
+  const kekProvider = await loadKekProvider({
+    env: deps.kekEnv,
+    warn: deps.warn,
+  });
   try {
     return await createKekRewrap({
       store: createRepositoryKekRewrapStore(deps.db),

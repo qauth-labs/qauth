@@ -9,7 +9,10 @@ import {
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
-import { entityTagOf, entityTagValue } from '../../api-conventions/conditional-requests';
+import {
+  entityTagOf,
+  entityTagValue,
+} from '../../api-conventions/conditional-requests';
 import { RealmKeyConflictError } from '../../helpers/realm-key-errors';
 
 /**
@@ -26,7 +29,9 @@ type Repositories = FastifyInstance['repositories'];
 export type KeyServer = Pick<FastifyInstance, 'repositories'>;
 
 /** The admin call's transaction, or none outside a handler. */
-export type KeyTransaction = Parameters<Repositories['realmPublicKeys']['listMetadata']>[1];
+export type KeyTransaction = Parameters<
+  Repositories['realmPublicKeys']['listMetadata']
+>[1];
 
 /** One key of a realm, by its metadata alone. The times are epoch ms. */
 export type RealmKeyMetadata = Awaited<
@@ -60,13 +65,19 @@ export async function readRealmKey(
   kid: string,
   tx?: KeyTransaction
 ): Promise<RealmKeyState> {
-  const all = await server.repositories.realmPublicKeys.listMetadata(realmId, tx);
+  const all = await server.repositories.realmPublicKeys.listMetadata(
+    realmId,
+    tx
+  );
   const key = all.find((candidate) => candidate.kid === kid);
   if (key === undefined) throw new NotFoundError(REALM_KEY_ENTITY, kid);
   return {
     key,
     keys: all
-      .filter((other) => other.purpose === key.purpose && other.scopeId === key.scopeId)
+      .filter(
+        (other) =>
+          other.purpose === key.purpose && other.scopeId === key.scopeId
+      )
       .sort((a, b) => (a.kid < b.kid ? -1 : 1)),
   };
 }
@@ -82,7 +93,12 @@ export function realmKeyVersion({ key, keys }: RealmKeyState): string {
     entityTagOf([
       key.kid,
       key.purpose,
-      ...keys.map((other) => [other.kid, other.status, other.pairId, other.activateAt]),
+      ...keys.map((other) => [
+        other.kid,
+        other.status,
+        other.pairId,
+        other.activateAt,
+      ]),
     ])
   );
 }
@@ -94,7 +110,10 @@ export function realmKeyVersion({ key, keys }: RealmKeyState): string {
  * @throws RealmKeyConflictError for a key that signs no more or not yet, and
  *   for one of a purpose that rotates with its owner or by hand
  */
-export function rotatedWith({ key, keys }: RealmKeyState): readonly RealmKeyMetadata[] {
+export function rotatedWith({
+  key,
+  keys,
+}: RealmKeyState): readonly RealmKeyMetadata[] {
   if (!rotates(key.purpose)) {
     throw new RealmKeyConflictError(
       `A '${key.purpose}' key is not rotated by keys.rotate: only the purposes the rotation schedule replaces are`
@@ -109,7 +128,9 @@ export function rotatedWith({ key, keys }: RealmKeyState): readonly RealmKeyMeta
 }
 
 /** The `next` keys of the key's purpose that wait already: a rotation answers them. */
-export function waitingWith({ keys }: RealmKeyState): readonly RealmKeyMetadata[] {
+export function waitingWith({
+  keys,
+}: RealmKeyState): readonly RealmKeyMetadata[] {
   return keys.filter((other) => other.status === 'next');
 }
 
@@ -128,14 +149,19 @@ export interface RetirementOutlook {
  * @throws RealmKeyConflictError for a key of a purpose no emergency
  *   retirement takes (`RETIRABLE_KEY_PURPOSES`), and for one compromised already
  */
-export function retiredWith({ key, keys }: RealmKeyState, now: number): RetirementOutlook {
+export function retiredWith(
+  { key, keys }: RealmKeyState,
+  now: number
+): RetirementOutlook {
   if (!isRetirableKeyPurpose(key.purpose)) {
     throw new RealmKeyConflictError(
       `Only a key that signs tokens (${RETIRABLE_KEY_PURPOSES.join(', ')}) is retired in an emergency: this one is a '${key.purpose}' key`
     );
   }
   if (key.status === 'compromised') {
-    throw new RealmKeyConflictError('The key is retired already: nothing it signed is accepted');
+    throw new RealmKeyConflictError(
+      'The key is retired already: nothing it signed is accepted'
+    );
   }
   const { retiring, signedSince } = planKeyRetirement(key, keys, now);
   return {

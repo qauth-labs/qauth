@@ -21,7 +21,10 @@ const journal: { entries: JournalEntry[] } = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
 );
 
-const statements = readFileSync(path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`), 'utf8')
+const statements = readFileSync(
+  path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`),
+  'utf8'
+)
   .split('--> statement-breakpoint')
   .map((chunk) =>
     chunk

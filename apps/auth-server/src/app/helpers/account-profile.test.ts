@@ -1,4 +1,7 @@
-import { DEFAULT_DISPLAY_NAME_FIELD, type ProfileField } from '@qauth-labs/shared-user-profile';
+import {
+  DEFAULT_DISPLAY_NAME_FIELD,
+  type ProfileField,
+} from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,7 +29,9 @@ import { emitUserEvent } from './user-events';
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const USER = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e71';
 const OWNER = { realmId: REALM, userId: USER };
-const REQUEST = { jwtPayload: { clientId: 'account-console' } } as unknown as FastifyRequest;
+const REQUEST = {
+  jwtPayload: { clientId: 'account-console' },
+} as unknown as FastifyRequest;
 
 const FIELDS: ProfileField[] = [
   {
@@ -83,7 +88,12 @@ interface Row {
   expiresAt: number | null;
 }
 
-const row = (key: string, source: string, value: string, verified = false): Row => ({
+const row = (
+  key: string,
+  source: string,
+  value: string,
+  verified = false
+): Row => ({
   key,
   source,
   value,
@@ -105,11 +115,14 @@ function serverWith(
   const server = {
     db: { transaction: (run: (tx: unknown) => unknown) => run({ name: 'tx' }) },
     policyStore: {
-      get: async () => ({ policies: { userProfile: { fields: options.fields ?? FIELDS } } }),
+      get: async () => ({
+        policies: { userProfile: { fields: options.fields ?? FIELDS } },
+      }),
     },
     repositories: {
       users: {
-        findById: async () => options.names ?? { firstName: null, lastName: null },
+        findById: async () =>
+          options.names ?? { firstName: null, lastName: null },
       },
       userCredentials: {
         lockUser: async (realmId: string, userId: string) => {
@@ -206,7 +219,9 @@ describe('a field of the profile (#698)', () => {
   });
 
   it('shows the verified value in place of the person’s own, and is read only', () => {
-    expect(profileFieldView(FIELDS[2] as ProfileField, '1990-01-01', '1815-12-10')).toMatchObject({
+    expect(
+      profileFieldView(FIELDS[2] as ProfileField, '1990-01-01', '1815-12-10')
+    ).toMatchObject({
       editable: false,
       verified: true,
       value: '1815-12-10',
@@ -221,13 +236,19 @@ describe('a field of the profile (#698)', () => {
     ]);
     const { fields } = await readAccountProfile(server, OWNER);
     expect(trustedAttributeOf).toHaveBeenCalledTimes(1);
-    expect(fields[2]).toMatchObject({ editable: true, verified: false, value: '1990-01-01' });
+    expect(fields[2]).toMatchObject({
+      editable: true,
+      verified: false,
+      value: '1990-01-01',
+    });
   });
 });
 
 describe('a change of the profile (#698)', () => {
   it('writes the person’s fields as self-reported, under the account’s lock, and answers the new profile', async () => {
-    const { server, writes, locks } = serverWith([row('nickname', 'imported', 'Ada')]);
+    const { server, writes, locks } = serverWith([
+      row('nickname', 'imported', 'Ada'),
+    ]);
     const result = await updateAccountProfile(server, REQUEST, OWNER, {
       change: { nickname: 'Countess', website: null },
       precondition: always,
@@ -237,13 +258,17 @@ describe('a change of the profile (#698)', () => {
     expect(writes).toEqual(['nickname self_reported Countess']);
     expect(result).toMatchObject({
       kind: 'updated',
-      profile: { fields: [{ name: 'nickname', value: 'Countess' }, {}, {}, {}] },
+      profile: {
+        fields: [{ name: 'nickname', value: 'Countess' }, {}, {}, {}],
+      },
     });
   });
 
   it('refuses a server-set claim, an admin’s field, a verified one and a wrong value, and writes nothing', async () => {
     vi.mocked(trustedAttributeOf).mockResolvedValue('1815-12-10');
-    const { server, writes } = serverWith([row('birthdate', 'wallet', '1815-12-10', true)]);
+    const { server, writes } = serverWith([
+      row('birthdate', 'wallet', '1815-12-10', true),
+    ]);
     await expect(
       updateAccountProfile(server, REQUEST, OWNER, {
         change: {
@@ -274,20 +299,29 @@ describe('a change of the profile (#698)', () => {
   });
 
   it('refuses to empty a required field', async () => {
-    const { server, writes } = serverWith([row('nickname', 'self_reported', 'Ada')]);
+    const { server, writes } = serverWith([
+      row('nickname', 'self_reported', 'Ada'),
+    ]);
     await expect(
       updateAccountProfile(server, REQUEST, OWNER, {
         change: { nickname: null },
         precondition: always,
       })
     ).rejects.toMatchObject({
-      fields: [expect.objectContaining({ pointer: '/fields/nickname', reason: 'required' })],
+      fields: [
+        expect.objectContaining({
+          pointer: '/fields/nickname',
+          reason: 'required',
+        }),
+      ],
     });
     expect(writes).toEqual([]);
   });
 
   it('writes nothing when the fields changed since, or the account is gone', async () => {
-    const { server, writes } = serverWith([row('nickname', 'self_reported', 'Ada')]);
+    const { server, writes } = serverWith([
+      row('nickname', 'self_reported', 'Ada'),
+    ]);
     const seen: unknown[] = [];
     expect(
       await updateAccountProfile(server, REQUEST, OWNER, {
@@ -314,7 +348,10 @@ describe('the display name (#1094)', () => {
   const fields = [DEFAULT_DISPLAY_NAME_FIELD];
   const ADA = { firstName: 'Ada', lastName: 'Lovelace' };
   const change = (at: ReturnType<typeof serverWith>, name: string | null) =>
-    updateAccountProfile(at.server, REQUEST, OWNER, { change: { name }, precondition: always });
+    updateAccountProfile(at.server, REQUEST, OWNER, {
+      change: { name },
+      precondition: always,
+    });
 
   it('is the person’s to change, and the event names it', async () => {
     const at = serverWith([], { fields });
@@ -337,27 +374,43 @@ describe('the display name (#1094)', () => {
       profile: { fields: [{ value: 'Zo\u00eb' }] },
     });
     expect(at.writes).toEqual(['name self_reported Zo\u00eb']);
-    expect(vi.mocked(emitUserEvent).mock.calls[0]?.[2]).toEqual({ fields: ['name'] });
+    expect(vi.mocked(emitUserEvent).mock.calls[0]?.[2]).toEqual({
+      fields: ['name'],
+    });
   });
 
   it('shows the first and last name an admin gave until the person gives their own', async () => {
     const at = serverWith([], { fields, names: ADA });
-    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe('Ada Lovelace');
+    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe(
+      'Ada Lovelace'
+    );
     await change(at, 'Countess Ada');
-    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe('Countess Ada');
+    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe(
+      'Countess Ada'
+    );
     // Emptied, it is the admin's word again: what the apps are told.
     await change(at, null);
-    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe('Ada Lovelace');
-    expect(at.writes).toEqual(['name self_reported Countess Ada', 'name self_reported null']);
+    expect((await readAccountProfile(at.server, OWNER)).fields[0]?.value).toBe(
+      'Ada Lovelace'
+    );
+    expect(at.writes).toEqual([
+      'name self_reported Countess Ada',
+      'name self_reported null',
+    ]);
   });
 
   it('is the person’s own word beside a credential’s, as apps are told it, and theirs to change', async () => {
     vi.mocked(trustedAttributeOf).mockResolvedValue('Augusta Ada King');
     const at = serverWith(
-      [row('name', 'wallet', 'Augusta Ada King', true), row('name', 'self_reported', 'Ada')],
+      [
+        row('name', 'wallet', 'Augusta Ada King', true),
+        row('name', 'self_reported', 'Ada'),
+      ],
       { fields }
     );
-    expect((await readAccountProfile(at.server, OWNER)).fields[0]).toMatchObject({
+    expect(
+      (await readAccountProfile(at.server, OWNER)).fields[0]
+    ).toMatchObject({
       value: 'Ada',
       editable: true,
       verified: false,
@@ -371,21 +424,29 @@ describe('the display name (#1094)', () => {
     ['one nobody sees', '\u2800', 'invalid_format'],
     ['one of 101 characters', 'é'.repeat(101), 'too_long'],
     ['one with a control character', 'Ada\u0000Lovelace', 'invalid_format'],
-  ])('is refused as %s, and nothing is written', async (_label, name, reason) => {
-    const at = serverWith([row('name', 'self_reported', 'Ada')], { fields });
-    await expect(change(at, name)).rejects.toMatchObject({
-      statusCode: 422,
-      fields: [expect.objectContaining({ pointer: '/fields/name', reason })],
-    });
-    expect(at.writes).toEqual([]);
-  });
+  ])(
+    'is refused as %s, and nothing is written',
+    async (_label, name, reason) => {
+      const at = serverWith([row('name', 'self_reported', 'Ada')], { fields });
+      await expect(change(at, name)).rejects.toMatchObject({
+        statusCode: 422,
+        fields: [expect.objectContaining({ pointer: '/fields/name', reason })],
+      });
+      expect(at.writes).toEqual([]);
+    }
+  );
 
   it('is not emptied while the realm requires it', async () => {
     const at = serverWith([row('name', 'self_reported', 'Ada')], {
       fields: [{ ...DEFAULT_DISPLAY_NAME_FIELD, required: true }],
     });
     await expect(change(at, null)).rejects.toMatchObject({
-      fields: [expect.objectContaining({ pointer: '/fields/name', reason: 'required' })],
+      fields: [
+        expect.objectContaining({
+          pointer: '/fields/name',
+          reason: 'required',
+        }),
+      ],
     });
     expect(at.writes).toEqual([]);
   });
@@ -396,7 +457,10 @@ describe('the event of a change of the profile (#698)', () => {
 
   it('names the changed fields, the app and the person, in the change’s transaction, with no value', async () => {
     const { server } = serverWith([row('nickname', 'self_reported', 'Ada')]);
-    await updateAccountProfile(server, REQUEST, OWNER, { change, precondition: always });
+    await updateAccountProfile(server, REQUEST, OWNER, {
+      change,
+      precondition: always,
+    });
     // The website was empty already, so it did not change.
     expect(vi.mocked(emitUserEvent).mock.calls).toEqual([
       [
@@ -416,16 +480,32 @@ describe('the event of a change of the profile (#698)', () => {
 
   it('carries the act chain of a delegated token', async () => {
     const act = { sub: 'support-agent' };
-    const delegated = { jwtPayload: { clientId: 'agent', act } } as unknown as FastifyRequest;
+    const delegated = {
+      jwtPayload: { clientId: 'agent', act },
+    } as unknown as FastifyRequest;
     const { server } = serverWith([]);
-    await updateAccountProfile(server, delegated, OWNER, { change, precondition: always });
-    expect(vi.mocked(emitUserEvent).mock.calls[0]?.[3]).toMatchObject({ clientId: 'agent', act });
+    await updateAccountProfile(server, delegated, OWNER, {
+      change,
+      precondition: always,
+    });
+    expect(vi.mocked(emitUserEvent).mock.calls[0]?.[3]).toMatchObject({
+      clientId: 'agent',
+      act,
+    });
   });
 
   it('is not recorded when nothing changed, or the change was refused', async () => {
-    const { server } = serverWith([row('nickname', 'self_reported', 'Countess')]);
-    await updateAccountProfile(server, REQUEST, OWNER, { change, precondition: always });
-    await updateAccountProfile(server, REQUEST, OWNER, { change, precondition: () => false });
+    const { server } = serverWith([
+      row('nickname', 'self_reported', 'Countess'),
+    ]);
+    await updateAccountProfile(server, REQUEST, OWNER, {
+      change,
+      precondition: always,
+    });
+    await updateAccountProfile(server, REQUEST, OWNER, {
+      change,
+      precondition: () => false,
+    });
     await expect(
       updateAccountProfile(server, REQUEST, OWNER, {
         change: { nickname: 'C' },
@@ -443,7 +523,11 @@ describe('the profile’s ETag (#698)', () => {
     const tag = profileEntityTag(profile);
     expect(tag).toMatch(/^"[A-Za-z0-9_-]{43}"$/);
     expect(profileEntityTag({ ...profile, groups: [] } as never)).toBe(tag);
-    const { server: changed } = serverWith([row('nickname', 'self_reported', 'Countess')]);
-    expect(profileEntityTag(await readAccountProfile(changed, OWNER))).not.toBe(tag);
+    const { server: changed } = serverWith([
+      row('nickname', 'self_reported', 'Countess'),
+    ]);
+    expect(profileEntityTag(await readAccountProfile(changed, OWNER))).not.toBe(
+      tag
+    );
   });
 });

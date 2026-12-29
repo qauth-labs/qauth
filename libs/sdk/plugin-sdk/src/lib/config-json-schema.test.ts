@@ -16,7 +16,9 @@ import {
 type JsonObject = Readonly<Record<string, unknown>>;
 
 const jsonSchema = (schema: z.ZodType): JsonObject =>
-  JSON.parse(JSON.stringify(z.toJSONSchema(schema, { io: 'input' }))) as JsonObject;
+  JSON.parse(
+    JSON.stringify(z.toJSONSchema(schema, { io: 'input' }))
+  ) as JsonObject;
 
 /** The issues of `config` against the JSON Schema of a Zod schema that has no problem. */
 function issues(schema: z.ZodType, config: unknown): string[] {
@@ -31,8 +33,16 @@ describe('configJsonSchemaIssues (#950)', () => {
   // Each value is put through Zod and through the JSON Schema Zod writes.
   it.each<[string, z.ZodType, readonly unknown[]]>([
     ['a string', z.string(), ['', 'a', 1, null, {}, []]],
-    ['a string with a length', z.string().min(2).max(3), ['a', 'ab', 'abc', 'abcd', '😀', '😀😀']],
-    ['a string with a pattern', z.string().regex(/^[a-z]+$/), ['abc', 'ABC', '', 'a\n']],
+    [
+      'a string with a length',
+      z.string().min(2).max(3),
+      ['a', 'ab', 'abc', 'abcd', '😀', '😀😀'],
+    ],
+    [
+      'a string with a pattern',
+      z.string().regex(/^[a-z]+$/),
+      ['abc', 'ABC', '', 'a\n'],
+    ],
     [
       'a string with two patterns',
       z
@@ -41,7 +51,11 @@ describe('configJsonSchemaIssues (#950)', () => {
         .regex(/b/),
       ['ab', 'ac', 'B'],
     ],
-    ['a URL', z.url(), ['https://idp.example.com/a', 'idp.example.com', 'mailto:a@b', '']],
+    [
+      'a URL',
+      z.url(),
+      ['https://idp.example.com/a', 'idp.example.com', 'mailto:a@b', ''],
+    ],
     ['an email', z.email(), ['a@example.com', 'a@', '']],
     ['a UUID', z.uuid(), ['7d6f1c2e-6f0a-4c7e-9a55-6d9c2b1f0a11', 'nope']],
     ['a prefix', z.string().startsWith('ab'), ['abc', 'cab']],
@@ -51,10 +65,22 @@ describe('configJsonSchemaIssues (#950)', () => {
     ['a boolean', z.boolean(), [true, false, 0, 'true']],
     ['an enum', z.enum(['eu', 'us']), ['eu', 'US', '', null]],
     ['a literal', z.literal('x'), ['x', 'y', 1]],
-    ['a nullable string', z.string().min(1).nullable(), [null, 'a', '', undefined]],
+    [
+      'a nullable string',
+      z.string().min(1).nullable(),
+      [null, 'a', '', undefined],
+    ],
     ['an optional string', z.string().optional(), [undefined, 'a', null]],
-    ['a list', z.array(z.string().min(1)).min(1).max(2), [[], ['a'], ['a', ''], ['a', 'b', 'c']]],
-    ['a tuple', z.tuple([z.string(), z.number()]), [['a', 1], ['a'], ['a', 1, 2], [1, 'a']]],
+    [
+      'a list',
+      z.array(z.string().min(1)).min(1).max(2),
+      [[], ['a'], ['a', ''], ['a', 'b', 'c']],
+    ],
+    [
+      'a tuple',
+      z.tuple([z.string(), z.number()]),
+      [['a', 1], ['a'], ['a', 1, 2], [1, 'a']],
+    ],
     [
       'a record',
       z.record(z.string().regex(/^[a-z]+$/), z.number()),
@@ -64,7 +90,10 @@ describe('configJsonSchemaIssues (#950)', () => {
     [
       'a discriminated union',
       z.discriminatedUnion('method', [
-        z.strictObject({ method: z.literal('secret'), secret: z.string().min(1) }),
+        z.strictObject({
+          method: z.literal('secret'),
+          secret: z.string().min(1),
+        }),
         z.strictObject({ method: z.literal('key') }),
       ]),
       [
@@ -79,14 +108,25 @@ describe('configJsonSchemaIssues (#950)', () => {
     ],
     ['nothing', z.never().optional(), [undefined, 'a']],
     ['anything', z.unknown(), ['a', 1, null, {}]],
-    ['a loose object', z.looseObject({ a: z.string() }), [{ a: 'a', b: 1 }, { b: 1 }]],
-    ['a strict object', z.strictObject({ a: z.string() }), [{ a: 'a', b: 1 }, { a: 'a' }, null]],
+    [
+      'a loose object',
+      z.looseObject({ a: z.string() }),
+      [{ a: 'a', b: 1 }, { b: 1 }],
+    ],
+    [
+      'a strict object',
+      z.strictObject({ a: z.string() }),
+      [{ a: 'a', b: 1 }, { a: 'a' }, null],
+    ],
   ])('agrees with Zod on %s', (_name, schema, values) => {
     const zod = member(schema);
     for (const value of values) {
       const config = value === undefined ? {} : { m: value };
       const passes = zod.safeParse(config).success;
-      expect({ value, passes: issues(zod, config).length === 0 }).toEqual({ value, passes });
+      expect({ value, passes: issues(zod, config).length === 0 }).toEqual({
+        value,
+        passes,
+      });
     }
   });
 
@@ -96,7 +136,10 @@ describe('configJsonSchemaIssues (#950)', () => {
       region: z.enum(['eu', 'us']),
       mtls: z.strictObject({ url: z.url() }).optional(),
       auth: z.discriminatedUnion('method', [
-        z.strictObject({ method: z.literal('secret'), secret: z.string().min(12) }),
+        z.strictObject({
+          method: z.literal('secret'),
+          secret: z.string().min(12),
+        }),
         z.strictObject({ method: z.literal('key') }),
       ]),
     });
@@ -114,43 +157,62 @@ describe('configJsonSchemaIssues (#950)', () => {
       'auth.secret: too_small',
       '(root): unrecognized_keys',
     ]);
-    expect(issues(schema, { clientId: 'a', region: 'eu' })).toEqual(['auth: invalid_type']);
+    expect(issues(schema, { clientId: 'a', region: 'eu' })).toEqual([
+      'auth: invalid_type',
+    ]);
     expect(issues(schema, null)).toEqual(['(root): invalid_type']);
   });
 
   it('follows a shared part, and stops on one that refers to itself', () => {
     const shared = z.string().min(3).meta({ id: 'ConfigJsonSchemaShared950' });
-    expect(issues(z.strictObject({ a: shared, b: shared }), { a: 'abc', b: 'x' })).toEqual([
-      'b: too_small',
-    ]);
+    expect(
+      issues(z.strictObject({ a: shared, b: shared }), { a: 'abc', b: 'x' })
+    ).toEqual(['b: too_small']);
     const tree = z.strictObject({
       name: z.string(),
       get child() {
         return tree.optional();
       },
     }) as z.ZodType;
-    expect(issues(tree, { name: 'a', child: { name: 'b', child: {} } })).toEqual([
-      'child.child.name: invalid_type',
-    ]);
+    expect(
+      issues(tree, { name: 'a', child: { name: 'b', child: {} } })
+    ).toEqual(['child.child.name: invalid_type']);
     // A reference round and round on the same value takes nothing.
-    const round = { type: 'object', properties: { a: { $ref: '#/$defs/a' } }, $defs: {} };
+    const round = {
+      type: 'object',
+      properties: { a: { $ref: '#/$defs/a' } },
+      $defs: {},
+    };
     Object.assign(round.$defs, { a: { $ref: '#/$defs/a' } });
-    expect(configJsonSchemaIssues(round, { a: 1 })).toEqual(['(root): too_big']);
+    expect(configJsonSchemaIssues(round, { a: 1 })).toEqual([
+      '(root): too_big',
+    ]);
     expect(configJsonSchemaIssues(round, {})).toEqual([]);
   });
 
   // An unfinished check inside a oneOf or a not is no branch that does not fit.
   it('refuses a config it cannot check to the end, whatever holds the unfinished part', () => {
-    const lengths = z.union(Array.from({ length: 64 }, (_, index) => z.string().max(index + 1)));
-    const schema = z.object({ m: z.xor([z.array(z.string()), z.array(lengths)]) });
+    const lengths = z.union(
+      Array.from({ length: 64 }, (_, index) => z.string().max(index + 1))
+    );
+    const schema = z.object({
+      m: z.xor([z.array(z.string()), z.array(lengths)]),
+    });
     const both = { m: Array<string>(1000).fill('x') };
     expect(schema.safeParse(both).success).toBe(false);
-    expect(configJsonSchemaIssues(jsonSchema(schema), both)).toEqual(['(root): too_big']);
+    expect(configJsonSchemaIssues(jsonSchema(schema), both)).toEqual([
+      '(root): too_big',
+    ]);
     // Few enough to check whole: both branches fit, so neither is the one.
-    expect(configJsonSchemaIssues(jsonSchema(schema), { m: ['x'] })).toEqual(['m: invalid_union']);
+    expect(configJsonSchemaIssues(jsonSchema(schema), { m: ['x'] })).toEqual([
+      'm: invalid_union',
+    ]);
 
     const round = { $ref: '#/$defs/a' };
-    for (const part of [{ not: round }, { oneOf: [{ type: 'number' }, round] }]) {
+    for (const part of [
+      { not: round },
+      { oneOf: [{ type: 'number' }, round] },
+    ]) {
       expect(
         configJsonSchemaIssues(
           { type: 'object', properties: { a: part }, $defs: { a: round } },
@@ -161,14 +223,17 @@ describe('configJsonSchemaIssues (#950)', () => {
   });
 
   it('reads members by their own names only', () => {
-    const schema = z.strictObject({ toString: z.string().optional(), a: z.string() });
+    const schema = z.strictObject({
+      toString: z.string().optional(),
+      a: z.string(),
+    });
     expect(issues(schema, { a: 'a' })).toEqual([]);
     expect(issues(z.strictObject({ constructor: z.string() }), {})).toEqual([
       'constructor: invalid_type',
     ]);
-    expect(issues(schema, JSON.parse('{"a":"a","__proto__":{"b":1}}'))).toEqual([
-      '(root): unrecognized_keys',
-    ]);
+    expect(issues(schema, JSON.parse('{"a":"a","__proto__":{"b":1}}'))).toEqual(
+      ['(root): unrecognized_keys']
+    );
   });
 });
 
@@ -177,7 +242,15 @@ describe('configJsonSchemaProblems (#950)', () => {
     configJsonSchemaProblems({ type: 'object', properties: { m: properties } });
 
   it('refuses a schema that is not an object of members', () => {
-    for (const schema of [undefined, null, true, [], 'x', {}, { type: 'string' }]) {
+    for (const schema of [
+      undefined,
+      null,
+      true,
+      [],
+      'x',
+      {},
+      { type: 'string' },
+    ]) {
       expect(configJsonSchemaProblems(schema)).toEqual([
         'configSchema must describe an object of members',
       ]);
@@ -203,15 +276,21 @@ describe('configJsonSchemaProblems (#950)', () => {
     }
     // Definitions are read at the root alone, where a reference looks for them.
     expect(problems({ $defs: { a: true } })).toHaveLength(1);
-    expect(problems({ type: 'string', 'x-order': 1, title: 'M', examples: ['a'] })).toEqual([]);
+    expect(
+      problems({ type: 'string', 'x-order': 1, title: 'M', examples: ['a'] })
+    ).toEqual([]);
   });
 
   it('refuses a format it cannot check, and takes one with a pattern beside it', () => {
     expect(problems({ type: 'string', format: 'jwt' })).toEqual([
       'configSchema holds the format "jwt" at #/properties/m, which the server cannot check without a pattern: add a .regex()',
     ]);
-    expect(problems({ type: 'string', format: 'jwt', pattern: '^ey' })).toEqual([]);
-    expect(problems({ type: 'string', format: 'jwt', allOf: [{ pattern: '^ey' }] })).toEqual([]);
+    expect(problems({ type: 'string', format: 'jwt', pattern: '^ey' })).toEqual(
+      []
+    );
+    expect(
+      problems({ type: 'string', format: 'jwt', allOf: [{ pattern: '^ey' }] })
+    ).toEqual([]);
     expect(problems({ type: 'string', format: 'uri' })).toEqual([]);
   });
 
@@ -232,7 +311,12 @@ describe('configJsonSchemaProblems (#950)', () => {
         `configSchema holds a ${keyword} the server cannot read at #/properties/m`,
       ]);
     }
-    for (const ref of ['#/$defs/none', 'https://example.com/schema', '#/properties/m', 1]) {
+    for (const ref of [
+      '#/$defs/none',
+      'https://example.com/schema',
+      '#/properties/m',
+      1,
+    ]) {
       expect(problems({ $ref: ref })).toEqual([
         'configSchema refers to a part it does not hold at #/properties/m',
       ]);
@@ -251,7 +335,9 @@ describe('configJsonSchemaProblems (#950)', () => {
   it('refuses a schema nested without end', () => {
     let node: Record<string, unknown> = { type: 'string' };
     for (let depth = 0; depth < 80; depth += 1) node = { items: node };
-    expect(problems(node)).toEqual(['configSchema nests deeper than 64 levels']);
+    expect(problems(node)).toEqual([
+      'configSchema nests deeper than 64 levels',
+    ]);
   });
 });
 
@@ -261,17 +347,29 @@ describe('configWithSchemaDefaults (#950)', () => {
       tenant: z.string().default('common'),
       mtls: z.strictObject({ port: z.number().default(443) }).optional(),
       auth: z.discriminatedUnion('method', [
-        z.strictObject({ method: z.literal('secret'), mode: z.string().default('basic') }),
-        z.strictObject({ method: z.literal('key'), algorithm: z.string().default('ES256') }),
+        z.strictObject({
+          method: z.literal('secret'),
+          mode: z.string().default('basic'),
+        }),
+        z.strictObject({
+          method: z.literal('key'),
+          algorithm: z.string().default('ES256'),
+        }),
       ]),
     });
     for (const config of [
       { auth: { method: 'key' } },
       { tenant: 'acme', mtls: {}, auth: { method: 'secret' } },
-      { tenant: 'acme', mtls: { port: 1 }, auth: { method: 'secret', mode: 'post' } },
+      {
+        tenant: 'acme',
+        mtls: { port: 1 },
+        auth: { method: 'secret', mode: 'post' },
+      },
     ]) {
       const before = structuredClone(config);
-      expect(configWithSchemaDefaults(jsonSchema(schema), config)).toEqual(schema.parse(config));
+      expect(configWithSchemaDefaults(jsonSchema(schema), config)).toEqual(
+        schema.parse(config)
+      );
       expect(config).toEqual(before);
     }
   });
@@ -283,13 +381,20 @@ describe('configWithSchemaDefaults (#950)', () => {
       hint: z.string().default('q').nullable(),
       auth: z
         .strictObject({
-          method: z.enum(['private_key_jwt', 'client_secret_basic']).default('private_key_jwt'),
+          method: z
+            .enum(['private_key_jwt', 'client_secret_basic'])
+            .default('private_key_jwt'),
         })
         .prefault({}),
       none: z.string().optional(),
     });
-    for (const config of [{}, { hint: null, auth: { method: 'client_secret_basic' } }]) {
-      expect(configWithSchemaDefaults(jsonSchema(schema), config)).toEqual(schema.parse(config));
+    for (const config of [
+      {},
+      { hint: null, auth: { method: 'client_secret_basic' } },
+    ]) {
+      expect(configWithSchemaDefaults(jsonSchema(schema), config)).toEqual(
+        schema.parse(config)
+      );
     }
   });
 });

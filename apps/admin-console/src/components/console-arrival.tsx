@@ -8,7 +8,10 @@ export function ConsoleArrival({ href }: { readonly href: string }) {
   const { t } = useTranslator();
   return (
     <ConsoleShell>
-      <section aria-labelledby="arrival-heading" className="flex flex-col gap-4">
+      <section
+        aria-labelledby="arrival-heading"
+        className="flex flex-col gap-4"
+      >
         <Heading level={1} id="arrival-heading">
           {t('admin.arrival.title')}
         </Heading>

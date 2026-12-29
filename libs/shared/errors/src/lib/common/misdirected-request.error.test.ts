@@ -14,10 +14,18 @@ describe('MisdirectedRequestError', () => {
   });
 
   it('keeps the host and the reason on details, out of the fixed message', () => {
-    const err = new MisdirectedRequestError({ reason: 'realm_disabled', host: 'b.example.com' });
+    const err = new MisdirectedRequestError({
+      reason: 'realm_disabled',
+      host: 'b.example.com',
+    });
 
-    expect(err.message).toBe('This server does not answer for the requested host');
-    expect(err.details).toEqual({ reason: 'realm_disabled', host: 'b.example.com' });
+    expect(err.message).toBe(
+      'This server does not answer for the requested host'
+    );
+    expect(err.details).toEqual({
+      reason: 'realm_disabled',
+      host: 'b.example.com',
+    });
   });
 
   it('omits details when none were supplied', () => {

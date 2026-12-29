@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import type { SessionListOwner, SessionListPosition, SessionUsePosition } from './ports';
+import type {
+  SessionListOwner,
+  SessionListPosition,
+  SessionUsePosition,
+} from './ports';
 
 /**
  * The cursor of a session list (#550): an opaque string to the caller, which
@@ -67,7 +71,10 @@ function encode(identity: CursorIdentity, at: number, sid: string): string {
 }
 
 /** The cursor of the page after `position`, in `list`. */
-export function encodeSessionCursor(list: SessionList, position: SessionListPosition): string {
+export function encodeSessionCursor(
+  list: SessionList,
+  position: SessionListPosition
+): string {
   return encode(identityOf(list), position.createdAt, position.sid);
 }
 
@@ -76,7 +83,10 @@ export function encodeSessionCursor(list: SessionList, position: SessionListPosi
  *
  * @throws InvalidSessionCursorError when it does not parse or names another list
  */
-export function decodeSessionCursor(list: SessionList, cursor: string): SessionListPosition {
+export function decodeSessionCursor(
+  list: SessionList,
+  cursor: string
+): SessionListPosition {
   const { at, sid } = decode(identityOf(list), cursor);
   return { createdAt: at, sid };
 }
@@ -86,7 +96,11 @@ export function encodeLiveSessionCursor(
   list: LiveSessionList,
   position: SessionUsePosition
 ): string {
-  return encode({ k: 'l', r: list.realmId, o: list.userId }, position.lastSeenAt, position.sid);
+  return encode(
+    { k: 'l', r: list.realmId, o: list.userId },
+    position.lastSeenAt,
+    position.sid
+  );
 }
 
 /**
@@ -95,12 +109,21 @@ export function encodeLiveSessionCursor(
  *
  * @throws InvalidSessionCursorError when it does not parse or names another list
  */
-export function decodeLiveSessionCursor(list: LiveSessionList, cursor: string): SessionUsePosition {
-  const { at, sid } = decode({ k: 'l', r: list.realmId, o: list.userId }, cursor);
+export function decodeLiveSessionCursor(
+  list: LiveSessionList,
+  cursor: string
+): SessionUsePosition {
+  const { at, sid } = decode(
+    { k: 'l', r: list.realmId, o: list.userId },
+    cursor
+  );
   return { lastSeenAt: at, sid };
 }
 
-function decode(expected: CursorIdentity, cursor: string): { at: number; sid: string } {
+function decode(
+  expected: CursorIdentity,
+  cursor: string
+): { at: number; sid: string } {
   if (cursor.length === 0 || cursor.length > SESSION_CURSOR_MAX_LENGTH) {
     throw new InvalidSessionCursorError();
   }
@@ -108,7 +131,8 @@ function decode(expected: CursorIdentity, cursor: string): { at: number; sid: st
   // Node decodes base64url leniently (a stray trailing character is
   // dropped), so only the one encoding this module writes is accepted.
   const bytes = Buffer.from(cursor, 'base64url');
-  if (bytes.toString('base64url') !== cursor) throw new InvalidSessionCursorError();
+  if (bytes.toString('base64url') !== cursor)
+    throw new InvalidSessionCursorError();
   let parsed: unknown;
   try {
     parsed = JSON.parse(bytes.toString('utf8'));

@@ -19,7 +19,9 @@ export interface WireUser {
 }
 
 /** What the global setup hands to the tests: the run's account, or why there is none. */
-export type ProvidedAccount = { readonly user: WireUser } | { readonly missing: string };
+export type ProvidedAccount =
+  | { readonly user: WireUser }
+  | { readonly missing: string };
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -53,7 +55,9 @@ export function newUser(): WireUser {
 export function signInAccount(): WireUser {
   const provided = inject('wireAccount');
   if ('missing' in provided) {
-    throw new Error(`the run has no account to sign in with: ${provided.missing}`);
+    throw new Error(
+      `the run has no account to sign in with: ${provided.missing}`
+    );
   }
   return provided.user;
 }

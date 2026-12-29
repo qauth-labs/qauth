@@ -1,6 +1,9 @@
 import { createHmac, hkdfSync } from 'node:crypto';
 
-import type { EmailCodeDigest, IdentifierDigest } from '@qauth-labs/server-sign-in-engine';
+import type {
+  EmailCodeDigest,
+  IdentifierDigest,
+} from '@qauth-labs/server-sign-in-engine';
 
 /** The signer's cookie HMAC secrets, by shape (`Signer.getCookieSecrets` of `@qauth-labs/server-keys`). */
 export interface CookieSecretSource {
@@ -18,7 +21,8 @@ export interface CookieSecretSource {
  * of an HKDF derivation (RFC 5869), so the key is not any value the cookie
  * secret signs and a digest of an identifier never equals a cookie signature.
  */
-export const IDENTIFIER_HMAC_LABEL = 'urn:qauth:key-use:identifier-hmac:v1-rc.0';
+export const IDENTIFIER_HMAC_LABEL =
+  'urn:qauth:key-use:identifier-hmac:v1-rc.0';
 
 /**
  * What the end-user IP key is derived for (#615): the failure ladder keeps the
@@ -26,14 +30,16 @@ export const IDENTIFIER_HMAC_LABEL = 'urn:qauth:key-use:identifier-hmac:v1-rc.0'
  * key or value holds an address, and an IP's digest never equals an
  * identifier's.
  */
-export const END_USER_IP_HMAC_LABEL = 'urn:qauth:key-use:end-user-ip-hmac:v1-rc.0';
+export const END_USER_IP_HMAC_LABEL =
+  'urn:qauth:key-use:end-user-ip-hmac:v1-rc.0';
 
 /**
  * What the email-code key is derived for (#638): the sign-in transaction
  * holds an emailed code only as its keyed HMAC under this label, so the
  * stored form is no value the cookie secret signs and no identifier's digest.
  */
-export const EMAIL_CODE_HMAC_LABEL = 'urn:qauth:key-use:email-code-hmac:v1-rc.0';
+export const EMAIL_CODE_HMAC_LABEL =
+  'urn:qauth:key-use:email-code-hmac:v1-rc.0';
 
 /**
  * The realm's keys derived from its cookie key, one per label, as the signer
@@ -68,7 +74,9 @@ async function cookieSecretHmac(
   previous?.secret.fill(0);
   try {
     return keyedHmac(
-      Buffer.from(hkdfSync('sha256', current.secret, Buffer.alloc(0), label, 32)),
+      Buffer.from(
+        hkdfSync('sha256', current.secret, Buffer.alloc(0), label, 32)
+      ),
       message
     );
   } finally {
@@ -140,7 +148,13 @@ export function createCookieSecretIdentifierDigest(
   label: string = IDENTIFIER_HMAC_LABEL
 ): IdentifierDigest {
   return ({ realmId, identifier }) =>
-    cookieSecretHmac(signer, caller, label, realmId, `${realmId}\u0000${identifier}`);
+    cookieSecretHmac(
+      signer,
+      caller,
+      label,
+      realmId,
+      `${realmId}\u0000${identifier}`
+    );
 }
 
 /**
@@ -148,9 +162,16 @@ export function createCookieSecretIdentifierDigest(
  * key (#497): the same digest, made by a process that holds the derived key
  * and not the cookie secret, which would let it make a session cookie.
  */
-export function createDerivedKeyEmailCodeDigest(source: CookieDerivedKeySource): EmailCodeDigest {
+export function createDerivedKeyEmailCodeDigest(
+  source: CookieDerivedKeySource
+): EmailCodeDigest {
   return ({ realmId, salt, code }) =>
-    derivedKeyHmac(source, EMAIL_CODE_HMAC_LABEL, realmId, `${realmId}\u0000${salt}\u0000${code}`);
+    derivedKeyHmac(
+      source,
+      EMAIL_CODE_HMAC_LABEL,
+      realmId,
+      `${realmId}\u0000${salt}\u0000${code}`
+    );
 }
 
 /**

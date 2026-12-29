@@ -69,7 +69,8 @@ export function compareSeedWithStored(
   registry: PolicyRegistry = REALM_POLICY_REGISTRY
 ): SeedComparison {
   const entry = registry.field(path);
-  if (entry === undefined) throw new TypeError(`${path} is not a field of the realm policies`);
+  if (entry === undefined)
+    throw new TypeError(`${path} is not a field of the realm policies`);
   const { direction } = entry.field;
   if (
     isDeepStrictEqual(seedValue, storedValue) ||

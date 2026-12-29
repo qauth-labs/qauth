@@ -7,10 +7,18 @@ const NOW = Date.parse('2026-10-20T00:00:00Z');
 describe('CookieJar', () => {
   it('sends a host-only cookie back to the host that set it, and to no other host', () => {
     const jar = new CookieJar();
-    jar.store('http://localhost:3000/ui/login', 'sid=abc; Path=/; HttpOnly', NOW);
+    jar.store(
+      'http://localhost:3000/ui/login',
+      'sid=abc; Path=/; HttpOnly',
+      NOW
+    );
 
-    expect(jar.headerFor('http://localhost:3000/oauth/authorize', NOW)).toBe('sid=abc');
-    expect(jar.headerFor('http://127.0.0.1:3000/oauth/authorize', NOW)).toBeUndefined();
+    expect(jar.headerFor('http://localhost:3000/oauth/authorize', NOW)).toBe(
+      'sid=abc'
+    );
+    expect(
+      jar.headerFor('http://127.0.0.1:3000/oauth/authorize', NOW)
+    ).toBeUndefined();
     expect(jar.headerFor('http://sub.localhost:3000/', NOW)).toBeUndefined();
   });
 
@@ -46,7 +54,9 @@ describe('CookieJar', () => {
     jar.store('http://localhost/', 'outer=1; Path=/', NOW);
     jar.store('http://localhost/', 'inner=2; Path=/ui', NOW);
 
-    expect(jar.headerFor('http://localhost/ui/login', NOW)).toBe('inner=2; outer=1');
+    expect(jar.headerFor('http://localhost/ui/login', NOW)).toBe(
+      'inner=2; outer=1'
+    );
   });
 
   it('replaces a cookie with the same name, domain and path', () => {
@@ -62,7 +72,11 @@ describe('CookieJar', () => {
     jar.store('http://localhost/', 'a=1; Path=/', NOW);
     jar.store('http://localhost/', 'b=2; Path=/', NOW);
     jar.store('http://localhost/', 'a=; Path=/; Max-Age=0', NOW);
-    jar.store('http://localhost/', 'b=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT', NOW);
+    jar.store(
+      'http://localhost/',
+      'b=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+      NOW
+    );
 
     expect(jar.headerFor('http://localhost/', NOW)).toBeUndefined();
   });

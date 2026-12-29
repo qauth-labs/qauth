@@ -52,8 +52,14 @@ export class SignerAccessDeniedError extends SignerError {
 
   constructor(caller: string | undefined, operation: string, purpose?: string) {
     // An unknown role is not echoed: it did not come from the policy table.
-    const who = caller === undefined ? 'An unknown signer caller' : `Signer caller '${caller}'`;
-    const what = purpose === undefined ? `'${operation}'` : `'${operation}' for '${purpose}'`;
+    const who =
+      caller === undefined
+        ? 'An unknown signer caller'
+        : `Signer caller '${caller}'`;
+    const what =
+      purpose === undefined
+        ? `'${operation}'`
+        : `'${operation}' for '${purpose}'`;
     super(`${who} may not call ${what}`);
     this.caller = caller;
     this.operation = operation;
@@ -167,14 +173,23 @@ export const SIGNER_REFUSAL_REASONS = Object.freeze([
 ] as const satisfies readonly SignerRefusalReason[]);
 
 // Fails to compile when the union gains a reason the list lacks.
-type MissingRefusalReason = Exclude<SignerRefusalReason, (typeof SIGNER_REFUSAL_REASONS)[number]>;
-const everyReasonListed: [MissingRefusalReason] extends [never] ? true : MissingRefusalReason =
-  true;
+type MissingRefusalReason = Exclude<
+  SignerRefusalReason,
+  (typeof SIGNER_REFUSAL_REASONS)[number]
+>;
+const everyReasonListed: [MissingRefusalReason] extends [never]
+  ? true
+  : MissingRefusalReason = true;
 void everyReasonListed;
 
 /** Whether `value` is a {@link SignerRefusalReason}. */
-export function isSignerRefusalReason(value: unknown): value is SignerRefusalReason {
-  return typeof value === 'string' && (SIGNER_REFUSAL_REASONS as readonly string[]).includes(value);
+export function isSignerRefusalReason(
+  value: unknown
+): value is SignerRefusalReason {
+  return (
+    typeof value === 'string' &&
+    (SIGNER_REFUSAL_REASONS as readonly string[]).includes(value)
+  );
 }
 
 /** A request the signer does not run. Nothing was signed, encrypted or read. */
@@ -290,7 +305,10 @@ const SIGNER_ERROR_CODES: ReadonlySet<unknown> = new Set<SignerErrorCode>([
  * Whether `error` is a signer error, optionally of one `code`. Checks the
  * shape rather than the class (see {@link SignerError}).
  */
-export function isSignerError(error: unknown, code?: SignerErrorCode): error is SignerError {
+export function isSignerError(
+  error: unknown,
+  code?: SignerErrorCode
+): error is SignerError {
   if (!(error instanceof Error) || !('code' in error)) return false;
   const actual = (error as { code: unknown }).code;
   return code === undefined ? SIGNER_ERROR_CODES.has(actual) : actual === code;

@@ -29,11 +29,22 @@ import {
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { decodeProtectedHeader } from 'jose';
 import { Pool } from 'pg';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
 import { createPgKeyStore } from '../testing/pg-key-store';
-import { createPgSignerStore, type PgSignerStore } from '../testing/pg-signer-store';
+import {
+  createPgSignerStore,
+  type PgSignerStore,
+} from '../testing/pg-signer-store';
 import { createInProcessSigner } from './in-process-signer';
 import { createKeyFactory } from './key-factory';
 import type { RealmJwks, Signer } from './signer';
@@ -41,7 +52,12 @@ import { SignerKeyNotFoundError } from './signer-errors';
 
 const NOW = 1_800_000_000_000;
 const HYBRID: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65'];
-const CLAIMS = { sub: 'user-1', aud: 'client-1', iat: NOW / 1000, exp: NOW / 1000 + 300 };
+const CLAIMS = {
+  sub: 'user-1',
+  aud: 'client-1',
+  iat: NOW / 1000,
+  exp: NOW / 1000 + 300,
+};
 
 describe('in-process signer integration (real Postgres)', () => {
   let container: StartedPostgres | undefined;
@@ -103,18 +119,31 @@ describe('in-process signer integration (real Postgres)', () => {
       hybridSigning: hybrid,
       now: () => NOW,
     });
-    return { signer, store, provision: (realmId) => factory.provisionRealmKeys(realmId) };
+    return {
+      signer,
+      store,
+      provision: (realmId) => factory.provisionRealmKeys(realmId),
+    };
   }
 
-  async function verifyWithJwks(token: string, jwks: RealmJwks, issuer: string) {
+  async function verifyWithJwks(
+    token: string,
+    jwks: RealmJwks,
+    issuer: string
+  ) {
     const { kid, alg } = decodeProtectedHeader(token);
     const jwk = jwks.keys.find((key) => key.kid === kid);
-    if (jwk === undefined) throw new Error(`no published key for kid ${String(kid)}`);
-    return verifyWithHeader(token, await importPublicSigningJwk(jwk, alg as JwsAlgorithm), {
-      algorithms: [alg as JwsAlgorithm],
-      issuer,
-      currentDate: new Date(NOW),
-    });
+    if (jwk === undefined)
+      throw new Error(`no published key for kid ${String(kid)}`);
+    return verifyWithHeader(
+      token,
+      await importPublicSigningJwk(jwk, alg as JwsAlgorithm),
+      {
+        algorithms: [alg as JwsAlgorithm],
+        issuer,
+        currentDate: new Date(NOW),
+      }
+    );
   }
 
   it('signs for two realms with different keys, each verifying only with its own JWKS', async () => {
@@ -124,22 +153,38 @@ describe('in-process signer integration (real Postgres)', () => {
     await provision(realmA);
     await provision(realmB);
 
-    const request = { purpose: 'token_signing', typ: 'at+jwt', claims: CLAIMS } as const;
-    const tokenA = await signer.signJws('local', { realmId: realmA, ...request });
-    const tokenB = await signer.signJws('local', { realmId: realmB, ...request });
+    const request = {
+      purpose: 'token_signing',
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    } as const;
+    const tokenA = await signer.signJws('local', {
+      realmId: realmA,
+      ...request,
+    });
+    const tokenB = await signer.signJws('local', {
+      realmId: realmB,
+      ...request,
+    });
     const jwksA = await signer.getJwks('local', realmA);
     const jwksB = await signer.getJwks('local', realmB);
 
-    expect(decodeProtectedHeader(tokenA).kid).not.toBe(decodeProtectedHeader(tokenB).kid);
-    expect((await verifyWithJwks(tokenA, jwksA, 'https://a.example.test')).claims['iss']).toBe(
-      'https://a.example.test'
+    expect(decodeProtectedHeader(tokenA).kid).not.toBe(
+      decodeProtectedHeader(tokenB).kid
     );
-    expect((await verifyWithJwks(tokenB, jwksB, 'https://b.example.test')).claims['iss']).toBe(
-      'https://b.example.test'
-    );
-    await expect(verifyWithJwks(tokenA, jwksB, 'https://a.example.test')).rejects.toThrow(
-      /no published key/
-    );
+    expect(
+      (await verifyWithJwks(tokenA, jwksA, 'https://a.example.test')).claims[
+        'iss'
+      ]
+    ).toBe('https://a.example.test');
+    expect(
+      (await verifyWithJwks(tokenB, jwksB, 'https://b.example.test')).claims[
+        'iss'
+      ]
+    ).toBe('https://b.example.test');
+    await expect(
+      verifyWithJwks(tokenA, jwksB, 'https://a.example.test')
+    ).rejects.toThrow(/no published key/);
   });
 
   it('gives a typed error for a realm with no key and creates no key', async () => {
@@ -147,12 +192,23 @@ describe('in-process signer integration (real Postgres)', () => {
     const realmId = await seedRealm('https://empty.example.test');
 
     const error = await signer
-      .signJws('local', { realmId, purpose: 'token_signing', typ: 'at+jwt', claims: CLAIMS })
+      .signJws('local', {
+        realmId,
+        purpose: 'token_signing',
+        typ: 'at+jwt',
+        claims: CLAIMS,
+      })
       .catch((e) => e);
 
     expect(error).toBeInstanceOf(SignerKeyNotFoundError);
-    expect(error).toMatchObject({ realmId, purpose: 'token_signing', algorithm: 'EdDSA' });
-    const { rows } = await db().query('SELECT count(*)::int AS n FROM realm_keys');
+    expect(error).toMatchObject({
+      realmId,
+      purpose: 'token_signing',
+      algorithm: 'EdDSA',
+    });
+    const { rows } = await db().query(
+      'SELECT count(*)::int AS n FROM realm_keys'
+    );
     expect(rows[0].n).toBe(0);
     expect(store.queries.every((text) => /^\s*SELECT/i.test(text))).toBe(true);
   });
@@ -191,8 +247,16 @@ describe('in-process signer integration (real Postgres)', () => {
     const realmId = await seedRealm('https://a.example.test');
     await provision(realmId);
 
-    const hybrid = await signer.signHybrid('local', { realmId, typ: 'at+jwt', claims: CLAIMS });
-    const keys = await signer.getVerificationKeys('local', realmId, 'token_signing');
+    const hybrid = await signer.signHybrid('local', {
+      realmId,
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    });
+    const keys = await signer.getVerificationKeys(
+      'local',
+      realmId,
+      'token_signing'
+    );
     const ed = keys.find((key) => key.algorithm === 'EdDSA');
     const mlDsa = keys.find((key) => key.algorithm === 'ML-DSA-65');
     if (ed === undefined || mlDsa === undefined) throw new Error('no pair');
@@ -255,8 +319,15 @@ describe('in-process signer integration (real Postgres)', () => {
     }
 
     /** Whether one `v1` signature of `header` verifies with `secret`, as a receiver checks. */
-    function verifies(header: string, secret: string, content: string): boolean {
-      const expected = createHmac('sha256', Buffer.from(secret.slice('whsec_'.length), 'base64'))
+    function verifies(
+      header: string,
+      secret: string,
+      content: string
+    ): boolean {
+      const expected = createHmac(
+        'sha256',
+        Buffer.from(secret.slice('whsec_'.length), 'base64')
+      )
         .update(content)
         .digest();
       return header.split(' ').some((signature) => {
@@ -272,11 +343,21 @@ describe('in-process signer integration (real Postgres)', () => {
     it('keeps both webhook signatures valid through a rotation until the old secret is retired', async () => {
       const { factory, signer, advance } = rotating();
       const realmId = await seedRealm('https://a.example.test');
-      const scope = { realmId, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
+      const scope = {
+        realmId,
+        purpose: 'webhook_signing',
+        scopeId: 'sub-1',
+      } as const;
       const [old] = await factory.createKey(scope);
       assert.isDefined(old);
-      const message = { realmId, subscriptionId: 'sub-1', id: 'evt_1', body: '{"a":1}' };
-      const sign = (timestamp: number) => signer.signWebhook('delivery', { ...message, timestamp });
+      const message = {
+        realmId,
+        subscriptionId: 'sub-1',
+        id: 'evt_1',
+        body: '{"a":1}',
+      };
+      const sign = (timestamp: number) =>
+        signer.signWebhook('delivery', { ...message, timestamp });
       const content = (timestamp: number) => `evt_1.${timestamp}.{"a":1}`;
       const oldSecret = old.secret as string;
 
@@ -323,8 +404,14 @@ describe('in-process signer integration (real Postgres)', () => {
     it('serves the next client-assertion key before it signs, and the retired one until its window closes', async () => {
       const { factory, signer, store, advance } = rotating();
       const realmId = await seedRealm('https://a.example.test');
-      store.upstreamClients.set(`${realmId}/idp-1`, { clientId: 'qauth-at-idp' });
-      const scope = { realmId, purpose: 'upstream_client_assertion', scopeId: 'idp-1' } as const;
+      store.upstreamClients.set(`${realmId}/idp-1`, {
+        clientId: 'qauth-at-idp',
+      });
+      const scope = {
+        realmId,
+        purpose: 'upstream_client_assertion',
+        scopeId: 'idp-1',
+      } as const;
       const [old] = await factory.createKey(scope);
       assert.isDefined(old);
       advance(DAY_MS);
@@ -335,10 +422,15 @@ describe('in-process signer integration (real Postgres)', () => {
           realmId,
           providerId: 'idp-1',
           audience: 'https://idp.example.test',
-          claims: { jti: `j-${Math.random()}`, exp: NOW / 1000 + 10 * 86_400 * 30 },
+          claims: {
+            jti: `j-${Math.random()}`,
+            exp: NOW / 1000 + 10 * 86_400 * 30,
+          },
         });
       const kids = async () =>
-        (await signer.getUpstreamJwks('api', realmId, 'idp-1')).keys.map((key) => key.kid);
+        (await signer.getUpstreamJwks('api', realmId, 'idp-1')).keys.map(
+          (key) => key.kid
+        );
 
       expect(decodeProtectedHeader(await assertion()).kid).toBe(old.kid);
       expect(await kids()).toEqual([old.kid, next.kid]);
@@ -353,7 +445,10 @@ describe('in-process signer integration (real Postgres)', () => {
       });
       const jwks = await signer.getUpstreamJwks('api', realmId, 'idp-1');
       const { claims } = await verifyWithJwks(token, jwks, 'qauth-at-idp');
-      expect(claims).toMatchObject({ sub: 'qauth-at-idp', aud: 'https://idp.example.test' });
+      expect(claims).toMatchObject({
+        sub: 'qauth-at-idp',
+        aud: 'https://idp.example.test',
+      });
       expect(await kids()).toEqual([old.kid, next.kid]);
       advance(14 * DAY_MS);
       expect(await kids()).toEqual([next.kid]);
@@ -363,17 +458,29 @@ describe('in-process signer integration (real Postgres)', () => {
     it('signs nothing more for a subscription once its keys are deleted', async () => {
       const { factory, signer } = rotating();
       const realmId = await seedRealm('https://a.example.test');
-      const scope = { realmId, purpose: 'webhook_signing', scopeId: 'sub-1' } as const;
+      const scope = {
+        realmId,
+        purpose: 'webhook_signing',
+        scopeId: 'sub-1',
+      } as const;
       await factory.createKey(scope);
-      const request = { realmId, subscriptionId: 'sub-1', id: 'evt_1', timestamp: 1, body: '' };
+      const request = {
+        realmId,
+        subscriptionId: 'sub-1',
+        id: 'evt_1',
+        timestamp: 1,
+        body: '',
+      };
       await signer.signWebhook('delivery', request);
 
       await factory.deleteScopedKeys(scope);
 
-      await expect(signer.signWebhook('delivery', request)).rejects.toBeInstanceOf(
-        SignerKeyNotFoundError
+      await expect(
+        signer.signWebhook('delivery', request)
+      ).rejects.toBeInstanceOf(SignerKeyNotFoundError);
+      const { rows } = await db().query(
+        'SELECT count(*)::int AS n FROM realm_keys'
       );
-      const { rows } = await db().query('SELECT count(*)::int AS n FROM realm_keys');
       expect(rows[0].n).toBe(0);
     });
   });
@@ -394,11 +501,19 @@ describe('in-process signer integration (real Postgres)', () => {
       [realmId]
     );
 
-    expect(ciphertext.split('.')[1]).toBe(rows.find((row) => row.purpose === 'data_at_rest')?.kid);
-    expect(await signer.decrypt('local', { realmId, ciphertext, context: 'table/row' })).toEqual(
-      Buffer.from('secret')
+    expect(ciphertext.split('.')[1]).toBe(
+      rows.find((row) => row.purpose === 'data_at_rest')?.kid
     );
-    expect(secrets.current.kid).toBe(rows.find((row) => row.purpose === 'cookie_hmac')?.kid);
+    expect(
+      await signer.decrypt('local', {
+        realmId,
+        ciphertext,
+        context: 'table/row',
+      })
+    ).toEqual(Buffer.from('secret'));
+    expect(secrets.current.kid).toBe(
+      rows.find((row) => row.purpose === 'cookie_hmac')?.kid
+    );
     expect(secrets.current.secret).toHaveLength(32);
   });
 });

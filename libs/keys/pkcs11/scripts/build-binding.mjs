@@ -43,10 +43,30 @@ if (!force && existsSync(addon) && loads()) {
 function nodeGyp() {
   const named = process.env.npm_config_node_gyp;
   if (named && existsSync(named)) return named;
-  const prefix = resolve(dirname(process.execPath), process.platform === 'win32' ? '.' : '..');
+  const prefix = resolve(
+    dirname(process.execPath),
+    process.platform === 'win32' ? '.' : '..'
+  );
   const candidates = [
-    join(prefix, 'lib', 'node_modules', 'npm', 'node_modules', 'node-gyp', 'bin', 'node-gyp.js'),
-    join(prefix, 'node_modules', 'npm', 'node_modules', 'node-gyp', 'bin', 'node-gyp.js'),
+    join(
+      prefix,
+      'lib',
+      'node_modules',
+      'npm',
+      'node_modules',
+      'node-gyp',
+      'bin',
+      'node-gyp.js'
+    ),
+    join(
+      prefix,
+      'node_modules',
+      'npm',
+      'node_modules',
+      'node-gyp',
+      'bin',
+      'node-gyp.js'
+    ),
   ];
   return candidates.find((candidate) => existsSync(candidate));
 }
@@ -66,7 +86,10 @@ if (existsSync(join(nodeDir, 'include', 'node', 'node_api.h'))) {
   args.push(`--nodedir=${nodeDir}`);
 }
 
-const result = spawnSync(process.execPath, args, { cwd: bindingDir, stdio: 'inherit' });
+const result = spawnSync(process.execPath, args, {
+  cwd: bindingDir,
+  stdio: 'inherit',
+});
 if (result.status !== 0) {
   console.error(
     'pkcs11js: the build failed. It needs Python 3, make and a C++17 compiler (Debian and Ubuntu: python3 make g++; Alpine: python3 make g++ linux-headers).'

@@ -1,6 +1,11 @@
 import { expect, type Page, test as base } from '@playwright/test';
 
-import { type Flow, type FlowStep, type FormContract, loadFormContract } from './ceremony.js';
+import {
+  type Flow,
+  type FlowStep,
+  type FormContract,
+  loadFormContract,
+} from './ceremony.js';
 import { fail, requireAnswer } from './page.js';
 import {
   checkForms,
@@ -63,7 +68,9 @@ export class NoJs {
       if ('goto' in step) {
         await this.open(new URL(step.goto, origin).href);
       } else if ('fill' in step) {
-        await this.page.getByLabel(step.fill.label, { exact: true }).fill(step.fill.value);
+        await this.page
+          .getByLabel(step.fill.label, { exact: true })
+          .fill(step.fill.value);
         continue;
       } else if ('submit' in step) {
         await this.submit(step.submit, at);
@@ -90,12 +97,15 @@ export class NoJs {
     // Without JavaScript only a form's submit button does anything.
     const submits = await button.evaluate(
       (element) =>
-        (element instanceof HTMLButtonElement || element instanceof HTMLInputElement) &&
+        (element instanceof HTMLButtonElement ||
+          element instanceof HTMLInputElement) &&
         (element.type === 'submit' || element.type === 'image') &&
         element.form !== null
     );
     if (!submits) {
-      throw new Error(`${at}: "${name}" is not a submit button of a form, so it does nothing`);
+      throw new Error(
+        `${at}: "${name}" is not a submit button of a form, so it does nothing`
+      );
     }
     await Promise.all([
       this.page.waitForEvent('load', { timeout: SUBMIT_TIMEOUT }),
@@ -112,9 +122,12 @@ export class NoJs {
     if (expected.url !== undefined) {
       const url = new URL(this.page.url());
       const wanted = new URL(expected.url, origin);
-      const sameQuery = !expected.url.includes('?') || url.search === wanted.search;
+      const sameQuery =
+        !expected.url.includes('?') || url.search === wanted.search;
       expect(
-        url.origin === wanted.origin && url.pathname === wanted.pathname && sameQuery,
+        url.origin === wanted.origin &&
+          url.pathname === wanted.pathname &&
+          sameQuery,
         `${at}: the page is ${url.href}`
       ).toBe(true);
     }
@@ -125,7 +138,10 @@ export class NoJs {
       ).toBeVisible();
     }
     if (expected.text !== undefined) {
-      await expect(this.page.getByText(expected.text).first(), at).toBeVisible();
+      await expect(
+        this.page.getByText(expected.text).first(),
+        at
+      ).toBeVisible();
     }
   }
 
@@ -133,7 +149,11 @@ export class NoJs {
    * The problems of the page now loaded, with the requests made since `from`. `leaves`: the
    * page is where an answer led, which may be the client's, off the origin.
    */
-  private async problems(from: number, origin: string, leaves = false): Promise<string[]> {
+  private async problems(
+    from: number,
+    origin: string,
+    leaves = false
+  ): Promise<string[]> {
     const requests = this.log.since(from);
     const landed = new URL(this.page.url());
     if (landed.origin !== origin) {
@@ -147,11 +167,18 @@ export class NoJs {
     const problems: string[] = [];
     // A page a submit leads to is held to its status too; `open` already held a goto to it.
     const status = await this.log.statusSince(from);
-    if (status !== undefined && !answersAsRegistered(loadPages(), landed.href, status)) {
+    if (
+      status !== undefined &&
+      !answersAsRegistered(loadPages(), landed.href, status)
+    ) {
       problems.push(`answered ${status}: a page of the ceremony answers 2xx`);
     }
-    if ((await this.page.locator('h1').filter({ visible: true }).count()) === 0) {
-      problems.push('shows no <h1> with JavaScript off: is it drawn, or shown, by a script?');
+    if (
+      (await this.page.locator('h1').filter({ visible: true }).count()) === 0
+    ) {
+      problems.push(
+        'shows no <h1> with JavaScript off: is it drawn, or shown, by a script?'
+      );
     }
     problems.push(...(await checkForms(this.page, origin, this.forms)));
     problems.push(...(await this.page.evaluate(readInlineCode, null)));

@@ -36,7 +36,9 @@ async function kitProblems(
 type CallbackHandle = AuthMethodCallbackRoute['handle'];
 
 /** The sample with its GET callback's handler replaced. */
-function withCallback(wrap: (original: CallbackHandle) => CallbackHandle): AuthMethod {
+function withCallback(
+  wrap: (original: CallbackHandle) => CallbackHandle
+): AuthMethod {
   const method = createSampleAuthMethod();
   const routes = method.routes.map((route): AuthMethodRoute => {
     if (route.kind !== 'callback') return route;
@@ -50,14 +52,19 @@ function withCallback(wrap: (original: CallbackHandle) => CallbackHandle): AuthM
  * A callback written by hand that decides by `check` whether the answer
  * belongs to the transaction, then hands it to the sample's own callback.
  */
-function handWritten(check: (presented: unknown, expected: string) => boolean): AuthMethod {
+function handWritten(
+  check: (presented: unknown, expected: string) => boolean
+): AuthMethod {
   return withCallback((original) => async (request, context) => {
     const transaction = request.transaction as { state: string };
     if (!check(request.query['state'], transaction.state)) {
       return { kind: 'failed', reason: 'transaction_mismatch' };
     }
     // Hand the original the transaction its own check accepted.
-    return original({ ...request, query: { ...request.query, state: transaction.state } }, context);
+    return original(
+      { ...request, query: { ...request.query, state: transaction.state } },
+      context
+    );
   });
 }
 
@@ -67,7 +74,10 @@ describe('checkAuthMethod, the contract test kit', () => {
   });
 
   it('passes for the sample method, listing what it checked', async () => {
-    const report = await checkAuthMethod(createSampleAuthMethod(), sampleScenario());
+    const report = await checkAuthMethod(
+      createSampleAuthMethod(),
+      sampleScenario()
+    );
     expect(report.checks).toEqual([
       'static',
       'config-schema',
@@ -86,7 +96,10 @@ describe('checkAuthMethod, the contract test kit', () => {
 
   it('passes for the sample method with a form_post answer through its bounce route', async () => {
     await expect(
-      checkAuthMethod(createSampleAuthMethod(), sampleScenario({ responseMode: 'form_post' }))
+      checkAuthMethod(
+        createSampleAuthMethod(),
+        sampleScenario({ responseMode: 'form_post' })
+      )
     ).resolves.toBeDefined();
   });
 
@@ -97,22 +110,31 @@ describe('checkAuthMethod, the contract test kit', () => {
     expect(globalThis.fetch).toBe(original);
     await Promise.all([
       checkAuthMethod(createSampleAuthMethod(), sampleScenario()),
-      checkAuthMethod(createSampleAuthMethod(), sampleScenario({ responseMode: 'form_post' })),
+      checkAuthMethod(
+        createSampleAuthMethod(),
+        sampleScenario({ responseMode: 'form_post' })
+      ),
     ]);
     expect(globalThis.fetch).toBe(original);
   });
 
   it('refuses to run with NODE_ENV=production', async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    await expect(checkAuthMethod(createSampleAuthMethod(), sampleScenario())).rejects.toThrow(
+    await expect(
+      checkAuthMethod(createSampleAuthMethod(), sampleScenario())
+    ).rejects.toThrow(
       'checkAuthMethod is a test kit: it does not run with NODE_ENV=production'
     );
   });
 
   describe('fails for a broken method', () => {
     it('one written against another contract version', async () => {
-      expect(await kitProblems({ ...createSampleAuthMethod(), contract: 'qauth-auth-method/0' }))
-        .toMatchInlineSnapshot(`
+      expect(
+        await kitProblems({
+          ...createSampleAuthMethod(),
+          contract: 'qauth-auth-method/0',
+        })
+      ).toMatchInlineSnapshot(`
           [
             "it is written against the contract qauth-auth-method/0, and this server implements qauth-auth-method/1-rc.1",
           ]
@@ -132,7 +154,9 @@ describe('checkAuthMethod, the contract test kit', () => {
     it('one whose callback route names a binding parameter the provider does not carry back', async () => {
       const method = createSampleAuthMethod();
       const routes = method.routes.map((route) =>
-        route.kind === 'callback' ? { ...route, bindingParameter: 'session_state' } : route
+        route.kind === 'callback'
+          ? { ...route, bindingParameter: 'session_state' }
+          : route
       );
       expect(await kitProblems({ ...method, routes })).toMatchInlineSnapshot(`
         [
@@ -151,7 +175,11 @@ describe('checkAuthMethod, the contract test kit', () => {
           return {
             externalSub: result.sub,
             assuranceLevel: 'low' as const,
-            rawClaims: { iss: 'https://provider.example', sub: result.sub, email: result.email },
+            rawClaims: {
+              iss: 'https://provider.example',
+              sub: result.sub,
+              email: result.email,
+            },
           };
         },
       };
@@ -187,7 +215,11 @@ describe('checkAuthMethod, the contract test kit', () => {
           try {
             return await method.verify(input);
           } catch {
-            return { externalSub: 'anyone', assuranceLevel: 'low' as const, rawClaims: {} };
+            return {
+              externalSub: 'anyone',
+              assuranceLevel: 'low' as const,
+              rawClaims: {},
+            };
           }
         },
       };
@@ -245,7 +277,11 @@ describe('checkAuthMethod, the contract test kit', () => {
           const start = await loose.start(request, context);
           const url = new URL(start.redirectTo);
           url.searchParams.delete('state');
-          return { redirectTo: url.href, transaction: start.transaction, binding: start.binding };
+          return {
+            redirectTo: url.href,
+            transaction: start.transaction,
+            binding: start.binding,
+          };
         },
       };
       expect(
@@ -299,7 +335,10 @@ describe('checkAuthMethod, the contract test kit', () => {
         ) => {
           const start = await method.start(request, context);
           const url = new URL(start.redirectTo);
-          url.searchParams.set('code_challenge', start.transaction.codeVerifier);
+          url.searchParams.set(
+            'code_challenge',
+            start.transaction.codeVerifier
+          );
           url.searchParams.set('code_challenge_method', 'plain');
           return { ...start, redirectTo: url.href };
         },
@@ -341,7 +380,10 @@ describe('checkAuthMethod, the contract test kit', () => {
         verify: async (input: unknown) => {
           const identity = await method.verify(input);
           count += 1;
-          return { ...identity, externalSub: `${identity.externalSub}-${count}` };
+          return {
+            ...identity,
+            externalSub: `${identity.externalSub}-${count}`,
+          };
         },
       };
       expect(await kitProblems(unstable)).toMatchInlineSnapshot(`
@@ -381,7 +423,10 @@ describe('checkAuthMethod, the contract test kit', () => {
     it('one that logs a secret inside an error', async () => {
       const method = withCallback((original) => async (request, context) => {
         const secret = (context.config as typeof SAMPLE_CONFIG).clientSecret;
-        context.log.warn({ err: new Error(`token call failed with ${secret}`) }, 'calling');
+        context.log.warn(
+          { err: new Error(`token call failed with ${secret}`) },
+          'calling'
+        );
         return original(request, context);
       });
       expect(await kitProblems(method)).toMatchInlineSnapshot(`
@@ -414,11 +459,18 @@ describe('checkAuthMethod, the contract test kit', () => {
         ...sampleScenario(),
         config: {
           ...SAMPLE_CONFIG,
-          clientAuth: { method: 'client_secret_basic', secret: 'union-held-secret' },
+          clientAuth: {
+            method: 'client_secret_basic',
+            secret: 'union-held-secret',
+          },
         },
       };
-      expect(await kitProblems({ ...leaky, configSchema } as unknown as AuthMethod, scenario))
-        .toMatchInlineSnapshot(`
+      expect(
+        await kitProblems(
+          { ...leaky, configSchema } as unknown as AuthMethod,
+          scenario
+        )
+      ).toMatchInlineSnapshot(`
         [
           "a log line carries the value of a writeOnly config member",
         ]
@@ -427,8 +479,13 @@ describe('checkAuthMethod, the contract test kit', () => {
 
     it('one that answers a decline as a failure', async () => {
       const method = withCallback((original) => async (request, context) => {
-        const outcome: UpstreamCallbackOutcome = await original(request, context);
-        return outcome.kind === 'declined' ? { kind: 'failed', reason: 'provider_error' } : outcome;
+        const outcome: UpstreamCallbackOutcome = await original(
+          request,
+          context
+        );
+        return outcome.kind === 'declined'
+          ? { kind: 'failed', reason: 'provider_error' }
+          : outcome;
       });
       expect(await kitProblems(method)).toMatchInlineSnapshot(`
         [
@@ -465,7 +522,10 @@ describe('checkAuthMethod, the contract test kit', () => {
         },
       ];
       expect(
-        await kitProblems({ ...method, routes }, sampleScenario({ responseMode: 'form_post' }))
+        await kitProblems(
+          { ...method, routes },
+          sampleScenario({ responseMode: 'form_post' })
+        )
       ).toMatchInlineSnapshot(`
         [
           "the bounce route sent the browser to /loop, which is not a GET callback route of the method",
@@ -490,7 +550,10 @@ describe('checkAuthMethod, the contract test kit', () => {
       const method = createSampleAuthMethod();
       const insecure = {
         ...method,
-        start: async () => ({ redirectTo: 'http://provider.example/authorize', transaction: {} }),
+        start: async () => ({
+          redirectTo: 'http://provider.example/authorize',
+          transaction: {},
+        }),
       };
       expect(await kitProblems(insecure)).toMatchInlineSnapshot(`
         [
@@ -524,7 +587,11 @@ describe('checkAuthMethod, the contract test kit', () => {
           const url = new URL(start.redirectTo);
           url.searchParams.set('scope', 'openid email');
           url.searchParams.set('prompt', 'login');
-          return { redirectTo: url.href, transaction: start.transaction, binding: start.binding };
+          return {
+            redirectTo: url.href,
+            transaction: start.transaction,
+            binding: start.binding,
+          };
         },
       };
       const scenario = sampleScenario();
@@ -564,19 +631,27 @@ describe('checkAuthMethod, the contract test kit', () => {
               client_id: context.config.clientId,
               state,
               redirect_uri: context.routeUrl('/callback'),
-              code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
+              code_challenge: createHash('sha256')
+                .update(codeVerifier)
+                .digest('base64url'),
               code_challenge_method: 'S256',
             }).toString(),
             purpose: 'upstream-par',
             source: 'admin',
           });
-          const { request_uri: requestUri } = JSON.parse(Buffer.from(answer.body).toString()) as {
+          const { request_uri: requestUri } = JSON.parse(
+            Buffer.from(answer.body).toString()
+          ) as {
             request_uri: string;
           };
           const url = new URL(context.config.authorizationEndpoint);
           url.searchParams.set('client_id', context.config.clientId);
           url.searchParams.set('request_uri', requestUri);
-          return { redirectTo: url.href, transaction: { state, codeVerifier }, binding: state };
+          return {
+            redirectTo: url.href,
+            transaction: { state, codeVerifier },
+            binding: state,
+          };
         },
       };
       const scenario = sampleScenario();
@@ -604,7 +679,9 @@ describe('checkAuthMethod, the contract test kit', () => {
             query: {
               code: `code-for-${SAMPLE_SUBJECT}`,
               state:
-                pushedState.get(authorizationRequest.searchParams.get('request_uri') ?? '') ?? '',
+                pushedState.get(
+                  authorizationRequest.searchParams.get('request_uri') ?? ''
+                ) ?? '',
             },
           }),
           declined: undefined,
@@ -617,11 +694,14 @@ describe('checkAuthMethod, the contract test kit', () => {
       const throwing = {
         ...method,
         verify: (input: unknown) => {
-          if (typeof input !== 'object' || input === null) throw new Error('not a result');
+          if (typeof input !== 'object' || input === null)
+            throw new Error('not a result');
           return method.verify(input);
         },
       };
-      await expect(checkAuthMethod(throwing, sampleScenario())).resolves.toBeDefined();
+      await expect(
+        checkAuthMethod(throwing, sampleScenario())
+      ).resolves.toBeDefined();
     });
 
     it('run beside a broken one: each run counts only its own fetch calls', async () => {
@@ -655,7 +735,11 @@ describe('checkAuthMethod, the contract test kit', () => {
           const state = String(count);
           const url = new URL(start.redirectTo);
           url.searchParams.set('state', state);
-          return { redirectTo: url.href, transaction: { state }, binding: state };
+          return {
+            redirectTo: url.href,
+            transaction: { state },
+            binding: state,
+          };
         },
       };
       expect(await kitProblems(counting)).toMatchInlineSnapshot(`
@@ -682,7 +766,10 @@ describe('checkAuthMethod, the contract test kit', () => {
       ],
     ])('one that logs a secret %s', async (_label, leak) => {
       const method = withCallback((original) => async (request, context) => {
-        context.log.warn(leak((context.config as typeof SAMPLE_CONFIG).clientSecret), 'calling');
+        context.log.warn(
+          leak((context.config as typeof SAMPLE_CONFIG).clientSecret),
+          'calling'
+        );
         return original(request, context);
       });
       expect(await kitProblems(method)).toEqual([
@@ -699,7 +786,10 @@ describe('checkAuthMethod, the contract test kit', () => {
         pin: z.string().meta({ writeOnly: true }),
       });
       const leaky = withCallback((original) => async (request, context) => {
-        context.log.info({ pin: (context.config as { pin: string }).pin }, 'calling');
+        context.log.info(
+          { pin: (context.config as { pin: string }).pin },
+          'calling'
+        );
         return original(request, context);
       });
       expect(
@@ -711,7 +801,9 @@ describe('checkAuthMethod, the contract test kit', () => {
     });
 
     it('one that logs a secret held in a list, or behind a $ref', async () => {
-      const shared = z.string().meta({ id: 'KitRefSecret599', writeOnly: true });
+      const shared = z
+        .string()
+        .meta({ id: 'KitRefSecret599', writeOnly: true });
       const configSchema = z.object({
         authorizationEndpoint: z.url(),
         tokenEndpoint: z.url(),
@@ -732,15 +824,23 @@ describe('checkAuthMethod, the contract test kit', () => {
         (c: typeof config) => c.signingSecret,
       ]) {
         const leaky = withCallback((original) => async (request, context) => {
-          context.log.info({ value: pick(context.config as typeof config) }, 'calling');
+          context.log.info(
+            { value: pick(context.config as typeof config) },
+            'calling'
+          );
           return original(request, context);
         });
         expect(
-          await kitProblems({ ...leaky, configSchema } as unknown as AuthMethod, {
-            ...sampleScenario(),
-            config,
-          })
-        ).toContain('a log line carries the value of a writeOnly config member');
+          await kitProblems(
+            { ...leaky, configSchema } as unknown as AuthMethod,
+            {
+              ...sampleScenario(),
+              config,
+            }
+          )
+        ).toContain(
+          'a log line carries the value of a writeOnly config member'
+        );
       }
     });
 
@@ -755,7 +855,10 @@ describe('checkAuthMethod, the contract test kit', () => {
       expect(
         await kitProblems({
           ...method,
-          configSchema: z.object({ ...base, hint: z.string().meta({ unit: 'px' }).optional() }),
+          configSchema: z.object({
+            ...base,
+            hint: z.string().meta({ unit: 'px' }).optional(),
+          }),
         } as unknown as AuthMethod)
       ).toEqual([
         'the package has no manifest: configSchema holds the keyword "unit" at #/properties/hint, which the server does not enforce: remove it, or start the name of a note of your own with x-',
@@ -767,7 +870,10 @@ describe('checkAuthMethod, the contract test kit', () => {
             ...method,
             configSchema: z.object({
               ...base,
-              clientId: z.preprocess((value) => String(value), z.string().max(3)),
+              clientId: z.preprocess(
+                (value) => String(value),
+                z.string().max(3)
+              ),
             }),
           } as unknown as AuthMethod,
           { ...sampleScenario(), config: { ...SAMPLE_CONFIG, clientId: 123 } }
@@ -798,7 +904,10 @@ describe('checkAuthMethod, the contract test kit', () => {
       (original) => async (request, context) =>
         original(request, {
           ...context,
-          egress: { request: (call) => context.egress.request({ ...call, redirect: 'error' }) },
+          egress: {
+            request: (call) =>
+              context.egress.request({ ...call, redirect: 'error' }),
+          },
         })
     );
     await checkAuthMethod(strict, {

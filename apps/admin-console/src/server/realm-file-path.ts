@@ -67,17 +67,25 @@ export function importQueryOf(
   { fromOwnPage }: { readonly fromOwnPage: boolean }
 ): ImportQuery {
   const promotion = search.get('source') === PROMOTION_SOURCE;
-  const asked = search.get('prune') === 'true' || (promotion && search.has('select'));
-  if (!fromOwnPage) return { promotion, prune: false, select: [], dropped: asked };
+  const asked =
+    search.get('prune') === 'true' || (promotion && search.has('select'));
+  if (!fromOwnPage)
+    return { promotion, prune: false, select: [], dropped: asked };
   const select: string[] = [];
   if (promotion) {
     for (const path of search.getAll('select')) {
       if (select.length >= MAX_SELECTED_PATHS) break;
-      if (!path.startsWith('/') || path.length > MAX_SELECTED_PATH_LENGTH) continue;
+      if (!path.startsWith('/') || path.length > MAX_SELECTED_PATH_LENGTH)
+        continue;
       if (!select.includes(path)) select.push(path);
     }
   }
-  return { promotion, prune: search.get('prune') === 'true', select, dropped: false };
+  return {
+    promotion,
+    prune: search.get('prune') === 'true',
+    select,
+    dropped: false,
+  };
 }
 
 /** A realm, as the environment switch reads it. */
@@ -109,18 +117,28 @@ export function environmentPairOf<Realm extends PairedRealm>(view: {
   const { selected, realms } = view;
   if (selected.sandboxOf !== null) {
     const live = realms.find((realm) => realm.id === selected.sandboxOf);
-    return live === undefined ? null : { live, sandbox: selected, current: 'sandbox' };
+    return live === undefined
+      ? null
+      : { live, sandbox: selected, current: 'sandbox' };
   }
   const sandbox = realms.find((realm) => realm.sandboxOf === selected.id);
-  return sandbox === undefined ? null : { live: selected, sandbox, current: 'live' };
+  return sandbox === undefined
+    ? null
+    : { live: selected, sandbox, current: 'live' };
 }
 
 /** The import screen of the live realm `liveRealmId`, promoting its sandbox, with what is selected. */
 export function promotionHref(
   liveRealmId: string,
-  options: { readonly prune?: boolean; readonly select?: readonly string[] } = {}
+  options: {
+    readonly prune?: boolean;
+    readonly select?: readonly string[];
+  } = {}
 ): string {
-  const query = new URLSearchParams({ realm: liveRealmId, source: PROMOTION_SOURCE });
+  const query = new URLSearchParams({
+    realm: liveRealmId,
+    source: PROMOTION_SOURCE,
+  });
   if (options.prune === true) query.set('prune', 'true');
   for (const path of options.select ?? []) query.append('select', path);
   return `${REALM_FILE_IMPORT_PATH}?${query.toString()}`;
@@ -132,7 +150,8 @@ const SECRET_SCREENS: Readonly<Record<string, string>> = {
 };
 
 /** The client secret of an identity provider, by its alias (#714): it is set on the provider's page. */
-const PROVIDER_SECRET_PATTERN = /^identityProviders\.([a-z0-9][a-z0-9_]{0,57})\.client_secret$/;
+const PROVIDER_SECRET_PATTERN =
+  /^identityProviders\.([a-z0-9][a-z0-9_]{0,57})\.client_secret$/;
 
 /**
  * The screen where the secret at `path` (a policy path, such as `mail.smtp.password`, or
@@ -143,7 +162,9 @@ export function secretScreenOf(path: string): string | undefined {
   const alias = PROVIDER_SECRET_PATTERN.exec(path)?.[1];
   if (alias !== undefined) return `/identity-providers/oidc_${alias}`;
   const group = path.split('.')[0] ?? '';
-  return Object.hasOwn(SECRET_SCREENS, group) ? SECRET_SCREENS[group] : undefined;
+  return Object.hasOwn(SECRET_SCREENS, group)
+    ? SECRET_SCREENS[group]
+    : undefined;
 }
 
 /** The file name a download of the realm `name`'s file suggests: `<name>.realm.json`, its name made portable. */

@@ -15,7 +15,10 @@
  *
  * @see docs/adr/005-pqc-hybrid-signing.md
  */
-export type SignatureAlgorithm = HybridClassicalAlgorithm | MlDsaAlgorithm | SlhDsaAlgorithm;
+export type SignatureAlgorithm =
+  | HybridClassicalAlgorithm
+  | MlDsaAlgorithm
+  | SlhDsaAlgorithm;
 
 /**
  * The classical algorithms QAuth signs its own tokens with, the first half of
@@ -32,12 +35,16 @@ export type SignatureAlgorithm = HybridClassicalAlgorithm | MlDsaAlgorithm | Slh
 export const HYBRID_CLASSICAL_ALGORITHMS = ['EdDSA', 'ES384'] as const;
 
 /** A classical algorithm of {@link HYBRID_CLASSICAL_ALGORITHMS}. */
-export type HybridClassicalAlgorithm = (typeof HYBRID_CLASSICAL_ALGORITHMS)[number];
+export type HybridClassicalAlgorithm =
+  (typeof HYBRID_CLASSICAL_ALGORITHMS)[number];
 
 /** Whether `value` names a classical algorithm of {@link HYBRID_CLASSICAL_ALGORITHMS}. */
-export function isHybridClassicalAlgorithm(value: unknown): value is HybridClassicalAlgorithm {
+export function isHybridClassicalAlgorithm(
+  value: unknown
+): value is HybridClassicalAlgorithm {
   return (
-    typeof value === 'string' && (HYBRID_CLASSICAL_ALGORITHMS as readonly string[]).includes(value)
+    typeof value === 'string' &&
+    (HYBRID_CLASSICAL_ALGORITHMS as readonly string[]).includes(value)
   );
 }
 
@@ -58,14 +65,21 @@ export function isHybridClassicalAlgorithm(value: unknown): value is HybridClass
  * A key is of exactly one of them ({@link import('./keys').MlDsaKey.alg}), and
  * nothing signs or verifies under a parameter set other than its key's.
  */
-export const ML_DSA_ALGORITHMS = ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'] as const;
+export const ML_DSA_ALGORITHMS = [
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+] as const;
 
 /** An ML-DSA parameter set. See {@link ML_DSA_ALGORITHMS}. */
 export type MlDsaAlgorithm = (typeof ML_DSA_ALGORITHMS)[number];
 
 /** Whether `value` names an ML-DSA parameter set of {@link ML_DSA_ALGORITHMS}. */
 export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
-  return typeof value === 'string' && (ML_DSA_ALGORITHMS as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (ML_DSA_ALGORITHMS as readonly string[]).includes(value)
+  );
 }
 
 /**
@@ -87,7 +101,10 @@ export type SlhDsaAlgorithm = (typeof SLH_DSA_ALGORITHMS)[number];
 
 /** Whether `value` names an SLH-DSA parameter set of {@link SLH_DSA_ALGORITHMS}. */
 export function isSlhDsaAlgorithm(value: unknown): value is SlhDsaAlgorithm {
-  return typeof value === 'string' && (SLH_DSA_ALGORITHMS as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (SLH_DSA_ALGORITHMS as readonly string[]).includes(value)
+  );
 }
 
 /**
@@ -175,7 +192,8 @@ export const JOSE_P384_CURVE = 'P-384';
 export const JWE_KEY_AGREEMENT_ALGORITHMS = ['ECDH-ES'] as const;
 
 /** A JWE key-management algorithm this library supports — see {@link JWE_KEY_AGREEMENT_ALGORITHMS}. */
-export type JweKeyAgreementAlgorithm = (typeof JWE_KEY_AGREEMENT_ALGORITHMS)[number];
+export type JweKeyAgreementAlgorithm =
+  (typeof JWE_KEY_AGREEMENT_ALGORITHMS)[number];
 
 /**
  * JWE content-encryption (`enc`) identifiers this library supports (#298).
@@ -186,7 +204,11 @@ export type JweKeyAgreementAlgorithm = (typeof JWE_KEY_AGREEMENT_ALGORITHMS)[num
  * encrypt-then-MAC composition has a far worse implementation-error history than
  * a single AEAD.
  */
-export const JWE_CONTENT_ENCRYPTION_ALGORITHMS = ['A128GCM', 'A256GCM'] as const;
+export const JWE_CONTENT_ENCRYPTION_ALGORITHMS = [
+  'A128GCM',
+  'A256GCM',
+] as const;
 
 /** A JWE content-encryption algorithm this library supports — see {@link JWE_CONTENT_ENCRYPTION_ALGORITHMS}. */
-export type JweContentEncryptionAlgorithm = (typeof JWE_CONTENT_ENCRYPTION_ALGORITHMS)[number];
+export type JweContentEncryptionAlgorithm =
+  (typeof JWE_CONTENT_ENCRYPTION_ALGORITHMS)[number];

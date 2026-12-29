@@ -29,10 +29,19 @@ export interface HtmlForm {
 const FORM = /<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi;
 const INPUT = /<input\b([^>]*?)\/?>/gi;
 const BUTTON = /<button\b([^>]*)>/gi;
-const ATTRIBUTE = /([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const ATTRIBUTE =
+  /([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
 /** Input types whose value is submitted as it stands. */
-const VALUE_TYPES = new Set(['hidden', 'text', 'email', 'password', 'search', 'tel', 'url']);
+const VALUE_TYPES = new Set([
+  'hidden',
+  'text',
+  'email',
+  'password',
+  'search',
+  'tel',
+  'url',
+]);
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
@@ -44,13 +53,17 @@ const NAMED_ENTITIES: Record<string, string> = {
 
 /** Decode the character references an attribute value can hold. */
 export function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (reference, body: string) => {
-    if (body.startsWith('#x') || body.startsWith('#X')) {
-      return String.fromCodePoint(Number.parseInt(body.slice(2), 16));
+  return text.replace(
+    /&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,
+    (reference, body: string) => {
+      if (body.startsWith('#x') || body.startsWith('#X')) {
+        return String.fromCodePoint(Number.parseInt(body.slice(2), 16));
+      }
+      if (body.startsWith('#'))
+        return String.fromCodePoint(Number.parseInt(body.slice(1), 10));
+      return NAMED_ENTITIES[body.toLowerCase()] ?? reference;
     }
-    if (body.startsWith('#')) return String.fromCodePoint(Number.parseInt(body.slice(1), 10));
-    return NAMED_ENTITIES[body.toLowerCase()] ?? reference;
-  });
+  );
 }
 
 /** The attributes of one start tag, names lower-cased, values decoded. */
@@ -77,7 +90,10 @@ export function readForms(html: string): HtmlForm[] {
       const type = (input.get('type') ?? 'text').toLowerCase();
       if (VALUE_TYPES.has(type)) {
         fields.push([name, input.get('value') ?? '']);
-      } else if ((type === 'checkbox' || type === 'radio') && input.has('checked')) {
+      } else if (
+        (type === 'checkbox' || type === 'radio') &&
+        input.has('checked')
+      ) {
         fields.push([name, input.get('value') ?? 'on']);
       }
     }
@@ -122,7 +138,10 @@ export interface SubmitOptions {
  *
  * @throws when `press` names no button of the form
  */
-export function formBody(form: HtmlForm, options: SubmitOptions = {}): URLSearchParams {
+export function formBody(
+  form: HtmlForm,
+  options: SubmitOptions = {}
+): URLSearchParams {
   const set = options.set ?? {};
   const body = new URLSearchParams();
   for (const [name, value] of form.fields) {

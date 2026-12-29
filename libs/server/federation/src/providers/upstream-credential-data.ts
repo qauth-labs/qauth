@@ -40,7 +40,9 @@ export const upstreamCredentialDataSchema = z.object({
   label: z.string().min(1).max(UPSTREAM_ACCOUNT_LABEL_MAX_LENGTH).optional(),
 });
 
-export type UpstreamCredentialData = z.infer<typeof upstreamCredentialDataSchema>;
+export type UpstreamCredentialData = z.infer<
+  typeof upstreamCredentialDataSchema
+>;
 
 /** The `kind` of an upstream provider's credential data. */
 export const UPSTREAM_CREDENTIAL_KIND = 'upstream';
@@ -50,6 +52,7 @@ export function isUpstreamCredentialData(credentialData: unknown): boolean {
   return (
     typeof credentialData === 'object' &&
     credentialData !== null &&
-    (credentialData as Record<string, unknown>)['kind'] === UPSTREAM_CREDENTIAL_KIND
+    (credentialData as Record<string, unknown>)['kind'] ===
+      UPSTREAM_CREDENTIAL_KIND
   );
 }

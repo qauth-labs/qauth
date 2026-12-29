@@ -4,7 +4,12 @@ import { z } from 'zod';
 
 import { VECTOR_FILE_ID_PATTERN } from './format';
 import { loadVectors } from './load';
-import { describeFailures, type FamilyRunReport, runVectorFile, type VectorAdapters } from './run';
+import {
+  describeFailures,
+  type FamilyRunReport,
+  runVectorFile,
+  type VectorAdapters,
+} from './run';
 
 /**
  * An SDK's vector claims (#597, ADR-018 §6): which vector families the SDK
@@ -35,7 +40,8 @@ export const sdkClaimsShapeSchema = z
         'The format version. A runner refuses a claims file whose version it does not know.',
     }),
     sdk: nonEmptyText.meta({
-      description: 'The SDK, by its package name, such as @qauth-labs/resource-guard.',
+      description:
+        'The SDK, by its package name, such as @qauth-labs/resource-guard.',
     }),
     language: z
       .string()
@@ -53,7 +59,8 @@ export const sdkClaimsShapeSchema = z
         'The vector families the SDK runs, each the id of a vector file under test-vectors/, such as jwt/access-token. Each appears once. Empty for an SDK that no family covers yet.',
     }),
     notes: nonEmptyText.optional().meta({
-      description: 'Why the SDK claims what it claims, or which families it will claim and when.',
+      description:
+        'Why the SDK claims what it claims, or which families it will claim and when.',
     }),
   })
   .meta({
@@ -63,37 +70,44 @@ export const sdkClaimsShapeSchema = z
   });
 
 /** A claims file: the shape plus the two rules JSON Schema cannot state. */
-export const sdkClaimsSchema = sdkClaimsShapeSchema.superRefine((claims, ctx) => {
-  const seen = new Set<string>();
-  claims.families.forEach((family, index) => {
-    if (seen.has(family)) {
+export const sdkClaimsSchema = sdkClaimsShapeSchema.superRefine(
+  (claims, ctx) => {
+    const seen = new Set<string>();
+    claims.families.forEach((family, index) => {
+      if (seen.has(family)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['families', index],
+          message: `family "${family}" is claimed twice`,
+        });
+      }
+      seen.add(family);
+    });
+    if (claims.families.length > 0 && claims.adapter === undefined) {
       ctx.addIssue({
         code: 'custom',
-        path: ['families', index],
-        message: `family "${family}" is claimed twice`,
+        path: ['adapter'],
+        message: 'an SDK that claims a family must name its adapter',
       });
     }
-    seen.add(family);
-  });
-  if (claims.families.length > 0 && claims.adapter === undefined) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['adapter'],
-      message: 'an SDK that claims a family must name its adapter',
-    });
   }
-});
+);
 
 export type SdkClaims = z.infer<typeof sdkClaimsShapeSchema>;
 
 /** Throws unless `value` is a valid claims file; returns it typed. */
-export function parseSdkClaims(value: unknown, label = 'claims file'): SdkClaims {
+export function parseSdkClaims(
+  value: unknown,
+  label = 'claims file'
+): SdkClaims {
   const result = sdkClaimsSchema.safeParse(value);
   if (!result.success) {
     const lines = result.error.issues.map(
       (issue) => `  ${issue.path.join('.') || '(file)'}: ${issue.message}`
     );
-    throw new Error(`${label} is not a valid claims file:\n${lines.join('\n')}`);
+    throw new Error(
+      `${label} is not a valid claims file:\n${lines.join('\n')}`
+    );
   }
   return result.data;
 }
@@ -122,7 +136,9 @@ export function claimProblems(
       );
     }
     if (typeof adapters[family] !== 'function') {
-      problems.push(`${claims.sdk} claims ${family}, but its adapter has no function for it`);
+      problems.push(
+        `${claims.sdk} claims ${family}, but its adapter has no function for it`
+      );
     }
   }
   for (const family of Object.keys(adapters)) {
@@ -165,8 +181,11 @@ export async function runSdkVectors(
   const families: FamilyRunReport[] = [];
   for (const family of claims.families) {
     const adapter = adapters[family];
-    if (!options.vectorFamilies.has(family) || typeof adapter !== 'function') continue;
-    families.push(await runVectorFile(loadVectors(family, { root: options.root }), adapter));
+    if (!options.vectorFamilies.has(family) || typeof adapter !== 'function')
+      continue;
+    families.push(
+      await runVectorFile(loadVectors(family, { root: options.root }), adapter)
+    );
   }
   return { sdk: claims.sdk, problems, families };
 }

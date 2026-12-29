@@ -90,12 +90,15 @@ export function resourceChanges(
   after: ProtectedResourceSettings
 ): string[] {
   const lines: string[] = [];
-  const old = new Map((before?.scopes ?? []).map((entry) => [entry.scope, entry]));
+  const old = new Map(
+    (before?.scopes ?? []).map((entry) => [entry.scope, entry])
+  );
   const next = new Map(after.scopes.map((entry) => [entry.scope, entry]));
   for (const [scope, entry] of next) {
     const was = old.get(scope);
     if (was === undefined) lines.push(`scope added: ${scope}`);
-    else if (scopeKey(was) !== scopeKey(entry)) lines.push(`scope changed: ${scope}`);
+    else if (scopeKey(was) !== scopeKey(entry))
+      lines.push(`scope changed: ${scope}`);
   }
   for (const scope of old.keys()) {
     if (!next.has(scope)) lines.push(`scope removed: ${scope}`);
@@ -109,15 +112,29 @@ export function resourceChanges(
   }
   const algorithm = accessTokenAlgorithmOf(after);
   if (before === undefined) {
-    if (after.accessTokenSigningAlg !== null) lines.push(`access tokens: ${algorithm}`);
+    if (after.accessTokenSigningAlg !== null)
+      lines.push(`access tokens: ${algorithm}`);
   } else if (before.accessTokenSigningAlg !== after.accessTokenSigningAlg) {
-    lines.push(`access tokens: ${accessTokenAlgorithmOf(before)} -> ${algorithm}`);
+    lines.push(
+      `access tokens: ${accessTokenAlgorithmOf(before)} -> ${algorithm}`
+    );
   }
   // #605: only a name or a status the entry states is compared.
-  if (after.name !== undefined && after.name !== null && before?.name !== after.name) {
-    lines.push(before?.name ? `name: ${before.name} -> ${after.name}` : `name: ${after.name}`);
+  if (
+    after.name !== undefined &&
+    after.name !== null &&
+    before?.name !== after.name
+  ) {
+    lines.push(
+      before?.name
+        ? `name: ${before.name} -> ${after.name}`
+        : `name: ${after.name}`
+    );
   }
-  if (after.status !== undefined && (before?.status ?? 'approved') !== after.status) {
+  if (
+    after.status !== undefined &&
+    (before?.status ?? 'approved') !== after.status
+  ) {
     lines.push(
       before === undefined
         ? `status: ${after.status}`
@@ -133,16 +150,24 @@ function accessTokenAlgorithmOf(settings: ProtectedResourceSettings): string {
 }
 
 /** Whether two registrations are open to the same clients, whatever the order of the list. */
-function sameAccess(a: ProtectedResourceSettings, b: ProtectedResourceSettings): boolean {
+function sameAccess(
+  a: ProtectedResourceSettings,
+  b: ProtectedResourceSettings
+): boolean {
   if (a.anyClient !== b.anyClient) return false;
   const left = [...a.clientIds].sort();
   const right = [...b.clientIds].sort();
-  return left.length === right.length && left.every((id, index) => id === right[index]);
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  );
 }
 
 /** Who may ask, as the report names it. */
 function who(settings: ProtectedResourceSettings): string {
-  return settings.anyClient ? 'any client' : [...settings.clientIds].sort().join(', ');
+  return settings.anyClient
+    ? 'any client'
+    : [...settings.clientIds].sort().join(', ');
 }
 
 function settingsOfRow(row: ProtectedResource): ProtectedResourceSettings {
@@ -172,9 +197,18 @@ export async function applyResourceEntry(
   return db.transaction(async (tx) => {
     const client = tx as unknown as DbClient;
     const repository = createProtectedResourcesRepository(client);
-    const found = await repository.findByResource(realmId, spec.resource, client);
+    const found = await repository.findByResource(
+      realmId,
+      spec.resource,
+      client
+    );
     if (found === undefined) {
-      const created = await repository.create(realmId, spec.resource, settings, client);
+      const created = await repository.create(
+        realmId,
+        spec.resource,
+        settings,
+        client
+      );
       if (created !== undefined) {
         return {
           resource: spec.resource,
@@ -186,26 +220,44 @@ export async function applyResourceEntry(
     // Registered already, or by a concurrent writer since the read: lock the
     // row and compare it with the entry.
     const current =
-      found === undefined ? await repository.findByResource(realmId, spec.resource, client) : found;
+      found === undefined
+        ? await repository.findByResource(realmId, spec.resource, client)
+        : found;
     if (current === undefined) {
-      throw new Error(`${spec.resource}: the registration went away while the seed ran`);
+      throw new Error(
+        `${spec.resource}: the registration went away while the seed ran`
+      );
     }
     if (current.ownerUserId !== null) {
       throw new Error(
         `${spec.resource}: a developer registered this resource server, and a seed never takes it over`
       );
     }
-    const locked = await repository.findByIdForUpdate(realmId, current.id, client);
+    const locked = await repository.findByIdForUpdate(
+      realmId,
+      current.id,
+      client
+    );
     if (locked === undefined) {
-      throw new Error(`${spec.resource}: the registration went away while the seed ran`);
+      throw new Error(
+        `${spec.resource}: the registration went away while the seed ran`
+      );
     }
     const changes = resourceChanges(settingsOfRow(locked), settings);
     if (changes.length === 0) {
       return { resource: spec.resource, status: 'unchanged' as const, changes };
     }
-    const updated = await repository.update(realmId, locked.id, settings, locked.version, client);
+    const updated = await repository.update(
+      realmId,
+      locked.id,
+      settings,
+      locked.version,
+      client
+    );
     if (updated === undefined) {
-      throw new Error(`${spec.resource}: the registration changed while the seed ran`);
+      throw new Error(
+        `${spec.resource}: the registration changed while the seed ran`
+      );
     }
     return { resource: spec.resource, status: 'updated' as const, changes };
   });

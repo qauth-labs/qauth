@@ -97,7 +97,9 @@ function build(
   };
 }
 
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 function context(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
   const audit = recordingAudit();
@@ -116,11 +118,13 @@ function answer(step: StepName, fields: Record<string, unknown>): RoundAnswer {
 }
 
 const codeAnswer = (otp: string) => answer('email_code', { otp });
-const newPasswordAnswer = (password: string) => answer('new_password', { new_password: password });
+const newPasswordAnswer = (password: string) =>
+  answer('new_password', { new_password: password });
 
 /** The transaction a result keeps; fails the test when it keeps none. */
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
   return result.transaction;
 }
 
@@ -130,8 +134,15 @@ async function signIn(
   password: string,
   ctx: RoundContext = context(built)
 ): Promise<RoundResult> {
-  const first = await built.engine.advance(null, null, { ...ctx, loginHint: IDENTIFIER });
-  return built.engine.advance(kept(first), answer('password', { password }), ctx);
+  const first = await built.engine.advance(null, null, {
+    ...ctx,
+    loginHint: IDENTIFIER,
+  });
+  return built.engine.advance(
+    kept(first),
+    answer('password', { password }),
+    ctx
+  );
 }
 
 const UPDATE_STEP = {
@@ -168,16 +179,25 @@ describe('the breach-list check of a presented password', () => {
     built.breachList.off = true;
     const ctx = context(built);
     const result = await signIn(built, LISTED, ctx);
-    expect(result).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     expect(built.sender.sent).toEqual([]);
     expect(built.updates.checks).toEqual([]);
-    expect(ctx.records.map((record) => record.outcome)).toEqual(['passed', 'passed']);
+    expect(ctx.records.map((record) => record.outcome)).toEqual([
+      'passed',
+      'passed',
+    ]);
   });
 
   it('changes nothing for an engine built without a breach list', async () => {
     const built = build(undefined, { breachCheck: undefined });
     const result = await signIn(built, LISTED);
-    expect(result).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd'] } });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd'] },
+    });
     expect(built.breachList.checked).toEqual([]);
   });
 
@@ -196,7 +216,9 @@ describe('the breach-list check of a presented password', () => {
     const right = build(passwordAccount(USER, UNLISTED));
     const completed = await signIn(right, UNLISTED);
     expect(completed).toMatchObject({ kind: 'complete' });
-    expect(right.breachList.checked).toEqual([{ realmId: REALM, password: UNLISTED }]);
+    expect(right.breachList.checked).toEqual([
+      { realmId: REALM, password: UNLISTED },
+    ]);
   });
 
   it('checks the NFC form of a password whose credential records the marker', async () => {
@@ -204,36 +226,52 @@ describe('the breach-list check of a presented password', () => {
     const nfc = typed.normalize('NFC');
     const built = build(
       passwordAccount(USER, nfc, {
-        password: { disabled: false, hash: fakeHash(nfc), normalization: 'nfc' },
+        password: {
+          disabled: false,
+          hash: fakeHash(nfc),
+          normalization: 'nfc',
+        },
       })
     );
     const result = await signIn(built, typed);
     expect(result).toMatchObject({ kind: 'complete' });
-    expect(built.breachList.checked).toEqual([{ realmId: REALM, password: nfc }]);
+    expect(built.breachList.checked).toEqual([
+      { realmId: REALM, password: nfc },
+    ]);
   });
 
   it.each([
     ['a failed check', 'lookup_failed' as const, false],
     ['a port that throws', 'unavailable' as const, true],
-  ])('lets the sign-in proceed after %s, and records it', async (_, failure, throws) => {
-    const built = build();
-    if (throws) built.breachList.throws = true;
-    else built.breachList.failure = failure;
-    const ctx = context(built);
-    const result = await signIn(built, LISTED, ctx);
-    expect(result).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
-    expect(ctx.records).toEqual([
-      { outcome: 'passed', step: 'identifier', identifierHmac: expect.any(String) },
-      { outcome: 'passed', step: 'password', userId: USER },
-      {
-        outcome: 'unchecked',
-        step: 'password',
-        reason: 'breach_check_failed',
-        failure,
-        userId: USER,
-      },
-    ]);
-  });
+  ])(
+    'lets the sign-in proceed after %s, and records it',
+    async (_, failure, throws) => {
+      const built = build();
+      if (throws) built.breachList.throws = true;
+      else built.breachList.failure = failure;
+      const ctx = context(built);
+      const result = await signIn(built, LISTED, ctx);
+      expect(result).toMatchObject({
+        kind: 'complete',
+        signIn: { subject: USER, amr: ['pwd'] },
+      });
+      expect(ctx.records).toEqual([
+        {
+          outcome: 'passed',
+          step: 'identifier',
+          identifierHmac: expect.any(String),
+        },
+        { outcome: 'passed', step: 'password', userId: USER },
+        {
+          outcome: 'unchecked',
+          step: 'password',
+          reason: 'breach_check_failed',
+          failure,
+          userId: USER,
+        },
+      ]);
+    }
+  );
 });
 
 describe('a listed password on a password-only account', () => {
@@ -244,14 +282,19 @@ describe('a listed password on a password-only account', () => {
     expect(result).toMatchObject({
       kind: 'step',
       offer: {
-        current: { step: 'email_code', params: { purpose: 'recovery', length: 8 } },
+        current: {
+          step: 'email_code',
+          params: { purpose: 'recovery', length: 8 },
+        },
         alternatives: [],
       },
       personal: { identifier: IDENTIFIER },
     });
     expect(kept(result).breachedPassword).toBe(true);
     // The transaction's stored form keeps it.
-    expect(readSignInTransaction(JSON.parse(JSON.stringify(kept(result))))).toMatchObject({
+    expect(
+      readSignInTransaction(JSON.parse(JSON.stringify(kept(result))))
+    ).toMatchObject({
       breachedPassword: true,
     });
     expect(built.sender.sent).toEqual([
@@ -274,7 +317,10 @@ describe('a listed password on a password-only account', () => {
       newPasswordAnswer(NEW_PASSWORD),
       context(built)
     );
-    expect(eager).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(eager).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     expect(built.updates.checks).toEqual([]);
     expect(built.updates.replaced).toEqual([]);
     // A wrong code is refused, and still no new password is asked for.
@@ -294,35 +340,57 @@ describe('a listed password on a password-only account', () => {
     const built = build();
     const second = await signIn(built, LISTED);
     const ctx = context(built);
-    const third = await built.engine.advance(kept(second), codeAnswer(built.sender.last), ctx);
+    const third = await built.engine.advance(
+      kept(second),
+      codeAnswer(built.sender.last),
+      ctx
+    );
     expect(third).toEqual({
       kind: 'step',
       transaction: kept(third),
       offer: { current: BREACHED_STEP, alternatives: [] },
       personal: { identifier: IDENTIFIER },
     });
-    expect(ctx.records).toEqual([{ outcome: 'passed', step: 'email_code', userId: USER }]);
+    expect(ctx.records).toEqual([
+      { outcome: 'passed', step: 'email_code', userId: USER },
+    ]);
 
     // A new password the policy refuses.
     const weakCtx = context(built);
-    const weak = await built.engine.advance(kept(third), newPasswordAnswer('password'), weakCtx);
+    const weak = await built.engine.advance(
+      kept(third),
+      newPasswordAnswer('password'),
+      weakCtx
+    );
     expect(weak).toMatchObject({
       kind: 'step',
       offer: {
         current: {
           step: 'new_password',
-          params: { ...BREACHED_STEP.params, reasons: ['too_short', 'blocklisted', 'too_weak'] },
+          params: {
+            ...BREACHED_STEP.params,
+            reasons: ['too_short', 'blocklisted', 'too_weak'],
+          },
           error: 'password_rejected',
         },
       },
     });
     expect(weakCtx.records).toEqual([
-      { outcome: 'refused', step: 'new_password', reason: 'password_rejected', userId: USER },
+      {
+        outcome: 'refused',
+        step: 'new_password',
+        reason: 'password_rejected',
+        userId: USER,
+      },
     ]);
 
     // A new password on the breach list: the new one must pass the check too.
     const listedCtx = context(built);
-    const listed = await built.engine.advance(kept(weak), newPasswordAnswer(NEW_LISTED), listedCtx);
+    const listed = await built.engine.advance(
+      kept(weak),
+      newPasswordAnswer(NEW_LISTED),
+      listedCtx
+    );
     expect(listed).toMatchObject({
       kind: 'step',
       offer: {
@@ -334,13 +402,22 @@ describe('a listed password on a password-only account', () => {
       },
     });
     expect(listedCtx.records).toEqual([
-      { outcome: 'refused', step: 'new_password', reason: 'password_breached', userId: USER },
+      {
+        outcome: 'refused',
+        step: 'new_password',
+        reason: 'password_breached',
+        userId: USER,
+      },
     ]);
     expect(built.updates.replaced).toEqual([]);
 
     // A good one: replaced, and the sign-in completes with the password's amr.
     const doneCtx = context(built);
-    const done = await built.engine.advance(kept(listed), newPasswordAnswer(NEW_PASSWORD), doneCtx);
+    const done = await built.engine.advance(
+      kept(listed),
+      newPasswordAnswer(NEW_PASSWORD),
+      doneCtx
+    );
     expect(done).toEqual({
       kind: 'complete',
       transaction: null,
@@ -367,7 +444,9 @@ describe('a listed password on a password-only account', () => {
       NEW_LISTED,
       NEW_PASSWORD,
     ]);
-    expect(doneCtx.records).toEqual([{ outcome: 'passed', step: 'new_password', userId: USER }]);
+    expect(doneCtx.records).toEqual([
+      { outcome: 'passed', step: 'new_password', userId: USER },
+    ]);
     // The next sign-in with the new password completes at once.
     const next = await signIn(built, NEW_PASSWORD);
     expect(next).toMatchObject({ kind: 'complete' });
@@ -384,7 +463,11 @@ describe('a listed password on a password-only account', () => {
     // The list no longer holds it: only the comparison with the stored hash refuses it.
     built.breachList.listed.clear();
 
-    const same = await built.engine.advance(kept(third), newPasswordAnswer(LISTED), context(built));
+    const same = await built.engine.advance(
+      kept(third),
+      newPasswordAnswer(LISTED),
+      context(built)
+    );
 
     expect(same).toMatchObject({
       kind: 'step',
@@ -409,7 +492,11 @@ describe('a listed password on a password-only account', () => {
     );
     built.breachList.failure = 'lookup_failed';
     const ctx = context(built);
-    const done = await built.engine.advance(kept(third), newPasswordAnswer(NEW_PASSWORD), ctx);
+    const done = await built.engine.advance(
+      kept(third),
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
     expect(done).toMatchObject({ kind: 'complete' });
     expect(ctx.records).toEqual([
       { outcome: 'passed', step: 'new_password', userId: USER },
@@ -428,14 +515,22 @@ describe('a listed password on a password-only account', () => {
     const second = await signIn(built, LISTED);
     expect(second).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'email_code', params: { purpose: 'verify_account', length: 6 } } },
+      offer: {
+        current: {
+          step: 'email_code',
+          params: { purpose: 'verify_account', length: 6 },
+        },
+      },
     });
     const third = await built.engine.advance(
       kept(second),
       codeAnswer(built.sender.last),
       context(built)
     );
-    expect(third).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    expect(third).toMatchObject({
+      kind: 'step',
+      offer: { current: UPDATE_STEP },
+    });
     expect(built.sender.sent).toHaveLength(1);
   });
 
@@ -447,9 +542,16 @@ describe('a listed password on a password-only account', () => {
       codeAnswer(built.sender.last),
       context(built)
     );
-    built.updates.replace = async () => ({ kind: 'refused', reason: 'account_disabled' });
+    built.updates.replace = async () => ({
+      kind: 'refused',
+      reason: 'account_disabled',
+    });
     const ctx = context(built);
-    const ended = await built.engine.advance(kept(third), newPasswordAnswer(NEW_PASSWORD), ctx);
+    const ended = await built.engine.advance(
+      kept(third),
+      newPasswordAnswer(NEW_PASSWORD),
+      ctx
+    );
     expect(ended).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
@@ -457,7 +559,12 @@ describe('a listed password on a password-only account', () => {
       cause: 'account_disabled',
     });
     expect(ctx.records).toEqual([
-      { outcome: 'ended', step: 'new_password', reason: 'account_disabled', userId: USER },
+      {
+        outcome: 'ended',
+        step: 'new_password',
+        reason: 'account_disabled',
+        userId: USER,
+      },
     ]);
   });
 
@@ -478,7 +585,10 @@ describe('a listed password on a password-only account', () => {
       context(built)
     );
     expect(refused).toMatchObject({ kind: 'refused', reason: 'unavailable' });
-    expect(kept(refused).verified.map((step) => step.step)).toEqual(['password', 'email_code']);
+    expect(kept(refused).verified.map((step) => step.step)).toEqual([
+      'password',
+      'email_code',
+    ]);
   });
 });
 
@@ -486,13 +596,18 @@ describe('a listed password on an account with a second factor', () => {
   it('asks for the TOTP first, never a code, and the new password only after it', async () => {
     const totp = fakeTotp();
     const built = build(
-      passwordAccount(USER, LISTED, { others: [{ type: 'totp', disabled: false }] }),
+      passwordAccount(USER, LISTED, {
+        others: [{ type: 'totp', disabled: false }],
+      }),
       {
         steps: [totp.handler],
       }
     );
     const second = await signIn(built, LISTED);
-    expect(second).toMatchObject({ kind: 'step', offer: { current: { step: 'totp' } } });
+    expect(second).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'totp' } },
+    });
     expect(built.sender.sent).toEqual([]);
     // A new password before the TOTP is ignored.
     const eager = await built.engine.advance(
@@ -500,7 +615,10 @@ describe('a listed password on an account with a second factor', () => {
       newPasswordAnswer(NEW_PASSWORD),
       context(built)
     );
-    expect(eager).toMatchObject({ kind: 'step', offer: { current: { step: 'totp' } } });
+    expect(eager).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'totp' } },
+    });
     expect(built.updates.checks).toEqual([]);
     const third = await built.engine.advance(
       kept(eager),
@@ -508,29 +626,43 @@ describe('a listed password on an account with a second factor', () => {
       context(built)
     );
     expect(totp.verify).toHaveBeenCalledTimes(1);
-    expect(third).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    expect(third).toMatchObject({
+      kind: 'step',
+      offer: { current: UPDATE_STEP },
+    });
     const done = await built.engine.advance(
       kept(third),
       newPasswordAnswer(NEW_PASSWORD),
       context(built)
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { amr: ['pwd', 'otp', 'mfa'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { amr: ['pwd', 'otp', 'mfa'] },
+    });
     expect(built.sender.sent).toEqual([]);
   });
 
   it('answers a redirect when the second factor cannot be asked for: email never stands in for it', async () => {
     const built = build(
-      passwordAccount(USER, LISTED, { others: [{ type: 'totp', disabled: false }] })
+      passwordAccount(USER, LISTED, {
+        others: [{ type: 'totp', disabled: false }],
+      })
     );
     const result = await signIn(built, LISTED);
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     expect(built.sender.sent).toEqual([]);
   });
 
   it('asks for the second factor the MFA policy requires once, then the new password', async () => {
     const totp = fakeTotp();
     const built = build(
-      passwordAccount(USER, LISTED, { others: [{ type: 'totp', disabled: false }] }),
+      passwordAccount(USER, LISTED, {
+        others: [{ type: 'totp', disabled: false }],
+      }),
       {
         steps: [totp.handler],
       }
@@ -542,18 +674,25 @@ describe('a listed password on an account with a second factor', () => {
       answer('totp', { otp: '123456' }),
       context(built)
     );
-    expect(third).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    expect(third).toMatchObject({
+      kind: 'step',
+      offer: { current: UPDATE_STEP },
+    });
     expect(totp.verify).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('an update_password required action', () => {
   it('makes the next sign-in ask for a new password, and a completed update clears it', async () => {
-    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }));
+    const built = build(
+      passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] })
+    );
     const second = await signIn(built, UNLISTED);
     expect(second).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'email_code', params: { purpose: 'recovery' } } },
+      offer: {
+        current: { step: 'email_code', params: { purpose: 'recovery' } },
+      },
     });
     expect(kept(second).breachedPassword).toBeUndefined();
     const third = await built.engine.advance(
@@ -561,14 +700,19 @@ describe('an update_password required action', () => {
       codeAnswer(built.sender.last),
       context(built)
     );
-    expect(third).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    expect(third).toMatchObject({
+      kind: 'step',
+      offer: { current: UPDATE_STEP },
+    });
     const done = await built.engine.advance(
       kept(third),
       newPasswordAnswer(NEW_PASSWORD),
       context(built)
     );
     expect(done).toMatchObject({ kind: 'complete' });
-    expect(built.directory.accounts.get(IDENTIFIER)?.requiredActions).toEqual([]);
+    expect(built.directory.accounts.get(IDENTIFIER)?.requiredActions).toEqual(
+      []
+    );
     const next = await signIn(built, NEW_PASSWORD);
     expect(next).toMatchObject({ kind: 'complete' });
     expect(built.sender.sent).toHaveLength(1);
@@ -586,7 +730,10 @@ describe('an update_password required action', () => {
         codeAnswer(built.sender.last),
         context(built)
       );
-      expect(third).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+      expect(third).toMatchObject({
+        kind: 'step',
+        offer: { current: UPDATE_STEP },
+      });
       if (third.kind !== 'step') throw new Error('no step');
       const params = third.offer.current.params as { cause?: string };
       // A refused answer keeps the cause beside its reasons.
@@ -595,28 +742,43 @@ describe('an update_password required action', () => {
         newPasswordAnswer('password'),
         context(built)
       );
-      expect(refused).toMatchObject({ offer: { current: { error: 'password_rejected' } } });
+      expect(refused).toMatchObject({
+        offer: { current: { error: 'password_rejected' } },
+      });
       if (refused.kind !== 'step') throw new Error('no step');
-      expect((refused.offer.current.params as { cause?: string }).cause).toBe(params.cause);
+      expect((refused.offer.current.params as { cause?: string }).cause).toBe(
+        params.cause
+      );
       return params.cause;
     };
     const asked = { requiredActions: ['update_password'] } as const;
-    expect(await causeOf(UNLISTED, { ...asked, updatePasswordSource: 'admin' })).toBe('admin');
-    expect(await causeOf(UNLISTED, { ...asked, updatePasswordSource: 'user_report' })).toBe(
-      'user_report'
-    );
-    expect(await causeOf(LISTED, { ...asked, updatePasswordSource: 'admin' })).toBe('breached');
+    expect(
+      await causeOf(UNLISTED, { ...asked, updatePasswordSource: 'admin' })
+    ).toBe('admin');
+    expect(
+      await causeOf(UNLISTED, { ...asked, updatePasswordSource: 'user_report' })
+    ).toBe('user_report');
+    expect(
+      await causeOf(LISTED, { ...asked, updatePasswordSource: 'admin' })
+    ).toBe('breached');
     // A store that names no known source: the update is still due, with no cause.
     expect(await causeOf(UNLISTED, asked)).toBeUndefined();
   });
 
   it('stays owed to a sign-in that saw it, even after another sign-in completed the update', async () => {
-    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }));
+    const built = build(
+      passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] })
+    );
     // Sign-in A proves the old password and waits at the mailed code.
     const first = await signIn(built, UNLISTED);
-    expect(first).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
+    expect(first).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
     expect(kept(first).updatePasswordRequired).toBe(true);
-    expect(readSignInTransaction(JSON.parse(JSON.stringify(kept(first))))).toMatchObject({
+    expect(
+      readSignInTransaction(JSON.parse(JSON.stringify(kept(first))))
+    ).toMatchObject({
       updatePasswordRequired: true,
     });
     const codeOfA = built.sender.last;
@@ -634,7 +796,9 @@ describe('an update_password required action', () => {
       context(built)
     );
     expect(otherDone).toMatchObject({ kind: 'complete' });
-    expect(built.directory.accounts.get(IDENTIFIER)?.requiredActions).toEqual([]);
+    expect(built.directory.accounts.get(IDENTIFIER)?.requiredActions).toEqual(
+      []
+    );
 
     // A, which proved only the old password, still has to set a new one.
     const eager = await built.engine.advance(
@@ -642,16 +806,28 @@ describe('an update_password required action', () => {
       newPasswordAnswer(NEW_PASSWORD),
       context(built)
     );
-    expect(eager).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
-    const afterCode = await built.engine.advance(kept(eager), codeAnswer(codeOfA), context(built));
-    expect(afterCode).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    expect(eager).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'email_code' } },
+    });
+    const afterCode = await built.engine.advance(
+      kept(eager),
+      codeAnswer(codeOfA),
+      context(built)
+    );
+    expect(afterCode).toMatchObject({
+      kind: 'step',
+      offer: { current: UPDATE_STEP },
+    });
     // The account holds the action no more, so the engine names no cause (#645).
     expect(afterCode).not.toHaveProperty('offer.current.params.cause');
     expect(built.updates.replaced).toHaveLength(1);
   });
 
   it('carries the cutoff its own update left to the completed sign-in, and to nothing else', async () => {
-    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }));
+    const built = build(
+      passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] })
+    );
     built.updates.endedBefore = T0 + 5;
     const first = await signIn(built, UNLISTED);
     const afterCode = await built.engine.advance(
@@ -664,7 +840,10 @@ describe('an update_password required action', () => {
       newPasswordAnswer(NEW_PASSWORD),
       context(built)
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { ownPasswordChange: T0 + 5 } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { ownPasswordChange: T0 + 5 },
+    });
 
     const plain = await signIn(built, NEW_PASSWORD);
     expect(plain).toMatchObject({ kind: 'complete' });
@@ -674,9 +853,12 @@ describe('an update_password required action', () => {
   it('reads the epoch with the cutoff of its own update, and stores that cutoff only with a subject', async () => {
     const epochs = new FakeSessionEpochs();
     const notBefore = vi.spyOn(epochs, 'notBefore');
-    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }), {
-      sessionEpochs: epochs,
-    });
+    const built = build(
+      passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }),
+      {
+        sessionEpochs: epochs,
+      }
+    );
     const first = await signIn(built, UNLISTED);
     const stored: Record<string, unknown> = {
       ...(JSON.parse(JSON.stringify(kept(first))) as Record<string, unknown>),
@@ -690,28 +872,44 @@ describe('an update_password required action', () => {
       userId: USER,
       ownChange: T0 + 5,
     });
-    const beforeAnySubject = await built.engine.advance(null, null, context(built));
+    const beforeAnySubject = await built.engine.advance(
+      null,
+      null,
+      context(built)
+    );
     expect(
       readSignInTransaction({
-        ...(JSON.parse(JSON.stringify(kept(beforeAnySubject))) as Record<string, unknown>),
+        ...(JSON.parse(JSON.stringify(kept(beforeAnySubject))) as Record<
+          string,
+          unknown
+        >),
         ownPasswordChange: T0 + 5,
       })
     ).toBeNull();
   });
 
   it('refuses a stored transaction that holds the action without a subject', async () => {
-    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }));
+    const built = build(
+      passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] })
+    );
     const first = await built.engine.advance(null, null, {
       ...context(built),
       loginHint: IDENTIFIER,
     });
-    const stored = JSON.parse(JSON.stringify(kept(first))) as Record<string, unknown>;
+    const stored = JSON.parse(JSON.stringify(kept(first))) as Record<
+      string,
+      unknown
+    >;
     expect(readSignInTransaction(stored)).not.toBeNull();
-    expect(readSignInTransaction({ ...stored, updatePasswordRequired: true })).toBeNull();
+    expect(
+      readSignInTransaction({ ...stored, updatePasswordRequired: true })
+    ).toBeNull();
   });
 
   it('asks nothing for complete_profile: it waits for the realm’s profile schema (#697, #700)', async () => {
-    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['complete_profile'] }));
+    const built = build(
+      passwordAccount(USER, UNLISTED, { requiredActions: ['complete_profile'] })
+    );
     const result = await signIn(built, UNLISTED);
     expect(result).toMatchObject({ kind: 'complete' });
   });
@@ -734,22 +932,36 @@ describe('an update_password required action', () => {
 describe('an update the sign-in cannot run', () => {
   it('answers a redirect when the transport does not serve new_password', async () => {
     const built = build();
-    const ctx = context(built, { serves: ['identifier', 'password', 'email_code'] });
+    const ctx = context(built, {
+      serves: ['identifier', 'password', 'email_code'],
+    });
     const result = await signIn(built, LISTED, ctx);
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
     expect(built.sender.sent).toEqual([]);
   });
 
   it('answers a redirect for an engine built without the update, never completing', async () => {
     const built = build(undefined, { passwordUpdates: undefined });
     const result = await signIn(built, LISTED);
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 
   it('answers a redirect for a password-only account in an engine built without email codes', async () => {
     const built = build(undefined, { emailCodes: undefined });
     const result = await signIn(built, LISTED);
-    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
+    expect(result).toEqual({
+      kind: 'redirect',
+      reason: 'step_not_available',
+      transaction: null,
+    });
   });
 
   it('refuses to register a handler for new_password: the update is the engine’s own', () => {
@@ -764,7 +976,9 @@ describe('an update the sign-in cannot run', () => {
         audit: { reason: 'invalid_answer' },
       }),
     } as unknown as AnyStepHandler;
-    expect(() => build(undefined, { steps: [handler] })).toThrow(/never a sign-in step/);
+    expect(() => build(undefined, { steps: [handler] })).toThrow(
+      /never a sign-in step/
+    );
   });
 });
 
@@ -793,11 +1007,17 @@ describe('a recovery code before the update while a factor is new (#1064)', () =
       }),
       { steps: [totp.handler], recoveryCodes: codes }
     );
-    const { codes: set } = await codes.replace({ realmId: REALM, userId: USER });
+    const { codes: set } = await codes.replace({
+      realmId: REALM,
+      userId: USER,
+    });
     const second = await signIn(built, LISTED);
     expect(second).toMatchObject({
       kind: 'step',
-      offer: { current: { step: 'totp' }, alternatives: [{ step: 'recovery_code' }] },
+      offer: {
+        current: { step: 'totp' },
+        alternatives: [{ step: 'recovery_code' }],
+      },
     });
     const third = await built.engine.advance(
       kept(second),
@@ -809,7 +1029,10 @@ describe('a recovery code before the update while a factor is new (#1064)', () =
 
   it('meets the update in place of the TOTP on an account that holds no new factor', async () => {
     const { totp, third } = await withCodes(false);
-    expect(third).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    expect(third).toMatchObject({
+      kind: 'step',
+      offer: { current: UPDATE_STEP },
+    });
     expect(totp.verify).not.toHaveBeenCalled();
   });
 
@@ -828,6 +1051,9 @@ describe('a recovery code before the update while a factor is new (#1064)', () =
       context(built)
     );
     expect(totp.verify).toHaveBeenCalledTimes(1);
-    expect(fourth).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    expect(fourth).toMatchObject({
+      kind: 'step',
+      offer: { current: UPDATE_STEP },
+    });
   });
 });

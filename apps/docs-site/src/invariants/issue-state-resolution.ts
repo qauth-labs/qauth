@@ -23,9 +23,16 @@ export type FailureReporter = (code: number, message: string) => never;
  * would take the whole batch down. The inline fragment keeps only real issues;
  * anything else resolves to an empty object and is reported as unresolved.
  */
-export function buildIssueStatesQuery(owner: string, repo: string, numbers: number[]): string {
+export function buildIssueStatesQuery(
+  owner: string,
+  repo: string,
+  numbers: number[]
+): string {
   const fields = numbers
-    .map((n) => `i${n}: issueOrPullRequest(number: ${n}) { ... on Issue { number state } }`)
+    .map(
+      (n) =>
+        `i${n}: issueOrPullRequest(number: ${n}) { ... on Issue { number state } }`
+    )
     .join('\n');
   return `query { repository(owner: "${owner}", name: "${repo}") { ${fields} } }`;
 }
@@ -48,7 +55,10 @@ export function parseIssueStatesResponse(
   payload: unknown,
   onFailure: FailureReporter
 ): Map<number, IssueState> {
-  const body = payload as { errors?: unknown; data?: { repository?: unknown } } | null;
+  const body = payload as {
+    errors?: unknown;
+    data?: { repository?: unknown };
+  } | null;
 
   if (body?.errors) {
     onFailure(2, `GitHub API returned errors: ${JSON.stringify(body.errors)}`);
@@ -56,19 +66,29 @@ export function parseIssueStatesResponse(
 
   const repository = body?.data?.repository;
   if (!repository || typeof repository !== 'object') {
-    onFailure(2, 'GitHub API response had no repository field — shape changed?');
+    onFailure(
+      2,
+      'GitHub API response had no repository field — shape changed?'
+    );
   }
 
   const states = new Map<number, IssueState>();
   for (const value of Object.values(repository as Record<string, unknown>)) {
     const entry = value as { number?: unknown; state?: unknown } | null;
-    if (entry && typeof entry.number === 'number' && typeof entry.state === 'string') {
+    if (
+      entry &&
+      typeof entry.number === 'number' &&
+      typeof entry.state === 'string'
+    ) {
       states.set(entry.number, entry.state === 'OPEN' ? 'open' : 'closed');
     }
   }
 
   if (states.size === 0) {
-    onFailure(2, 'GitHub API resolved no issues at all — token scope or query shape is wrong');
+    onFailure(
+      2,
+      'GitHub API resolved no issues at all — token scope or query shape is wrong'
+    );
   }
 
   return states;

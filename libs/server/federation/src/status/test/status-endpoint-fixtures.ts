@@ -40,7 +40,9 @@ export async function startTestStatusEndpoint(
 
   const server = createServer((socket) => {
     sockets.push(socket);
-    closed.push(new Promise((resolve) => socket.once('close', () => resolve())));
+    closed.push(
+      new Promise((resolve) => socket.once('close', () => resolve()))
+    );
     socket.on('error', () => undefined);
     socket.once('data', (head) => {
       requests.push(head.toString('latin1'));
@@ -52,7 +54,10 @@ export async function startTestStatusEndpoint(
 
   return {
     request: ((uri: string, options: RequestOptions) =>
-      httpRequest(`http://127.0.0.1:${port}${new URL(uri).pathname}`, options)) as typeof request,
+      httpRequest(
+        `http://127.0.0.1:${port}${new URL(uri).pathname}`,
+        options
+      )) as typeof request,
     requests,
     hungUp: async () => {
       await Promise.all(closed);
@@ -85,5 +90,8 @@ export function httpResponseBytes(
     `HTTP/1.1 ${init.status ?? 200} Status`,
     ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
   ].join('\r\n');
-  return Buffer.concat([Buffer.from(`${head}\r\n\r\n`, 'latin1'), Buffer.from(body)]);
+  return Buffer.concat([
+    Buffer.from(`${head}\r\n\r\n`, 'latin1'),
+    Buffer.from(body),
+  ]);
 }

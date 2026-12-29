@@ -92,7 +92,8 @@ interface Budget {
 /** Spend `size` bytes of `budget` on a string or a byte array. */
 function spendBytes(budget: Budget, size: number): void {
   budget.bytes += size;
-  if (budget.bytes > MAX_DECODED_BYTES) throw new MmdbError('the record holds too many bytes');
+  if (budget.bytes > MAX_DECODED_BYTES)
+    throw new MmdbError('the record holds too many bytes');
 }
 
 /**
@@ -107,14 +108,21 @@ export function openMmdb(buffer: Buffer): MmdbReader {
     throw new MmdbError('no MaxMind DB metadata section');
   }
   const metadataStart = markerAt + METADATA_MARKER.length;
-  const [raw] = decode(buffer, { base: metadataStart, end: buffer.length }, metadataStart, 0, {
-    values: 0,
-    bytes: 0,
-  });
+  const [raw] = decode(
+    buffer,
+    { base: metadataStart, end: buffer.length },
+    metadataStart,
+    0,
+    {
+      values: 0,
+      bytes: 0,
+    }
+  );
   const metadata = metadataOf(raw);
   const treeSize = ((metadata.recordSize * 2) / 8) * metadata.nodeCount;
   const dataStart = treeSize + DATA_SECTION_SEPARATOR_BYTES;
-  if (dataStart > markerAt) throw new MmdbError('the search tree runs past the data section');
+  if (dataStart > markerAt)
+    throw new MmdbError('the search tree runs past the data section');
   const data: Section = { base: dataStart, end: markerAt };
 
   const recordOf = (node: number, bit: number): number => {
@@ -143,7 +151,8 @@ export function openMmdb(buffer: Buffer): MmdbReader {
   const ipv4StartNode = (): number => {
     if (ipv4Start !== undefined) return ipv4Start;
     let node = 0;
-    for (let i = 0; i < 96 && node < metadata.nodeCount; i++) node = recordOf(node, 0);
+    for (let i = 0; i < 96 && node < metadata.nodeCount; i++)
+      node = recordOf(node, 0);
     ipv4Start = node;
     return node;
   };
@@ -154,7 +163,8 @@ export function openMmdb(buffer: Buffer): MmdbReader {
       const bytes = addressBytes(address);
       if (bytes === undefined) return undefined;
       if (bytes.length === 16 && metadata.ipVersion === 4) return undefined;
-      let node = bytes.length === 4 && metadata.ipVersion === 6 ? ipv4StartNode() : 0;
+      let node =
+        bytes.length === 4 && metadata.ipVersion === 6 ? ipv4StartNode() : 0;
       const bits = bytes.length * 8;
       for (let i = 0; i < bits && node < metadata.nodeCount; i++) {
         const bit = ((bytes[i >> 3] as number) >> (7 - (i & 7))) & 1;
@@ -165,8 +175,14 @@ export function openMmdb(buffer: Buffer): MmdbReader {
         throw new MmdbError('the search tree ends in a node, not in a record');
       }
       const offset = node - metadata.nodeCount - DATA_SECTION_SEPARATOR_BYTES;
-      if (offset < 0) throw new MmdbError('a search tree record points before the data section');
-      const [value] = decode(buffer, data, data.base + offset, 0, { values: 0, bytes: 0 });
+      if (offset < 0)
+        throw new MmdbError(
+          'a search tree record points before the data section'
+        );
+      const [value] = decode(buffer, data, data.base + offset, 0, {
+        values: 0,
+        bytes: 0,
+      });
       return value;
     },
   });
@@ -179,7 +195,9 @@ function addressBytes(address: string): Uint8Array | undefined {
   const bytes = ipv6Bytes(address);
   if (bytes === undefined) return undefined;
   const mapped =
-    bytes.slice(0, 10).every((byte) => byte === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
+    bytes.slice(0, 10).every((byte) => byte === 0) &&
+    bytes[10] === 0xff &&
+    bytes[11] === 0xff;
   return mapped ? bytes.slice(12) : bytes;
 }
 
@@ -222,7 +240,11 @@ function metadataOf(raw: unknown): MmdbMetadata {
   const map = raw as Record<string, unknown>;
   const integer = (key: string): number => {
     const value = map[key];
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    if (
+      typeof value !== 'number' ||
+      !Number.isSafeInteger(value) ||
+      value < 0
+    ) {
       throw new MmdbError(`the metadata's ${key} is not an unsigned integer`);
     }
     return value;
@@ -235,9 +257,11 @@ function metadataOf(raw: unknown): MmdbMetadata {
     throw new MmdbError(`a record size of ${recordSize} bits is not read`);
   }
   const ipVersion = integer('ip_version');
-  if (ipVersion !== 4 && ipVersion !== 6) throw new MmdbError('the IP version is not 4 or 6');
+  if (ipVersion !== 4 && ipVersion !== 6)
+    throw new MmdbError('the IP version is not 4 or 6');
   const databaseType = map['database_type'];
-  if (typeof databaseType !== 'string') throw new MmdbError('the metadata names no database type');
+  if (typeof databaseType !== 'string')
+    throw new MmdbError('the metadata names no database type');
   const buildEpoch = map['build_epoch'];
   return {
     nodeCount: integer('node_count'),
@@ -264,7 +288,8 @@ function need(section: Section, at: number, count: number): void {
 function unsigned(buffer: Buffer, at: number, size: number): number | bigint {
   if (size <= 6) return size === 0 ? 0 : buffer.readUIntBE(at, size);
   let value = 0n;
-  for (let i = 0; i < size; i++) value = (value << 8n) | BigInt(buffer[at + i] as number);
+  for (let i = 0; i < size; i++)
+    value = (value << 8n) | BigInt(buffer[at + i] as number);
   return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value;
 }
 
@@ -284,7 +309,8 @@ function decode(
 ): [unknown, number] {
   if (depth > MAX_DEPTH) throw new MmdbError('the record nests too deep');
   budget.values += 1;
-  if (budget.values > MAX_VALUES) throw new MmdbError('the record holds too many values');
+  if (budget.values > MAX_VALUES)
+    throw new MmdbError('the record holds too many values');
   need(section, at, 1);
   const control = buffer[at] as number;
   let next = at + 1;
@@ -297,8 +323,10 @@ function decode(
     need(section, next, sizeBits + 1);
     let pointer: number;
     if (sizeBits === 0) pointer = high * 0x100 + (buffer[next] as number);
-    else if (sizeBits === 1) pointer = high * 0x10000 + buffer.readUInt16BE(next) + 2048;
-    else if (sizeBits === 2) pointer = high * 0x1000000 + buffer.readUIntBE(next, 3) + 526_336;
+    else if (sizeBits === 1)
+      pointer = high * 0x10000 + buffer.readUInt16BE(next) + 2048;
+    else if (sizeBits === 2)
+      pointer = high * 0x1000000 + buffer.readUIntBE(next, 3) + 526_336;
     else pointer = buffer.readUInt32BE(next);
     next += sizeBits + 1;
     const target = section.base + pointer;
@@ -355,17 +383,34 @@ function decode(
     case 10: {
       // unsigned 16-, 32-, 64- and 128-bit integers
       const max = type === 5 ? 2 : type === 6 ? 4 : type === 9 ? 8 : 16;
-      if (size > max) throw new MmdbError('an unsigned integer is longer than its type');
+      if (size > max)
+        throw new MmdbError('an unsigned integer is longer than its type');
       need(section, next, size);
       return [unsigned(buffer, next, size), next + size];
     }
     case 7: {
       // map: `size` pairs of a string key and a value
-      const map: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+      const map: Record<string, unknown> = Object.create(null) as Record<
+        string,
+        unknown
+      >;
       for (let i = 0; i < size; i++) {
-        const [key, afterKey] = decode(buffer, section, next, depth + 1, budget);
-        if (typeof key !== 'string') throw new MmdbError('a map key is not a string');
-        const [value, afterValue] = decode(buffer, section, afterKey, depth + 1, budget);
+        const [key, afterKey] = decode(
+          buffer,
+          section,
+          next,
+          depth + 1,
+          budget
+        );
+        if (typeof key !== 'string')
+          throw new MmdbError('a map key is not a string');
+        const [value, afterValue] = decode(
+          buffer,
+          section,
+          afterKey,
+          depth + 1,
+          budget
+        );
         map[key] = value;
         next = afterValue;
       }
@@ -373,10 +418,13 @@ function decode(
     }
     case 8: {
       // signed 32-bit integer
-      if (size > 4) throw new MmdbError('a signed integer is longer than 4 bytes');
+      if (size > 4)
+        throw new MmdbError('a signed integer is longer than 4 bytes');
       need(section, next, size);
       const value =
-        size === 4 ? buffer.readInt32BE(next) : (unsigned(buffer, next, size) as number);
+        size === 4
+          ? buffer.readInt32BE(next)
+          : (unsigned(buffer, next, size) as number);
       return [value, next + size];
     }
     case 11: {

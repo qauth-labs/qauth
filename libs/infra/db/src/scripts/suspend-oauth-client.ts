@@ -25,7 +25,11 @@
 import * as dotenv from 'dotenv';
 import { drizzle } from 'drizzle-orm/node-postgres';
 
-import { parseSuspensionArgs, setClientSuspension, SUSPENSION_USAGE } from './client-suspension';
+import {
+  parseSuspensionArgs,
+  setClientSuspension,
+  SUSPENSION_USAGE,
+} from './client-suspension';
 
 dotenv.config({ path: '../../../.env' });
 
@@ -51,7 +55,9 @@ async function main(): Promise<void> {
         process.exitCode = 1;
         return;
       case 'client_not_found':
-        console.error(`Client "${args.clientId}" not found in realm "${args.realm}".`);
+        console.error(
+          `Client "${args.clientId}" not found in realm "${args.realm}".`
+        );
         process.exitCode = 1;
         return;
       case 'unchanged':

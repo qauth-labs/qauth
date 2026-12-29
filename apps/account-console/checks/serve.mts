@@ -42,7 +42,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createClientKeyPair, createFakeAccountRealm } from '../src/testing/fake-account-realm.ts';
+import {
+  createClientKeyPair,
+  createFakeAccountRealm,
+} from '../src/testing/fake-account-realm.ts';
 
 const HOST = '127.0.0.1';
 const FRONT_PORT = 4440;
@@ -94,19 +97,25 @@ writeFileSync(keyFile, JSON.stringify(privateJwk), { mode: 0o600 });
 
 // ── The fake realm, over HTTP ───────────────────────────────────────
 
-async function requestOf(incoming: IncomingMessage, origin: string): Promise<Request> {
+async function requestOf(
+  incoming: IncomingMessage,
+  origin: string
+): Promise<Request> {
   const chunks: Buffer[] = [];
   for await (const chunk of incoming) chunks.push(chunk as Buffer);
   const headers = new Headers();
   for (const [name, value] of Object.entries(incoming.headers)) {
     if (typeof value === 'string') headers.set(name, value);
-    else if (Array.isArray(value)) for (const item of value) headers.append(name, item);
+    else if (Array.isArray(value))
+      for (const item of value) headers.append(name, item);
   }
   const method = incoming.method ?? 'GET';
   return new Request(new URL(incoming.url ?? '/', origin), {
     method,
     headers,
-    ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
+    ...(method === 'GET' || method === 'HEAD'
+      ? {}
+      : { body: Buffer.concat(chunks) }),
   });
 }
 
@@ -144,12 +153,19 @@ const pairsOf = (response: Response): string[] =>
 async function signIn(): Promise<void> {
   const start = await consoleFetch('/auth/login');
   const location = start.headers.get('location');
-  if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
+  if (start.status !== 302 || location === null)
+    throw new Error(`sign-in: ${start.status}`);
   const login = pairsOf(start).join('; ');
   const callback = new URL(realm.authorize(location));
-  const done = await consoleFetch(`${callback.pathname}${callback.search}`, login);
-  const session = pairsOf(done).find((pair) => pair.startsWith('qauth-session='));
-  if (done.status !== 303 || session === undefined) throw new Error(`callback: ${done.status}`);
+  const done = await consoleFetch(
+    `${callback.pathname}${callback.search}`,
+    login
+  );
+  const session = pairsOf(done).find((pair) =>
+    pair.startsWith('qauth-session=')
+  );
+  if (done.status !== 303 || session === undefined)
+    throw new Error(`callback: ${done.status}`);
   sessionCookie = session;
 }
 
@@ -162,7 +178,9 @@ async function signInOnceUp(): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
   }
-  process.stderr.write('The checks could not sign in to the account console.\n');
+  process.stderr.write(
+    'The checks could not sign in to the account console.\n'
+  );
   stop();
 }
 
@@ -176,9 +194,17 @@ const front = createServer((request, response) => {
   const ownBrowser = (request.headers.cookie ?? '')
     .split(';')
     .some((pair) => pair.trim().startsWith(`${OWN_BROWSER_COOKIE}=`));
-  const headers = ownBrowser ? request.headers : { ...request.headers, cookie: sessionCookie };
+  const headers = ownBrowser
+    ? request.headers
+    : { ...request.headers, cookie: sessionCookie };
   const upstream = httpRequest(
-    { host: HOST, port: CONSOLE_PORT, method: request.method, path: request.url, headers },
+    {
+      host: HOST,
+      port: CONSOLE_PORT,
+      method: request.method,
+      path: request.url,
+      headers,
+    },
     (answer) => {
       response.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(response);
@@ -194,19 +220,23 @@ const front = createServer((request, response) => {
 realmServer.listen(REALM_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 
-const app = spawn(process.execPath, ['../../dist/apps/account-console/server/index.mjs'], {
-  cwd: join(import.meta.dirname, '..'),
-  env: {
-    ...process.env,
-    PORT: String(CONSOLE_PORT),
-    HOST,
-    ACCOUNT_CONSOLE_SESSION_SECRET: randomBytes(48).toString('base64'),
-    ACCOUNT_CONSOLE_ISSUER: REALM,
-    ACCOUNT_CONSOLE_CLIENT_KEY_FILE: keyFile,
-    ACCOUNT_CONSOLE_URL: FRONT,
-  },
-  stdio: ['ignore', 'inherit', 'inherit'],
-});
+const app = spawn(
+  process.execPath,
+  ['../../dist/apps/account-console/server/index.mjs'],
+  {
+    cwd: join(import.meta.dirname, '..'),
+    env: {
+      ...process.env,
+      PORT: String(CONSOLE_PORT),
+      HOST,
+      ACCOUNT_CONSOLE_SESSION_SECRET: randomBytes(48).toString('base64'),
+      ACCOUNT_CONSOLE_ISSUER: REALM,
+      ACCOUNT_CONSOLE_CLIENT_KEY_FILE: keyFile,
+      ACCOUNT_CONSOLE_URL: FRONT,
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  }
+);
 
 function stop(): void {
   app.kill('SIGTERM');

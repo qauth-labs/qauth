@@ -142,14 +142,23 @@ const MASKED = '***';
 
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
-    JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0006' }),
+    JSON.stringify({
+      type: 'about:blank',
+      title,
+      status,
+      code,
+      traceId: 'fake-trace-0006',
+    }),
     { status, headers: { 'content-type': 'application/problem+json' } }
   );
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+    },
   });
 
 const invalidCursor = () => problem(400, 'invalid_cursor', 'Bad Request');
@@ -164,7 +173,10 @@ type FakeEvent = Readonly<Record<string, unknown>> & {
 };
 
 /** The operator realm's events, in stream order, as `events.list` answers them, every secret masked. */
-function operatorEvents(realm: string, options: FakeEventsOptions): FakeEvent[] {
+function operatorEvents(
+  realm: string,
+  options: FakeEventsOptions
+): FakeEvent[] {
   const { adminSubject, secondAdminSubject } = options;
   const grace = { type: 'user', id: GRACE_EVENT_USER_ID };
   const alan = { type: 'user', id: ALAN_EVENT_USER_ID };
@@ -174,7 +186,10 @@ function operatorEvents(realm: string, options: FakeEventsOptions): FakeEvent[] 
     ip: '203.0.113.7',
     userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0',
   };
-  const fromIpv6 = { ip: '2001:db8::5', userAgent: 'Mozilla/5.0 (Macintosh) Safari/605.1.15' };
+  const fromIpv6 = {
+    ip: '2001:db8::5',
+    userAgent: 'Mozilla/5.0 (Macintosh) Safari/605.1.15',
+  };
   return [
     {
       id: GRACE_SIGNED_IN_EVENT_ID,
@@ -195,7 +210,11 @@ function operatorEvents(realm: string, options: FakeEventsOptions): FakeEvent[] 
       realm,
       category: 'user',
       // An agent acting for Grace through docs-app (RFC 8693): the drawer's JSON shows its chain.
-      actor: { type: 'client', id: 'docs-app', delegationChain: ['research-agent'] },
+      actor: {
+        type: 'client',
+        id: 'docs-app',
+        delegationChain: ['research-agent'],
+      },
       subject: grace,
       client: docs,
       request: fromIpv4,
@@ -225,7 +244,11 @@ function operatorEvents(realm: string, options: FakeEventsOptions): FakeEvent[] 
         operation: 'realms.policies.update',
         target: { type: 'realm', id: realm },
         diff: [
-          { path: '/email/smtp/host', before: 'smtp.example.com', after: 'mail.example.com' },
+          {
+            path: '/email/smtp/host',
+            before: 'smtp.example.com',
+            after: 'mail.example.com',
+          },
           { path: '/email/smtp/password', before: MASKED, after: MASKED },
           { path: '/email/smtp/port', after: 587 },
         ],
@@ -295,7 +318,10 @@ function operatorEvents(realm: string, options: FakeEventsOptions): FakeEvent[] 
           {
             path: '/redirect_uris',
             before: ['https://docs.example.com/callback'],
-            after: ['https://docs.example.com/callback', 'https://docs.example.com/v2/callback'],
+            after: [
+              'https://docs.example.com/callback',
+              'https://docs.example.com/v2/callback',
+            ],
           },
         ],
         approvals: [
@@ -320,7 +346,8 @@ function addressOf(ip: string): string | undefined {
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
   const text = mapped ? (mapped[1] as string) : ip;
   try {
-    if (text.includes(':')) return new URL(`http://[${text}]/`).hostname.slice(1, -1);
+    if (text.includes(':'))
+      return new URL(`http://[${text}]/`).hostname.slice(1, -1);
     if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(text)) return undefined;
     const host = new URL(`http://${text}/`).hostname;
     return host === text ? text : undefined;
@@ -336,26 +363,39 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
   ]);
   const streamOf = (realmId: string): FakeEvent[] => streams.get(realmId) ?? [];
   const retention = (realmId: string) =>
-    realmId === operatorRealmId ? { user: 90, admin: 365 } : { user: 30, admin: 400 };
+    realmId === operatorRealmId
+      ? { user: 90, admin: 365 }
+      : { user: 30, admin: 400 };
 
   const cursorOf = (realmId: string, index: number) =>
-    Buffer.from(JSON.stringify({ r: realmId, i: index }), 'utf8').toString('base64url');
+    Buffer.from(JSON.stringify({ r: realmId, i: index }), 'utf8').toString(
+      'base64url'
+    );
 
   /**
    * The index a read starts after; `expired` for a cursor before events the
    * retention deleted, which the fake writes with a negative index; or
    * `undefined` for a cursor the realm did not hand out.
    */
-  function startOf(realmId: string, cursor: string | null): number | 'expired' | undefined {
+  function startOf(
+    realmId: string,
+    cursor: string | null
+  ): number | 'expired' | undefined {
     const events = streamOf(realmId);
     if (cursor === null || cursor === 'earliest') return 0;
     if (cursor === 'latest') return events.length;
     try {
-      const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      const parsed = JSON.parse(
+        Buffer.from(cursor, 'base64url').toString('utf8')
+      ) as {
         r?: unknown;
         i?: unknown;
       };
-      if (parsed.r !== realmId || typeof parsed.i !== 'number' || !Number.isInteger(parsed.i)) {
+      if (
+        parsed.r !== realmId ||
+        typeof parsed.i !== 'number' ||
+        !Number.isInteger(parsed.i)
+      ) {
         return undefined;
       }
       if (parsed.i < 0) return 'expired';
@@ -366,7 +406,9 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
   }
 
   /** Whether `event` passes the filters of `query`; `undefined` for a filter the admin API refuses. */
-  function matcher(query: URLSearchParams): ((event: FakeEvent) => boolean) | undefined {
+  function matcher(
+    query: URLSearchParams
+  ): ((event: FakeEvent) => boolean) | undefined {
     const category = query.get('category');
     const types = query.getAll('type');
     const subject = query.get('subject');
@@ -376,8 +418,10 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
     const ipText = query.get('ip');
     const from = query.get('from');
     const to = query.get('to');
-    if (category !== null && category !== 'user' && category !== 'admin') return undefined;
-    if (types.some((value) => !value.startsWith('urn:qauth:event:'))) return undefined;
+    if (category !== null && category !== 'user' && category !== 'admin')
+      return undefined;
+    if (types.some((value) => !value.startsWith('urn:qauth:event:')))
+      return undefined;
     const ip = ipText === null ? null : addressOf(ipText);
     if (ip === undefined) return undefined;
     const fromTime = from === null ? null : Date.parse(from);
@@ -386,7 +430,9 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
     const member = (event: FakeEvent, name: string) =>
       event[name] as { readonly id?: string; readonly ip?: string } | undefined;
     return (event) => {
-      const data = event['data'] as { readonly target?: { readonly id?: string } } | undefined;
+      const data = event['data'] as
+        | { readonly target?: { readonly id?: string } }
+        | undefined;
       const time = Date.parse(event.time);
       return (
         (category === null || event.category === category) &&
@@ -397,7 +443,8 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
         (ip === null || member(event, 'request')?.ip === ip) &&
         (target === null ||
           (event.category === 'admin' &&
-            (data?.target?.id === target || member(event, 'subject')?.id === target))) &&
+            (data?.target?.id === target ||
+              member(event, 'subject')?.id === target))) &&
         (fromTime === null || time >= fromTime) &&
         (toTime === null || time < toTime)
       );
@@ -426,9 +473,12 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
 
   function listTypes(query: URLSearchParams): Response {
     const category = query.get('category');
-    if (category !== null && category !== 'user' && category !== 'admin') return validation();
+    if (category !== null && category !== 'user' && category !== 'admin')
+      return validation();
     return json(200, {
-      items: EVENT_TYPES.filter((entry) => category === null || entry.category === category),
+      items: EVENT_TYPES.filter(
+        (entry) => category === null || entry.category === category
+      ),
       nextCursor: null,
     });
   }
@@ -452,15 +502,20 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
   ): AdministrationRoute | undefined {
     const [resource, id] = rest;
     if (id !== undefined || method !== 'GET') return undefined;
-    const read = (operation: string, run: () => Response): AdministrationRoute => ({
+    const read = (
+      operation: string,
+      run: () => Response
+    ): AdministrationRoute => ({
       operation,
       security: false,
       params: {},
       title: operation,
       run,
     });
-    if (resource === 'events') return read('events.list', () => list(realmId, query));
-    if (resource === 'event-types') return read('eventTypes.list', () => listTypes(query));
+    if (resource === 'events')
+      return read('events.list', () => list(realmId, query));
+    if (resource === 'event-types')
+      return read('eventTypes.list', () => listTypes(query));
     if (resource === 'event-retention') {
       return read('eventRetention.get', () => getRetention(realmId));
     }

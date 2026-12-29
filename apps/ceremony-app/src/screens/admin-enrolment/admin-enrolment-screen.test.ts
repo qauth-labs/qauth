@@ -26,7 +26,10 @@ const OPTIONS = {
   rp: { id: 'auth.example.com', name: 'Example realm' },
   pubKeyCredParams: [{ type: 'public-key', alg: -8 }],
   timeout: 300000,
-  authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  authenticatorSelection: {
+    residentKey: 'required',
+    userVerification: 'required',
+  },
   attestation: 'none',
 };
 
@@ -51,12 +54,12 @@ async function page(body: unknown): Promise<string> {
 }
 
 function forms(html: string): string[] {
-  return [...html.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(
-    ([, action, inner]) => {
-      const step = /name="type" value="([^"]+)"/.exec(inner ?? '')?.[1];
-      return step === undefined ? `${action}` : `${action} ${step}`;
-    }
-  );
+  return [
+    ...html.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g),
+  ].map(([, action, inner]) => {
+    const step = /name="type" value="([^"]+)"/.exec(inner ?? '')?.[1];
+    return step === undefined ? `${action}` : `${action} ${step}`;
+  });
 }
 
 function scripts(html: string): string[] {
@@ -102,7 +105,9 @@ describe('the admin enrolment’s ceremony page (#622)', () => {
   });
 
   it('shows the error page for a read without the step’s params', async () => {
-    const app = createTestApp(() => json(200, { ...enrolmentRead(), params: {} }));
+    const app = createTestApp(() =>
+      json(200, { ...enrolmentRead(), params: {} })
+    );
     const html = await (await app.fetch(START_PAGE)).text();
     expect(html).not.toContain('Register your admin passkey</h1>');
   });
@@ -120,7 +125,8 @@ describe('the admin enrolment page, /ui/admin-enrolment (#622)', () => {
     expect(html).toContain('Set up your admin passkey</h1>');
     expect(html).toContain('Approvals start after 7 days');
     expect(html).toContain('This page needs JavaScript');
-    const form = /<form[^>]*data-enrolment-start=""[^>]*>/.exec(html)?.[0] ?? '';
+    const form =
+      /<form[^>]*data-enrolment-start=""[^>]*>/.exec(html)?.[0] ?? '';
     expect(form).toContain('hidden=""');
     expect(form).toContain('action="/auth/admin-enrolment"');
     expect(form).toContain('method="post"');

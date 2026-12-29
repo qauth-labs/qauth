@@ -22,13 +22,19 @@ describe('runsUnattended (#1090)', () => {
   });
 
   it('never for another security operation', () => {
-    for (const operationId of ['users.verify', 'clients.delete', 'realms.policies.update']) {
+    for (const operationId of [
+      'users.verify',
+      'clients.delete',
+      'realms.policies.update',
+    ]) {
       expect(runsUnattended(closer, operationId, 1), operationId).toBe(false);
     }
   });
 
   it('never for a person, whatever the authority stage named', () => {
-    expect(runsUnattended({ ...closer, kind: 'human' }, 'users.delete', 1)).toBe(false);
+    expect(
+      runsUnattended({ ...closer, kind: 'human' }, 'users.delete', 1)
+    ).toBe(false);
   });
 
   it('never for a service account without the grant on the realm', () => {
@@ -39,6 +45,8 @@ describe('runsUnattended (#1090)', () => {
         1
       )
     ).toBe(false);
-    expect(runsUnattended({ kind: 'service_account' }, 'users.delete', 1)).toBe(false);
+    expect(runsUnattended({ kind: 'service_account' }, 'users.delete', 1)).toBe(
+      false
+    );
   });
 });

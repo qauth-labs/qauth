@@ -12,8 +12,14 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createOAuthClientsRepository, createRealmsRepository } from '../lib/repositories';
-import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
+import {
+  createOAuthClientsRepository,
+  createRealmsRepository,
+} from '../lib/repositories';
+import {
+  type IntegrationDb,
+  setupIntegrationDb,
+} from '../lib/repositories/integration-setup';
 import { oauthClients } from '../lib/schema/core';
 import { applyCimdClientGrant } from './cimd-client-grants';
 
@@ -54,7 +60,12 @@ describe('applyCimdClientGrant (real Postgres)', () => {
     const [r] = await db()
       .select()
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realmId), eq(oauthClients.clientId, CLIENT_ID)));
+      .where(
+        and(
+          eq(oauthClients.realmId, realmId),
+          eq(oauthClients.clientId, CLIENT_ID)
+        )
+      );
     return r;
   }
 
@@ -241,7 +252,10 @@ describe('applyCimdClientGrant (real Postgres)', () => {
     const a = await realm('cimd-grant-5a');
     const b = await realm('cimd-grant-5b');
 
-    await applyCimdClientGrant(db(), a.id, { client_id: CLIENT_ID, scopes: ['mcp:read'] });
+    await applyCimdClientGrant(db(), a.id, {
+      client_id: CLIENT_ID,
+      scopes: ['mcp:read'],
+    });
 
     expect((await row(a.id))?.scopes).toEqual(['mcp:read']);
     expect(await row(b.id)).toBeUndefined();

@@ -7,9 +7,18 @@
  * browser sends it, for the checks. Path normalisation is #575's, not
  * repeated here.
  */
-import { createServer, type IncomingMessage, request as httpRequest, type Server } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  request as httpRequest,
+  type Server,
+} from 'node:http';
 
-import { isUiPath, stripQauthCookies, uiResponseHeaders } from './proxy-policy.mts';
+import {
+  isUiPath,
+  stripQauthCookies,
+  uiResponseHeaders,
+} from './proxy-policy.mts';
 
 export interface ProxyOptions {
   readonly port: number;
@@ -48,7 +57,10 @@ export function startProxy(options: ProxyOptions): Promise<SpikeProxy> {
     }
     if (path === REPORTS_PATH) {
       if (request.method === 'DELETE') reports.length = 0;
-      response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      response.writeHead(200, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+      });
       response.end(JSON.stringify(reports));
       return;
     }
@@ -81,7 +93,8 @@ export function startProxy(options: ProxyOptions): Promise<SpikeProxy> {
                 method: request.method ?? 'GET',
                 path,
                 status: upstreamResponse.statusCode ?? 502,
-                setsCookie: upstreamResponse.headers['set-cookie'] !== undefined,
+                setsCookie:
+                  upstreamResponse.headers['set-cookie'] !== undefined,
               },
               options.policy
             )
@@ -99,6 +112,8 @@ export function startProxy(options: ProxyOptions): Promise<SpikeProxy> {
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(options.port, '127.0.0.1', () => resolve({ server, reports }));
+    server.listen(options.port, '127.0.0.1', () =>
+      resolve({ server, reports })
+    );
   });
 }

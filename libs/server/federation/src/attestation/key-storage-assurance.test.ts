@@ -38,7 +38,10 @@ const BASE_POLICY: KeyStorageAssurancePolicy = keyStorageAssurancePolicyOf(
 );
 
 function validated(identifier: string): ValidatedIssuer {
-  return ValidatedIssuer.fromValidatedPresentation({ identifier, keyResolution: 'x5c' });
+  return ValidatedIssuer.fromValidatedPresentation({
+    identifier,
+    keyResolution: 'x5c',
+  });
 }
 
 let pki: KeyAttestationPki;
@@ -85,7 +88,9 @@ describe('keyStorageAssurancePolicyOf (#308)', () => {
   it('treats "no profile" as not evaluated rather than throwing', () => {
     // A caller with no profile has already been refused a wallet flow entirely
     // by `resolveVerifierProfile`; there is nothing here to evaluate.
-    expect(keyStorageAssurancePolicyOf(undefined)).toEqual({ posture: 'forbidden' });
+    expect(keyStorageAssurancePolicyOf(undefined)).toEqual({
+      posture: 'forbidden',
+    });
     expect(keyStorageAssurancePolicyOf(null)).toEqual({ posture: 'forbidden' });
   });
 });
@@ -94,7 +99,12 @@ describe('oid4vp-1.0-base — key storage is not required and not evaluated (#30
   it('accepts and establishes nothing, even with nothing provisioned', async () => {
     const resolver = createKeyStorageAssuranceResolver();
 
-    expect(await resolver.resolveKeyStorageAssurance(input(SILENT_ISSUER), BASE_POLICY)).toEqual({
+    expect(
+      await resolver.resolveKeyStorageAssurance(
+        input(SILENT_ISSUER),
+        BASE_POLICY
+      )
+    ).toEqual({
       outcome: 'accepted',
       evidence: NO_KEY_STORAGE_ASSURANCE,
     });
@@ -119,11 +129,16 @@ describe('oid4vp-1.0-base — key storage is not required and not evaluated (#30
     });
 
     const decision = await resolver.resolveKeyStorageAssurance(
-      input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+      input(ATTESTING_ISSUER, {
+        cnf: { jwk: holderJwk, key_attestation: attestation },
+      }),
       BASE_POLICY
     );
 
-    expect(decision).toEqual({ outcome: 'accepted', evidence: NO_KEY_STORAGE_ASSURANCE });
+    expect(decision).toEqual({
+      outcome: 'accepted',
+      evidence: NO_KEY_STORAGE_ASSURANCE,
+    });
     expect(extractorCalls).toBe(0);
   });
 
@@ -131,7 +146,10 @@ describe('oid4vp-1.0-base — key storage is not required and not evaluated (#30
     // The acceptance criterion in its plainest form: a valid base-profile
     // presentation is unaffected by this issue.
     expect(
-      await provisionedResolver().resolveKeyStorageAssurance(input(SILENT_ISSUER), BASE_POLICY)
+      await provisionedResolver().resolveKeyStorageAssurance(
+        input(SILENT_ISSUER),
+        BASE_POLICY
+      )
     ).toEqual({ outcome: 'accepted', evidence: NO_KEY_STORAGE_ASSURANCE });
   });
 });
@@ -139,7 +157,10 @@ describe('oid4vp-1.0-base — key storage is not required and not evaluated (#30
 describe('haip-1.0 — the transitive path (#308 AC)', () => {
   it('accepts a credential from an issuer the operator recorded as attesting', async () => {
     expect(
-      await provisionedResolver().resolveKeyStorageAssurance(input(ATTESTING_ISSUER), HAIP_POLICY)
+      await provisionedResolver().resolveKeyStorageAssurance(
+        input(ATTESTING_ISSUER),
+        HAIP_POLICY
+      )
     ).toEqual({
       outcome: 'accepted',
       evidence: { assurance: 'issuer-attested', keyStorage: 'iso_18045_high' },
@@ -151,7 +172,10 @@ describe('haip-1.0 — the transitive path (#308 AC)', () => {
     // automatically an attesting one. Trusting an issuer's claims about a PERSON
     // is a different decision from trusting its claims about a DEVICE.
     expect(
-      await provisionedResolver().resolveKeyStorageAssurance(input(SILENT_ISSUER), HAIP_POLICY)
+      await provisionedResolver().resolveKeyStorageAssurance(
+        input(SILENT_ISSUER),
+        HAIP_POLICY
+      )
     ).toEqual({ outcome: 'rejected', reason: 'assurance-required-but-absent' });
   });
 
@@ -171,9 +195,15 @@ describe('haip-1.0 — the transitive path (#308 AC)', () => {
       ]),
     });
 
-    expect(await resolver.resolveKeyStorageAssurance(input(ATTESTING_ISSUER), HAIP_POLICY)).toEqual(
-      { outcome: 'rejected', reason: 'attack-potential-below-minimum' }
-    );
+    expect(
+      await resolver.resolveKeyStorageAssurance(
+        input(ATTESTING_ISSUER),
+        HAIP_POLICY
+      )
+    ).toEqual({
+      outcome: 'rejected',
+      reason: 'attack-potential-below-minimum',
+    });
   });
 
   it('contains an attesting-issuer backend that throws, refusing rather than 500ing', async () => {
@@ -185,9 +215,12 @@ describe('haip-1.0 — the transitive path (#308 AC)', () => {
       },
     });
 
-    expect(await resolver.resolveKeyStorageAssurance(input(ATTESTING_ISSUER), HAIP_POLICY)).toEqual(
-      { outcome: 'rejected', reason: 'assurance-required-but-absent' }
-    );
+    expect(
+      await resolver.resolveKeyStorageAssurance(
+        input(ATTESTING_ISSUER),
+        HAIP_POLICY
+      )
+    ).toEqual({ outcome: 'rejected', reason: 'assurance-required-but-absent' });
   });
 });
 
@@ -208,7 +241,10 @@ describe('haip-1.0 — an issuer-asserted key_storage claim', () => {
 
     expect(decision).toEqual({
       outcome: 'accepted',
-      evidence: { assurance: 'issuer-attested', keyStorage: 'iso_18045_moderate' },
+      evidence: {
+        assurance: 'issuer-attested',
+        keyStorage: 'iso_18045_moderate',
+      },
     });
   });
 
@@ -222,17 +258,24 @@ describe('haip-1.0 — an issuer-asserted key_storage claim', () => {
 
     expect(decision).toEqual({
       outcome: 'accepted',
-      evidence: { assurance: 'issuer-attested', keyStorage: 'iso_18045_moderate' },
+      evidence: {
+        assurance: 'issuer-attested',
+        keyStorage: 'iso_18045_moderate',
+      },
     });
   });
 
   it('establishes nothing on its own when the operator recorded nothing', async () => {
-    const decision = await createKeyStorageAssuranceResolver().resolveKeyStorageAssurance(
-      input(SILENT_ISSUER, { key_storage: ['iso_18045_high'] }),
-      HAIP_POLICY
-    );
+    const decision =
+      await createKeyStorageAssuranceResolver().resolveKeyStorageAssurance(
+        input(SILENT_ISSUER, { key_storage: ['iso_18045_high'] }),
+        HAIP_POLICY
+      );
 
-    expect(decision).toEqual({ outcome: 'rejected', reason: 'assurance-required-but-absent' });
+    expect(decision).toEqual({
+      outcome: 'rejected',
+      reason: 'assurance-required-but-absent',
+    });
   });
 
   // The recorded level is the CEILING, so a statement this build cannot rank must
@@ -240,7 +283,10 @@ describe('haip-1.0 — an issuer-asserted key_storage claim', () => {
   // says `basic` in the vocabulary QAuth knows.
   const UNRANKABLE_CLAIMS: ReadonlyArray<readonly [string, unknown]> = [
     ['uses an unknown vocabulary', ['acme_level_9']],
-    ['lists a known weak grade beside an unknown one', ['iso_18045_basic', 'acme_level_9']],
+    [
+      'lists a known weak grade beside an unknown one',
+      ['iso_18045_basic', 'acme_level_9'],
+    ],
     ['is a bare string rather than a list', 'iso_18045_basic'],
     ['is an empty list', []],
     ['is null', null],
@@ -254,7 +300,10 @@ describe('haip-1.0 — an issuer-asserted key_storage claim', () => {
         HAIP_POLICY
       );
 
-      expect(decision).toEqual({ outcome: 'rejected', reason: 'attack-potential-below-minimum' });
+      expect(decision).toEqual({
+        outcome: 'rejected',
+        reason: 'attack-potential-below-minimum',
+      });
     }
   );
 
@@ -266,7 +315,10 @@ describe('haip-1.0 — an issuer-asserted key_storage claim', () => {
         { posture: 'permitted' }
       );
 
-      expect(decision).toEqual({ outcome: 'accepted', evidence: { assurance: 'issuer-attested' } });
+      expect(decision).toEqual({
+        outcome: 'accepted',
+        evidence: { assurance: 'issuer-attested' },
+      });
     }
   );
 });
@@ -281,7 +333,9 @@ describe('haip-1.0 — a conveyed key attestation', () => {
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toEqual({
@@ -304,10 +358,15 @@ describe('haip-1.0 — a conveyed key attestation', () => {
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(SILENT_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(SILENT_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
-    ).toMatchObject({ outcome: 'accepted', evidence: { assurance: 'key-attested' } });
+    ).toMatchObject({
+      outcome: 'accepted',
+      evidence: { assurance: 'key-attested' },
+    });
   });
 
   it('REJECTS when it attests a different key, even from a recorded issuer', async () => {
@@ -321,7 +380,9 @@ describe('haip-1.0 — a conveyed key attestation', () => {
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toEqual({ outcome: 'rejected', reason: 'attested-key-mismatch' });
@@ -340,7 +401,9 @@ describe('haip-1.0 — a conveyed key attestation', () => {
     // self-signed case proper is asserted in `key-attestation.test.ts`.
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toEqual({ outcome: 'rejected', reason: 'attestation-chain-unanchored' });
@@ -355,7 +418,9 @@ describe('haip-1.0 — a conveyed key attestation', () => {
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toEqual({ outcome: 'rejected', reason: 'attestation-anchor-in-chain' });
@@ -369,29 +434,45 @@ describe('haip-1.0 — a conveyed key attestation', () => {
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
-    ).toEqual({ outcome: 'rejected', reason: 'attack-potential-below-minimum' });
+    ).toEqual({
+      outcome: 'rejected',
+      reason: 'attack-potential-below-minimum',
+    });
   });
 
   it('REJECTS an attestation that grades nothing under a graded floor', async () => {
-    const attestation = await issueKeyAttestation(pki, { attestedKeys: [holderJwk] });
+    const attestation = await issueKeyAttestation(pki, {
+      attestedKeys: [holderJwk],
+    });
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
-    ).toEqual({ outcome: 'rejected', reason: 'attack-potential-below-minimum' });
+    ).toEqual({
+      outcome: 'rejected',
+      reason: 'attack-potential-below-minimum',
+    });
   });
 
   it('accepts an ungraded attestation under a posture that requires no floor', async () => {
-    const attestation = await issueKeyAttestation(pki, { attestedKeys: [holderJwk] });
+    const attestation = await issueKeyAttestation(pki, {
+      attestedKeys: [holderJwk],
+    });
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         { posture: 'required' }
       )
     ).toEqual({ outcome: 'accepted', evidence: { assurance: 'key-attested' } });
@@ -431,7 +512,9 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     expect(
       await transitiveOnlyResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toEqual({
@@ -450,10 +533,15 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     const resolver = transitiveOnlyResolver();
     const conveying = await resolver.resolveKeyStorageAssurance(
-      input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+      input(ATTESTING_ISSUER, {
+        cnf: { jwk: holderJwk, key_attestation: attestation },
+      }),
       HAIP_POLICY
     );
-    const silent = await resolver.resolveKeyStorageAssurance(input(ATTESTING_ISSUER), HAIP_POLICY);
+    const silent = await resolver.resolveKeyStorageAssurance(
+      input(ATTESTING_ISSUER),
+      HAIP_POLICY
+    );
 
     expect(conveying).toEqual(silent);
   });
@@ -475,10 +563,15 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     expect(
       await resolver.resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
-    ).toEqual({ outcome: 'rejected', reason: 'attack-potential-below-minimum' });
+    ).toEqual({
+      outcome: 'rejected',
+      reason: 'attack-potential-below-minimum',
+    });
   });
 
   it('still refuses an issuer nobody recorded — skipping is not a fallback grant', async () => {
@@ -489,7 +582,9 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     expect(
       await transitiveOnlyResolver().resolveKeyStorageAssurance(
-        input(SILENT_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(SILENT_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toEqual({ outcome: 'rejected', reason: 'assurance-required-but-absent' });
@@ -506,7 +601,9 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     expect(
       await transitiveOnlyResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toMatchObject({ evidence: { assurance: 'issuer-attested' } });
@@ -524,10 +621,15 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     expect(
       await transitiveOnlyResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
-    ).toEqual({ outcome: 'rejected', reason: 'attack-potential-below-minimum' });
+    ).toEqual({
+      outcome: 'rejected',
+      reason: 'attack-potential-below-minimum',
+    });
   });
 
   it('reads a weaker grade the skipped attestation states as that grade', async () => {
@@ -538,12 +640,17 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     expect(
       await transitiveOnlyResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         { posture: 'permitted' }
       )
     ).toEqual({
       outcome: 'accepted',
-      evidence: { assurance: 'issuer-attested', keyStorage: 'iso_18045_moderate' },
+      evidence: {
+        assurance: 'issuer-attested',
+        keyStorage: 'iso_18045_moderate',
+      },
     });
   });
 
@@ -561,17 +668,26 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
         }),
         HAIP_POLICY
       )
-    ).toEqual({ outcome: 'rejected', reason: 'attack-potential-below-minimum' });
+    ).toEqual({
+      outcome: 'rejected',
+      reason: 'attack-potential-below-minimum',
+    });
   });
 
   it.each<readonly [string, () => Promise<unknown>]>([
     [
       'states a grade it cannot rank',
       async (): Promise<unknown> =>
-        issueKeyAttestation(pki, { attestedKeys: [holderJwk], keyStorage: ['acme_level_9'] }),
+        issueKeyAttestation(pki, {
+          attestedKeys: [holderJwk],
+          keyStorage: ['acme_level_9'],
+        }),
     ],
     ['cannot be decoded at all', async (): Promise<unknown> => 'not-a-jwt'],
-    ['is not a string', async (): Promise<unknown> => ({ key_storage: ['iso_18045_high'] })],
+    [
+      'is not a string',
+      async (): Promise<unknown> => ({ key_storage: ['iso_18045_high'] }),
+    ],
   ])('grades nothing when the skipped attestation %s', async (_label, make) => {
     const attestation = await make();
     const conveyed = input(ATTESTING_ISSUER, {
@@ -579,19 +695,34 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
     });
 
     expect(
-      await transitiveOnlyResolver().resolveKeyStorageAssurance(conveyed, HAIP_POLICY)
-    ).toEqual({ outcome: 'rejected', reason: 'attack-potential-below-minimum' });
+      await transitiveOnlyResolver().resolveKeyStorageAssurance(
+        conveyed,
+        HAIP_POLICY
+      )
+    ).toEqual({
+      outcome: 'rejected',
+      reason: 'attack-potential-below-minimum',
+    });
     expect(
-      await transitiveOnlyResolver().resolveKeyStorageAssurance(conveyed, { posture: 'permitted' })
-    ).toEqual({ outcome: 'accepted', evidence: { assurance: 'issuer-attested' } });
+      await transitiveOnlyResolver().resolveKeyStorageAssurance(conveyed, {
+        posture: 'permitted',
+      })
+    ).toEqual({
+      outcome: 'accepted',
+      evidence: { assurance: 'issuer-attested' },
+    });
   });
 
   it('keeps the record for an attestation that states no grade at all', async () => {
-    const attestation = await issueKeyAttestation(pki, { attestedKeys: [holderJwk] });
+    const attestation = await issueKeyAttestation(pki, {
+      attestedKeys: [holderJwk],
+    });
 
     expect(
       await transitiveOnlyResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         HAIP_POLICY
       )
     ).toEqual({
@@ -613,7 +744,9 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(ATTESTING_ISSUER, { cnf: { jwk: holderJwk, key_attestation: foreign } }),
+        input(ATTESTING_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: foreign },
+        }),
         HAIP_POLICY
       )
     ).toEqual({ outcome: 'rejected', reason: 'attestation-chain-unanchored' });
@@ -623,9 +756,12 @@ describe('a conveyed key attestation with NO anchors provisioned', () => {
 describe("the 'permitted' posture", () => {
   it('accepts a credential that establishes nothing', async () => {
     expect(
-      await provisionedResolver().resolveKeyStorageAssurance(input(SILENT_ISSUER), {
-        posture: 'permitted',
-      })
+      await provisionedResolver().resolveKeyStorageAssurance(
+        input(SILENT_ISSUER),
+        {
+          posture: 'permitted',
+        }
+      )
     ).toEqual({ outcome: 'accepted', evidence: NO_KEY_STORAGE_ASSURANCE });
   });
 
@@ -639,7 +775,9 @@ describe("the 'permitted' posture", () => {
 
     expect(
       await provisionedResolver().resolveKeyStorageAssurance(
-        input(SILENT_ISSUER, { cnf: { jwk: holderJwk, key_attestation: attestation } }),
+        input(SILENT_ISSUER, {
+          cnf: { jwk: holderJwk, key_attestation: attestation },
+        }),
         { posture: 'permitted' }
       )
     ).toEqual({ outcome: 'rejected', reason: 'attested-key-mismatch' });
@@ -657,7 +795,10 @@ describe("the 'permitted' posture", () => {
         posture: 'permitted',
         minimumAttackPotential: 'iso_18045_high',
       })
-    ).toMatchObject({ outcome: 'accepted', evidence: { keyStorage: 'iso_18045_basic' } });
+    ).toMatchObject({
+      outcome: 'accepted',
+      evidence: { keyStorage: 'iso_18045_basic' },
+    });
   });
 });
 
@@ -683,19 +824,25 @@ describe('defaultConveyedSignalExtractor', () => {
   });
 
   it('reads an issuer claim when no attestation is conveyed', () => {
-    expect(defaultConveyedSignalExtractor({ claims: { key_storage: ['iso_18045_high'] } })).toEqual(
-      { kind: 'credential-claim', keyStorage: ['iso_18045_high'] }
-    );
+    expect(
+      defaultConveyedSignalExtractor({
+        claims: { key_storage: ['iso_18045_high'] },
+      })
+    ).toEqual({ kind: 'credential-claim', keyStorage: ['iso_18045_high'] });
   });
 
   it('finds nothing in an ordinary credential', () => {
     expect(
-      defaultConveyedSignalExtractor({ claims: { iss: ATTESTING_ISSUER, given_name: 'Alice' } })
+      defaultConveyedSignalExtractor({
+        claims: { iss: ATTESTING_ISSUER, given_name: 'Alice' },
+      })
     ).toBeUndefined();
   });
 
   it('is not fooled by a non-object cnf', () => {
-    expect(defaultConveyedSignalExtractor({ claims: { cnf: 'not-an-object' } })).toBeUndefined();
+    expect(
+      defaultConveyedSignalExtractor({ claims: { cnf: 'not-an-object' } })
+    ).toBeUndefined();
   });
 });
 
@@ -710,26 +857,35 @@ describe('a broken extractor is contained', () => {
       },
     });
 
-    expect(await resolver.resolveKeyStorageAssurance(input(ATTESTING_ISSUER), HAIP_POLICY)).toEqual(
-      {
-        outcome: 'accepted',
-        evidence: { assurance: 'issuer-attested', keyStorage: 'iso_18045_high' },
-      }
-    );
+    expect(
+      await resolver.resolveKeyStorageAssurance(
+        input(ATTESTING_ISSUER),
+        HAIP_POLICY
+      )
+    ).toEqual({
+      outcome: 'accepted',
+      evidence: { assurance: 'issuer-attested', keyStorage: 'iso_18045_high' },
+    });
   });
 });
 
 describe('assertKeyStorageAssurance — the throwing gate', () => {
   it('returns the evidence when the requirement is met', async () => {
     expect(
-      await provisionedResolver().assertKeyStorageAssurance(input(ATTESTING_ISSUER), HAIP_POLICY)
+      await provisionedResolver().assertKeyStorageAssurance(
+        input(ATTESTING_ISSUER),
+        HAIP_POLICY
+      )
     ).toEqual({ assurance: 'issuer-attested', keyStorage: 'iso_18045_high' });
   });
 
   it('throws the single non-enumerating refusal otherwise', async () => {
     // A caller must not be able to proceed by ignoring the result.
     await expect(
-      provisionedResolver().assertKeyStorageAssurance(input(SILENT_ISSUER), HAIP_POLICY)
+      provisionedResolver().assertKeyStorageAssurance(
+        input(SILENT_ISSUER),
+        HAIP_POLICY
+      )
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
   });
 
@@ -755,7 +911,10 @@ describe('assertKeyStorageAssurance — the throwing gate', () => {
       { cnf: { jwk: holderJwk, key_attestation: tooWeak } },
     ]) {
       try {
-        await resolver.assertKeyStorageAssurance(input(SILENT_ISSUER, claims), HAIP_POLICY);
+        await resolver.assertKeyStorageAssurance(
+          input(SILENT_ISSUER, claims),
+          HAIP_POLICY
+        );
         expect.fail('every one of these must be refused');
       } catch (error) {
         expect(error).toBeInstanceOf(InvalidCredentialsError);
@@ -769,15 +928,22 @@ describe('assertKeyStorageAssurance — the throwing gate', () => {
 
 describe('keyStorageAssuranceMeets — the unit #237 wires in', () => {
   it('is false for evidence that established nothing, whatever the floor', () => {
-    expect(keyStorageAssuranceMeets(NO_KEY_STORAGE_ASSURANCE, 'iso_18045_basic')).toBe(false);
+    expect(
+      keyStorageAssuranceMeets(NO_KEY_STORAGE_ASSURANCE, 'iso_18045_basic')
+    ).toBe(false);
   });
 
   it('is false when nothing graded the storage', () => {
-    expect(keyStorageAssuranceMeets({ assurance: 'key-attested' }, 'iso_18045_basic')).toBe(false);
+    expect(
+      keyStorageAssuranceMeets({ assurance: 'key-attested' }, 'iso_18045_basic')
+    ).toBe(false);
   });
 
   it('is true only at or above the floor', () => {
-    const evidence = { assurance: 'issuer-attested', keyStorage: 'iso_18045_moderate' } as const;
+    const evidence = {
+      assurance: 'issuer-attested',
+      keyStorage: 'iso_18045_moderate',
+    } as const;
 
     expect(keyStorageAssuranceMeets(evidence, 'iso_18045_moderate')).toBe(true);
     expect(keyStorageAssuranceMeets(evidence, 'iso_18045_basic')).toBe(true);
@@ -794,33 +960,47 @@ describe('keyStorageAssuranceGateFor', () => {
 
     expect(gate.policy.posture).toBe('required');
     expect(
-      await gate.resolver.resolveKeyStorageAssurance(input(ATTESTING_ISSUER), gate.policy)
+      await gate.resolver.resolveKeyStorageAssurance(
+        input(ATTESTING_ISSUER),
+        gate.policy
+      )
     ).toEqual({ outcome: 'rejected', reason: 'assurance-required-but-absent' });
   });
 
   it('uses the provisioned resolver when one is supplied', async () => {
-    const gate = keyStorageAssuranceGateFor(VERIFIER_PROFILES['haip-1.0'], provisionedResolver());
+    const gate = keyStorageAssuranceGateFor(
+      VERIFIER_PROFILES['haip-1.0'],
+      provisionedResolver()
+    );
 
     expect(
-      await gate.resolver.resolveKeyStorageAssurance(input(ATTESTING_ISSUER), gate.policy)
+      await gate.resolver.resolveKeyStorageAssurance(
+        input(ATTESTING_ISSUER),
+        gate.policy
+      )
     ).toMatchObject({ outcome: 'accepted' });
   });
 
   it('is inert for the base profile', async () => {
-    const gate = keyStorageAssuranceGateFor(VERIFIER_PROFILES['oid4vp-1.0-base']);
+    const gate = keyStorageAssuranceGateFor(
+      VERIFIER_PROFILES['oid4vp-1.0-base']
+    );
 
     expect(gate.policy).toEqual({ posture: 'forbidden' });
     expect(
-      await gate.resolver.resolveKeyStorageAssurance(input(SILENT_ISSUER), gate.policy)
+      await gate.resolver.resolveKeyStorageAssurance(
+        input(SILENT_ISSUER),
+        gate.policy
+      )
     ).toEqual({ outcome: 'accepted', evidence: NO_KEY_STORAGE_ASSURANCE });
   });
 });
 
 describe('assertKeyStorageAssuranceProvisioned — the boot gate', () => {
   it('refuses haip-1.0 when nothing is provisioned', () => {
-    expect(() => assertKeyStorageAssuranceProvisioned(VERIFIER_PROFILES['haip-1.0'])).toThrow(
-      /requires key-storage assurance/
-    );
+    expect(() =>
+      assertKeyStorageAssuranceProvisioned(VERIFIER_PROFILES['haip-1.0'])
+    ).toThrow(/requires key-storage assurance/);
   });
 
   it("accepts haip-1.0 once a registry records the profile's own floor", () => {
@@ -865,7 +1045,9 @@ describe('assertKeyStorageAssuranceProvisioned — the boot gate', () => {
         assertKeyStorageAssuranceProvisioned(VERIFIER_PROFILES['haip-1.0'], {
           strongestAttestedKeyStorage: 'iso_18045_basic',
         })
-      ).toThrow(/strongest level any issuer in OID4VP_ATTESTING_ISSUERS is recorded as attesting/);
+      ).toThrow(
+        /strongest level any issuer in OID4VP_ATTESTING_ISSUERS is recorded as attesting/
+      );
     });
 
     it("names both the profile's floor and what was recorded, so the fix is stated", () => {

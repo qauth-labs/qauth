@@ -12,8 +12,15 @@ import {
   realmFileName,
   secretScreenOf,
 } from './server/realm-file-path';
-import { EMPTY_REALM_ID, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
-import { ACME_SANDBOX_REALM_ID, GLOBEX_SANDBOX_REALM_ID } from './testing/fake-realm-files';
+import {
+  EMPTY_REALM_ID,
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
+import {
+  ACME_SANDBOX_REALM_ID,
+  GLOBEX_SANDBOX_REALM_ID,
+} from './testing/fake-realm-files';
 import { CONSOLE_ORIGIN } from './testing/render';
 import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
 
@@ -26,7 +33,9 @@ import { createSignedInApp, TEST_SESSION_SECRET } from './testing/signed-in';
  * admin selects them.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
@@ -38,7 +47,10 @@ const OTHER_DIGEST = 'A'.repeat(43);
 async function signedIn() {
   const setup = await createSignedInApp();
   await setup.browser.signIn();
-  const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+  const csrf = csrfValue(
+    TEST_SESSION_SECRET,
+    setup.browser.cookies.get(SESSION_COOKIE) ?? ''
+  );
   const action = async (path: string, body: Record<string, unknown>) => {
     const response = await setup.browser.fetch(path, {
       method: 'POST',
@@ -47,12 +59,16 @@ async function signedIn() {
     });
     return (await response.json()) as Record<string, unknown>;
   };
-  const importAction = (body: Record<string, unknown>) => action('/actions/realm-import', body);
-  const stepUp = (body: Record<string, unknown>) => action('/actions/step-up', body);
+  const importAction = (body: Record<string, unknown>) =>
+    action('/actions/realm-import', body);
+  const stepUp = (body: Record<string, unknown>) =>
+    action('/actions/step-up', body);
   const page = async (path: string) => (await setup.browser.fetch(path)).text();
   /** The page at `path`, loaded by a link or a form of `site` (the console's own pages by default). */
   const ownPage = async (path: string, site = 'same-origin') =>
-    (await setup.browser.fetch(path, { headers: { 'sec-fetch-site': site } })).text();
+    (
+      await setup.browser.fetch(path, { headers: { 'sec-fetch-site': site } })
+    ).text();
   /** The dry run of `file` on `realmId`: its plan. */
   const plan = async (realmId: string, file: unknown, prune = false) => {
     const answer = await importAction({ action: 'plan', realmId, prune, file });
@@ -62,9 +78,19 @@ async function signedIn() {
   /** The apply requests the console sent the admin API, oldest first. */
   const applyRequests = () =>
     setup.realm.requests.filter(
-      (request) => request.method === 'POST' && request.url.endsWith('/imports/apply')
+      (request) =>
+        request.method === 'POST' && request.url.endsWith('/imports/apply')
     );
-  return { ...setup, csrf, importAction, stepUp, page, ownPage, plan, applyRequests };
+  return {
+    ...setup,
+    csrf,
+    importAction,
+    stepUp,
+    page,
+    ownPage,
+    plan,
+    applyRequests,
+  };
 }
 
 /** The realm file of `realmId` as the fake exports it, changed by `change`. */
@@ -73,12 +99,16 @@ function changedFile(
   realmId: string,
   change: (file: Record<string, unknown>) => void
 ): Record<string, unknown> {
-  const file = structuredClone(realm.realmFileOf(realmId)) as Record<string, unknown>;
+  const file = structuredClone(realm.realmFileOf(realmId)) as Record<
+    string,
+    unknown
+  >;
   change(file);
   return file;
 }
 
-const clientsOf = (file: Record<string, unknown>) => file['clients'] as Record<string, unknown>[];
+const clientsOf = (file: Record<string, unknown>) =>
+  file['clients'] as Record<string, unknown>[];
 
 describe('the Export screen', () => {
   it('says what the file holds and leaves out, and links the download and the import', async () => {
@@ -95,20 +125,29 @@ describe('the Export screen', () => {
     ] as const) {
       expect(html, key).toContain(en.t(key));
     }
-    expect(html).toMatch(/<a href="\/realm-file\/download" download="Operator.realm.json"/);
+    expect(html).toMatch(
+      /<a href="\/realm-file\/download" download="Operator.realm.json"/
+    );
     expect(html).toContain('href="/realm-file/import"');
     // The operator realm has no sandbox: nothing to promote.
     expect(html).not.toContain('source=sandbox');
     const acme = await page(`/realm-file?realm=${TENANT_REALM_ID}`);
-    expect(acme).toContain(`href="/realm-file/download?realm=${TENANT_REALM_ID}"`);
-    expect(acme).toContain(`href="${promotionHref(TENANT_REALM_ID).replaceAll('&', '&amp;')}"`);
+    expect(acme).toContain(
+      `href="/realm-file/download?realm=${TENANT_REALM_ID}"`
+    );
+    expect(acme).toContain(
+      `href="${promotionHref(TENANT_REALM_ID).replaceAll('&', '&amp;')}"`
+    );
   });
 
   it('downloads the realm file, with no secret, for the console’s own pages only', async () => {
     const { browser } = await signedIn();
-    const response = await browser.fetch(`/realm-file/download?realm=${TENANT_REALM_ID}`, {
-      headers: { 'sec-fetch-site': 'same-origin' },
-    });
+    const response = await browser.fetch(
+      `/realm-file/download?realm=${TENANT_REALM_ID}`,
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+      }
+    );
     expect(response.status).toBe(200);
     expect(response.headers.get('content-disposition')).toBe(
       'attachment; filename="Acme.realm.json"'
@@ -117,7 +156,10 @@ describe('the Export screen', () => {
     const text = await response.text();
     expect(text.endsWith('}\n')).toBe(true);
     const file = JSON.parse(text) as Record<string, unknown>;
-    expect(file).toMatchObject({ format: 'urn:qauth:realm-file:v1-rc.0', realm: 'Acme' });
+    expect(file).toMatchObject({
+      format: 'urn:qauth:realm-file:v1-rc.0',
+      realm: 'Acme',
+    });
     expect(text).not.toMatch(/"(client_secret|clientSecret|secret)"\s*:/);
     expect(file['policies']).toMatchObject({ mail: { transport: 'log' } });
     const crossSite = await browser.fetch('/realm-file/download', {
@@ -133,13 +175,19 @@ describe('a realm file’s dry run', () => {
     const file = changedFile(realm, OPERATOR_REALM_ID, (it) => {
       it['webhooks'] = [];
     });
-    const answer = await importAction({ action: 'plan', realmId: OPERATOR_REALM_ID, file });
+    const answer = await importAction({
+      action: 'plan',
+      realmId: OPERATOR_REALM_ID,
+      file,
+    });
     expect(answer).toMatchObject({ kind: 'invalid' });
     const issues = answer['issues'] as { pointer: string; message: string }[];
     expect(issues).toEqual([
       expect.objectContaining({
         pointer: '/file/webhooks',
-        message: expect.stringContaining('"webhooks" is not a section of a realm file'),
+        message: expect.stringContaining(
+          '"webhooks" is not a section of a realm file'
+        ),
       }),
     ]);
   });
@@ -152,7 +200,11 @@ describe('a realm file’s dry run', () => {
     expect((await plan(TENANT_REALM_ID, file)).changes).toEqual([]);
     const pruned = await plan(TENANT_REALM_ID, file, true);
     expect(pruned.changes).toEqual([
-      expect.objectContaining({ section: 'roles', key: 'billing', op: 'delete' }),
+      expect.objectContaining({
+        section: 'roles',
+        key: 'billing',
+        op: 'delete',
+      }),
     ]);
     expect(pruned.digest).not.toBe((await plan(TENANT_REALM_ID, file)).digest);
   });
@@ -163,7 +215,12 @@ describe('a realm file’s dry run', () => {
     for (const body of [
       { action: 'plan', realmId: 'not-a-realm', file: {} },
       { action: 'plan', realmId: OPERATOR_REALM_ID },
-      { action: 'apply', realmId: OPERATOR_REALM_ID, planDigest: 'short', file: {} },
+      {
+        action: 'apply',
+        realmId: OPERATOR_REALM_ID,
+        planDigest: 'short',
+        file: {},
+      },
       { action: 'delete', realmId: OPERATOR_REALM_ID, file: {} },
     ]) {
       expect(await importAction(body), JSON.stringify(body)).toMatchObject({
@@ -185,7 +242,11 @@ describe('a realm file’s apply', () => {
     const planned = await plan(OPERATOR_REALM_ID, file);
     expect(planned).toMatchObject({ class: 'write', approvalRequired: false });
     expect(planned.changes).toEqual([
-      expect.objectContaining({ direction: 'neutral', class: 'write', path: 'name' }),
+      expect.objectContaining({
+        direction: 'neutral',
+        class: 'write',
+        path: 'name',
+      }),
     ]);
     const asked = realm.approvals().length;
     const answer = await importAction({
@@ -195,7 +256,11 @@ describe('a realm file’s apply', () => {
       planDigest: planned.digest,
       file,
     });
-    expect(answer).toMatchObject({ kind: 'done', status: 200, data: { digest: planned.digest } });
+    expect(answer).toMatchObject({
+      kind: 'done',
+      status: 200,
+      data: { digest: planned.digest },
+    });
     expect(realm.approvals()).toHaveLength(asked);
     // The apply names the plan the page showed, in its body and as If-Match.
     const [sent] = applyRequests();
@@ -242,7 +307,10 @@ describe('a realm file’s apply', () => {
       });
     });
     const planned = await plan(TENANT_REALM_ID, file);
-    expect(planned).toMatchObject({ class: 'security', approvalRequired: true });
+    expect(planned).toMatchObject({
+      class: 'security',
+      approvalRequired: true,
+    });
     const started = await importAction({
       action: 'apply',
       realmId: TENANT_REALM_ID,
@@ -255,17 +323,26 @@ describe('a realm file’s apply', () => {
       kind: 'approval',
       approval: { title: 'Apply a realm-file import' },
     });
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
-    const filed = realm.approvalRecords().find((record) => record.id === approvalId);
-    expect(filed).toMatchObject({ operation: 'realms.imports.apply', reason: 'Release 12' });
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
+    const filed = realm
+      .approvalRecords()
+      .find((record) => record.id === approvalId);
+    expect(filed).toMatchObject({
+      operation: 'realms.imports.apply',
+      reason: 'Release 12',
+    });
     // Nothing ran before the approval.
     expect(realm.appliedImports()).toEqual([]);
     realm.decide(approvalId, 'approved');
     const done = await stepUp({ action: 'continue', approvalId });
     expect(done).toMatchObject({ kind: 'done', status: 200 });
-    const secrets = (done['data'] as { createdClientSecrets: { client_id: string }[] })
-      .createdClientSecrets;
-    expect(secrets).toEqual([expect.objectContaining({ client_id: 'acme-billing' })]);
+    const secrets = (
+      done['data'] as { createdClientSecrets: { client_id: string }[] }
+    ).createdClientSecrets;
+    expect(secrets).toEqual([
+      expect.objectContaining({ client_id: 'acme-billing' }),
+    ]);
     expect(realm.appliedImports()).toEqual([
       expect.objectContaining({ planDigest: planned.digest }),
     ]);
@@ -288,7 +365,8 @@ describe('a realm file’s apply', () => {
       planDigest: planned.digest,
       file,
     });
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     // The realm moves before the approval: a write of another import changes its version.
     const rename = changedFile(realm, TENANT_REALM_ID, (it) => {
       const [first] = clientsOf(it);
@@ -311,9 +389,9 @@ describe('a realm file’s apply', () => {
       status: 409,
       code: 'plan_changed',
     });
-    expect(clientsOf(realm.realmFileOf(TENANT_REALM_ID) ?? {})).not.toContainEqual(
-      expect.objectContaining({ client_id: 'acme-kiosk' })
-    );
+    expect(
+      clientsOf(realm.realmFileOf(TENANT_REALM_ID) ?? {})
+    ).not.toContainEqual(expect.objectContaining({ client_id: 'acme-kiosk' }));
     // The new plan of the same file has another digest, which a new approval binds to.
     const again = await plan(TENANT_REALM_ID, file);
     expect(again.digest).not.toBe(planned.digest);
@@ -323,7 +401,9 @@ describe('a realm file’s apply', () => {
 describe('the promotion of a paired sandbox', () => {
   it('withholds every value that describes the sandbox’s environment until it is selected', async () => {
     const { page, ownPage } = await signedIn();
-    const html = await page(`/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox`);
+    const html = await page(
+      `/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox`
+    );
     expect(html).toContain('<title>Promote to live · Admin console</title>');
     // Each value is offered unselected.
     const boxes = html.match(/<input[^>]*name="select"[^>]*>/g) ?? [];
@@ -350,7 +430,9 @@ describe('the promotion of a paired sandbox', () => {
     expect(selected).toMatch(
       /<input[^>]*name="select" checked="" value="\/policies\/posture\/maxEnvironmentLaxity"/
     );
-    expect(selected).toMatch(/data-path="posture.maxEnvironmentLaxity"[^>]*data-selected="true"/);
+    expect(selected).toMatch(
+      /data-path="posture.maxEnvironmentLaxity"[^>]*data-selected="true"/
+    );
     // The others stay withheld.
     expect(selected).not.toContain('data-path="environment"');
 
@@ -359,14 +441,17 @@ describe('the promotion of a paired sandbox', () => {
     // A link of another site, or of a sibling host, opens the page that leads on to this one, and
     // its link says the same.
     const arrival = await ownPage(selectedPath, 'cross-site');
-    const onward = arrival.match(/<a[^>]*href="([^"]*realm-file[^"]*)"/)?.[1] ?? '';
+    const onward =
+      arrival.match(/<a[^>]*href="([^"]*realm-file[^"]*)"/)?.[1] ?? '';
     for (const [site, path] of [
       ['same-origin', onward.replaceAll('&amp;', '&')],
       ['none', selectedPath],
     ] as const) {
       const linked = await ownPage(path, site);
       expect(linked, site).toContain('data-selection-dropped');
-      expect(linked, site).not.toMatch(/<input[^>]*name="(select|prune)"[^>]*checked/);
+      expect(linked, site).not.toMatch(
+        /<input[^>]*name="(select|prune)"[^>]*checked/
+      );
       expect(linked, site).toMatch(
         /data-path="posture.maxEnvironmentLaxity"|value="\/policies\/posture\/maxEnvironmentLaxity"/
       );
@@ -389,14 +474,17 @@ describe('the promotion of a paired sandbox', () => {
     // The list's first page holds the operator realm and Acme alone: no sandbox, nor Globex.
     const setup = await createSignedInApp({ realmPageSize: 2 });
     await setup.browser.signIn();
-    const page = async (path: string) => (await setup.browser.fetch(path)).text();
+    const page = async (path: string) =>
+      (await setup.browser.fetch(path)).text();
     const acme = await page(`/realm-file?realm=${TENANT_REALM_ID}`);
     expect(acme).toContain('data-environment-switch');
     expect(acme).toContain(`realm=${ACME_SANDBOX_REALM_ID}`);
     const sandbox = await page(`/users?realm=${ACME_SANDBOX_REALM_ID}`);
     expect(sandbox).toContain('data-environment-switch');
     expect(sandbox).toContain(`href="/users?realm=${TENANT_REALM_ID}"`);
-    const globex = await page(`/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox`);
+    const globex = await page(
+      `/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox`
+    );
     expect(globex).not.toContain(en.t('admin.realm-file.promote.no-sandbox'));
     expect(globex).toContain('data-path="password.minLength"');
   });
@@ -404,8 +492,16 @@ describe('the promotion of a paired sandbox', () => {
   it('applies the promotion with the selection, through the step-up', async () => {
     const { importAction, stepUp, realm } = await signedIn();
     const select = ['/policies/posture/maxEnvironmentLaxity'];
-    const source = { type: 'sandbox', realmId: GLOBEX_SANDBOX_REALM_ID, select };
-    const planned = await importAction({ action: 'plan', realmId: EMPTY_REALM_ID, source });
+    const source = {
+      type: 'sandbox',
+      realmId: GLOBEX_SANDBOX_REALM_ID,
+      select,
+    };
+    const planned = await importAction({
+      action: 'plan',
+      realmId: EMPTY_REALM_ID,
+      source,
+    });
     const plan = planned['plan'] as ImportPlan;
     expect(plan.source.select).toEqual(select);
     const started = await importAction({
@@ -415,18 +511,22 @@ describe('the promotion of a paired sandbox', () => {
       planDigest: plan.digest,
       source,
     });
-    const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+    const approvalId = (started['approval'] as { approvalId: string })
+      .approvalId;
     realm.decide(approvalId, 'approved');
-    expect(await stepUp({ action: 'continue', approvalId })).toMatchObject({ kind: 'done' });
+    expect(await stepUp({ action: 'continue', approvalId })).toMatchObject({
+      kind: 'done',
+    });
     const live = realm.realmFileOf(EMPTY_REALM_ID) as {
       policies: { posture: { maxEnvironmentLaxity: string } };
       clients: { client_id: string; environment?: string }[];
     };
     expect(live.policies.posture.maxEnvironmentLaxity).toBe('staging');
     // A value not selected kept the live realm's own.
-    expect(live.clients.find((client) => client.client_id === 'globex-portal')?.environment).toBe(
-      'production'
-    );
+    expect(
+      live.clients.find((client) => client.client_id === 'globex-portal')
+        ?.environment
+    ).toBe('production');
   });
 });
 
@@ -436,7 +536,9 @@ describe('the Sandbox/Live switch', () => {
     const live = await page(`/realm-file?realm=${TENANT_REALM_ID}`);
     expect(live).toContain('data-environment-switch="live"');
     expect(live).toMatch(
-      new RegExp(`href="/realm-file\\?realm=${TENANT_REALM_ID}" aria-current="true"`)
+      new RegExp(
+        `href="/realm-file\\?realm=${TENANT_REALM_ID}" aria-current="true"`
+      )
     );
     expect(live).toContain(`href="/realm-file?realm=${ACME_SANDBOX_REALM_ID}"`);
     expect(live).toContain(en.t('admin.environment-switch.promote'));
@@ -458,10 +560,14 @@ describe('what the realm file screens read', () => {
       dropped: false,
     });
     // A selection counts only for a promotion; each path once, in its order.
-    expect(importQueryOf(new URLSearchParams('select=/a'), own).select).toEqual([]);
+    expect(importQueryOf(new URLSearchParams('select=/a'), own).select).toEqual(
+      []
+    );
     expect(
       importQueryOf(
-        new URLSearchParams('source=sandbox&select=/b&select=/a&select=/b&select=c'),
+        new URLSearchParams(
+          'source=sandbox&select=/b&select=/a&select=/b&select=c'
+        ),
         own
       ).select
     ).toEqual(['/b', '/a']);
@@ -469,22 +575,36 @@ describe('what the realm file screens read', () => {
     for (let index = 0; index < MAX_SELECTED_PATHS + 5; index += 1)
       many.append('select', `/p${index}`);
     expect(importQueryOf(many, own).select).toHaveLength(MAX_SELECTED_PATHS);
-    expect(importQueryOf(new URLSearchParams('prune=true'), own).prune).toBe(true);
+    expect(importQueryOf(new URLSearchParams('prune=true'), own).prune).toBe(
+      true
+    );
     // Only the console's own pages select: another page's link opens the promotion with nothing.
     expect(
-      importQueryOf(new URLSearchParams('source=sandbox&select=/a&prune=true'), {
-        fromOwnPage: false,
-      })
+      importQueryOf(
+        new URLSearchParams('source=sandbox&select=/a&prune=true'),
+        {
+          fromOwnPage: false,
+        }
+      )
     ).toEqual({ promotion: true, prune: false, select: [], dropped: true });
     expect(
-      importQueryOf(new URLSearchParams('source=sandbox'), { fromOwnPage: false }).dropped
+      importQueryOf(new URLSearchParams('source=sandbox'), {
+        fromOwnPage: false,
+      }).dropped
     ).toBe(false);
     // The plan's withheld values are offered unselected; only those the request selected are selected.
     const plan = {
       withheld: [
-        { path: '/clients/web/environment', reason: 'The environment the client declares.' },
+        {
+          path: '/clients/web/environment',
+          reason: 'The environment the client declares.',
+        },
       ],
-      source: { type: 'sandbox', realmId: GLOBEX_SANDBOX_REALM_ID, select: ['/policies/x'] },
+      source: {
+        type: 'sandbox',
+        realmId: GLOBEX_SANDBOX_REALM_ID,
+        select: ['/policies/x'],
+      },
     } as unknown as ImportPlan;
     expect(environmentOptionsOf(plan)).toEqual([
       {
@@ -497,32 +617,50 @@ describe('what the realm file screens read', () => {
   });
 
   it('pairs realms for an operator-realm admin only', () => {
-    const realm = (id: string, sandboxOf: string | null = null) => ({ id, name: id, sandboxOf });
+    const realm = (id: string, sandboxOf: string | null = null) => ({
+      id,
+      name: id,
+      sandboxOf,
+    });
     const live = realm('live');
     const sandbox = realm('sandbox', 'live');
     const alone = realm('alone');
     const realms = [live, sandbox, alone];
-    expect(environmentPairOf({ operator: true, selected: live, realms })).toMatchObject({
+    expect(
+      environmentPairOf({ operator: true, selected: live, realms })
+    ).toMatchObject({
       current: 'live',
       sandbox: { id: 'sandbox' },
     });
-    expect(environmentPairOf({ operator: true, selected: sandbox, realms })).toMatchObject({
+    expect(
+      environmentPairOf({ operator: true, selected: sandbox, realms })
+    ).toMatchObject({
       current: 'sandbox',
       live: { id: 'live' },
     });
-    expect(environmentPairOf({ operator: true, selected: alone, realms })).toBeNull();
-    expect(environmentPairOf({ operator: false, selected: live, realms })).toBeNull();
+    expect(
+      environmentPairOf({ operator: true, selected: alone, realms })
+    ).toBeNull();
+    expect(
+      environmentPairOf({ operator: false, selected: live, realms })
+    ).toBeNull();
   });
 
   it('takes an import request of the right shape only', () => {
     const file = { format: 'urn:qauth:realm-file:v1-rc.0', realm: 'Acme' };
-    expect(realmImportInputOf({ action: 'plan', realmId: TENANT_REALM_ID, file })).toEqual({
+    expect(
+      realmImportInputOf({ action: 'plan', realmId: TENANT_REALM_ID, file })
+    ).toEqual({
       action: 'plan',
       realmId: TENANT_REALM_ID,
       prune: false,
       file,
     });
-    const source = { type: 'sandbox', realmId: ACME_SANDBOX_REALM_ID, select: ['/a'] };
+    const source = {
+      type: 'sandbox',
+      realmId: ACME_SANDBOX_REALM_ID,
+      select: ['/a'],
+    };
     expect(
       realmImportInputOf({
         action: 'apply',
@@ -535,9 +673,22 @@ describe('what the realm file screens read', () => {
       { action: 'plan', realmId: TENANT_REALM_ID, file, source },
       { action: 'plan', realmId: TENANT_REALM_ID, file: [] },
       { action: 'plan', realmId: TENANT_REALM_ID, file, prune: 'yes' },
-      { action: 'plan', realmId: TENANT_REALM_ID, source: { ...source, type: 'file' } },
-      { action: 'plan', realmId: TENANT_REALM_ID, source: { ...source, select: ['a'] } },
-      { action: 'apply', realmId: TENANT_REALM_ID, file, planDigest: `${OTHER_DIGEST}=` },
+      {
+        action: 'plan',
+        realmId: TENANT_REALM_ID,
+        source: { ...source, type: 'file' },
+      },
+      {
+        action: 'plan',
+        realmId: TENANT_REALM_ID,
+        source: { ...source, select: ['a'] },
+      },
+      {
+        action: 'apply',
+        realmId: TENANT_REALM_ID,
+        file,
+        planDigest: `${OTHER_DIGEST}=`,
+      },
       {
         action: 'apply',
         realmId: TENANT_REALM_ID,
@@ -546,7 +697,10 @@ describe('what the realm file screens read', () => {
         reason: 'x'.repeat(501),
       },
     ]) {
-      expect(realmImportInputOf(refused), JSON.stringify(refused)).toBeUndefined();
+      expect(
+        realmImportInputOf(refused),
+        JSON.stringify(refused)
+      ).toBeUndefined();
     }
   });
 
@@ -555,7 +709,9 @@ describe('what the realm file screens read', () => {
     expect(secretScreenOf('identityProviders.corp_1.client_secret')).toBe(
       '/identity-providers/oidc_corp_1'
     );
-    expect(secretScreenOf('identityProviders.corp/../x.client_secret')).toBeUndefined();
+    expect(
+      secretScreenOf('identityProviders.corp/../x.client_secret')
+    ).toBeUndefined();
     expect(secretScreenOf('webhooks.signingKey')).toBeUndefined();
     expect(secretScreenOf('constructor')).toBeUndefined();
     expect(realmFileName('Acme')).toBe('Acme.realm.json');

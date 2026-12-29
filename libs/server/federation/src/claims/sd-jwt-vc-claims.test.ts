@@ -29,11 +29,16 @@ function claimSet(claims: Record<string, unknown>): CredentialClaimSet {
 
 /** The mapped keys of a normalization run, for order-sensitive assertions. */
 function keysOf(claims: Record<string, unknown>): string[] {
-  return sdJwtVcClaimAdapter.normalizeClaims(claimSet(claims)).map((claim) => claim.attrKey);
+  return sdJwtVcClaimAdapter
+    .normalizeClaims(claimSet(claims))
+    .map((claim) => claim.attrKey);
 }
 
 /** The single value normalization produced for `attrKey`, or undefined. */
-function valueOf(claims: Record<string, unknown>, attrKey: string): string | undefined {
+function valueOf(
+  claims: Record<string, unknown>,
+  attrKey: string
+): string | undefined {
   return sdJwtVcClaimAdapter
     .normalizeClaims(claimSet(claims))
     .find((claim) => claim.attrKey === attrKey)?.attrValue;
@@ -58,20 +63,26 @@ describe('sdJwtVcClaimAdapter (VC claims normalization, #235)', () => {
       // `self_reported` ONLY if both land on the same attr_key. A drift here
       // would leave a verified wallet email invisible to `resolveEmailClaims`.
       expect(SD_JWT_VC_ATTRIBUTE_CLAIMS['email']).toBe(EMAIL_ATTR_KEY);
-      expect(valueOf({ email: 'alice@example.com' }, EMAIL_ATTR_KEY)).toBe('alice@example.com');
+      expect(valueOf({ email: 'alice@example.com' }, EMAIL_ATTR_KEY)).toBe(
+        'alice@example.com'
+      );
     });
 
     it('normalizes the email value the same way PasswordProvider does', () => {
       // `normalizeEmail` is idempotent and applied on both sides, so the two
       // sources compare as the same address rather than two spellings of it.
-      expect(valueOf({ email: '  Alice@Example.COM ' }, EMAIL_ATTR_KEY)).toBe('alice@example.com');
+      expect(valueOf({ email: '  Alice@Example.COM ' }, EMAIL_ATTR_KEY)).toBe(
+        'alice@example.com'
+      );
     });
 
     it('records every other value VERBATIM — an issuer-signed assertion, not QAuth’s opinion of it', () => {
       expect(valueOf({ family_name: 'de la Cruz-Öztürk' }, 'family_name')).toBe(
         'de la Cruz-Öztürk'
       );
-      expect(valueOf({ birthdate: '1990-01-01' }, 'birthdate')).toBe('1990-01-01');
+      expect(valueOf({ birthdate: '1990-01-01' }, 'birthdate')).toBe(
+        '1990-01-01'
+      );
     });
 
     it('carries the professional-attestation claims (#235: professional credentials)', () => {
@@ -98,8 +109,16 @@ describe('sdJwtVcClaimAdapter (VC claims normalization, #235)', () => {
       // `upsertMany` collapses duplicate (source, attr_key) pairs LAST-WINS. A
       // holder-controlled emission order would make "which value won" a
       // holder-controlled outcome.
-      const forward = keysOf({ email: 'a@example.com', given_name: 'Alice', title: 'Dr' });
-      const reversed = keysOf({ title: 'Dr', given_name: 'Alice', email: 'a@example.com' });
+      const forward = keysOf({
+        email: 'a@example.com',
+        given_name: 'Alice',
+        title: 'Dr',
+      });
+      const reversed = keysOf({
+        title: 'Dr',
+        given_name: 'Alice',
+        email: 'a@example.com',
+      });
 
       expect(forward).toEqual(reversed);
       expect(forward).toEqual(['email', 'given_name', 'title']);
@@ -108,14 +127,26 @@ describe('sdJwtVcClaimAdapter (VC claims normalization, #235)', () => {
 
   describe('the claims it refuses to record', () => {
     it('produces nothing for a claim outside the table', () => {
-      expect(sdJwtVcClaimAdapter.normalizeClaims(claimSet({ salary: '90000' }))).toEqual([]);
+      expect(
+        sdJwtVcClaimAdapter.normalizeClaims(claimSet({ salary: '90000' }))
+      ).toEqual([]);
     });
 
     it.each(Object.keys(SD_JWT_VC_UNMAPPED_CLAIMS))(
       "never records '%s', however it is disclosed",
       (claimName) => {
-        for (const value of ['a-string', 42, true, ['DE', 'FR'], { formatted: 'x' }]) {
-          expect(sdJwtVcClaimAdapter.normalizeClaims(claimSet({ [claimName]: value }))).toEqual([]);
+        for (const value of [
+          'a-string',
+          42,
+          true,
+          ['DE', 'FR'],
+          { formatted: 'x' },
+        ]) {
+          expect(
+            sdJwtVcClaimAdapter.normalizeClaims(
+              claimSet({ [claimName]: value })
+            )
+          ).toEqual([]);
         }
       }
     );
@@ -136,7 +167,9 @@ describe('sdJwtVcClaimAdapter (VC claims normalization, #235)', () => {
       // winner's value straight to a token claim, so `"DE,FR"` would ship where
       // a scalar is expected.
       expect(
-        sdJwtVcClaimAdapter.normalizeClaims(claimSet({ nationalities: ['DE', 'FR'] }))
+        sdJwtVcClaimAdapter.normalizeClaims(
+          claimSet({ nationalities: ['DE', 'FR'] })
+        )
       ).toEqual([]);
       // The singular form, which non-PID SD-JWT VCs do use, IS recorded.
       expect(valueOf({ nationality: 'DE' }, 'nationality')).toBe('DE');
@@ -146,9 +179,11 @@ describe('sdJwtVcClaimAdapter (VC claims normalization, #235)', () => {
       // `birth_date` is the mdoc data identifier; the SD-JWT VC encoding uses
       // `birthdate`. Accepting both here would erase the reason the format
       // boundary exists — see `credential-claims.types.ts`.
-      expect(sdJwtVcClaimAdapter.normalizeClaims(claimSet({ birth_date: '1990-01-01' }))).toEqual(
-        []
-      );
+      expect(
+        sdJwtVcClaimAdapter.normalizeClaims(
+          claimSet({ birth_date: '1990-01-01' })
+        )
+      ).toEqual([]);
     });
 
     it.each([
@@ -164,20 +199,30 @@ describe('sdJwtVcClaimAdapter (VC claims normalization, #235)', () => {
     ] as ReadonlyArray<readonly [string, unknown]>)(
       'records no row when a mapped claim carries %s',
       (_label, value) => {
-        expect(sdJwtVcClaimAdapter.normalizeClaims(claimSet({ given_name: value }))).toEqual([]);
+        expect(
+          sdJwtVcClaimAdapter.normalizeClaims(claimSet({ given_name: value }))
+        ).toEqual([]);
       }
     );
 
     it('records no row for an over-long value', () => {
       expect(
-        sdJwtVcClaimAdapter.normalizeClaims(claimSet({ given_name: 'x'.repeat(513) }))
+        sdJwtVcClaimAdapter.normalizeClaims(
+          claimSet({ given_name: 'x'.repeat(513) })
+        )
       ).toEqual([]);
-      expect(valueOf({ given_name: 'x'.repeat(512) }, 'given_name')).toHaveLength(512);
+      expect(
+        valueOf({ given_name: 'x'.repeat(512) }, 'given_name')
+      ).toHaveLength(512);
     });
 
     it('records no email row for a value that does not survive normalization', () => {
-      expect(sdJwtVcClaimAdapter.normalizeClaims(claimSet({ email: '   ' }))).toEqual([]);
-      expect(sdJwtVcClaimAdapter.normalizeClaims(claimSet({ email: 42 }))).toEqual([]);
+      expect(
+        sdJwtVcClaimAdapter.normalizeClaims(claimSet({ email: '   ' }))
+      ).toEqual([]);
+      expect(
+        sdJwtVcClaimAdapter.normalizeClaims(claimSet({ email: 42 }))
+      ).toEqual([]);
     });
   });
 

@@ -1,5 +1,11 @@
 import { Text } from '@qauth-labs/ui';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   ChangeReview,

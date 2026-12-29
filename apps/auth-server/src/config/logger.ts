@@ -218,9 +218,15 @@ export function percentEncodingTolerantPattern(name: string): string {
     .map((character) => {
       // `.` is the one unreserved character with a meaning inside a pattern.
       const literal = character === '.' ? '\\.' : character;
-      const hex = character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
+      const hex = character
+        .charCodeAt(0)
+        .toString(16)
+        .toUpperCase()
+        .padStart(2, '0');
       const encoded = Array.from(hex)
-        .map((digit) => (/[A-F]/.test(digit) ? `[${digit}${digit.toLowerCase()}]` : digit))
+        .map((digit) =>
+          /[A-F]/.test(digit) ? `[${digit}${digit.toLowerCase()}]` : digit
+        )
         .join('');
 
       return `(?:${literal}|%${encoded})`;
@@ -245,8 +251,14 @@ const bootRedactedQueryParameters: string[] = [];
  * stay readable in the line.
  */
 function redactedQueryValuePattern(): RegExp {
-  const names = [...LOG_REDACTED_QUERY_PARAMETERS, ...bootRedactedQueryParameters];
-  return new RegExp(`([?&](?:${names.map(percentEncodingTolerantPattern).join('|')})=)[^&]*`, 'g');
+  const names = [
+    ...LOG_REDACTED_QUERY_PARAMETERS,
+    ...bootRedactedQueryParameters,
+  ];
+  return new RegExp(
+    `([?&](?:${names.map(percentEncodingTolerantPattern).join('|')})=)[^&]*`,
+    'g'
+  );
 }
 
 /** Compiled at module load, and again each time the boot adds a name. */
@@ -267,7 +279,10 @@ let redactedQueryValues = redactedQueryValuePattern();
  *   ({@link percentEncodingTolerantPattern})
  */
 export function censorLoggedQueryParameters(names: Iterable<string>): void {
-  const known = new Set<string>([...LOG_REDACTED_QUERY_PARAMETERS, ...bootRedactedQueryParameters]);
+  const known = new Set<string>([
+    ...LOG_REDACTED_QUERY_PARAMETERS,
+    ...bootRedactedQueryParameters,
+  ]);
   const added: string[] = [];
   for (const name of names) {
     percentEncodingTolerantPattern(name);
@@ -430,7 +445,11 @@ function interactionPathEnd(decoded: string, from: number): number {
  * segment it may not show, so the scan of one prefix never reaches the next,
  * and the whole check reads the URL about once.
  */
-function namesASegmentItMayNotShow(decoded: string, start: number, end: number): boolean {
+function namesASegmentItMayNotShow(
+  decoded: string,
+  start: number,
+  end: number
+): boolean {
   let first = true;
   let segmentStart = start;
   for (let index = start; index <= end; index += 1) {
@@ -474,7 +493,10 @@ export function serializeRequestForLog(req: FastifyRequest): {
 
   return {
     method: partial.method,
-    url: typeof partial.url === 'string' ? redactLoggedUrl(partial.url) : partial.url,
+    url:
+      typeof partial.url === 'string'
+        ? redactLoggedUrl(partial.url)
+        : partial.url,
     version: typeof acceptVersion === 'string' ? acceptVersion : undefined,
     host: partial.host,
     remoteAddress: partial.ip,
@@ -509,7 +531,9 @@ interface FailedQueryErrorLike extends ErrorLike {
 }
 
 function isFailedQueryError(error: ErrorLike): error is FailedQueryErrorLike {
-  return 'query' in error && typeof error.query === 'string' && 'params' in error;
+  return (
+    'query' in error && typeof error.query === 'string' && 'params' in error
+  );
 }
 
 /**
@@ -517,7 +541,10 @@ function isFailedQueryError(error: ErrorLike): error is FailedQueryErrorLike {
  * logged: a failed query keeps its SQL and loses its bound parameters,
  * everything else is returned untouched.
  */
-function loggableMessageAndStack(error: ErrorLike): { message: string; stack: string } {
+function loggableMessageAndStack(error: ErrorLike): {
+  message: string;
+  stack: string;
+} {
   const stack = error.stack ?? '';
   if (!isFailedQueryError(error)) {
     return { message: error.message, stack };
@@ -609,10 +636,15 @@ function loggableCommand(command: unknown): { name: string } | undefined {
  * as it is. An entry already serialized on this call is `[Circular]` rather
  * than copied out raw.
  */
-function serializeErrorList(entries: readonly unknown[], visited: Set<object>): unknown[] {
+function serializeErrorList(
+  entries: readonly unknown[],
+  visited: Set<object>
+): unknown[] {
   return entries.map((entry) => {
     if (!isErrorLike(entry)) return entry;
-    return visited.has(entry) ? '[Circular]' : serializeErrorLike(entry, visited);
+    return visited.has(entry)
+      ? '[Circular]'
+      : serializeErrorLike(entry, visited);
   });
 }
 
@@ -626,13 +658,20 @@ function serializeErrorList(entries: readonly unknown[], visited: Set<object>): 
  * queue, each with its own `command`). `visited` (errors already serialized
  * on this call) ends cycles, as pino's `seen` tag does.
  */
-function serializeErrorLike(err: ErrorLike, visited: Set<object>): SerializedErrorForLog {
+function serializeErrorLike(
+  err: ErrorLike,
+  visited: Set<object>
+): SerializedErrorForLog {
   visited.add(err);
 
   const messages: string[] = [];
   const stacks: string[] = [];
   const chain = new Set<ErrorLike>();
-  for (let link: unknown = err; isErrorLike(link) && !chain.has(link); link = link.cause) {
+  for (
+    let link: unknown = err;
+    isErrorLike(link) && !chain.has(link);
+    link = link.cause
+  ) {
     chain.add(link);
     const { message, stack } = loggableMessageAndStack(link);
     messages.push(message);
@@ -668,18 +707,26 @@ function serializeErrorLike(err: ErrorLike, visited: Set<object>): SerializedErr
       }
       continue;
     }
-    fields[key] = Array.isArray(value) ? serializeErrorList(value, visited) : value;
+    fields[key] = Array.isArray(value)
+      ? serializeErrorList(value, visited)
+      : value;
   }
 
   return {
     ...fields,
-    type: typeof err.constructor === 'function' ? err.constructor.name : (err.name ?? 'Error'),
+    type:
+      typeof err.constructor === 'function'
+        ? err.constructor.name
+        : (err.name ?? 'Error'),
     message: messages.join(': '),
     stack: stacks.join('\ncaused by: '),
   };
 }
 
-type ObservabilityEnvSubset = Pick<typeof Env, 'LOG_LEVEL' | 'LOG_PRETTY' | 'NODE_ENV'>;
+type ObservabilityEnvSubset = Pick<
+  typeof Env,
+  'LOG_LEVEL' | 'LOG_PRETTY' | 'NODE_ENV'
+>;
 
 /**
  * Build the pino logger options for the Fastify server.
@@ -702,7 +749,9 @@ type ObservabilityEnvSubset = Pick<typeof Env, 'LOG_LEVEL' | 'LOG_PRETTY' | 'NOD
  * @param env - Validated environment configuration.
  * @returns A pino logger options object for `Fastify({ logger })`.
  */
-export function buildLoggerOptions(env: ObservabilityEnvSubset): FastifyServerOptions['logger'] {
+export function buildLoggerOptions(
+  env: ObservabilityEnvSubset
+): FastifyServerOptions['logger'] {
   const usePretty = env.LOG_PRETTY && env.NODE_ENV !== 'production';
 
   return {

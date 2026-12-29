@@ -3,7 +3,10 @@ import {
   type ResolvedRelyingPartyId,
   resolveRelyingPartyId,
 } from '@qauth-labs/fastify-plugin-federation';
-import { expectedOrigin, type RealmRelyingPartyFields } from '@qauth-labs/shared-validation';
+import {
+  expectedOrigin,
+  type RealmRelyingPartyFields,
+} from '@qauth-labs/shared-validation';
 
 /**
  * The default realm's passkey relying party (ADR-019 Decision 2, issue #467).
@@ -24,10 +27,11 @@ export interface PasskeyRelyingPartySettings {
 }
 
 /** No `WEBAUTHN_RP_ID`: the realm's own host. */
-export const REALM_HOST_RELYING_PARTY: PasskeyRelyingPartySettings = Object.freeze({
-  rpId: undefined,
-  allowParentDomainRpId: false,
-});
+export const REALM_HOST_RELYING_PARTY: PasskeyRelyingPartySettings =
+  Object.freeze({
+    rpId: undefined,
+    allowParentDomainRpId: false,
+  });
 
 /** A realm's RP ID, with the boot warning a parent domain carries. */
 export interface RealmRelyingParty extends ResolvedRelyingPartyId {
@@ -66,9 +70,12 @@ export function resolveRealmRelyingParty(
       error.reason === 'parent-not-allowed'
         ? 'Set WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN=true to opt in, or unset WEBAUTHN_RP_ID to use the realm host.'
         : 'Unset WEBAUTHN_RP_ID to use the realm host.';
-    throw new PasskeyRelyingPartyError(`WEBAUTHN_RP_ID: ${error.message} ${remedy}`, {
-      cause: error,
-    });
+    throw new PasskeyRelyingPartyError(
+      `WEBAUTHN_RP_ID: ${error.message} ${remedy}`,
+      {
+        cause: error,
+      }
+    );
   }
   return { ...resolved, realmHost };
 }
@@ -79,7 +86,9 @@ export function resolveRealmRelyingParty(
  * platforms fetch the files from the parent domain, which QAuth does not run
  * (ADR-017 Decision 14).
  */
-export function servesAssociationFiles(relyingParty: RealmRelyingParty): boolean {
+export function servesAssociationFiles(
+  relyingParty: RealmRelyingParty
+): boolean {
   return relyingParty.scope === 'realm-host';
 }
 

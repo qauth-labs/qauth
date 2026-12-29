@@ -9,7 +9,12 @@ describe('decodeJwtUnsafe', () => {
   it('decodes a full user access token with email claims', async () => {
     const { privateKey } = await generateEdDSAKeyPair();
     const token = await signAccessToken(
-      { sub: 'user-1', email: 'user@example.com', email_verified: true, clientId: 'client-1' },
+      {
+        sub: 'user-1',
+        email: 'user@example.com',
+        email_verified: true,
+        clientId: 'client-1',
+      },
       privateKey,
       'https://auth.example.com',
       900
@@ -74,10 +79,16 @@ describe('decodeProtectedHeaderUnsafe', () => {
       900
     );
 
-    expect(decodeProtectedHeaderUnsafe(token)).toEqual({ alg: 'EdDSA', typ: 'at+jwt' });
+    expect(decodeProtectedHeaderUnsafe(token)).toEqual({
+      alg: 'EdDSA',
+      typ: 'at+jwt',
+    });
   });
 
-  it.each(['not-a-jwt', 'not.a.jwt', ''])('throws JWTInvalidError for %j', (token) => {
-    expect(() => decodeProtectedHeaderUnsafe(token)).toThrow(JWTInvalidError);
-  });
+  it.each(['not-a-jwt', 'not.a.jwt', ''])(
+    'throws JWTInvalidError for %j',
+    (token) => {
+      expect(() => decodeProtectedHeaderUnsafe(token)).toThrow(JWTInvalidError);
+    }
+  );
 });

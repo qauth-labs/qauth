@@ -42,22 +42,30 @@ describe('migration 0044 (users.not_valid_before)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0043', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0043_admin_grants');
   });
 
   it('adds one nullable column with no default, fills it for disabled accounts, and adds the two triggers', () => {
     expect(statements).toHaveLength(6);
-    expect(statements[0]).toBe('ALTER TABLE "users" ADD COLUMN "not_valid_before" bigint;');
+    expect(statements[0]).toBe(
+      'ALTER TABLE "users" ADD COLUMN "not_valid_before" bigint;'
+    );
     // The one row write: accounts disabled before the column existed.
     expect(statements[1]).toBe(
       'UPDATE "users" SET "not_valid_before" = floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint WHERE NOT "enabled";'
     );
     expect(
-      statements.filter((statement) => /^(UPDATE|INSERT|DELETE)\b/.test(statement))
+      statements.filter((statement) =>
+        /^(UPDATE|INSERT|DELETE)\b/.test(statement)
+      )
     ).toHaveLength(1);
-    expect(statements[2]).toMatch(/^CREATE FUNCTION "users_not_valid_before"\(\) RETURNS trigger /);
+    expect(statements[2]).toMatch(
+      /^CREATE FUNCTION "users_not_valid_before"\(\) RETURNS trigger /
+    );
     expect(statements[3]).toBe(
       'CREATE TRIGGER "users_not_valid_before" BEFORE UPDATE OF "enabled", "not_valid_before" ON "users" FOR EACH ROW EXECUTE FUNCTION "users_not_valid_before"();'
     );

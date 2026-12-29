@@ -106,7 +106,10 @@ const RULES_TAKEN_OUT = [
   },
 ] as const;
 
-type StackName = 'reference' | 'hostile' | (typeof RULES_TAKEN_OUT)[number]['stack'];
+type StackName =
+  | 'reference'
+  | 'hostile'
+  | (typeof RULES_TAKEN_OUT)[number]['stack'];
 
 /**
  * The issue's path variants (#575), sent through the hostile stack with a
@@ -135,8 +138,8 @@ function isCiLane(): boolean {
 /** True when Docker and openssl are here; on CI, their absence is an error. */
 async function prerequisitesOrSkip(): Promise<boolean> {
   const missing: string[] = [];
-  await run('docker', ['version', '--format', '{{.Server.Version}}']).catch(() =>
-    missing.push('a reachable Docker daemon')
+  await run('docker', ['version', '--format', '{{.Server.Version}}']).catch(
+    () => missing.push('a reachable Docker daemon')
   );
   await run('openssl', ['version']).catch(() => missing.push('openssl'));
   if (missing.length === 0) return true;
@@ -161,7 +164,11 @@ async function logsOf(container: string): Promise<string> {
   return stdout + stderr;
 }
 
-async function until(what: string, check: () => Promise<boolean>, timeoutMs = 90_000) {
+async function until(
+  what: string,
+  check: () => Promise<boolean>,
+  timeoutMs = 90_000
+) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     if (await check().catch(() => false)) return;
@@ -190,7 +197,11 @@ async function ceremonyAppImage(): Promise<string> {
     const build = spawn(
       'docker',
       ['build', '-f', 'apps/ceremony-app/Dockerfile', '-t', LOCAL_IMAGE, '.'],
-      { cwd: WORKSPACE_ROOT, stdio: 'inherit', env: { ...process.env, DOCKER_BUILDKIT: '1' } }
+      {
+        cwd: WORKSPACE_ROOT,
+        stdio: 'inherit',
+        env: { ...process.env, DOCKER_BUILDKIT: '1' },
+      }
     );
     build.on('error', reject);
     build.on('close', (code) =>
@@ -206,7 +217,9 @@ function without(text: string, pieces: readonly string[]): string {
   for (const piece of pieces) {
     const parts = out.split(piece);
     if (parts.length < 2) {
-      throw new Error(`qauth/realm.conf no longer holds ${JSON.stringify(piece)}`);
+      throw new Error(
+        `qauth/realm.conf no longer holds ${JSON.stringify(piece)}`
+      );
     }
     out = parts.join('');
   }
@@ -262,7 +275,11 @@ function send(
         servername: REALM_HOST,
         ca,
         agent: false,
-        headers: { host: REALM_HOST, 'x-test-marker': marker, ...options.headers },
+        headers: {
+          host: REALM_HOST,
+          'x-test-marker': marker,
+          ...options.headers,
+        },
       },
       (res) => {
         const chunks: Buffer[] = [];
@@ -289,14 +306,20 @@ function headerValues(response: ProxyResponse, name: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < response.rawHeaders.length; i += 2) {
     const value = response.rawHeaders[i + 1];
-    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name) values.push(value);
+    if (value !== undefined && response.rawHeaders[i]?.toLowerCase() === name)
+      values.push(value);
   }
   return values;
 }
 
 /** The ceremony headers, each exactly once and exactly so. */
-function expectCeremonyHeaders(response: ProxyResponse, cacheControl: string): void {
-  expect(headerValues(response, 'content-security-policy')).toEqual([CEREMONY_POLICY]);
+function expectCeremonyHeaders(
+  response: ProxyResponse,
+  cacheControl: string
+): void {
+  expect(headerValues(response, 'content-security-policy')).toEqual([
+    CEREMONY_POLICY,
+  ]);
   expect(headerValues(response, 'referrer-policy')).toEqual(['no-referrer']);
   expect(headerValues(response, 'cache-control')).toEqual([cacheControl]);
   expect(headerValues(response, 'set-cookie')).toEqual([]);
@@ -309,7 +332,9 @@ function echoOf(response: ProxyResponse): Echo {
 }
 
 /** Runs `scripts/check-proxy.mjs` against a stack, as an operator would; its exit code and output. */
-function checkProxy(name: StackName): Promise<{ code: number; output: string }> {
+function checkProxy(
+  name: StackName
+): Promise<{ code: number; output: string }> {
   if (stack === undefined) throw new Error('the stack is not running');
   const { caFile, ports } = stack;
   return new Promise((resolve) => {
@@ -324,14 +349,18 @@ function checkProxy(name: StackName): Promise<{ code: number; output: string }> 
         caFile,
       ],
       (error, stdout, stderr) => {
-        const code = error === null ? 0 : typeof error.code === 'number' ? error.code : -1;
+        const code =
+          error === null ? 0 : typeof error.code === 'number' ? error.code : -1;
         resolve({ code, output: stdout + stderr });
       }
     );
   });
 }
 
-async function startContainer(alias: string, ...args: string[]): Promise<string> {
+async function startContainer(
+  alias: string,
+  ...args: string[]
+): Promise<string> {
   if (network === undefined) throw new Error('no network');
   const container = await docker(
     'run',
@@ -349,7 +378,9 @@ async function startContainer(alias: string, ...args: string[]): Promise<string>
 }
 
 /** A stub upstream that echoes and logs every request, sending weak headers. */
-async function startStub(alias: 'auth-server' | 'hostile-app'): Promise<string> {
+async function startStub(
+  alias: 'auth-server' | 'hostile-app'
+): Promise<string> {
   const container = await startContainer(
     alias,
     '--env',
@@ -362,7 +393,9 @@ async function startStub(alias: 'auth-server' | 'hostile-app'): Promise<string> 
     'node',
     '/stub/stub-upstream.mjs'
   );
-  await until(`the ${alias} stub`, async () => (await logsOf(container)).includes('"listening"'));
+  await until(`the ${alias} stub`, async () =>
+    (await logsOf(container)).includes('"listening"')
+  );
   return container;
 }
 
@@ -396,7 +429,13 @@ beforeAll(async () => {
   ]);
 
   network = `qauth-proxy-headers-${randomBytes(4).toString('hex')}`;
-  await docker('network', 'create', '--label', 'qauth-test=proxy-headers', network);
+  await docker(
+    'network',
+    'create',
+    '--label',
+    'qauth-test=proxy-headers',
+    network
+  );
 
   // nginx resolves the upstream names once, at start, so the upstreams come first.
   const interactionApi = await startContainer(
@@ -423,7 +462,9 @@ beforeAll(async () => {
     until('the stub Interaction API', () =>
       answersInside(interactionApi, 'http://127.0.0.1:4431/')
     ),
-    until('the ceremony app', () => answersInside(ceremonyApp, 'http://127.0.0.1:3000/health')),
+    until('the ceremony app', () =>
+      answersInside(ceremonyApp, 'http://127.0.0.1:3000/health')
+    ),
   ]);
 
   // The hostile stack's site: the shipped one, its ceremony upstream the stub.
@@ -450,7 +491,10 @@ beforeAll(async () => {
   );
 
   /** The shipped nginx.conf in front of the upstreams, with these rules and site files. */
-  const startProxy = async (qauth: string, site: string): Promise<[string, number]> => {
+  const startProxy = async (
+    qauth: string,
+    site: string
+  ): Promise<[string, number]> => {
     if (network === undefined) throw new Error('no network');
     const container = await docker(
       'run',
@@ -479,8 +523,12 @@ beforeAll(async () => {
   const shippedSite = join(PROXY_ROOT, 'site');
   const shippedRules = join(PROXY_ROOT, 'qauth');
   const proxies = await Promise.all([
-    startProxy(shippedRules, shippedSite).then((proxy) => ['reference', proxy] as const),
-    startProxy(shippedRules, hostileSite).then((proxy) => ['hostile', proxy] as const),
+    startProxy(shippedRules, shippedSite).then(
+      (proxy) => ['reference', proxy] as const
+    ),
+    startProxy(shippedRules, hostileSite).then(
+      (proxy) => ['hostile', proxy] as const
+    ),
     ...rulesDirs.map(([name, dir]) =>
       startProxy(dir, shippedSite).then((proxy) => [name, proxy] as const)
     ),
@@ -490,10 +538,9 @@ beforeAll(async () => {
   stack = {
     ca: await readFile(caFile, 'utf8'),
     caFile,
-    ports: Object.fromEntries(proxies.map(([name, [, port]]) => [name, port])) as Record<
-      StackName,
-      number
-    >,
+    ports: Object.fromEntries(
+      proxies.map(([name, [, port]]) => [name, port])
+    ) as Record<StackName, number>,
     containers: { authServer, hostileApp, ceremonyApp },
   };
 
@@ -501,25 +548,37 @@ beforeAll(async () => {
     try {
       await until(`the ${name} proxy`, async () => {
         const response = await send(name, '/health');
-        return response.status === 200 && response.headers['x-stub-upstream'] === 'auth-server';
+        return (
+          response.status === 200 &&
+          response.headers['x-stub-upstream'] === 'auth-server'
+        );
       });
     } catch (error) {
-      throw new Error(`${String(error)}\n--- ${name} proxy log ---\n${await logsOf(container)}`, {
-        cause: error,
-      });
+      throw new Error(
+        `${String(error)}\n--- ${name} proxy log ---\n${await logsOf(container)}`,
+        {
+          cause: error,
+        }
+      );
     }
   }
 }, 1_200_000);
 
 afterAll(async () => {
-  if (started.length > 0) await docker('rm', '--force', ...started).catch(() => undefined);
-  if (network !== undefined) await docker('network', 'rm', network).catch(() => undefined);
-  if (workDir !== undefined) await rm(workDir, { recursive: true, force: true });
+  if (started.length > 0)
+    await docker('rm', '--force', ...started).catch(() => undefined);
+  if (network !== undefined)
+    await docker('network', 'rm', network).catch(() => undefined);
+  if (workDir !== undefined)
+    await rm(workDir, { recursive: true, force: true });
 });
 
 describe('the proxy-headers suite (#575)', () => {
   it('reads the interaction the stub Interaction API holds', async () => {
-    const stub = await readFile(join(CEREMONY_CHECKS, 'interaction-stub.mts'), 'utf8');
+    const stub = await readFile(
+      join(CEREMONY_CHECKS, 'interaction-stub.mts'),
+      'utf8'
+    );
     expect(stub).toContain(`'${INTERACTION_ID}'`);
   });
 
@@ -537,7 +596,8 @@ describe('the proxy-headers suite (#575)', () => {
       if (!prerequisites) return;
       const page = await send('reference', START_PAGE);
       const asset = /href="(\/ui\/assets\/[^"]+\.css)"/.exec(page.body)?.[1];
-      if (asset === undefined) throw new Error(`the start page links no stylesheet:\n${page.body}`);
+      if (asset === undefined)
+        throw new Error(`the start page links no stylesheet:\n${page.body}`);
 
       const response = await send('reference', asset);
 
@@ -547,7 +607,9 @@ describe('the proxy-headers suite (#575)', () => {
 
     it('passes the app no QAuth cookie, so the app serves the page', async () => {
       if (!prerequisites) return;
-      const page = await send('reference', START_PAGE, { headers: { cookie: COOKIE } });
+      const page = await send('reference', START_PAGE, {
+        headers: { cookie: COOKIE },
+      });
 
       expect(page.status, page.body).toBe(200);
       expect(page.body).toContain('data-step="identifier"');
@@ -572,7 +634,9 @@ describe('the proxy-headers suite (#575)', () => {
       ['/ui/assets/logo.svg', '200'],
     ])('has its headers replaced on %s answered %s', async (path, status) => {
       if (!prerequisites) return;
-      const response = await send('hostile', path, { headers: { 'x-stub-status': status } });
+      const response = await send('hostile', path, {
+        headers: { 'x-stub-status': status },
+      });
 
       expect(response.status).toBe(Number(status));
       expect(response.headers['x-stub-upstream']).toBe('hostile-app');
@@ -589,7 +653,9 @@ describe('the proxy-headers suite (#575)', () => {
 
     it('receives the request with no QAuth cookie', async () => {
       if (!prerequisites) return;
-      const echo = echoOf(await send('hostile', '/ui/login', { headers: { cookie: COOKIE } }));
+      const echo = echoOf(
+        await send('hostile', '/ui/login', { headers: { cookie: COOKIE } })
+      );
 
       expect(echo.upstream).toBe('hostile-app');
       expect(echo.headers.cookie ?? '').not.toMatch(/__host-qauth_/i);
@@ -597,7 +663,9 @@ describe('the proxy-headers suite (#575)', () => {
 
     it.each(PATH_VARIANTS)('$path: $side', async ({ path, side, url }) => {
       if (!prerequisites || stack === undefined) return;
-      const response = await send('hostile', path, { headers: { cookie: COOKIE } });
+      const response = await send('hostile', path, {
+        headers: { cookie: COOKIE },
+      });
       const { authServer, hostileApp } = stack.containers;
 
       if (side === 'refused') {
@@ -625,7 +693,9 @@ describe('the proxy-headers suite (#575)', () => {
   describe('a proxy without the cookie strip', () => {
     it('meets the ceremony app refusing the request (400)', async () => {
       if (!prerequisites || stack === undefined) return;
-      const response = await send('no-cookie-strip', START_PAGE, { headers: { cookie: COOKIE } });
+      const response = await send('no-cookie-strip', START_PAGE, {
+        headers: { cookie: COOKIE },
+      });
 
       expect(response.status).toBe(400);
       expect(response.body).not.toContain('data-step=');
@@ -637,12 +707,15 @@ describe('the proxy-headers suite (#575)', () => {
   });
 
   describe('scripts/check-proxy.mjs against a stack with one rule taken out', () => {
-    it.each(RULES_TAKEN_OUT)('fails without $rule', async ({ stack: name, fails }) => {
-      if (!prerequisites) return;
-      const { code, output } = await checkProxy(name);
+    it.each(RULES_TAKEN_OUT)(
+      'fails without $rule',
+      async ({ stack: name, fails }) => {
+        if (!prerequisites) return;
+        const { code, output } = await checkProxy(name);
 
-      expect(output).toContain(`FAIL  ${fails}`);
-      expect(code, output).toBe(1);
-    });
+        expect(output).toContain(`FAIL  ${fails}`);
+        expect(code, output).toBe(1);
+      }
+    );
   });
 });

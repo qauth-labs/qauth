@@ -4,7 +4,10 @@ import {
   jwsSigningInputDigest,
   PQC_ALG_ML_DSA_87,
 } from '@qauth-labs/core-crypto';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -129,7 +132,10 @@ describe('the token response carries the access token signature beside it (#1233
     await throwaway.app.redis.flushdb();
     await throwaway.close();
 
-    const environment: Record<string, string> = { ...baseEnvironment(infra, jwt), ...extra };
+    const environment: Record<string, string> = {
+      ...baseEnvironment(infra, jwt),
+      ...extra,
+    };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     booted = await bootAuthServer(environment);
@@ -188,7 +194,9 @@ describe('the token response carries the access token signature beside it (#1233
     });
   }
 
-  function tokenRequest(form: Record<string, string>): Promise<LightMyRequestResponse> {
+  function tokenRequest(
+    form: Record<string, string>
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -198,7 +206,10 @@ describe('the token response carries the access token signature beside it (#1233
   }
 
   /** The code flow of `client` for the signed-in user of `cookie`, to its token response. */
-  async function codeFlow(client: TestClient, cookie: string): Promise<LightMyRequestResponse> {
+  async function codeFlow(
+    client: TestClient,
+    cookie: string
+  ): Promise<LightMyRequestResponse> {
     const pkce = pkcePair();
     const authorize = await app().inject({
       method: 'GET',
@@ -220,7 +231,8 @@ describe('the token response carries the access token signature beside it (#1233
       location = await allowConsentStep(app(), cookie, authorize);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     return tokenRequest({
       grant_type: 'authorization_code',
       code,
@@ -245,11 +257,21 @@ describe('the token response carries the access token signature beside it (#1233
     const realm = await realmId();
     const userId = await registerPasswordAccount(app(), email);
     for (const { id } of [APP, AGENT]) {
-      const client = await app().repositories.oauthClients.findByClientId(realm, id);
+      const client = await app().repositories.oauthClients.findByClientId(
+        realm,
+        id
+      );
       if (!client) throw new Error(`client ${id} missing`);
-      await app().repositories.oauthConsents.upsertGrant(realm, userId, client.id, USER_SCOPES);
+      await app().repositories.oauthConsents.upsertGrant(
+        realm,
+        userId,
+        client.id,
+        USER_SCOPES
+      );
     }
-    const cookie = (await signInWithPassword(app(), email, E2E_PASSWORD)).header() as string;
+    const cookie = (
+      await signInWithPassword(app(), email, E2E_PASSWORD)
+    ).header() as string;
 
     const clientCredentials = await tokenRequest({
       grant_type: 'client_credentials',
@@ -261,7 +283,9 @@ describe('the token response carries the access token signature beside it (#1233
     const authorizationCode = await codeFlow(APP, cookie);
     const refreshToken = bodyOf(authorizationCode)['refresh_token'];
     if (typeof refreshToken !== 'string') {
-      throw new Error(`the code exchange issued no refresh token: ${authorizationCode.body}`);
+      throw new Error(
+        `the code exchange issued no refresh token: ${authorizationCode.body}`
+      );
     }
     const refreshed = await tokenRequest({
       grant_type: 'refresh_token',
@@ -270,7 +294,9 @@ describe('the token response carries the access token signature beside it (#1233
       client_secret: APP.secret,
     });
 
-    const subject = String(bodyOf(await codeFlow(AGENT, cookie))['access_token']);
+    const subject = String(
+      bodyOf(await codeFlow(AGENT, cookie))['access_token']
+    );
     const actor = String(bodyOf(clientCredentials)['access_token']);
     const exchanged = await tokenRequest({
       grant_type: TOKEN_EXCHANGE,
@@ -293,7 +319,10 @@ describe('the token response carries the access token signature beside it (#1233
 
   /** The realm's JWKS, as any verifier fetches it. */
   async function jwks(): Promise<Record<string, unknown>[]> {
-    const response = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });
+    const response = await app().inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(response.statusCode).toBe(200);
     return response.json<{ keys: Record<string, unknown>[] }>().keys;
   }
@@ -302,7 +331,9 @@ describe('the token response carries the access token signature beside it (#1233
   async function verifies(token: string, signature: string): Promise<boolean> {
     const header = decodeProtectedHeader(token);
     expect(header['pqc_alg']).toBe(PQC_ALG_ML_DSA_87);
-    const key = (await jwks()).find((candidate) => candidate['kid'] === header['pqc_kid']);
+    const key = (await jwks()).find(
+      (candidate) => candidate['kid'] === header['pqc_kid']
+    );
     expect(key?.['kty']).toBe('AKP');
     expect(key?.['alg']).toBe(PQC_ALG_ML_DSA_87);
     try {
@@ -338,7 +369,10 @@ describe('the token response carries the access token signature beside it (#1233
         const body = bodyOf(answer(by));
         const token = String(body['access_token']);
         const signature = body[SIGNATURE_MEMBER];
-        expect(typeof signature, `${by}: ${JSON.stringify(Object.keys(body))}`).toBe('string');
+        expect(
+          typeof signature,
+          `${by}: ${JSON.stringify(Object.keys(body))}`
+        ).toBe('string');
 
         expect(await verifies(token, String(signature))).toBe(true);
         // The signature the reference endpoint serves for the same token.
@@ -347,7 +381,9 @@ describe('the token response carries the access token signature beside it (#1233
           url: `/pqc/signature?digest=${jwsSigningInputDigest(token)}`,
         });
         expect(reference.statusCode, reference.body).toBe(200);
-        expect(reference.json<Record<string, unknown>>()['pqc_signature']).toBe(signature);
+        expect(reference.json<Record<string, unknown>>()['pqc_signature']).toBe(
+          signature
+        );
       },
       60_000
     );
@@ -361,26 +397,34 @@ describe('the token response carries the access token signature beside it (#1233
           signature: String(body[SIGNATURE_MEMBER]),
         };
       });
-      expect(new Set(tokens.map(({ signature }) => signature)).size).toBe(tokens.length);
+      expect(new Set(tokens.map(({ signature }) => signature)).size).toBe(
+        tokens.length
+      );
       for (const [index, { by, signature }] of tokens.entries()) {
         const other = tokens[(index + 1) % tokens.length];
-        expect(await verifies(other?.token ?? '', signature), `${by} over ${other?.by}`).toBe(
-          false
-        );
+        expect(
+          await verifies(other?.token ?? '', signature),
+          `${by} over ${other?.by}`
+        ).toBe(false);
       }
     }, 60_000);
 
-    it.each(ANSWERED_BY)('the %s answer sets the signature in no cookie, URL or header', (by) => {
-      const response = answer(by);
-      const signature = String(bodyOf(response)[SIGNATURE_MEMBER]);
-      expect(response.headers['location']).toBeUndefined();
-      for (const [name, value] of Object.entries(response.headers)) {
-        expect(String(value).includes(signature), name).toBe(false);
-        // Not even a piece of it, as a cut cookie or URL would hold.
-        expect(String(value).includes(signature.slice(0, 64)), name).toBe(false);
+    it.each(ANSWERED_BY)(
+      'the %s answer sets the signature in no cookie, URL or header',
+      (by) => {
+        const response = answer(by);
+        const signature = String(bodyOf(response)[SIGNATURE_MEMBER]);
+        expect(response.headers['location']).toBeUndefined();
+        for (const [name, value] of Object.entries(response.headers)) {
+          expect(String(value).includes(signature), name).toBe(false);
+          // Not even a piece of it, as a cut cookie or URL would hold.
+          expect(String(value).includes(signature.slice(0, 64)), name).toBe(
+            false
+          );
+        }
+        expect(response.headers['cache-control']).toMatch(/no-store/);
       }
-      expect(response.headers['cache-control']).toMatch(/no-store/);
-    });
+    );
 
     it('puts the ID token’s own signatures beside it, both of them, which the relying party verifies (#1235)', async () => {
       const body = bodyOf(answer('authorization_code'));
@@ -392,7 +436,9 @@ describe('the token response carries the access token signature beside it (#1233
       const signature = body['id_token_pqc_signature'];
       expect(typeof signature).toBe('string');
       expect(await verifies(idToken, String(signature))).toBe(true);
-      expect(await verifies(String(body['access_token']), String(signature))).toBe(false);
+      expect(
+        await verifies(String(body['access_token']), String(signature))
+      ).toBe(false);
       const reference = await app().inject({
         method: 'GET',
         url: `/pqc/signature?digest=${jwsSigningInputDigest(idToken)}`,
@@ -421,9 +467,13 @@ describe('the token response carries the access token signature beside it (#1233
     it.each(ANSWERED_BY)('the %s answer carries no signature member', (by) => {
       if (!answered) throw new Error('no answers');
       const body = bodyOf(answered[by]);
-      expect(decodeProtectedHeader(String(body['access_token']))).not.toHaveProperty('pqc_alg');
+      expect(
+        decodeProtectedHeader(String(body['access_token']))
+      ).not.toHaveProperty('pqc_alg');
       expect(body).not.toHaveProperty(SIGNATURE_MEMBER);
-      expect(Object.keys(body).filter((name) => name.includes('pqc'))).toEqual([]);
+      expect(Object.keys(body).filter((name) => name.includes('pqc'))).toEqual(
+        []
+      );
     });
   });
 });

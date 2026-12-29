@@ -21,29 +21,42 @@ export type RuleLookup = (member: string) => MemberRule | undefined;
 export type RuleTable = Readonly<Record<string, MemberRule>>;
 
 /** The rule of `table` for `member`: an own entry only, since the name is the export's. */
-export const ruleIn = (table: RuleTable, member: string): MemberRule | undefined =>
+export const ruleIn = (
+  table: RuleTable,
+  member: string
+): MemberRule | undefined =>
   Object.hasOwn(table, member) ? table[member] : undefined;
 
 /**
  * The first rule of `table` that `member` fits. Its keys stand for many names:
  * each has a `*` at its start or its end, such as `saml.*`.
  */
-export function ruleByPattern(table: RuleTable, member: string): MemberRule | undefined {
+export function ruleByPattern(
+  table: RuleTable,
+  member: string
+): MemberRule | undefined {
   const pattern = Object.keys(table).find((key) =>
-    key.startsWith('*') ? member.endsWith(key.slice(1)) : member.startsWith(key.slice(0, -1))
+    key.startsWith('*')
+      ? member.endsWith(key.slice(1))
+      : member.startsWith(key.slice(0, -1))
   );
   return pattern === undefined ? undefined : table[pattern];
 }
 
 /** Whether `value` is how Keycloak writes a setting that is off or not set. */
 export function isOff(value: unknown): boolean {
-  if (value === undefined || value === null || value === false || value === 0) return true;
-  if (typeof value === 'string') return ['', 'false', '0', '{}', '[]'].includes(value.trim());
+  if (value === undefined || value === null || value === false || value === 0)
+    return true;
+  if (typeof value === 'string')
+    return ['', 'false', '0', '{}', '[]'].includes(value.trim());
   if (Array.isArray(value)) return value.length === 0;
   return typeof value === 'object' && Object.keys(value).length === 0;
 }
 
-export const OFF: Finding = { status: 'dropped', detail: 'Off or not set: nothing to carry over.' };
+export const OFF: Finding = {
+  status: 'dropped',
+  detail: 'Off or not set: nothing to carry over.',
+};
 
 /** Not carried over, whatever its value. */
 export const dropped =
@@ -57,7 +70,11 @@ export const whenSet =
     isOff(value) ? OFF : finding;
 
 /** Dropped with `same` while the value is one of `values`, `finding` otherwise. */
-export const unless = (values: readonly unknown[], same: string, finding: Finding): MemberRule =>
+export const unless = (
+  values: readonly unknown[],
+  same: string,
+  finding: Finding
+): MemberRule =>
   Object.assign(
     (value: unknown): Finding =>
       values.includes(value) ? { status: 'dropped', detail: same } : finding,
@@ -106,7 +123,8 @@ export class Ledger {
     const lines = Object.entries(source).flatMap(([member, value]) => {
       const recorded = this.#lines.get(member);
       if (recorded !== undefined) return recorded;
-      const finding = rules(member)?.(value) ?? (value === null ? OFF : UNKNOWN_MEMBER);
+      const finding =
+        rules(member)?.(value) ?? (value === null ? OFF : UNKNOWN_MEMBER);
       return [{ element: name(member), ...finding }];
     });
     for (const [member, recorded] of this.#lines) {

@@ -16,9 +16,12 @@ export const REPORT_FORMAT = 'urn:qauth:keycloak-migration-report:v1-rc.0';
 
 /** What became of an element, with what each status asks of the reader: what needs a hand first. */
 export const STATUSES = Object.freeze({
-  'needs-operator': 'You decide or do something before the realm works as it did.',
-  unsupported: 'QAuth cannot do this yet, or this converter cannot carry it over yet.',
-  'needs-secret': 'A secret. It stays in the export; set a new one, or this one, in QAuth.',
+  'needs-operator':
+    'You decide or do something before the realm works as it did.',
+  unsupported:
+    'QAuth cannot do this yet, or this converter cannot carry it over yet.',
+  'needs-secret':
+    'A secret. It stays in the export; set a new one, or this one, in QAuth.',
   changed: 'Carried over, but it works differently. The line says how.',
   mapped: 'Carried over, to realm.json or to users.jsonl.',
   dropped: 'Not carried over, on purpose. The line says why.',
@@ -74,11 +77,12 @@ export interface MigrationReport {
 }
 
 /** How many of `lines` have each status. */
-export function summaryOf(lines: readonly ReportLine[]): Record<Status, number> {
-  const summary = Object.fromEntries(STATUS_ORDER.map((status) => [status, 0])) as Record<
-    Status,
-    number
-  >;
+export function summaryOf(
+  lines: readonly ReportLine[]
+): Record<Status, number> {
+  const summary = Object.fromEntries(
+    STATUS_ORDER.map((status) => [status, 0])
+  ) as Record<Status, number>;
   for (const line of lines) summary[line.status] += 1;
   return summary;
 }
@@ -90,7 +94,13 @@ export function reportOf(
   clients: readonly ClientReport[]
 ): MigrationReport {
   const all = [...realm, ...clients.flatMap((client) => client.lines)];
-  return { format: REPORT_FORMAT, source, summary: summaryOf(all), realm, clients };
+  return {
+    format: REPORT_FORMAT,
+    source,
+    summary: summaryOf(all),
+    realm,
+    clients,
+  };
 }
 
 /** Whether something of the export is left for the operator or for a later release: `--strict`. */
@@ -104,7 +114,14 @@ export const elementOf = (member: string, key: string): string =>
 /** `report.json`: the report as JSON. */
 export function renderReportJson(report: MigrationReport): string {
   // The members of a line in one order, whatever order a rule wrote them in.
-  const line = ({ element, status, value, target, issue, detail }: ReportLine) => ({
+  const line = ({
+    element,
+    status,
+    value,
+    target,
+    issue,
+    detail,
+  }: ReportLine) => ({
     element,
     status,
     value,
@@ -115,7 +132,10 @@ export function renderReportJson(report: MigrationReport): string {
   const ordered = {
     ...report,
     realm: report.realm.map(line),
-    clients: report.clients.map((client) => ({ ...client, lines: client.lines.map(line) })),
+    clients: report.clients.map((client) => ({
+      ...client,
+      lines: client.lines.map(line),
+    })),
   };
   return `${JSON.stringify(ordered, null, 2)}\n`;
 }
@@ -127,7 +147,10 @@ export function renderReportJson(report: MigrationReport): string {
  */
 export function codeSpan(text: string): string {
   const shown = printable(text);
-  const longest = Math.max(0, ...(shown.match(/`+/g) ?? []).map((run) => run.length));
+  const longest = Math.max(
+    0,
+    ...(shown.match(/`+/g) ?? []).map((run) => run.length)
+  );
   const fence = '`'.repeat(longest + 1);
   // A space inside each end keeps a backtick, or a space, at the text's own ends.
   const pad = shown === '' || /^[` ]|[` ]$/.test(shown) ? ' ' : '';
@@ -139,15 +162,20 @@ const ISSUES_URL = 'https://github.com/qauth-labs/qauth/issues';
 
 /** What a finding means, as Markdown, with a link to its issue. */
 export const meaningOf = ({ detail, issue }: Finding): string =>
-  issue === undefined ? detail : `${detail} ([#${issue}](${ISSUES_URL}/${issue}))`;
+  issue === undefined
+    ? detail
+    : `${detail} ([#${issue}](${ISSUES_URL}/${issue}))`;
 
 function table(lines: readonly ReportLine[]): string {
-  const sorted = STATUS_ORDER.flatMap((status) => lines.filter((line) => line.status === status));
+  const sorted = STATUS_ORDER.flatMap((status) =>
+    lines.filter((line) => line.status === status)
+  );
   return [
     '| Status | Keycloak | Value | QAuth | What it means |',
     '| --- | --- | --- | --- | --- |',
     ...sorted.map((line) => {
-      const value = line.value === undefined ? '' : codeSpan(String(line.value));
+      const value =
+        line.value === undefined ? '' : codeSpan(String(line.value));
       const target = line.target === undefined ? '' : codeSpan(line.target);
       return `| ${line.status} | ${codeSpan(line.element)} | ${value} | ${target} | ${meaningOf(line)} |`;
     }),
@@ -158,7 +186,9 @@ function table(lines: readonly ReportLine[]): string {
 export function renderReportMarkdown(report: MigrationReport): string {
   const { source, summary } = report;
   const from =
-    source.keycloakVersion === null ? 'Keycloak' : `Keycloak ${codeSpan(source.keycloakVersion)}`;
+    source.keycloakVersion === null
+      ? 'Keycloak'
+      : `Keycloak ${codeSpan(source.keycloakVersion)}`;
   const parts = [
     `# Keycloak migration report: ${codeSpan(source.realm)}`,
     source.export === 'partial'
@@ -175,7 +205,9 @@ export function renderReportMarkdown(report: MigrationReport): string {
     [
       '| Status | Lines | Meaning |',
       '| --- | --- | --- |',
-      ...STATUS_ORDER.map((status) => `| ${status} | ${summary[status]} | ${STATUSES[status]} |`),
+      ...STATUS_ORDER.map(
+        (status) => `| ${status} | ${summary[status]} | ${STATUSES[status]} |`
+      ),
     ].join('\n'),
     '## Realm',
     table(report.realm),

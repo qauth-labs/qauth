@@ -1,4 +1,7 @@
-import type { RealmAuthMethodPlugin, RealmUpstreamProvider } from '@qauth-labs/fastify-plugin-db';
+import type {
+  RealmAuthMethodPlugin,
+  RealmUpstreamProvider,
+} from '@qauth-labs/fastify-plugin-db';
 import { isEgressError } from '@qauth-labs/fastify-plugin-egress';
 import {
   type DescribedAuthMethodPlugin,
@@ -97,7 +100,10 @@ export const UPSTREAM_PROVIDER_OPERATION_IDS = Object.freeze({
  */
 export const MAX_GENERIC_PROVIDERS = 32;
 
-type StateServer = Pick<FastifyInstance, 'repositories' | 'authMethodPluginDescriptions'>;
+type StateServer = Pick<
+  FastifyInstance,
+  'repositories' | 'authMethodPluginDescriptions'
+>;
 type Transaction = Parameters<
   FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']
 >[1];
@@ -121,7 +127,10 @@ export type StoredProvider =
       readonly shown: AdminUpstreamProvider;
     };
 
-const genericProvider = (realm: ProviderRealmRef, row: RealmUpstreamProvider): StoredProvider => ({
+const genericProvider = (
+  realm: ProviderRealmRef,
+  row: RealmUpstreamProvider
+): StoredProvider => ({
   kind: 'oidc',
   row,
   shown: genericProviderOf(realm, row),
@@ -141,7 +150,12 @@ function pluginProvider(
   ) {
     return undefined;
   }
-  return { kind: 'plugin', plugin, row, shown: pluginProviderOf(realm, plugin, row) };
+  return {
+    kind: 'plugin',
+    plugin,
+    row,
+    shown: pluginProviderOf(realm, plugin, row),
+  };
 }
 
 /** Every provider of the realm, generic ones and plugins, in the realm's order. */
@@ -151,11 +165,17 @@ export async function listProviders(
   tx?: Transaction
 ): Promise<StoredProvider[]> {
   const { installed } = server.authMethodPluginDescriptions;
-  const rows = await server.repositories.realmUpstreamProviders.listByRealm(realm.id, tx);
+  const rows = await server.repositories.realmUpstreamProviders.listByRealm(
+    realm.id,
+    tx
+  );
   const states =
     installed.length === 0
       ? []
-      : await server.repositories.realmAuthMethodPlugins.listByRealm(realm.id, tx);
+      : await server.repositories.realmAuthMethodPlugins.listByRealm(
+          realm.id,
+          tx
+        );
   const providers = [
     ...rows.map((row) => genericProvider(realm, row)),
     ...installed.flatMap(
@@ -167,7 +187,9 @@ export async function listProviders(
         ) ?? []
     ),
   ];
-  const byType = new Map(providers.map((provider) => [provider.shown.provider, provider]));
+  const byType = new Map(
+    providers.map((provider) => [provider.shown.provider, provider])
+  );
   return inOrder(providers.map(({ shown }) => shown)).flatMap(
     ({ provider }) => byType.get(provider) ?? []
   );
@@ -186,7 +208,11 @@ export async function findProvider(
 ): Promise<StoredProvider> {
   let provider: StoredProvider | undefined;
   if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
-    const row = await server.repositories.realmUpstreamProviders.find(realm.id, type, tx);
+    const row = await server.repositories.realmUpstreamProviders.find(
+      realm.id,
+      type,
+      tx
+    );
     provider = row === undefined ? undefined : genericProvider(realm, row);
   } else {
     const plugin = server.authMethodPluginDescriptions.installed.find(
@@ -198,10 +224,15 @@ export async function findProvider(
         : pluginProvider(
             realm,
             plugin,
-            await server.repositories.realmAuthMethodPlugins.find(realm.id, plugin.id, tx)
+            await server.repositories.realmAuthMethodPlugins.find(
+              realm.id,
+              plugin.id,
+              tx
+            )
           );
   }
-  if (provider === undefined) throw new NotFoundError(UPSTREAM_PROVIDER_ENTITY, type);
+  if (provider === undefined)
+    throw new NotFoundError(UPSTREAM_PROVIDER_ENTITY, type);
   return provider;
 }
 
@@ -214,22 +245,28 @@ export async function providerDetail(
 ): Promise<AdminUpstreamProviderDetail> {
   return {
     ...provider.shown,
-    linkedCredentials: await server.repositories.realmUpstreamProviders.countLinks(
-      realmId,
-      provider.shown.provider,
-      tx
-    ),
+    linkedCredentials:
+      await server.repositories.realmUpstreamProviders.countLinks(
+        realmId,
+        provider.shown.provider,
+        tx
+      ),
   };
 }
 
 /** The message of a provider address the egress client refused. */
-const ADDRESS_REFUSED_MESSAGE = 'An address of the upstream provider was refused.';
+const ADDRESS_REFUSED_MESSAGE =
+  'An address of the upstream provider was refused.';
 
 /** The addresses of `settings` this server calls or sends a browser to, by their place in the body. */
-function addressesOf(settings: UpstreamOidcSettings): [string, string, string][] {
+function addressesOf(
+  settings: UpstreamOidcSettings
+): [string, string, string][] {
   const { endpoints } = settings;
   if (endpoints === undefined) {
-    return [['/oidc/issuer', settings.issuer, UPSTREAM_OIDC_PURPOSES.discovery]];
+    return [
+      ['/oidc/issuer', settings.issuer, UPSTREAM_OIDC_PURPOSES.discovery],
+    ];
   }
   return [
     [
@@ -241,22 +278,31 @@ function addressesOf(settings: UpstreamOidcSettings): [string, string, string][]
     ['/oidc/endpoints/jwks', endpoints.jwks, UPSTREAM_OIDC_PURPOSES.jwks],
     ...(endpoints.userinfo === undefined
       ? []
-      : ([['/oidc/endpoints/userinfo', endpoints.userinfo, UPSTREAM_OIDC_PURPOSES.userinfo]] as [
-          string,
-          string,
-          string,
-        ][])),
+      : ([
+          [
+            '/oidc/endpoints/userinfo',
+            endpoints.userinfo,
+            UPSTREAM_OIDC_PURPOSES.userinfo,
+          ],
+        ] as [string, string, string][])),
   ];
 }
 
 /** The addresses a provider had, which a change need not check again. */
-function addressesBefore(before: AdminUpstreamProviderOidc | null): ReadonlySet<string> {
+function addressesBefore(
+  before: AdminUpstreamProviderOidc | null
+): ReadonlySet<string> {
   if (before === null) return new Set();
   const { endpoints } = before;
   return new Set(
     endpoints === null
       ? [before.issuer]
-      : [endpoints.authorization, endpoints.token, endpoints.jwks, endpoints.userinfo ?? '']
+      : [
+          endpoints.authorization,
+          endpoints.token,
+          endpoints.jwks,
+          endpoints.userinfo ?? '',
+        ]
   );
 }
 
@@ -280,7 +326,11 @@ export async function assertProviderAddresses(
   for (const [pointer, url, purpose] of addressesOf(settings)) {
     if (known.has(url)) continue;
     try {
-      await server.egress.validateDestination(url, { purpose, source: 'admin', realm: realmName });
+      await server.egress.validateDestination(url, {
+        purpose,
+        source: 'admin',
+        realm: realmName,
+      });
     } catch (error) {
       if (!isEgressError(error)) throw error;
       // As for a webhook: whether the name did not resolve or resolved to a
@@ -292,7 +342,8 @@ export async function assertProviderAddresses(
       });
     }
   }
-  if (problems.length > 0) throw new UnprocessableContentError(problems, ADDRESS_REFUSED_MESSAGE);
+  if (problems.length > 0)
+    throw new UnprocessableContentError(problems, ADDRESS_REFUSED_MESSAGE);
 }
 
 /** The realm the authority stage resolved, read off the pipeline's state. */
@@ -300,7 +351,9 @@ function pipelineRealm(request: FastifyRequest, operationId: string) {
   // Not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operationId} reads its provider only behind the admin pipeline`);
+    throw new Error(
+      `${operationId} reads its provider only behind the admin pipeline`
+    );
   }
   return caller.targetRealm;
 }
@@ -335,7 +388,11 @@ async function loadUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminUpstreamProviderDetail> {
-  const state = await providerOfRequest(request, input, UPSTREAM_PROVIDER_OPERATION_IDS.update);
+  const state = await providerOfRequest(
+    request,
+    input,
+    UPSTREAM_PROVIDER_OPERATION_IDS.update
+  );
   const { settings } = assertProviderUpdate(state, input.body);
   if (settings !== undefined) {
     await assertProviderAddresses(
@@ -375,7 +432,11 @@ async function loadEnableState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminUpstreamProviderDetail> {
-  const state = await providerOfRequest(request, input, UPSTREAM_PROVIDER_OPERATION_IDS.enable);
+  const state = await providerOfRequest(
+    request,
+    input,
+    UPSTREAM_PROVIDER_OPERATION_IDS.enable
+  );
   assertProviderCanBeEnabled(state);
   return state;
 }
@@ -387,7 +448,11 @@ async function loadOrderState(
 ): Promise<AdminUpstreamProvider[]> {
   const realm = pipelineRealm(request, UPSTREAM_PROVIDER_OPERATION_IDS.reorder);
   const state = (
-    await listProviders(request.server, realm, request.adminPipeline?.transaction)
+    await listProviders(
+      request.server,
+      realm,
+      request.adminPipeline?.transaction
+    )
   ).map(({ shown }) => shown);
   assertProviderOrder(state, input.body);
   return state;
@@ -400,10 +465,15 @@ const orderStateVersion = (state: unknown): string =>
   providerOrderVersion(state as readonly AdminUpstreamProvider[]);
 
 /** The provider a request was filed against. */
-function stateOf(input: RenderInput, what: string): AdminUpstreamProviderDetail {
+function stateOf(
+  input: RenderInput,
+  what: string
+): AdminUpstreamProviderDetail {
   const state = input.state as AdminUpstreamProviderDetail | undefined;
   if (state === undefined) {
-    throw new Error(`${what} is shown against the provider it was filed against`);
+    throw new Error(
+      `${what} is shown against the provider it was filed against`
+    );
   }
   return state;
 }
@@ -422,7 +492,8 @@ function shownLines(lines: ProviderChangeLines): ProviderChangeLines['fields'] {
 
 function renderCreate(input: RenderInput): RenderedOperation {
   return {
-    title: 'Add an identity provider: people can sign in to the realm through it',
+    title:
+      'Add an identity provider: people can sign in to the realm through it',
     fields: [
       {
         label: 'effect',
@@ -453,7 +524,8 @@ const unlinkedText = (count: number): string =>
   `every account linked to it when this runs (${count} now)`;
 
 /** `count` accounts, as a line says it. */
-const accounts = (count: number): string => (count === 1 ? '1 account' : `${count} accounts`);
+const accounts = (count: number): string =>
+  count === 1 ? '1 account' : `${count} accounts`;
 
 function renderEnable(input: RenderInput): RenderedOperation {
   const state = stateOf(input, 'An enable');
@@ -491,7 +563,10 @@ function renderDelete(input: RenderInput): RenderedOperation {
     title: 'Remove an identity provider, and every link to it',
     fields: [
       ...providerSubjectLines(state),
-      { label: 'accounts unlinked', value: unlinkedText(state.linkedCredentials) },
+      {
+        label: 'accounts unlinked',
+        value: unlinkedText(state.linkedCredentials),
+      },
       {
         label: 'effect',
         value:
@@ -503,14 +578,22 @@ function renderDelete(input: RenderInput): RenderedOperation {
 
 function renderReorder(input: RenderInput): RenderedOperation {
   const state = input.state as readonly AdminUpstreamProvider[] | undefined;
-  if (state === undefined) throw new Error('An order is shown against the one it replaces');
+  if (state === undefined)
+    throw new Error('An order is shown against the one it replaces');
   return {
     title: 'Change the order of the identity providers on the sign-in page',
-    fields: providerOrderLines(state, (input.body as { providers: string[] }).providers),
+    fields: providerOrderLines(
+      state,
+      (input.body as { providers: string[] }).providers
+    ),
   };
 }
 
-const READ = { class: 'read', effects: [], permissions: ['upstreamProviders.read'] } as const;
+const READ = {
+  class: 'read',
+  effects: [],
+  permissions: ['upstreamProviders.read'],
+} as const;
 const SECURITY = {
   class: 'security',
   effects: ['credential-path'],
@@ -559,7 +642,8 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
     {
       id: UPSTREAM_PROVIDER_OPERATION_IDS.enable,
       ...SECURITY,
-      description: 'Turn on an upstream identity provider against the version it names.',
+      description:
+        'Turn on an upstream identity provider against the version it names.',
       loadState: loadEnableState,
       stateVersion: providerStateVersion,
       render: renderEnable,
@@ -570,7 +654,11 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
       description:
         'Turn off an upstream identity provider against the version it names: nobody signs in through it, and its links stay.',
       loadState: (request: FastifyRequest, input: ClassifyInput) =>
-        providerOfRequest(request, input, UPSTREAM_PROVIDER_OPERATION_IDS.disable),
+        providerOfRequest(
+          request,
+          input,
+          UPSTREAM_PROVIDER_OPERATION_IDS.disable
+        ),
       stateVersion: providerStateVersion,
       render: renderDisable,
     } as AdminOperationDefinition,
@@ -591,7 +679,11 @@ export const UPSTREAM_PROVIDER_OPERATION_DEFINITIONS: readonly AdminOperationDef
       description:
         'Remove an upstream identity provider against the version it names, with its claim mappers, its icon and every account link to it.',
       loadState: (request: FastifyRequest, input: ClassifyInput) =>
-        providerOfRequest(request, input, UPSTREAM_PROVIDER_OPERATION_IDS.delete),
+        providerOfRequest(
+          request,
+          input,
+          UPSTREAM_PROVIDER_OPERATION_IDS.delete
+        ),
       stateVersion: providerStateVersion,
       render: renderDelete,
     } as AdminOperationDefinition,

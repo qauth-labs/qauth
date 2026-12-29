@@ -20,7 +20,9 @@ export function FieldMessages({ description, error }: FieldMessagesProps) {
           {description}
         </AriaText>
       ) : null}
-      {error ? <FieldError className="text-destructive text-sm">{error}</FieldError> : null}
+      {error ? (
+        <FieldError className="text-destructive text-sm">{error}</FieldError>
+      ) : null}
     </>
   );
 }

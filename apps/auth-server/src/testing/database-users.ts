@@ -19,8 +19,19 @@ import type { ServiceRole } from '../app/service-roles';
  */
 
 /** The database library, whose `db:grants` command the suites run. */
-const DB_LIB = path.resolve(__dirname, '..', '..', '..', '..', 'libs', 'infra', 'db');
-const TSX_CLI = createRequire(path.join(DB_LIB, 'package.json')).resolve('tsx/cli');
+const DB_LIB = path.resolve(
+  __dirname,
+  '..',
+  '..',
+  '..',
+  '..',
+  'libs',
+  'infra',
+  'db'
+);
+const TSX_CLI = createRequire(path.join(DB_LIB, 'package.json')).resolve(
+  'tsx/cli'
+);
 
 /** `connectionString`, connecting as `user`, whose password is its own name. */
 export function databaseUrlAs(connectionString: string, user: string): string {
@@ -39,7 +50,8 @@ export async function createDatabaseUsers(
   users: readonly string[]
 ): Promise<void> {
   for (const user of new Set(users)) {
-    if (!/^[a-z_][a-z0-9_]*$/.test(user)) throw new Error(`not a plain role name: ${user}`);
+    if (!/^[a-z_][a-z0-9_]*$/.test(user))
+      throw new Error(`not a plain role name: ${user}`);
     await owner.query(`CREATE ROLE ${user} LOGIN PASSWORD '${user}'`);
   }
 }
@@ -55,28 +67,40 @@ export async function grantDatabaseUsers(
   connectionString: string,
   users: Readonly<Record<ServiceRole, string>>
 ): Promise<void> {
-  const child = spawn(process.execPath, [TSX_CLI, 'src/scripts/grant-database-users.ts'], {
-    cwd: DB_LIB,
-    env: {
-      PATH: process.env['PATH'] ?? '',
-      DATABASE_URL: connectionString,
-      DB_USER_WEB: users.web,
-      DB_USER_API: users.api,
-      DB_USER_ADMIN: users.admin,
-      DB_USER_SIGNER: users.signer,
-      DB_USER_DELIVERY: users.delivery,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const child = spawn(
+    process.execPath,
+    [TSX_CLI, 'src/scripts/grant-database-users.ts'],
+    {
+      cwd: DB_LIB,
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        DATABASE_URL: connectionString,
+        DB_USER_WEB: users.web,
+        DB_USER_API: users.api,
+        DB_USER_ADMIN: users.admin,
+        DB_USER_SIGNER: users.signer,
+        DB_USER_DELIVERY: users.delivery,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
   let output = '';
-  child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
-  child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString('utf8')));
+  child.stdout.on(
+    'data',
+    (chunk: Buffer) => (output += chunk.toString('utf8'))
+  );
+  child.stderr.on(
+    'data',
+    (chunk: Buffer) => (output += chunk.toString('utf8'))
+  );
   const code = await new Promise<number | null>((resolve, reject) => {
     child.on('error', reject);
     child.on('close', resolve);
   });
-  if (code !== 0) throw new Error(`db:grants exited ${String(code)}:\n${output}`);
+  if (code !== 0)
+    throw new Error(`db:grants exited ${String(code)}:\n${output}`);
 }
 
 /** What Postgres logs and answers when a user lacks a privilege. */
-export const PERMISSION_ERROR = /permission denied|insufficient_privilege|"code":"42501"/;
+export const PERMISSION_ERROR =
+  /permission denied|insufficient_privilege|"code":"42501"/;

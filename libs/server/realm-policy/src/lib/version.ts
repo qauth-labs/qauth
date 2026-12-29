@@ -104,9 +104,12 @@ export function isPolicySchemaVersion(value: unknown): value is string {
 function orderOf(version: string): readonly [number, number] {
   const match = SCHEMA_VERSION_PATTERN.exec(version);
   if (match === null) {
-    throw new TypeError(`"${version}" is not a policy schema version (1-rc.<M>, or 1 from 1.0.0)`);
+    throw new TypeError(
+      `"${version}" is not a policy schema version (1-rc.<M>, or 1 from 1.0.0)`
+    );
   }
-  const candidate = match[2] === undefined ? Number.POSITIVE_INFINITY : Number(match[2]);
+  const candidate =
+    match[2] === undefined ? Number.POSITIVE_INFINITY : Number(match[2]);
   return [Number(match[1]), candidate];
 }
 

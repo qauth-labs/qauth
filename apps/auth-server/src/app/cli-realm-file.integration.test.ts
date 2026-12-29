@@ -6,7 +6,10 @@ import {
   type LocalHttpsFixture,
   startLocalHttpsFixture,
 } from '@qauth-labs/fastify-plugin-egress/src/testing/egress-fixtures';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -29,7 +32,11 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { convertKeycloakExport, KEYCLOAK_EXPORTS, peopleOf } from '../testing/keycloak-export';
+import {
+  convertKeycloakExport,
+  KEYCLOAK_EXPORTS,
+  peopleOf,
+} from '../testing/keycloak-export';
 import {
   approveRequest,
   bootServerWithCli,
@@ -75,8 +82,13 @@ beforeAll(async () => {
   if (!dockerUp) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
-  const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
-  issuerKey = { privateKey, jwk: { ...(await exportJWK(publicKey)), kid: 'ci-2026' } };
+  const { privateKey, publicKey } = await generateKeyPair('ES256', {
+    extractable: true,
+  });
+  issuerKey = {
+    privateKey,
+    jwk: { ...(await exportJWK(publicKey)), kid: 'ci-2026' },
+  };
   const served = await startLocalHttpsFixture();
   const origin = served.origin;
   served.handler = (req, _body, res) => {
@@ -86,7 +98,9 @@ beforeAll(async () => {
         : req.url === '/jwks'
           ? { keys: [issuerKey.jwk] }
           : undefined;
-    res.writeHead(document === undefined ? 404 : 200, { 'content-type': 'application/json' });
+    res.writeHead(document === undefined ? 404 : 200, {
+      'content-type': 'application/json',
+    });
     res.end(JSON.stringify(document ?? {}));
   };
   fixture = served;
@@ -124,7 +138,8 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     }
     await resetE2eState(server.booted.app);
     // Imported once the boot reset the modules, as the engine is.
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    const { createTestApprovalFactor } =
+      await import('../testing/approval-factor');
     test = createTestApprovalFactor();
   });
 
@@ -159,7 +174,9 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       scopes: ['openid', 'profile'],
       tokenEndpointAuthMethod: 'client_secret_basic',
       provisionedByOperator: true,
-    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+    } as Parameters<
+      FastifyInstance['repositories']['oauthClients']['create']
+    >[0]);
   }
 
   const serviceAccount = (
@@ -168,8 +185,11 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     name?: string
   ) => operatorServiceAccount(app(), realmId, role, name);
 
-  const approve = (realmId: string, approvalId: string, approver: HumanApprover) =>
-    approveRequest(app(), test, realmId, approvalId, approver);
+  const approve = (
+    realmId: string,
+    approvalId: string,
+    approver: HumanApprover
+  ) => approveRequest(app(), test, realmId, approvalId, approver);
 
   /** Start one run of `qauth`. */
   const qauth: ServerWithCli['start'] = (...args) => cli().start(...args);
@@ -184,10 +204,16 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     return { path, dir };
   }
 
-  type RealmFile = { clients?: Record<string, unknown>[] } & Record<string, unknown>;
+  type RealmFile = { clients?: Record<string, unknown>[] } & Record<
+    string,
+    unknown
+  >;
 
   /** The realm file the admin API exports, through the CLI. */
-  async function exported(realmId: string, env: Record<string, string>): Promise<RealmFile> {
+  async function exported(
+    realmId: string,
+    env: Record<string, string>
+  ): Promise<RealmFile> {
     const result = await run(['realm', 'export', '--realm', realmId], env);
     expect(result.code, result.stderr).toBe(0);
     return JSON.parse(result.stdout) as RealmFile;
@@ -206,7 +232,10 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
 
   const widen = (entry: Record<string, unknown>) => ({
     ...entry,
-    redirect_uris: ['https://portal.example.com/callback', 'https://portal.example.com/other'],
+    redirect_uris: [
+      'https://portal.example.com/callback',
+      'https://portal.example.com/other',
+    ],
   });
 
   async function auditRows(realmId: string) {
@@ -239,7 +268,10 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     const dir = mkdtempSync(join(tmpdir(), 'qauth-cli-export-'));
     const out = join(dir, 'alpha.realm.json');
 
-    const exportedRun = await run(['realm', 'export', '--realm', realm.id, '--out', out], sa.env);
+    const exportedRun = await run(
+      ['realm', 'export', '--realm', realm.id, '--out', out],
+      sa.env
+    );
     expect(exportedRun.code, exportedRun.stderr).toBe(0);
     expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject({
       format: 'urn:qauth:realm-file:v1-rc.0',
@@ -260,7 +292,10 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       sa.env
     );
     expect(asJson.code, asJson.stderr).toBe(0);
-    expect(JSON.parse(asJson.stdout)).toMatchObject({ realmId: realm.id, changes: [] });
+    expect(JSON.parse(asJson.stdout)).toMatchObject({
+      realmId: realm.id,
+      changes: [],
+    });
   });
 
   // Acceptance criterion 2 of #532.
@@ -279,9 +314,16 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       sa.env
     );
     expect(diffed.code, diffed.stderr).toBe(4);
-    expect(diffed.stdout).toContain('1 change: 0 loosening (marked !), 0 tightening, 1 neutral');
-    expect(diffed.stdout).toContain('~ portal name: "Portal" → "Customer portal"');
-    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
+    expect(diffed.stdout).toContain(
+      '1 change: 0 loosening (marked !), 0 tightening, 1 neutral'
+    );
+    expect(diffed.stdout).toContain(
+      '~ portal name: "Portal" → "Customer portal"'
+    );
+    const row = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
     expect(row?.name).toBe('Portal');
   });
 
@@ -296,11 +338,19 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     }));
     const { path } = realmFileAt(renamed);
 
-    const imported = await run(['realm', 'import', '--realm', realm.id, '--file', path], sa.env);
+    const imported = await run(
+      ['realm', 'import', '--realm', realm.id, '--file', path],
+      sa.env
+    );
     expect(imported.code, imported.stderr).toBe(0);
-    expect(imported.stdout).toMatch(/Applied plan [A-Za-z0-9_-]{43}: 1 change to realm/);
+    expect(imported.stdout).toMatch(
+      /Applied plan [A-Za-z0-9_-]{43}: 1 change to realm/
+    );
     expect(await approvalsOf(realm.id)).toEqual([]);
-    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
+    const row = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
     expect(row?.name).toBe('Customer portal');
     expect((await auditRows(realm.id)).at(-1)).toMatchObject({
       operation_id: APPLY,
@@ -320,31 +370,65 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     const { path } = realmFileAt(widened);
 
     const refused = await run(
-      ['realm', 'import', '--realm', realm.id, '--file', path, '--reason', 'Ticket OPS-532'],
+      [
+        'realm',
+        'import',
+        '--realm',
+        realm.id,
+        '--file',
+        path,
+        '--reason',
+        'Ticket OPS-532',
+      ],
       sa.env
     );
     expect(refused.code, refused.stderr).toBe(3);
     const approvalId = filedApprovalId(refused.stdout);
     // The page is on the realm the service account lives in: the operator realm's.
     expect(refused.stdout).toMatch(
-      new RegExp(`Approve it at: https?://\\S+/approvals/${realm.id}/${approvalId}\\n`)
+      new RegExp(
+        `Approve it at: https?://\\S+/approvals/${realm.id}/${approvalId}\\n`
+      )
     );
-    expect(await approvalsOf(realm.id)).toEqual([{ id: approvalId, status: 'pending' }]);
-    const before = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
-    expect(before?.redirectUris).toEqual(['https://portal.example.com/callback']);
+    expect(await approvalsOf(realm.id)).toEqual([
+      { id: approvalId, status: 'pending' },
+    ]);
+    const before = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
+    expect(before?.redirectUris).toEqual([
+      'https://portal.example.com/callback',
+    ]);
 
-    expect((await approve(realm.id, approvalId, approver)).status).toBe('approved');
+    expect((await approve(realm.id, approvalId, approver)).status).toBe(
+      'approved'
+    );
     const applied = await run(
-      ['realm', 'import', '--realm', realm.id, '--file', path, '--approval', approvalId],
+      [
+        'realm',
+        'import',
+        '--realm',
+        realm.id,
+        '--file',
+        path,
+        '--approval',
+        approvalId,
+      ],
       sa.env
     );
     expect(applied.code, applied.stderr).toBe(0);
-    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
+    const row = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
     expect(row?.redirectUris).toEqual([
       'https://portal.example.com/callback',
       'https://portal.example.com/other',
     ]);
-    expect(await approvalsOf(realm.id)).toEqual([{ id: approvalId, status: 'consumed' }]);
+    expect(await approvalsOf(realm.id)).toEqual([
+      { id: approvalId, status: 'consumed' },
+    ]);
   });
 
   // Acceptance criterion 4 of #532: with --wait and the test factor.
@@ -353,20 +437,35 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     await operatorClient(realm.id);
     const sa = await serviceAccount(realm.id, 'security-admin');
     const approver = await humanApprover(app(), realm.id);
-    const { path } = realmFileAt(editPortal(await exported(realm.id, sa.env), widen));
+    const { path } = realmFileAt(
+      editPortal(await exported(realm.id, sa.env), widen)
+    );
 
     const running = qauth(
       ['realm', 'import', '--realm', realm.id, '--file', path, '--wait'],
       sa.env
     );
-    await eventually(() => running.stdout().includes('Approve it at: '), 'the approval URL');
-    await eventually(() => running.stderr().includes('Waiting for the approval'), 'the wait');
+    await eventually(
+      () => running.stdout().includes('Approve it at: '),
+      'the approval URL'
+    );
+    await eventually(
+      () => running.stderr().includes('Waiting for the approval'),
+      'the wait'
+    );
     const approvalId = filedApprovalId(running.stdout());
-    expect((await approve(realm.id, approvalId, approver)).status).toBe('approved');
+    expect((await approve(realm.id, approvalId, approver)).status).toBe(
+      'approved'
+    );
 
     expect(await running.done, running.stderr()).toBe(0);
-    expect(running.stdout()).toMatch(/Applied plan [A-Za-z0-9_-]{43}: 1 change to realm/);
-    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
+    expect(running.stdout()).toMatch(
+      /Applied plan [A-Za-z0-9_-]{43}: 1 change to realm/
+    );
+    const row = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'portal'
+    );
     expect(row?.redirectUris).toContain('https://portal.example.com/other');
   });
 
@@ -374,8 +473,15 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
   it('sends each admin call with the DPoP proof of the key its token is bound to, and the server takes it', async () => {
     const realm = await tenant('foxtrot');
     const sa = await serviceAccount(realm.id, 'viewer');
-    const sent: { url: string; headers: Record<string, string>; status: number }[] = [];
-    const recording = (async (input: string | URL | Request, init?: RequestInit) => {
+    const sent: {
+      url: string;
+      headers: Record<string, string>;
+      status: number;
+    }[] = [];
+    const recording = (async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
       const response = await globalThis.fetch(input, init);
       sent.push({
         url: String(input),
@@ -385,18 +491,34 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       return response;
     }) as typeof fetch;
 
-    const result = await run(['realm', 'export', '--realm', realm.id], sa.env, recording);
+    const result = await run(
+      ['realm', 'export', '--realm', realm.id],
+      sa.env,
+      recording
+    );
     expect(result.code, result.stderr).toBe(0);
 
     const { issuer, adminUrl } = cli();
-    const token = sent.find((request) => request.url === `${issuer}/oauth/token`);
+    const token = sent.find(
+      (request) => request.url === `${issuer}/oauth/token`
+    );
     const call = sent.find((request) => request.url.startsWith(adminUrl));
     expect(token?.status).toBe(200);
     expect(call?.status).toBe(200);
-    expect(call?.url).toBe(`${adminUrl}/admin/v1-rc.0/realms/${realm.id}/realm-file`);
-    const accessToken = (call?.headers['authorization'] ?? '').replace(/^DPoP /, '');
+    expect(call?.url).toBe(
+      `${adminUrl}/admin/v1-rc.0/realms/${realm.id}/realm-file`
+    );
+    const accessToken = (call?.headers['authorization'] ?? '').replace(
+      /^DPoP /,
+      ''
+    );
     const proofHeader = (proof: string | undefined) =>
-      JSON.parse(Buffer.from(defined((proof ?? '').split('.')[0]), 'base64url').toString()) as {
+      JSON.parse(
+        Buffer.from(
+          defined((proof ?? '').split('.')[0]),
+          'base64url'
+        ).toString()
+      ) as {
         typ: string;
         alg: string;
         jwk: JWK;
@@ -440,13 +562,26 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
 
     // Standard output is captured, as a CI log is: the secret is printed only when asked.
     const running = qauth(
-      ['realm', 'import', '--realm', realm.id, '--file', path, '--wait', '--print-secrets'],
+      [
+        'realm',
+        'import',
+        '--realm',
+        realm.id,
+        '--file',
+        path,
+        '--wait',
+        '--print-secrets',
+      ],
       sa.env
     );
-    await eventually(() => running.stdout().includes('Approve it at: '), 'the approval URL');
-    expect((await approve(realm.id, filedApprovalId(running.stdout()), approver)).status).toBe(
-      'approved'
+    await eventually(
+      () => running.stdout().includes('Approve it at: '),
+      'the approval URL'
     );
+    expect(
+      (await approve(realm.id, filedApprovalId(running.stdout()), approver))
+        .status
+    ).toBe('approved');
     expect(await running.done, running.stderr()).toBe(0);
 
     const stdout = running.stdout();
@@ -473,10 +608,16 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       );
       expect(rows.map((row) => row.row).join('\n')).not.toContain(secret);
     }
-    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'billing');
-    expect(await app().passwordHasher.verifyPassword(row?.clientSecretHash ?? '', secret)).toBe(
-      true
+    const row = await app().repositories.oauthClients.findByClientId(
+      realm.id,
+      'billing'
     );
+    expect(
+      await app().passwordHasher.verifyPassword(
+        row?.clientSecretHash ?? '',
+        secret
+      )
+    ).toBe(true);
   });
 
   // Acceptance criterion 8 of #532: the CI example of operate/realm-file.md.
@@ -489,7 +630,8 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     const approver = await humanApprover(app(), realm.id);
     const operator = await operatorRealm(app());
     const current = await app().policyStore.get(operator.id);
-    if (current === undefined) throw new Error('no policies for the operator realm');
+    if (current === undefined)
+      throw new Error('no policies for the operator realm');
     const ciIssuer = fixture?.origin ?? '';
     await app().policyStore.update(
       operator.id,
@@ -544,10 +686,14 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       ],
       { QAUTH_WORKLOAD_TOKEN: await workloadToken() }
     );
-    await eventually(() => importing.stdout().includes('Approve it at: '), 'the approval URL');
-    expect((await approve(realm.id, filedApprovalId(importing.stdout()), approver)).status).toBe(
-      'approved'
+    await eventually(
+      () => importing.stdout().includes('Approve it at: '),
+      'the approval URL'
     );
+    expect(
+      (await approve(realm.id, filedApprovalId(importing.stdout()), approver))
+        .status
+    ).toBe('approved');
     expect(await importing.done, importing.stderr()).toBe(0);
     expect(fixture?.requests.map((request) => request.url)).toEqual(
       expect.arrayContaining(['/.well-known/openid-configuration', '/jwks'])
@@ -557,12 +703,20 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       (await auditRows(realm.id)).filter(
         (row) => row.operation_id === APPLY && row.outcome === 'succeeded'
       )
-    ).toEqual([expect.objectContaining({ actor_kind: 'service_account', actor_id: sa.userId })]);
+    ).toEqual([
+      expect.objectContaining({
+        actor_kind: 'service_account',
+        actor_id: sa.userId,
+      }),
+    ]);
 
     // Job "drift": QAUTH_WORKLOAD_TOKEN=$(workload_token) qauth realm diff … --exit-code
-    const drift = await run(['realm', 'diff', '--realm', realm.id, '--file', path, '--exit-code'], {
-      QAUTH_WORKLOAD_TOKEN: await workloadToken(),
-    });
+    const drift = await run(
+      ['realm', 'diff', '--realm', realm.id, '--file', path, '--exit-code'],
+      {
+        QAUTH_WORKLOAD_TOKEN: await workloadToken(),
+      }
+    );
     expect(drift.code, drift.stderr).toBe(0);
     expect(drift.stdout).toContain('No change: the file matches the realm.');
   });
@@ -578,9 +732,20 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     async (_, name, source) => {
       const realm = await tenant(name);
       const sa = await serviceAccount(realm.id, 'viewer');
-      const out = join(mkdtempSync(join(tmpdir(), 'qauth-cli-migrate-')), 'out');
+      const out = join(
+        mkdtempSync(join(tmpdir(), 'qauth-cli-migrate-')),
+        'out'
+      );
       const converted = await run(
-        ['migrate', 'keycloak', join(KEYCLOAK_EXPORTS, source), '--realm', 'acme', '--out', out],
+        [
+          'migrate',
+          'keycloak',
+          join(KEYCLOAK_EXPORTS, source),
+          '--realm',
+          'acme',
+          '--out',
+          out,
+        ],
         {}
       );
       expect(converted.code, converted.stderr).toBe(0);
@@ -593,20 +758,34 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       const planned = await run(diff, sa.env);
       expect(planned.code, planned.stderr).toBe(0);
       expect(planned.stdout).toContain(`Import plan for realm ${realm.id}`);
-      expect(planned.stdout).toContain('Secrets to set on the realm itself: mail.smtp.password');
-      expect(planned.stdout).toContain('identityProviders.partner.client_secret');
+      expect(planned.stdout).toContain(
+        'Secrets to set on the realm itself: mail.smtp.password'
+      );
+      expect(planned.stdout).toContain(
+        'identityProviders.partner.client_secret'
+      );
 
       const asJson = await run([...diff, '--json'], sa.env);
       expect(asJson.code, asJson.stderr).toBe(0);
       const { changes } = JSON.parse(asJson.stdout) as {
         changes: { section: string; key: string; path: string; op: string }[];
       };
-      const created = changes.filter(({ section, op }) => section === 'clients' && op === 'create');
-      expect(created.map(({ key }) => key).sort()).toEqual([...clientIds].sort());
+      const created = changes.filter(
+        ({ section, op }) => section === 'clients' && op === 'create'
+      );
+      expect(created.map(({ key }) => key).sort()).toEqual(
+        [...clientIds].sort()
+      );
       // The identity provider with its mapper, whose profile field the policies of the file add (#1339).
-      expect(changes.filter(({ section }) => section === 'identityProviders')).toEqual([
+      expect(
+        changes.filter(({ section }) => section === 'identityProviders')
+      ).toEqual([
         expect.objectContaining({ key: 'partner', path: '', op: 'create' }),
-        expect.objectContaining({ key: 'partner', path: 'mappers.department', op: 'create' }),
+        expect.objectContaining({
+          key: 'partner',
+          path: 'mappers.department',
+          op: 'create',
+        }),
       ]);
     }
   );
@@ -639,17 +818,35 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       });
 
       const running = qauth(
-        ['realm', 'import', '--realm', realm.id, '--file', path, '--wait', '--print-secrets'],
+        [
+          'realm',
+          'import',
+          '--realm',
+          realm.id,
+          '--file',
+          path,
+          '--wait',
+          '--print-secrets',
+        ],
         sa.env
       );
       await Promise.race([
-        eventually(() => running.stdout().includes('Approve it at: '), 'the approval URL'),
+        eventually(
+          () => running.stdout().includes('Approve it at: '),
+          'the approval URL'
+        ),
         // An import the server refuses ends at once: say why, not that time ran out.
         running.done.then((code) => {
-          throw new Error(`the import ended with ${code}:\n${running.stderr()}`);
+          throw new Error(
+            `the import ended with ${code}:\n${running.stderr()}`
+          );
         }),
       ]);
-      const approved = await approve(realm.id, filedApprovalId(running.stdout()), approver);
+      const approved = await approve(
+        realm.id,
+        filedApprovalId(running.stdout()),
+        approver
+      );
       expect(approved.status).toBe('approved');
       expect(await running.done, running.stderr()).toBe(0);
 
@@ -657,16 +854,26 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       const realmRoles = await roles.listByRealm(realm.id);
       const realmGroups = await groups.listByRealm(realm.id);
       const roleIdOf = (role: string, clientId: string | null) => {
-        const found = realmRoles.find((row) => row.name === role && row.clientId === clientId);
-        if (found === undefined) throw new Error(`the import made no role ${role}`);
+        const found = realmRoles.find(
+          (row) => row.name === role && row.clientId === clientId
+        );
+        if (found === undefined)
+          throw new Error(`the import made no role ${role}`);
         return found.id;
       };
       const effective: Record<string, string[]> = {};
       for (const [person, user, federated] of peopleOf(source)) {
-        const { id } = await users.create({ realmId: realm.id }, testPrimaryCredential());
+        const { id } = await users.create(
+          { realmId: realm.id },
+          testPrimaryCredential()
+        );
         const assigned = assignmentsOf(user, { federated });
         for (const { role, client_id } of assigned.roles) {
-          await roles.assignToUser(realm.id, id, roleIdOf(role, client_id ?? null));
+          await roles.assignToUser(
+            realm.id,
+            id,
+            roleIdOf(role, client_id ?? null)
+          );
         }
         // A new account is in the default groups already, and stays in the person's own alone.
         expect(realmGroups.map((group) => group.name)).toEqual(
@@ -681,7 +888,9 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
         }
         const access = await roles.effectiveAccessOf(realm.id, id);
         effective[person] = access.roles
-          .map((role) => (role.clientId === null ? role.name : `${role.clientId}/${role.name}`))
+          .map((role) =>
+            role.clientId === null ? role.name : `${role.clientId}/${role.name}`
+          )
           .sort();
       }
 
@@ -690,7 +899,8 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
         readFileSync(join(KEYCLOAK_EXPORTS, 'effective-roles.json'), 'utf8')
       ) as Record<string, string[]>;
       expect(Object.keys(effective).sort()).toEqual(expected);
-      for (const person of expected) expect(effective[person], person).toEqual(inKeycloak[person]);
+      for (const person of expected)
+        expect(effective[person], person).toEqual(inKeycloak[person]);
     }
   );
 });

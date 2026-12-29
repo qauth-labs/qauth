@@ -49,10 +49,12 @@ export const DEFAULT_DELEGATION_POLICY: DelegationPolicy = Object.freeze({
 });
 
 /** The reason given when a resource that allows no delegation gets a token with `act`. */
-export const DELEGATION_REFUSED_REASON = 'delegated token (act) not accepted by this resource';
+export const DELEGATION_REFUSED_REASON =
+  'delegated token (act) not accepted by this resource';
 
 /** The reason given for a chain deeper than the resource allows. */
-export const ACT_TOO_DEEP_REASON = 'delegation chain is deeper than this resource allows';
+export const ACT_TOO_DEEP_REASON =
+  'delegation chain is deeper than this resource allows';
 
 /** The reason given for a chain the guard cannot read whole. */
 export const MALFORMED_ACT_REASON = 'delegation chain (act) is malformed';
@@ -84,7 +86,10 @@ function actorOf(link: Record<string, unknown>): TokenActor | undefined {
  * @param act the token's `act` claim, or `undefined`.
  * @param maxActors the most actors to list. Default 4.
  */
-export function readActChain(act: unknown, maxActors: number = DEFAULT_MAX_ACT_DEPTH): ActChain {
+export function readActChain(
+  act: unknown,
+  maxActors: number = DEFAULT_MAX_ACT_DEPTH
+): ActChain {
   const actors: TokenActor[] = [];
   let depth = 0;
   let link: unknown = act;
@@ -113,7 +118,10 @@ export function readActChain(act: unknown, maxActors: number = DEFAULT_MAX_ACT_D
  * @throws {InvalidTokenError} when the policy refuses the chain. The reason
  *   names no actor.
  */
-export function checkedActors(act: unknown, policy: DelegationPolicy): TokenActor[] {
+export function checkedActors(
+  act: unknown,
+  policy: DelegationPolicy
+): TokenActor[] {
   if (act === undefined) {
     return [];
   }

@@ -8,7 +8,11 @@
  * the CLI in `verify-event-chain.ts`, so it can be tested without running the
  * script.
  */
-import type { EventChainBreakReason, EventChainPoint, EventChainReport } from '../types';
+import type {
+  EventChainBreakReason,
+  EventChainPoint,
+  EventChainReport,
+} from '../types';
 
 export interface VerifyChainArgs {
   /** The realm, by name. */
@@ -21,7 +25,8 @@ export interface VerifyChainArgs {
   json: boolean;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
 
 /** The largest `seq`, a Postgres `bigint`. */
@@ -57,7 +62,9 @@ export const VERIFY_CHAIN_USAGE =
  * point is given or either half is malformed, or on an unknown flag, so the
  * caller prints the usage and exits 2 instead of reporting a break.
  */
-export function parseVerifyChainArgs(argv: readonly string[]): VerifyChainArgs | null {
+export function parseVerifyChainArgs(
+  argv: readonly string[]
+): VerifyChainArgs | null {
   let realm: string | undefined;
   let realmId: string | undefined;
   let fromSeq: string | undefined;
@@ -65,9 +72,12 @@ export function parseVerifyChainArgs(argv: readonly string[]): VerifyChainArgs |
   let json = false;
   for (const arg of argv.slice(2)) {
     if (arg.startsWith('--realm=')) realm = arg.slice('--realm='.length);
-    else if (arg.startsWith('--realm-id=')) realmId = arg.slice('--realm-id='.length);
-    else if (arg.startsWith('--from-seq=')) fromSeq = arg.slice('--from-seq='.length);
-    else if (arg.startsWith('--from-hash=')) fromHash = arg.slice('--from-hash='.length);
+    else if (arg.startsWith('--realm-id='))
+      realmId = arg.slice('--realm-id='.length);
+    else if (arg.startsWith('--from-seq='))
+      fromSeq = arg.slice('--from-seq='.length);
+    else if (arg.startsWith('--from-hash='))
+      fromHash = arg.slice('--from-hash='.length);
     else if (arg === '--json') json = true;
     else return null;
   }
@@ -76,7 +86,8 @@ export function parseVerifyChainArgs(argv: readonly string[]): VerifyChainArgs |
   if ((fromSeq === undefined) !== (fromHash === undefined)) return null;
   let from: EventChainPoint | undefined;
   if (fromSeq !== undefined && fromHash !== undefined) {
-    if (!/^(0|[1-9][0-9]*)$/.test(fromSeq) || !SHA256_HEX.test(fromHash)) return null;
+    if (!/^(0|[1-9][0-9]*)$/.test(fromSeq) || !SHA256_HEX.test(fromHash))
+      return null;
     // `seq` is a bigint: a larger value is a usage error, not a failed run.
     if (BigInt(fromSeq) > MAX_SEQ) return null;
     from = { seq: BigInt(fromSeq), hash: fromHash.toLowerCase() };
@@ -104,13 +115,17 @@ const REASONS: Readonly<Record<EventChainBreakReason, string>> = {
 export function chainReportJson(report: EventChainReport): string {
   return JSON.stringify(
     report,
-    (_key, value: unknown) => (typeof value === 'bigint' ? value.toString() : value),
+    (_key, value: unknown) =>
+      typeof value === 'bigint' ? value.toString() : value,
     2
   );
 }
 
 /** A report as the lines the CLI prints. */
-export function describeChainReport(report: EventChainReport, realmLabel: string): string[] {
+export function describeChainReport(
+  report: EventChainReport,
+  realmLabel: string
+): string[] {
   const from =
     report.from.seq === 0n
       ? 'from its start'

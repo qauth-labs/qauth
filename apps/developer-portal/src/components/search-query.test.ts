@@ -17,7 +17,9 @@ describe('the query the search sends (#607)', () => {
   it('sends none that is empty, too long or not a string', () => {
     expect(searchQueryOf('')).toBeUndefined();
     expect(searchQueryOf('   ')).toBeUndefined();
-    expect(searchQueryOf('x'.repeat(SEARCH_QUERY_MAX_LENGTH + 1))).toBeUndefined();
+    expect(
+      searchQueryOf('x'.repeat(SEARCH_QUERY_MAX_LENGTH + 1))
+    ).toBeUndefined();
     expect(searchQueryOf(['a'])).toBeUndefined();
     expect(searchQueryOf(undefined)).toBeUndefined();
   });

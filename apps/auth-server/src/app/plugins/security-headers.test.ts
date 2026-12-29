@@ -97,7 +97,10 @@ describe('security-headers plugin (#113)', () => {
 
   it('serves a relaxed CSP on the /docs (Swagger UI) prefix', async () => {
     const root = await app.inject({ method: 'GET', url: '/docs' });
-    const asset = await app.inject({ method: 'GET', url: '/docs/static/index.js' });
+    const asset = await app.inject({
+      method: 'GET',
+      url: '/docs/static/index.js',
+    });
 
     for (const res of [root, asset]) {
       const csp = res.headers['content-security-policy'] as string;
@@ -110,7 +113,9 @@ describe('security-headers plugin (#113)', () => {
 
     // Non-/docs routes keep the strict policy (no unsafe-inline).
     const page = await app.inject({ method: 'GET', url: '/page' });
-    expect(page.headers['content-security-policy']).not.toContain("'unsafe-inline'");
+    expect(page.headers['content-security-policy']).not.toContain(
+      "'unsafe-inline'"
+    );
   });
 });
 
@@ -120,7 +125,8 @@ describe('security-headers plugin — HSTS disabled (#113 dev override)', () => 
     vi.doMock('../../config/env', () => ({
       env: { SECURITY_HSTS_ENABLED: false, SECURITY_HSTS_MAX_AGE: 31536000 },
     }));
-    const { securityHeadersPlugin: plugin } = await import('./security-headers');
+    const { securityHeadersPlugin: plugin } =
+      await import('./security-headers');
     const app = Fastify();
     await app.register(plugin);
     app.get('/page', async () => 'ok');

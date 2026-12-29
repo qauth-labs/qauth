@@ -12,7 +12,12 @@ import {
   LastClientSecretError,
 } from './client-secret-rules';
 
-export { assertTakesSecret, CLIENT_SECRETS_MAX, ClientSecretLimitError, LastClientSecretError };
+export {
+  assertTakesSecret,
+  CLIENT_SECRETS_MAX,
+  ClientSecretLimitError,
+  LastClientSecretError,
+};
 
 /**
  * A client's secrets (#606, ADR-020 §3): the domain logic the developer API,
@@ -33,11 +38,15 @@ export { assertTakesSecret, CLIENT_SECRETS_MAX, ClientSecretLimitError, LastClie
 
 /** A client's secret row, as the repository answers it. Holds the hash: never answer it. */
 export type ClientSecretRow = Awaited<
-  ReturnType<FastifyInstance['repositories']['oauthClientSecrets']['listByClient']>
+  ReturnType<
+    FastifyInstance['repositories']['oauthClientSecrets']['listByClient']
+  >
 >[number];
 
 /** A secret as the APIs show it: never its value, never its hash. */
-export function toClientSecretRepresentation(row: ClientSecretRow): ClientSecretRepresentation {
+export function toClientSecretRepresentation(
+  row: ClientSecretRow
+): ClientSecretRepresentation {
   return {
     id: row.id,
     label: row.label,
@@ -71,8 +80,15 @@ export async function listClientSecrets(
   tx?: ClientSecretsTransaction
 ): Promise<ClientSecretRow[]> {
   return tx === undefined
-    ? fastify.repositories.oauthClientSecrets.listByClient(client.realmId, client.id)
-    : fastify.repositories.oauthClientSecrets.listByClient(client.realmId, client.id, tx);
+    ? fastify.repositories.oauthClientSecrets.listByClient(
+        client.realmId,
+        client.id
+      )
+    : fastify.repositories.oauthClientSecrets.listByClient(
+        client.realmId,
+        client.id,
+        tx
+      );
 }
 
 /** A new secret's value and its argon2id hash. The value is never stored or logged. */
@@ -159,7 +175,8 @@ export async function retireClientSecret(
     secretId,
     tx
   );
-  if (result.outcome === 'not_found') throw new NotFoundError('ClientSecret', secretId);
+  if (result.outcome === 'not_found')
+    throw new NotFoundError('ClientSecret', secretId);
   if (result.outcome === 'last') throw new LastClientSecretError();
   return result.secret;
 }

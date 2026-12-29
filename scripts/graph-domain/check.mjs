@@ -22,7 +22,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** The files `check.mjs` reads under a graphs folder, each `{ file, text }`. */
 export function readGraphs(folder) {
-  const read = (path) => ({ file: relative(ROOT, path), text: readFileSync(path, 'utf8') });
+  const read = (path) => ({
+    file: relative(ROOT, path),
+    text: readFileSync(path, 'utf8'),
+  });
   const under = (directory, names) =>
     readdirSync(directory, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile() && names.test(entry.name))
@@ -38,7 +41,10 @@ export function readGraphs(folder) {
 }
 
 // Resolved, so that a checkout reached through a symlink runs the check too.
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const graphs = readGraphs(resolve(process.argv[2] ?? join(ROOT, 'graphs')));
   const found = findingsOf(graphs);
   for (const line of found) console.error(line);

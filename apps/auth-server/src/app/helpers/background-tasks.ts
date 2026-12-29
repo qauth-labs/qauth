@@ -31,7 +31,9 @@ export interface BackgroundTasks {
  *
  * @param fastify - The (encapsulated) instance the route is registered on.
  */
-export function createBackgroundTasks(fastify: FastifyInstance): BackgroundTasks {
+export function createBackgroundTasks(
+  fastify: FastifyInstance
+): BackgroundTasks {
   const pending = new Set<Promise<void>>();
   fastify.addHook('onClose', async () => {
     await Promise.allSettled(pending);

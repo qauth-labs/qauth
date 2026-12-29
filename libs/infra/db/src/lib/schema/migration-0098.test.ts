@@ -20,8 +20,10 @@ const MIGRATION_TAG = '0098_user_invitations';
 const MIGRATION_IDX = 98;
 
 const SIGNATURES = {
-  users_invite: '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)',
-  users_update_profile: '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)',
+  users_invite:
+    '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)',
+  users_update_profile:
+    '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)',
   users_lock_for_change: '"users_lock_for_change"(uuid, uuid)',
   users_set_enabled: '"users_set_enabled"(uuid, uuid, boolean)',
 } as const;
@@ -53,23 +55,34 @@ function statementsOf(tag: string): string[] {
 describe('migration 0098 (the admin API’s account operations)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0097', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0097_sessions_account_disabled_indexes');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0097_sessions_account_disabled_indexes'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -80,7 +93,9 @@ describe('migration 0098 (the admin API’s account operations)', () => {
         /^(CREATE TABLE|ALTER TABLE "user_invitations" ADD CONSTRAINT|CREATE INDEX|CREATE FUNCTION|CREATE TRIGGER|REVOKE ALL ON FUNCTION)/
       );
     }
-    expect(statements.filter((statement) => statement.startsWith('REVOKE'))).toEqual(
+    expect(
+      statements.filter((statement) => statement.startsWith('REVOKE'))
+    ).toEqual(
       Object.values(SIGNATURES).map(
         (signature) => `REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`
       )
@@ -109,7 +124,9 @@ describe('migration 0098 (the admin API’s account operations)', () => {
   it('leaves the admin role no table grant to write an account, a credential or an invitation', () => {
     for (const table of ['users', 'user_invitations', 'user_attributes']) {
       for (const privilege of ['INSERT', 'UPDATE', 'DELETE'] as const) {
-        expect(TABLE_GRANTS[table]?.['admin'] ?? [], table).not.toContain(privilege);
+        expect(TABLE_GRANTS[table]?.['admin'] ?? [], table).not.toContain(
+          privilege
+        );
       }
     }
     expect(TABLE_GRANTS['user_credentials']).not.toHaveProperty('admin');
@@ -141,7 +158,9 @@ describe('migration 0098 (the admin API’s account operations)', () => {
       );
     }
     const setEnabled = functionNamed('users_set_enabled');
-    expect(setEnabled).toMatch(/g\."user_id" = u\."id" AND g\."revoked_at" IS NULL/);
+    expect(setEnabled).toMatch(
+      /g\."user_id" = u\."id" AND g\."revoked_at" IS NULL/
+    );
     expect(setEnabled).toContain('u."enabled" IS DISTINCT FROM p_enabled');
     // The switch alone: not_valid_before is the triggers' of migration 0044.
     expect(setEnabled).not.toContain('not_valid_before');
@@ -160,8 +179,16 @@ describe('migration 0098 (the admin API’s account operations)', () => {
     );
     expect(trigger).toContain('OLD."used_at" IS NOT NULL');
     expect(trigger).toContain('clock_timestamp()');
-    for (const column of ['realm_id', 'user_id', 'address', 'token_hash', 'expires_at']) {
-      expect(trigger, column).toContain(`NEW."${column}" IS DISTINCT FROM OLD."${column}"`);
+    for (const column of [
+      'realm_id',
+      'user_id',
+      'address',
+      'token_hash',
+      'expires_at',
+    ]) {
+      expect(trigger, column).toContain(
+        `NEW."${column}" IS DISTINCT FROM OLD."${column}"`
+      );
     }
     expect(statements).toContainEqual(
       expect.stringMatching(

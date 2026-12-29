@@ -9,11 +9,19 @@ const ID_C = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f0003';
 
 describe('list cursors (#524)', () => {
   it('names the position it was issued for, and only for its own list', () => {
-    const cursor = encodeCursor('developer.clients', { at: 1_700_000_000_123, id: ID_A });
+    const cursor = encodeCursor('developer.clients', {
+      at: 1_700_000_000_123,
+      id: ID_A,
+    });
 
     expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(decodeCursor('developer.clients', cursor)).toEqual({ at: 1_700_000_000_123, id: ID_A });
-    expect(() => decodeCursor('account.consents', cursor)).toThrow(InvalidCursorError);
+    expect(decodeCursor('developer.clients', cursor)).toEqual({
+      at: 1_700_000_000_123,
+      id: ID_A,
+    });
+    expect(() => decodeCursor('account.consents', cursor)).toThrow(
+      InvalidCursorError
+    );
   });
 
   it.each([
@@ -22,15 +30,21 @@ describe('list cursors (#524)', () => {
     ['a JSON array', Buffer.from('[1]', 'utf8').toString('base64url')],
     [
       'an id that is not a UUID',
-      Buffer.from(JSON.stringify({ l: 'x', t: 1, i: 'abc' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ l: 'x', t: 1, i: 'abc' })).toString(
+        'base64url'
+      ),
     ],
     [
       'a negative time',
-      Buffer.from(JSON.stringify({ l: 'x', t: -1, i: ID_A })).toString('base64url'),
+      Buffer.from(JSON.stringify({ l: 'x', t: -1, i: ID_A })).toString(
+        'base64url'
+      ),
     ],
     [
       'an unknown member',
-      Buffer.from(JSON.stringify({ l: 'x', t: 1, i: ID_A, o: 5 })).toString('base64url'),
+      Buffer.from(JSON.stringify({ l: 'x', t: 1, i: ID_A, o: 5 })).toString(
+        'base64url'
+      ),
     ],
   ])('refuses a cursor that is %s with invalid_cursor', (_label, cursor) => {
     expect(() => decodeCursor('x', cursor)).toThrow(InvalidCursorError);
@@ -44,7 +58,9 @@ describe('list cursors (#524)', () => {
     ];
 
     it('asks for one row more than the limit, and gives a cursor only when there is one', async () => {
-      const read = vi.fn(async (page: { limit: number }) => rows.slice(0, page.limit));
+      const read = vi.fn(async (page: { limit: number }) =>
+        rows.slice(0, page.limit)
+      );
       const first = await readPage(
         {
           list: 'l',
@@ -59,7 +75,10 @@ describe('list cursors (#524)', () => {
       expect(read).toHaveBeenCalledWith({ limit: 3 });
       expect(first.items).toEqual([ID_C, ID_B]);
       expect(first.nextCursor).not.toBeNull();
-      expect(decodeCursor('l', first.nextCursor as string)).toEqual({ at: 20, id: ID_B });
+      expect(decodeCursor('l', first.nextCursor as string)).toEqual({
+        at: 20,
+        id: ID_B,
+      });
 
       read.mockImplementation(async () => rows.slice(2));
       const second = await readPage(
@@ -72,7 +91,10 @@ describe('list cursors (#524)', () => {
         },
         read
       );
-      expect(read).toHaveBeenLastCalledWith({ limit: 3, after: { at: 20, id: ID_B } });
+      expect(read).toHaveBeenLastCalledWith({
+        limit: 3,
+        after: { at: 20, id: ID_B },
+      });
       expect(second).toEqual({ items: [ID_A], nextCursor: null });
     });
 

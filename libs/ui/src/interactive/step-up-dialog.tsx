@@ -36,7 +36,11 @@ export type StepUpState =
   /** The approval is filed and waits for its approvers, on the realm's approval page. */
   | { readonly kind: 'waiting'; readonly approvalUrl: string }
   /** The operation did not run: refused, its approval declined or expired, or an error. */
-  | { readonly kind: 'failed'; readonly message: string; readonly traceId?: string }
+  | {
+      readonly kind: 'failed';
+      readonly message: string;
+      readonly traceId?: string;
+    }
   /** The admin's sign-in is too old for a security operation: a fresh one asks for the passkey. */
   | { readonly kind: 'signInAgain'; readonly url: string };
 
@@ -90,8 +94,10 @@ export function StepUpDialog({
     const trimmed = note.trim();
     onStart(trimmed === '' ? undefined : trimmed);
   };
-  const approvalHref = state.kind === 'waiting' ? safeHref(state.approvalUrl) : undefined;
-  const signInHref = state.kind === 'signInAgain' ? safeHref(state.url) : undefined;
+  const approvalHref =
+    state.kind === 'waiting' ? safeHref(state.approvalUrl) : undefined;
+  const signInHref =
+    state.kind === 'signInAgain' ? safeHref(state.url) : undefined;
 
   return (
     <Dialog
@@ -101,7 +107,12 @@ export function StepUpDialog({
       footer={
         canStart || pending ? (
           <>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={pending}
+            >
               {t('ui.step-up-dialog.cancel')}
             </Button>
             <Button type="button" loading={pending} onClick={start}>
@@ -113,8 +124,14 @@ export function StepUpDialog({
         ) : (
           // The Continue button the admin pressed is gone once the approval is filed: the focus goes
           // to Close, which its own key mounts afresh, so it does not fall to the page's body.
-          // oxlint-disable-next-line jsx-a11y/no-autofocus -- moves the focus off a removed button
-          <Button key="close" type="button" variant="outline" onClick={onClose} autoFocus>
+          <Button
+            key="close"
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- moves the focus off a removed button
+            autoFocus
+          >
             {t('ui.step-up-dialog.close')}
           </Button>
         )
@@ -172,7 +189,9 @@ export function StepUpDialog({
       {state.kind === 'waiting' ? (
         <Alert variant="info" data-step-up="waiting">
           <p>
-            {mandatory ? t('ui.step-up-dialog.waiting-second') : t('ui.step-up-dialog.waiting-own')}
+            {mandatory
+              ? t('ui.step-up-dialog.waiting-second')
+              : t('ui.step-up-dialog.waiting-own')}
           </p>
           {approvalHref ? (
             <Link href={approvalHref} target="_blank" className="self-start">

@@ -66,8 +66,12 @@ export function interactionCsrf(record: CsrfSource): string {
  * Whether `presented` is the CSRF value of the record's current step view,
  * compared timing-safely. Anything that is not a well-formed value is not.
  */
-export function matchesInteractionCsrf(record: CsrfSource, presented: unknown): boolean {
-  if (typeof presented !== 'string' || !CSRF_PATTERN.test(presented)) return false;
+export function matchesInteractionCsrf(
+  record: CsrfSource,
+  presented: unknown
+): boolean {
+  if (typeof presented !== 'string' || !CSRF_PATTERN.test(presented))
+    return false;
   const expected = Buffer.from(interactionCsrf(record), 'base64url');
   const actual = Buffer.from(presented, 'base64url');
   return actual.length === expected.length && timingSafeEqual(actual, expected);

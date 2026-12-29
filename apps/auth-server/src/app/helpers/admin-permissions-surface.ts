@@ -52,6 +52,8 @@ export function renderAdminPermissionsSurface(
 }
 
 /** The file's text: `JSON.stringify` output with a final newline, as the other generated schemas. */
-export function adminPermissionsSurfaceText(registry: PermissionRegistry): string {
+export function adminPermissionsSurfaceText(
+  registry: PermissionRegistry
+): string {
   return `${JSON.stringify(renderAdminPermissionsSurface(registry), null, 2)}\n`;
 }

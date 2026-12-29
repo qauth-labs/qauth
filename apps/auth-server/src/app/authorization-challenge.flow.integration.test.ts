@@ -5,11 +5,27 @@ import type * as PasswordPlugin from '@qauth-labs/fastify-plugin-password';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { dpopProof, type DpopTestKey, dpopTestKey } from '../testing/admin-dpop';
+import {
+  dpopProof,
+  type DpopTestKey,
+  dpopTestKey,
+} from '../testing/admin-dpop';
 import {
   type ClientAssertionClaims,
   clientAssertionFields,
@@ -96,7 +112,9 @@ const REASONS: Readonly<Record<string, string | null>> = {
 };
 
 type Given = Readonly<Record<string, string>>;
-type NewClient = Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0];
+type NewClient = Parameters<
+  FastifyInstance['repositories']['oauthClients']['create']
+>[0];
 type Fields = Readonly<Record<string, string | undefined>>;
 
 interface ClientSettings extends Partial<NewClient> {
@@ -120,7 +138,11 @@ interface Sent {
   readonly claims?: ClientAssertionClaims;
   /** The end user's address. Each client has its own, so no walk meets another's limits. */
   readonly endUserIp?: string;
-  readonly proof?: { readonly key: DpopTestKey; readonly nonce?: string; readonly method?: string };
+  readonly proof?: {
+    readonly key: DpopTestKey;
+    readonly nonce?: string;
+    readonly method?: string;
+  };
   readonly at?: FastifyInstance;
 }
 
@@ -154,20 +176,31 @@ describe(`${flowId}, on the real server`, () => {
     };
     server = await bootAuthServer({ ...environment, DPOP_ENABLED: 'true' });
     // Loaded once the server is: every boot loads the packages again, and an error is known by its class.
-    const { Argon2QueueFullError } = await vi.importActual<typeof PasswordPlugin>(
-      '@qauth-labs/fastify-plugin-password'
-    );
+    const { Argon2QueueFullError } = await vi.importActual<
+      typeof PasswordPlugin
+    >('@qauth-labs/fastify-plugin-password');
     queueFull = new Argon2QueueFullError(1, 1);
-    withoutDpop = await bootAuthServer({ ...environment, DPOP_ENABLED: 'false' });
+    withoutDpop = await bootAuthServer({
+      ...environment,
+      DPOP_ENABLED: 'false',
+    });
     app = server.app;
     const { emailService } = app;
     const send = emailService.sendEngineMail.bind(emailService);
-    emailService.sendEngineMail = async (realm, to, mail: EngineMail, context) => {
-      if ('code' in mail && typeof mail.code === 'string') codes.set(to, mail.code);
+    emailService.sendEngineMail = async (
+      realm,
+      to,
+      mail: EngineMail,
+      context
+    ) => {
+      if ('code' in mail && typeof mail.code === 'string')
+        codes.set(to, mail.code);
       return send(realm, to, mail, context);
     };
     await withoutProfileFields(app);
-    const realm = defined(await app.repositories.realms.findByName(E2E_REALM_NAME));
+    const realm = defined(
+      await app.repositories.realms.findByName(E2E_REALM_NAME)
+    );
     realmId = realm.id;
     issuer = defined(realm.issuer ?? undefined);
   }, 240_000);
@@ -186,7 +219,8 @@ describe(`${flowId}, on the real server`, () => {
     vi.restoreAllMocks();
   });
 
-  const sql = (text: string, params: unknown[] = []) => app.dbPool.query(text, params);
+  const sql = (text: string, params: unknown[] = []) =>
+    app.dbPool.query(text, params);
 
   // --- The realm, its clients and its people -------------------------------------------------------
 
@@ -263,7 +297,10 @@ describe(`${flowId}, on the real server`, () => {
   }
 
   async function mailedCode(email: string): Promise<string> {
-    await vi.waitFor(() => expect(codes.has(email)).toBe(true), { timeout: 5_000, interval: 20 });
+    await vi.waitFor(() => expect(codes.has(email)).toBe(true), {
+      timeout: 5_000,
+      interval: 20,
+    });
     const code = defined(codes.get(email));
     codes.delete(email);
     return code;
@@ -276,7 +313,9 @@ describe(`${flowId}, on the real server`, () => {
 
   const encode = (fields: Fields) =>
     new URLSearchParams(
-      Object.entries(fields).filter((entry): entry is [string, string] => entry[1] !== undefined)
+      Object.entries(fields).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined
+      )
     ).toString();
 
   const post = (
@@ -287,7 +326,10 @@ describe(`${flowId}, on the real server`, () => {
     at.inject({
       method: 'POST',
       url: ROUTE,
-      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...headers,
+      },
       payload,
     });
 
@@ -297,10 +339,15 @@ describe(`${flowId}, on the real server`, () => {
     fields: Fields,
     { headers, claims, endUserIp = newAddress(), proof, at }: Sent = {}
   ): Promise<LightMyRequestResponse> {
-    const assertion = await clientAssertionFields(key, client.clientId, issuer, {
-      extra: { qauth_end_user_ip: endUserIp },
-      ...claims,
-    });
+    const assertion = await clientAssertionFields(
+      key,
+      client.clientId,
+      issuer,
+      {
+        extra: { qauth_end_user_ip: endUserIp },
+        ...claims,
+      }
+    );
     const dpop: Record<string, string> =
       proof === undefined
         ? {}
@@ -311,7 +358,11 @@ describe(`${flowId}, on the real server`, () => {
               claims: { nonce: proof.nonce },
             }),
           };
-    return post(encode({ ...assertion, ...fields }), { ...dpop, ...headers }, at);
+    return post(
+      encode({ ...assertion, ...fields }),
+      { ...dpop, ...headers },
+      at
+    );
   }
 
   /** Round 0: an authorization request every check passes, with `extra`. */
@@ -350,10 +401,19 @@ describe(`${flowId}, on the real server`, () => {
     step: string | undefined,
     fields: Fields = {},
     sent?: Sent
-  ) => challenge(client, { auth_session: handle, qauth_interaction_type: step, ...fields }, sent);
+  ) =>
+    challenge(
+      client,
+      { auth_session: handle, qauth_interaction_type: step, ...fields },
+      sent
+    );
 
   /** A transaction that waits for the person's password. */
-  async function firstHandle(client: Client, email: string, sent?: Sent): Promise<string> {
+  async function firstHandle(
+    client: Client,
+    email: string,
+    sent?: Sent
+  ): Promise<string> {
     return handleOf(await start(client, { login_hint: email }, sent));
   }
 
@@ -362,11 +422,18 @@ describe(`${flowId}, on the real server`, () => {
   const stateKey = (handle: string) =>
     REDIS_KEYS.AUTH_SESSION(realmId, authSessionHandleHash(handle));
 
-  async function changeState(handle: string, change: Record<string, unknown>): Promise<void> {
+  async function changeState(
+    handle: string,
+    change: Record<string, unknown>
+  ): Promise<void> {
     const state = JSON.parse(
       defined((await app.redis.get(stateKey(handle))) ?? undefined)
     ) as object;
-    await app.redis.set(stateKey(handle), JSON.stringify({ ...state, ...change }), 'KEEPTTL');
+    await app.redis.set(
+      stateKey(handle),
+      JSON.stringify({ ...state, ...change }),
+      'KEEPTTL'
+    );
   }
 
   /** The transaction of `handle` ends, such as by a replay, once the next round has taken the handle. */
@@ -379,7 +446,10 @@ describe(`${flowId}, on the real server`, () => {
     before(
       app.redis,
       'evalsha',
-      () => app.redis.del(REDIS_KEYS.AUTH_SESSION_TRANSACTION(realmId, transactionId)),
+      () =>
+        app.redis.del(
+          REDIS_KEYS.AUTH_SESSION_TRANSACTION(realmId, transactionId)
+        ),
       async () => (await app.redis.exists(stateKey(handle))) === 0
     );
   }
@@ -388,27 +458,40 @@ describe(`${flowId}, on the real server`, () => {
   async function block(ip: string): Promise<void> {
     const digest = await createServerDigests(app).ipDigest({
       realmId,
-      identifier: clientAddressKey({ ip } as Parameters<typeof clientAddressKey>[0]),
+      identifier: clientAddressKey({ ip } as Parameters<
+        typeof clientAddressKey
+      >[0]),
     });
     const ttl = 10 * 60_000;
     const until = String(Date.now() + ttl);
-    await app.redis.set(`${ROUND_LIMITS}{${realmId}}:ip:${digest}:block`, until, 'PX', ttl);
+    await app.redis.set(
+      `${ROUND_LIMITS}{${realmId}}:ip:${digest}:block`,
+      until,
+      'PX',
+      ttl
+    );
   }
 
   const roundLimits = {
-    when: (...args: unknown[]) => args.some((one) => String(one).startsWith(ROUND_LIMITS)),
+    when: (...args: unknown[]) =>
+      args.some((one) => String(one).startsWith(ROUND_LIMITS)),
   };
 
   // --- What is answered ----------------------------------------------------------------------------
 
-  async function lastAudited(): Promise<{ seq: number; reason: string | null }> {
+  async function lastAudited(): Promise<{
+    seq: number;
+    reason: string | null;
+  }> {
     const { rows } = await sql(
       `SELECT seq, data->>'reason' AS reason FROM events
         WHERE type LIKE $1 AND data->>'reason' IS NOT NULL ORDER BY seq DESC LIMIT 1`,
       [`${AUDITED}%`]
     );
     const [row] = rows as { seq: string; reason: string }[];
-    return row === undefined ? { seq: 0, reason: null } : { ...row, seq: Number(row.seq) };
+    return row === undefined
+      ? { seq: 0, reason: null }
+      : { ...row, seq: Number(row.seq) };
   }
 
   /** Walks to `ends`, which has to be answered and audited for the reason it is named after. */
@@ -451,23 +534,38 @@ describe(`${flowId}, on the real server`, () => {
   describe('a request the endpoint does not read', () => {
     it('is refused at the edge', async () => {
       const client = await newClient();
-      const refuses = (edge: string, name: string, run: () => Promise<LightMyRequestResponse>) =>
-        answers({ edge }, `invalid_request.${name}`, () => audits(run));
+      const refuses = (
+        edge: string,
+        name: string,
+        run: () => Promise<LightMyRequestResponse>
+      ) => answers({ edge }, `invalid_request.${name}`, () => audits(run));
 
       await refuses('browser', 'browser_origin', () =>
         start(client, {}, { headers: { origin: 'https://notes.example.com' } })
       );
       await refuses('unbindable', 'unsupported_header', () =>
-        start(client, {}, { headers: { 'oauth-client-attestation': 'e30.e30.c2ln' } })
+        start(
+          client,
+          {},
+          { headers: { 'oauth-client-attestation': 'e30.e30.c2ln' } }
+        )
       );
       await refuses('unbindable', 'unsupported_header', async () =>
-        start(client, {}, { proof: { key: await dpopTestKey() }, at: defined(withoutDpop).app })
+        start(
+          client,
+          {},
+          { proof: { key: await dpopTestKey() }, at: defined(withoutDpop).app }
+        )
       );
       await refuses('notForm', 'unsupported_media_type', () =>
         post('{}', { 'content-type': 'application/json' })
       );
-      await refuses('repeated', 'repeated_parameter', () => post('scope=openid&scope=email'));
-      await refuses('tooLarge', 'body_too_large', () => post(`state=${'a'.repeat(16 * 1024)}`));
+      await refuses('repeated', 'repeated_parameter', () =>
+        post('scope=openid&scope=email')
+      );
+      await refuses('tooLarge', 'body_too_large', () =>
+        post(`state=${'a'.repeat(16 * 1024)}`)
+      );
       await refuses('unreadable', 'malformed_body', () =>
         post('scope=openid', { 'content-length': '5' })
       );
@@ -481,7 +579,11 @@ describe(`${flowId}, on the real server`, () => {
     it('is refused, whoever it is', async () => {
       for (const [client, ends, settings] of [
         ['notFirstParty', 'not_first_party', { profile: null }],
-        ['webRedirect', 'profile_not_native_backend', { profile: 'web_redirect' }],
+        [
+          'webRedirect',
+          'profile_not_native_backend',
+          { profile: 'web_redirect' },
+        ],
         ['noCodeResponse', 'code_response_type_missing', { responseTypes: [] }],
       ] satisfies [string, string, ClientSettings][]) {
         await answers({ client }, `unauthorized_client.${ends}`, () =>
@@ -489,16 +591,30 @@ describe(`${flowId}, on the real server`, () => {
         );
       }
       await answers({ client: 'cimd' }, 'unauthorized_client.cimd_client', () =>
-        audits(() => post(encode({ client_id: 'https://notes.example.com/client.json' })))
+        audits(() =>
+          post(encode({ client_id: 'https://notes.example.com/client.json' }))
+        )
       );
-      await answers({ client: 'unauthenticated' }, 'invalid_client.authentication_failed', () =>
-        audits(async () => start(await newClient(), {}, { claims: { lifetimeSeconds: 61 } }))
+      await answers(
+        { client: 'unauthenticated' },
+        'invalid_client.authentication_failed',
+        () =>
+          audits(async () =>
+            start(await newClient(), {}, { claims: { lifetimeSeconds: 61 } })
+          )
       );
-      await answers({ client: 'unauthenticated' }, 'invalid_client.authentication_failed', () =>
-        audits(async () => start(await newClient({ enabled: false })))
+      await answers(
+        { client: 'unauthenticated' },
+        'invalid_client.authentication_failed',
+        () => audits(async () => start(await newClient({ enabled: false })))
       );
-      await answers({ flowListed: 'no' }, 'unauthorized_client.flow_not_allowed', () =>
-        audits(async () => start(await newClient({ flows: ['login'] }), { prompt: 'create' }))
+      await answers(
+        { flowListed: 'no' },
+        'unauthorized_client.flow_not_allowed',
+        () =>
+          audits(async () =>
+            start(await newClient({ flows: ['login'] }), { prompt: 'create' })
+          )
       );
     });
 
@@ -506,13 +622,23 @@ describe(`${flowId}, on the real server`, () => {
       const { clientId } = await newClient({
         profile: null,
         tokenEndpointAuthMethod: 'client_secret_post',
-        clientSecretHash: await app.passwordHasher.hashPassword('a-secret-of-sufficient-length'),
+        clientSecretHash: await app.passwordHasher.hashPassword(
+          'a-secret-of-sufficient-length'
+        ),
       });
-      await answers({ client: 'shed' }, 'temporarily_unavailable.authentication_shed', () =>
-        audits(async () => {
-          vi.spyOn(app.passwordHasher, 'verifyPassword').mockRejectedValueOnce(queueFull);
-          return post(encode({ client_id: clientId, client_secret: 'whatever-it-is' }));
-        })
+      await answers(
+        { client: 'shed' },
+        'temporarily_unavailable.authentication_shed',
+        () =>
+          audits(async () => {
+            vi.spyOn(
+              app.passwordHasher,
+              'verifyPassword'
+            ).mockRejectedValueOnce(queueFull);
+            return post(
+              encode({ client_id: clientId, client_secret: 'whatever-it-is' })
+            );
+          })
       );
     });
 
@@ -520,21 +646,34 @@ describe(`${flowId}, on the real server`, () => {
       const client = await newClient();
       for (const [address, ends, extra] of [
         ['missing', 'end_user_ip_missing', {}],
-        ['malformed', 'end_user_ip_malformed', { qauth_end_user_ip: 'somewhere' }],
-        ['notPublic', 'end_user_ip_not_public', { qauth_end_user_ip: '10.0.0.7' }],
+        [
+          'malformed',
+          'end_user_ip_malformed',
+          { qauth_end_user_ip: 'somewhere' },
+        ],
+        [
+          'notPublic',
+          'end_user_ip_not_public',
+          { qauth_end_user_ip: '10.0.0.7' },
+        ],
       ] as const) {
         await answers({ address }, `invalid_request.${ends}`, () =>
           audits(() => start(client, {}, { claims: { extra } }))
         );
       }
-      await answers({ parameters: 'unsupported' }, 'invalid_request.unsupported_parameter', () =>
-        audits(() => start(client, { dpop_jkt: 'a'.repeat(43) }))
+      await answers(
+        { parameters: 'unsupported' },
+        'invalid_request.unsupported_parameter',
+        () => audits(() => start(client, { dpop_jkt: 'a'.repeat(43) }))
       );
     });
   });
 
   describe('the DPoP proof of a round', () => {
-    async function nonceFor(client: Client, dpopKey: DpopTestKey): Promise<string> {
+    async function nonceFor(
+      client: Client,
+      dpopKey: DpopTestKey
+    ): Promise<string> {
       const asked = await start(client, {}, { proof: { key: dpopKey } });
       return String(defined(asked.headers['dpop-nonce']));
     }
@@ -544,22 +683,38 @@ describe(`${flowId}, on the real server`, () => {
       const dpopKey = await dpopTestKey();
       const nonce = await nonceFor(bound, dpopKey);
 
-      await answers({ proof: 'missing' }, 'invalid_dpop_proof.proof_required', () =>
-        audits(() => start(bound))
+      await answers(
+        { proof: 'missing' },
+        'invalid_dpop_proof.proof_required',
+        () => audits(() => start(bound))
       );
-      await answers({ proof: 'refused' }, 'invalid_dpop_proof.proof_refused', () =>
-        audits(() => start(bound, {}, { proof: { key: dpopKey, nonce, method: 'GET' } }))
+      await answers(
+        { proof: 'refused' },
+        'invalid_dpop_proof.proof_refused',
+        () =>
+          audits(() =>
+            start(bound, {}, { proof: { key: dpopKey, nonce, method: 'GET' } })
+          )
       );
       await answers({ proof: 'noNonce' }, 'use_dpop_nonce', () =>
         audits(() => start(bound, {}, { proof: { key: dpopKey } }))
       );
-      await answers({ proof: 'uncheckable' }, 'temporarily_unavailable.proof_unchecked', () =>
-        audits(async () => {
-          const fault = failOnce(app.redis, 'set', { when: keyHolds('dpop-jti:') });
-          const response = await start(bound, {}, { proof: { key: dpopKey, nonce } });
-          expect(fault.failed()).toBe(true);
-          return response;
-        })
+      await answers(
+        { proof: 'uncheckable' },
+        'temporarily_unavailable.proof_unchecked',
+        () =>
+          audits(async () => {
+            const fault = failOnce(app.redis, 'set', {
+              when: keyHolds('dpop-jti:'),
+            });
+            const response = await start(
+              bound,
+              {},
+              { proof: { key: dpopKey, nonce } }
+            );
+            expect(fault.failed()).toBe(true);
+            return response;
+          })
       );
     });
 
@@ -569,33 +724,57 @@ describe(`${flowId}, on the real server`, () => {
       const boundTransaction = async () => {
         const client = await newClient({ dpopBoundAccessTokens: true });
         const nonce = await nonceFor(client, first);
-        const handle = await firstHandle(client, email, { proof: { key: first, nonce } });
+        const handle = await firstHandle(client, email, {
+          proof: { key: first, nonce },
+        });
         return { client, nonce, handle };
       };
       const password = { password: E2E_PASSWORD };
-      const refuses = (handle: string, ends: string, run: () => Promise<LightMyRequestResponse>) =>
-        answers({ ...later, handle }, ends, () => audits(run), ['CHALLENGE', 'DONE']);
-
-      await refuses('otherKey', 'invalid_dpop_proof.session_key_mismatch', async () => {
-        const { client, nonce, handle } = await boundTransaction();
-        return answer(client, handle, PASSWORD, password, { proof: { key: second, nonce } });
-      });
-      await refuses('boundWithoutProof', 'invalid_dpop_proof.session_proof_missing', async () => {
-        const { client, handle } = await boundTransaction();
-        await sql('UPDATE oauth_clients SET dpop_bound_access_tokens = false WHERE id = $1', [
-          client.rowId,
+      const refuses = (
+        handle: string,
+        ends: string,
+        run: () => Promise<LightMyRequestResponse>
+      ) =>
+        answers({ ...later, handle }, ends, () => audits(run), [
+          'CHALLENGE',
+          'DONE',
         ]);
-        return answer(client, handle, PASSWORD, password);
-      });
+
+      await refuses(
+        'otherKey',
+        'invalid_dpop_proof.session_key_mismatch',
+        async () => {
+          const { client, nonce, handle } = await boundTransaction();
+          return answer(client, handle, PASSWORD, password, {
+            proof: { key: second, nonce },
+          });
+        }
+      );
+      await refuses(
+        'boundWithoutProof',
+        'invalid_dpop_proof.session_proof_missing',
+        async () => {
+          const { client, handle } = await boundTransaction();
+          await sql(
+            'UPDATE oauth_clients SET dpop_bound_access_tokens = false WHERE id = $1',
+            [client.rowId]
+          );
+          return answer(client, handle, PASSWORD, password);
+        }
+      );
       await refuses('bindingOff', 'invalid_session.dpop_disabled', async () => {
         const { client, handle } = await boundTransaction();
-        return answer(client, handle, PASSWORD, password, { at: defined(withoutDpop).app });
+        return answer(client, handle, PASSWORD, password, {
+          at: defined(withoutDpop).app,
+        });
       });
       await refuses('notBound', 'invalid_session.dpop_not_bound', async () => {
         const client = await newClient();
         const handle = await firstHandle(client, email);
         const nonce = await nonceFor(client, first);
-        return answer(client, handle, PASSWORD, password, { proof: { key: first, nonce } });
+        return answer(client, handle, PASSWORD, password, {
+          proof: { key: first, nonce },
+        });
       });
     });
   });
@@ -618,13 +797,28 @@ describe(`${flowId}, on the real server`, () => {
         });
       }
       const client = await newClient();
-      const none = { code_challenge: undefined, code_challenge_method: undefined };
+      const none = {
+        code_challenge: undefined,
+        code_challenge_method: undefined,
+      };
       for (const [request, ends, extra] of [
-        ['responseType', 'unsupported_response_type', { response_type: 'token' }],
+        [
+          'responseType',
+          'unsupported_response_type',
+          { response_type: 'token' },
+        ],
         ['pkce', 'invalid_request.pkce', none],
-        ['redirectUri', 'invalid_request.redirect_uri', { redirect_uri: 'https://x.example/cb' }],
+        [
+          'redirectUri',
+          'invalid_request.redirect_uri',
+          { redirect_uri: 'https://x.example/cb' },
+        ],
         ['loginHint', 'invalid_request.login_hint', { login_hint: 'nobody' }],
-        ['acrValues', 'unmet_authentication_requirements', { acr_values: 'urn:example:loa:2' }],
+        [
+          'acrValues',
+          'unmet_authentication_requirements',
+          { acr_values: 'urn:example:loa:2' },
+        ],
         ['promptInvalid', 'invalid_request.prompt', { prompt: 'sometimes' }],
         ['promptNone', 'login_required', { prompt: 'none' }],
         [
@@ -632,19 +826,44 @@ describe(`${flowId}, on the real server`, () => {
           'invalid_request.create_without_openid',
           { prompt: 'create', scope: 'email' },
         ],
-        ['agentScope', 'invalid_scope.agent_scope_mode_exceeded', { scope: 'agent:readonly' }],
-        ['resourceNotApproved', 'invalid_target.resource_not_approved', { resource: withheld }],
+        [
+          'agentScope',
+          'invalid_scope.agent_scope_mode_exceeded',
+          { scope: 'agent:readonly' },
+        ],
+        [
+          'resourceNotApproved',
+          'invalid_target.resource_not_approved',
+          { resource: withheld },
+        ],
         ['resource', 'invalid_target.resource', { resource: unlisted }],
-        ['promptConsent', 'redirect_to_web.prompt_consent', { prompt: 'consent' }],
-        ['notAdministrative', 'redirect_to_web.consent_required', { scope: 'openid write:notes' }],
-        ['freshFlow', 'redirect_to_web.fresh_sign_in', { prompt: 'create', max_age: '0' }],
+        [
+          'promptConsent',
+          'redirect_to_web.prompt_consent',
+          { prompt: 'consent' },
+        ],
+        [
+          'notAdministrative',
+          'redirect_to_web.consent_required',
+          { scope: 'openid write:notes' },
+        ],
+        [
+          'freshFlow',
+          'redirect_to_web.fresh_sign_in',
+          { prompt: 'create', max_age: '0' },
+        ],
         [
           'noListing',
           'redirect_to_web.no_interaction_types',
           { interaction_types_supported: undefined },
         ],
       ] as const) {
-        await answers({ request }, ends, () => audits(() => start(client, extra)), ROUND_ZERO);
+        await answers(
+          { request },
+          ends,
+          () => audits(() => start(client, extra)),
+          ROUND_ZERO
+        );
       }
     });
 
@@ -674,11 +893,12 @@ describe(`${flowId}, on the real server`, () => {
 
     it('signs a person in with the password it brings', async () => {
       const { email } = await newPerson();
-      await answers({}, 'code_issued', async () => start(await newClient(), eager(email)), [
-        ...ROUND_ZERO,
-        'DONE',
-        'DONE',
-      ]);
+      await answers(
+        {},
+        'code_issued',
+        async () => start(await newClient(), eager(email)),
+        [...ROUND_ZERO, 'DONE', 'DONE']
+      );
       await answers(
         {},
         'server_error.mint',
@@ -700,13 +920,19 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             before(app.repositories.authorizationCodes, 'create', () =>
-              app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() })
+              app.sessionEpochs.publish({
+                realmId,
+                userId,
+                advancedAt: Date.now(),
+              })
             );
             return start(await newClient(), eager(email));
           }),
         [...ROUND_ZERO, 'DONE', 'DONE']
       );
-      const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [userId]);
+      const { rows } = await sql('SELECT id FROM sessions WHERE user_id = $1', [
+        userId,
+      ]);
       for (const { id: sid } of rows as { id: string }[]) {
         expect(await app.sessionService.get({ realmId, sid })).toBeNull();
       }
@@ -732,8 +958,12 @@ describe(`${flowId}, on the real server`, () => {
         'temporarily_unavailable.session_store',
         () =>
           audits(async () => {
-            const fault = failOnce(app.redis, 'set', { when: keyHolds(TRANSACTION) });
-            const response = await start(await newClient(), { login_hint: email });
+            const fault = failOnce(app.redis, 'set', {
+              when: keyHolds(TRANSACTION),
+            });
+            const response = await start(await newClient(), {
+              login_hint: email,
+            });
             expect(fault.failed()).toBe(true);
             return response;
           }),
@@ -754,7 +984,9 @@ describe(`${flowId}, on the real server`, () => {
         {},
         'invalid_request.invalid_answer',
         () =>
-          audits(async () => start(await newClient(), { ...eager(email), password: undefined })),
+          audits(async () =>
+            start(await newClient(), { ...eager(email), password: undefined })
+          ),
         [...ROUND_ZERO, 'FAIL.invalid']
       );
     });
@@ -780,7 +1012,12 @@ describe(`${flowId}, on the real server`, () => {
           {},
           'unauthorized_client.registration_not_allowed',
           () =>
-            audits(async () => start(await newClient(), { prompt: 'create', login_hint: email() })),
+            audits(async () =>
+              start(await newClient(), {
+                prompt: 'create',
+                login_hint: email(),
+              })
+            ),
           [...ROUND_ZERO, 'FAIL.registrationClosed']
         );
       } finally {
@@ -790,7 +1027,8 @@ describe(`${flowId}, on the real server`, () => {
 
     it('starts no reset in a realm that turned passwords off', async () => {
       const { email } = await newPerson();
-      const methods = defined(await app.policyStore.get(realmId)).policies.signIn.methods;
+      const methods = defined(await app.policyStore.get(realmId)).policies
+        .signIn.methods;
       await setPolicies({ signIn: { methods: ['passkey'] } });
       try {
         await answers(
@@ -818,7 +1056,11 @@ describe(`${flowId}, on the real server`, () => {
         'temporarily_unavailable.throttled',
         async () => {
           let response = await start(client, eager(email, WRONG_PASSWORD));
-          for (let tries = 1; tries < 10 && response.statusCode === 403; tries += 1) {
+          for (
+            let tries = 1;
+            tries < 10 && response.statusCode === 403;
+            tries += 1
+          ) {
             response = await start(client, eager(email, WRONG_PASSWORD));
           }
           return response;
@@ -832,21 +1074,32 @@ describe(`${flowId}, on the real server`, () => {
     it('may not change the request, nor answer what was not offered', async () => {
       const { email } = await newPerson();
       const client = await newClient();
-      await answers({ ...later, frozen: 'present' }, 'invalid_request.frozen_parameter', () =>
-        audits(async () =>
-          answer(client, await firstHandle(client, email), PASSWORD, { scope: 'openid' })
-        )
+      await answers(
+        { ...later, frozen: 'present' },
+        'invalid_request.frozen_parameter',
+        () =>
+          audits(async () =>
+            answer(client, await firstHandle(client, email), PASSWORD, {
+              scope: 'openid',
+            })
+          )
       );
       await answers(
         { ...later, answer: 'unlisted' },
         'invalid_request.answer_not_offered',
-        () => audits(async () => answer(client, await firstHandle(client, email), NEW_PASSWORD)),
+        () =>
+          audits(async () =>
+            answer(client, await firstHandle(client, email), NEW_PASSWORD)
+          ),
         ['CHALLENGE', 'DONE']
       );
       await answers(
         { ...later, answer: 'unnamed' },
         'invalid_request.interaction_type_missing',
-        () => audits(async () => answer(client, await firstHandle(client, email), undefined)),
+        () =>
+          audits(async () =>
+            answer(client, await firstHandle(client, email), undefined)
+          ),
         ['CHALLENGE', 'DONE']
       );
     });
@@ -855,19 +1108,34 @@ describe(`${flowId}, on the real server`, () => {
       const { email } = await newPerson();
       const client = await newClient();
       const password = { password: E2E_PASSWORD };
-      const refuses = (handle: string, name: string, run: () => Promise<LightMyRequestResponse>) =>
-        answers({ ...later, handle }, `invalid_session.${name}`, () => audits(run), [
-          'CHALLENGE',
-          'DONE',
-        ]);
+      const refuses = (
+        handle: string,
+        name: string,
+        run: () => Promise<LightMyRequestResponse>
+      ) =>
+        answers(
+          { ...later, handle },
+          `invalid_session.${name}`,
+          () => audits(run),
+          ['CHALLENGE', 'DONE']
+        );
 
-      await refuses('unknown', 'unknown', () => answer(client, 'u'.repeat(43), PASSWORD, password));
+      await refuses('unknown', 'unknown', () =>
+        answer(client, 'u'.repeat(43), PASSWORD, password)
+      );
       await refuses('clientMismatch', 'client_mismatch', async () =>
-        answer(await newClient(), await firstHandle(client, email), PASSWORD, password)
+        answer(
+          await newClient(),
+          await firstHandle(client, email),
+          PASSWORD,
+          password
+        )
       );
       await refuses('replay', 'replay', async () => {
         const handle = await firstHandle(client, email);
-        handleOf(await answer(client, handle, PASSWORD, { password: WRONG_PASSWORD }));
+        handleOf(
+          await answer(client, handle, PASSWORD, { password: WRONG_PASSWORD })
+        );
         return answer(client, handle, PASSWORD, password);
       });
       await refuses('ended', 'ended', async () => {
@@ -913,7 +1181,9 @@ describe(`${flowId}, on the real server`, () => {
         { ...later, rejected: 'yes' },
         'insufficient_authorization.answer_rejected',
         async () =>
-          answer(client, await firstHandle(client, email), PASSWORD, { password: WRONG_PASSWORD }),
+          answer(client, await firstHandle(client, email), PASSWORD, {
+            password: WRONG_PASSWORD,
+          }),
         [...step, 'DONE']
       );
       await answers(
@@ -931,7 +1201,9 @@ describe(`${flowId}, on the real server`, () => {
         later,
         'code_issued',
         async () =>
-          answer(client, await firstHandle(client, email), PASSWORD, { password: E2E_PASSWORD }),
+          answer(client, await firstHandle(client, email), PASSWORD, {
+            password: E2E_PASSWORD,
+          }),
         [...LATER_ROUND, 'DONE', 'DONE', 'DONE']
       );
     });
@@ -972,7 +1244,11 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient();
-            return answer(client, await firstHandle(client, other.email), PASSWORD);
+            return answer(
+              client,
+              await firstHandle(client, other.email),
+              PASSWORD
+            );
           }),
         ['CHALLENGE', 'DONE']
       );
@@ -983,8 +1259,13 @@ describe(`${flowId}, on the real server`, () => {
           audits(async () => {
             const client = await newClient();
             const handle = await firstHandle(client, other.email);
-            const fault = failOnce(app.redis, 'evalsha', { ...roundLimits, after: 1 });
-            const response = await answer(client, handle, PASSWORD, { password: E2E_PASSWORD });
+            const fault = failOnce(app.redis, 'evalsha', {
+              ...roundLimits,
+              after: 1,
+            });
+            const response = await answer(client, handle, PASSWORD, {
+              password: E2E_PASSWORD,
+            });
             expect(fault.failed()).toBe(true);
             return response;
           }),
@@ -1005,12 +1286,17 @@ describe(`${flowId}, on the real server`, () => {
         // The password is reset elsewhere while the person looks for the code.
         [
           ({ userId }: Person) =>
-            app.sessionEpochs.publish({ realmId, userId, advancedAt: Date.now() }),
+            app.sessionEpochs.publish({
+              realmId,
+              userId,
+              advancedAt: Date.now(),
+            }),
           ['CHALLENGE', 'DONE', 'FAIL.ended'],
         ],
         // An admin disables the account meanwhile.
         [
-          ({ userId }: Person) => sql('UPDATE users SET enabled = false WHERE id = $1', [userId]),
+          ({ userId }: Person) =>
+            sql('UPDATE users SET enabled = false WHERE id = $1', [userId]),
           [...LATER_ROUND, 'FAIL.ended'],
         ],
       ] as const) {
@@ -1022,9 +1308,14 @@ describe(`${flowId}, on the real server`, () => {
               const person = await newPersonWithTwoSteps();
               const client = await newClient();
               const handle = handleOf(
-                await answer(client, await firstHandle(client, person.email), PASSWORD, {
-                  password: E2E_PASSWORD,
-                })
+                await answer(
+                  client,
+                  await firstHandle(client, person.email),
+                  PASSWORD,
+                  {
+                    password: E2E_PASSWORD,
+                  }
+                )
               );
               const otp = await mailedCode(person.email);
               await happens(person);
@@ -1038,13 +1329,25 @@ describe(`${flowId}, on the real server`, () => {
     it('answers for a limit, and its transaction goes on', async () => {
       const { email } = await newPerson();
       const client = await newClient();
-      const throttled: readonly WalkEvent[] = ['CHALLENGE', 'DONE', 'FAIL.throttled'];
-      const blocked = async (meanwhile: (handle: string) => unknown = () => undefined) => {
+      const throttled: readonly WalkEvent[] = [
+        'CHALLENGE',
+        'DONE',
+        'FAIL.throttled',
+      ];
+      const blocked = async (
+        meanwhile: (handle: string) => unknown = () => undefined
+      ) => {
         const endUserIp = newAddress();
         const handle = await firstHandle(client, email, { endUserIp });
         await block(endUserIp);
         await meanwhile(handle);
-        return answer(client, handle, PASSWORD, { password: E2E_PASSWORD }, { endUserIp });
+        return answer(
+          client,
+          handle,
+          PASSWORD,
+          { password: E2E_PASSWORD },
+          { endUserIp }
+        );
       };
       await answers(
         later,
@@ -1066,7 +1369,11 @@ describe(`${flowId}, on the real server`, () => {
         later,
         'temporarily_unavailable.session_store',
         () =>
-          audits(() => blocked(() => failOnce(app.redis, 'set', { when: keyHolds(TRANSACTION) }))),
+          audits(() =>
+            blocked(() =>
+              failOnce(app.redis, 'set', { when: keyHolds(TRANSACTION) })
+            )
+          ),
         [...throttled, 'FAIL.store']
       );
     });
@@ -1074,7 +1381,10 @@ describe(`${flowId}, on the real server`, () => {
     it('issues nothing when the transaction ended or its store failed', async () => {
       const { email } = await newPerson();
       const client = await newClient();
-      const round = async (password: string, meanwhile: (handle: string) => unknown) => {
+      const round = async (
+        password: string,
+        meanwhile: (handle: string) => unknown
+      ) => {
         const handle = await firstHandle(client, email);
         await meanwhile(handle);
         return answer(client, handle, PASSWORD, { password });
@@ -1129,12 +1439,16 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient({ flows: ['register'] });
-            const handle = handleOf(await start(client, { prompt: 'create', login_hint: email }));
+            const handle = handleOf(
+              await start(client, { prompt: 'create', login_hint: email })
+            );
             const proved = await answer(client, handle, EMAIL_CODE, {
               otp: await mailedCode(email),
             });
             if (proved.statusCode === 400) return proved;
-            return answer(client, handleOf(proved), PASSWORD, { password: E2E_PASSWORD });
+            return answer(client, handleOf(proved), PASSWORD, {
+              password: E2E_PASSWORD,
+            });
           }),
         complete
       );
@@ -1144,15 +1458,18 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient();
-            await sql('UPDATE oauth_clients SET sign_in_policy = $2::jsonb WHERE id = $1', [
-              client.rowId,
-              JSON.stringify({
-                methods: null,
-                mfa: 'required',
-                passkeyFirst: null,
-                stepUp: { freshSignInSeconds: null },
-              }),
-            ]);
+            await sql(
+              'UPDATE oauth_clients SET sign_in_policy = $2::jsonb WHERE id = $1',
+              [
+                client.rowId,
+                JSON.stringify({
+                  methods: null,
+                  mfa: 'required',
+                  passkeyFirst: null,
+                  stepUp: { freshSignInSeconds: null },
+                }),
+              ]
+            );
             const started = await start(client, {
               qauth_interaction_type: PASSWORD_RESET,
               login_hint: email,

@@ -33,28 +33,42 @@ import type { RealmRow } from './request-realm';
 
 describe('emailBaseUrlWarning (#490)', () => {
   it('says nothing when EMAIL_BASE_URL is unset, the key being optional', () => {
-    expect(emailBaseUrlWarning(undefined, 'https://auth.example.com')).toBe(undefined);
+    expect(emailBaseUrlWarning(undefined, 'https://auth.example.com')).toBe(
+      undefined
+    );
   });
 
   it('says nothing when EMAIL_BASE_URL is the issuer, a trailing slash aside', () => {
-    expect(emailBaseUrlWarning('https://auth.example.com', 'https://auth.example.com')).toBe(
-      undefined
-    );
-    expect(emailBaseUrlWarning('https://auth.example.com/', 'https://auth.example.com')).toBe(
-      undefined
-    );
-    expect(emailBaseUrlWarning('https://auth.example.com', 'https://auth.example.com/')).toBe(
-      undefined
-    );
+    expect(
+      emailBaseUrlWarning(
+        'https://auth.example.com',
+        'https://auth.example.com'
+      )
+    ).toBe(undefined);
+    expect(
+      emailBaseUrlWarning(
+        'https://auth.example.com/',
+        'https://auth.example.com'
+      )
+    ).toBe(undefined);
+    expect(
+      emailBaseUrlWarning(
+        'https://auth.example.com',
+        'https://auth.example.com/'
+      )
+    ).toBe(undefined);
   });
 
   it('warns when the mailed links move from EMAIL_BASE_URL to the issuer', () => {
-    expect(emailBaseUrlWarning('https://qauth.dev', 'https://auth.qauth.dev')).toBe(
-      EMAIL_BASE_URL_IGNORED_WARNING
-    );
-    expect(emailBaseUrlWarning('https://auth.example.com/app', 'https://auth.example.com')).toBe(
-      EMAIL_BASE_URL_IGNORED_WARNING
-    );
+    expect(
+      emailBaseUrlWarning('https://qauth.dev', 'https://auth.qauth.dev')
+    ).toBe(EMAIL_BASE_URL_IGNORED_WARNING);
+    expect(
+      emailBaseUrlWarning(
+        'https://auth.example.com/app',
+        'https://auth.example.com'
+      )
+    ).toBe(EMAIL_BASE_URL_IGNORED_WARNING);
   });
 });
 
@@ -101,7 +115,9 @@ describe('defaultRealmIssuerFrom', () => {
   it.each(['https://127.0.0.1:3000', 'https://[::1]'])(
     'refuses %s, whose host can be no primary host, naming JWT_ISSUER',
     (jwtIssuer) => {
-      expect(() => defaultRealmIssuerFrom(jwtIssuer)).toThrow(DefaultRealmBootError);
+      expect(() => defaultRealmIssuerFrom(jwtIssuer)).toThrow(
+        DefaultRealmBootError
+      );
       expect(() => defaultRealmIssuerFrom(jwtIssuer)).toThrow(
         `The host of JWT_ISSUER "${jwtIssuer}" cannot be the default realm's primary host`
       );
@@ -141,14 +157,27 @@ function emptyDatabase(): {
     findOperator: vi.fn(async () => undefined),
     createWithPrimaryHost: vi.fn(async () => ({
       realm: created,
-      host: { host: 'auth.example.com', realmId: created.id, kind: 'primary', createdAt: 0 },
+      host: {
+        host: 'auth.example.com',
+        realmId: created.id,
+        kind: 'primary',
+        createdAt: 0,
+      },
     })),
-    update: vi.fn(async (_id: string, data: Partial<RealmRow>) => ({ ...created, ...data })),
-    setOperator: vi.fn(async (_id: string, isOperator: boolean) => ({ ...created, isOperator })),
-    setWebAuthnRpId: vi.fn(async (_id: string, webauthnRpId: string | null) => ({
+    update: vi.fn(async (_id: string, data: Partial<RealmRow>) => ({
       ...created,
-      webauthnRpId,
+      ...data,
     })),
+    setOperator: vi.fn(async (_id: string, isOperator: boolean) => ({
+      ...created,
+      isOperator,
+    })),
+    setWebAuthnRpId: vi.fn(
+      async (_id: string, webauthnRpId: string | null) => ({
+        ...created,
+        webauthnRpId,
+      })
+    ),
     addEndpointHost: vi.fn(async (realmId: string, host: string) => ({
       host,
       realmId,
@@ -159,7 +188,9 @@ function emptyDatabase(): {
   const warn = vi.fn();
   const info = vi.fn();
   const deps = {
-    db: { transaction: async (run: (tx: unknown) => Promise<unknown>) => run({}) },
+    db: {
+      transaction: async (run: (tx: unknown) => Promise<unknown>) => run({}),
+    },
     realms,
     // A new realm got its policies when it was created: nothing to fill.
     policies: {
@@ -181,7 +212,10 @@ describe('bootDefaultRealm logging', () => {
   it('logs a warning for a trailing slash', async () => {
     const { deps, warn } = emptyDatabase();
 
-    await bootDefaultRealm(deps, { ...settings, jwtIssuer: 'https://auth.example.com/' });
+    await bootDefaultRealm(deps, {
+      ...settings,
+      jwtIssuer: 'https://auth.example.com/',
+    });
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
@@ -193,7 +227,10 @@ describe('bootDefaultRealm logging', () => {
   it('logs a warning for a path', async () => {
     const { deps, warn } = emptyDatabase();
 
-    await bootDefaultRealm(deps, { ...settings, jwtIssuer: 'https://auth.example.com/qauth' });
+    await bootDefaultRealm(deps, {
+      ...settings,
+      jwtIssuer: 'https://auth.example.com/qauth',
+    });
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
@@ -205,7 +242,10 @@ describe('bootDefaultRealm logging', () => {
   it('logs no warning for an origin', async () => {
     const { deps, warn } = emptyDatabase();
 
-    await bootDefaultRealm(deps, { ...settings, jwtIssuer: 'https://auth.example.com' });
+    await bootDefaultRealm(deps, {
+      ...settings,
+      jwtIssuer: 'https://auth.example.com',
+    });
 
     expect(warn).not.toHaveBeenCalled();
   });
@@ -213,7 +253,10 @@ describe('bootDefaultRealm logging', () => {
   it('logs one line with the realm name, issuer, host, operator flag and passkey RP ID', async () => {
     const { deps, info } = emptyDatabase();
 
-    await bootDefaultRealm(deps, { ...settings, jwtIssuer: 'https://auth.example.com' });
+    await bootDefaultRealm(deps, {
+      ...settings,
+      jwtIssuer: 'https://auth.example.com',
+    });
 
     expect(info).toHaveBeenCalledTimes(1);
     expect(info).toHaveBeenCalledWith(
@@ -233,11 +276,19 @@ describe('bootDefaultRealm logging', () => {
 
   it('takes the provisioning lock before it reads a realm', async () => {
     const { deps } = emptyDatabase();
-    const realms = deps.realms as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const realms = deps.realms as unknown as Record<
+      string,
+      ReturnType<typeof vi.fn>
+    >;
 
-    await bootDefaultRealm(deps, { ...settings, jwtIssuer: 'https://auth.example.com' });
+    await bootDefaultRealm(deps, {
+      ...settings,
+      jwtIssuer: 'https://auth.example.com',
+    });
 
-    expect(defined(realms['lockProvisioning']).mock.invocationCallOrder[0]).toBeLessThan(
+    expect(
+      defined(realms['lockProvisioning']).mock.invocationCallOrder[0]
+    ).toBeLessThan(
       defined(defined(realms['findByName']).mock.invocationCallOrder[0])
     );
   });
@@ -255,7 +306,10 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
    * The dependencies over a database whose default realm already exists, with
    * the RP ID its row stores and, once a passkey is enrolled, its lock time.
    */
-  function existingRealm(webauthnRpId: string | null, webauthnRpIdLockedAt: number | null) {
+  function existingRealm(
+    webauthnRpId: string | null,
+    webauthnRpIdLockedAt: number | null
+  ) {
     const { deps, warn, info } = emptyDatabase();
     const realm = realmRow({
       issuer: 'https://auth.example.com',
@@ -267,11 +321,21 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
       findByName: vi.fn(async () => realm),
       findByHost: vi.fn(async () => ({
         realm,
-        host: { host: 'auth.example.com', realmId: realm.id, kind: 'primary', createdAt: 0 },
+        host: {
+          host: 'auth.example.com',
+          realmId: realm.id,
+          kind: 'primary',
+          createdAt: 0,
+        },
       })),
       assignIssuer: vi.fn(async () => ({
         realm,
-        host: { host: 'auth.example.com', realmId: realm.id, kind: 'primary', createdAt: 0 },
+        host: {
+          host: 'auth.example.com',
+          realmId: realm.id,
+          kind: 'primary',
+          createdAt: 0,
+        },
       })),
     });
     return { deps, warn, info };
@@ -282,10 +346,16 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
 
     const result = await bootDefaultRealm(deps, settings);
 
-    expect(result.relyingParty).toMatchObject({ rpId: 'auth.example.com', scope: 'realm-host' });
+    expect(result.relyingParty).toMatchObject({
+      rpId: 'auth.example.com',
+      scope: 'realm-host',
+    });
     expect(warn).not.toHaveBeenCalled();
     expect(info).toHaveBeenCalledWith(
-      expect.objectContaining({ passkeyRpId: 'auth.example.com', passkeyRpIdLocked: false }),
+      expect.objectContaining({
+        passkeyRpId: 'auth.example.com',
+        passkeyRpIdLocked: false,
+      }),
       'default realm ready'
     );
   });
@@ -300,7 +370,9 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
 
     expect(warn).toHaveBeenCalledWith(
       { variable: 'WEBAUTHN_RP_ID', rpId: 'example.com' },
-      expect.stringContaining('every host under "example.com" can ask for assertions')
+      expect.stringContaining(
+        'every host under "example.com" can ask for assertions'
+      )
     );
   });
 
@@ -313,7 +385,9 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
     });
 
     await expect(boot).rejects.toThrow(DefaultRealmBootError);
-    await expect(boot).rejects.toThrow('Set WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN=true to opt in');
+    await expect(boot).rejects.toThrow(
+      'Set WEBAUTHN_RP_ID_ALLOW_PARENT_DOMAIN=true to opt in'
+    );
     expect(deps.realms.lockProvisioning).not.toHaveBeenCalled();
   });
 
@@ -363,7 +437,10 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
     await expect(bootDefaultRealm(deps, settings)).resolves.toBeDefined();
     expect(deps.realms.setWebAuthnRpId).not.toHaveBeenCalled();
     expect(info).toHaveBeenCalledWith(
-      expect.objectContaining({ passkeyRpId: 'auth.example.com', passkeyRpIdLocked: true }),
+      expect.objectContaining({
+        passkeyRpId: 'auth.example.com',
+        passkeyRpIdLocked: true,
+      }),
       'default realm ready'
     );
   });
@@ -388,7 +465,9 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
       'The default realm "master" has passkeys bound to the RP ID "auth.example.com", but WEBAUTHN_RP_ID gives "example.com".'
     );
     await expect(boot).rejects.toThrow('would orphan every passkey');
-    await expect(boot).rejects.toThrow('Unset WEBAUTHN_RP_ID, or set it to "auth.example.com".');
+    await expect(boot).rejects.toThrow(
+      'Unset WEBAUTHN_RP_ID, or set it to "auth.example.com".'
+    );
   });
 
   it('names the parent domain to keep when the lock is a parent domain', async () => {
@@ -408,7 +487,9 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
     });
     Object.assign(deps.realms, {
       setWebAuthnRpId: vi.fn(async () => {
-        throw new BadRequestError("Realm's passkey RP ID is locked by its first passkey enrolment");
+        throw new BadRequestError(
+          "Realm's passkey RP ID is locked by its first passkey enrolment"
+        );
       }),
       findById: vi.fn(async () => lockedMeanwhile),
     });
@@ -426,7 +507,12 @@ describe('bootDefaultRealm and the passkey RP ID (#467, #553)', () => {
 
 describe('bootDefaultRealm and the realm policies (#516)', () => {
   const REALM_ID = '019a0000-0000-7000-8000-000000000001';
-  const NOTHING: RealmPolicySeedReport = { filled: [], completed: [], upgraded: [], skipped: [] };
+  const NOTHING: RealmPolicySeedReport = {
+    filled: [],
+    completed: [],
+    upgraded: [],
+    skipped: [],
+  };
   const settings = {
     realmName: 'master',
     jwtIssuer: 'https://auth.example.com',
@@ -442,24 +528,41 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
         path: 'registration.dynamicRegistrationAllowedScopes',
         readFromRealmRow: true,
       },
-      { key: 'PASSWORD_MIN_SCORE', path: 'password.minScore', readFromRealmRow: true },
+      {
+        key: 'PASSWORD_MIN_SCORE',
+        path: 'password.minScore',
+        readFromRealmRow: true,
+      },
     ],
   };
 
   /** The dependencies over a database whose default realm exists. */
   function existingRealm(report: RealmPolicySeedReport) {
     const { deps, warn, info } = emptyDatabase();
-    const realm = realmRow({ issuer: 'https://auth.example.com', isOperator: true });
+    const realm = realmRow({
+      issuer: 'https://auth.example.com',
+      isOperator: true,
+    });
     const filledRealm = { ...realm, policiesVersion: 2 };
     Object.assign(deps.realms, {
       findByName: vi.fn(async () => realm),
       findByHost: vi.fn(async () => ({
         realm,
-        host: { host: 'auth.example.com', realmId: realm.id, kind: 'primary', createdAt: 0 },
+        host: {
+          host: 'auth.example.com',
+          realmId: realm.id,
+          kind: 'primary',
+          createdAt: 0,
+        },
       })),
       assignIssuer: vi.fn(async () => ({
         realm,
-        host: { host: 'auth.example.com', realmId: realm.id, kind: 'primary', createdAt: 0 },
+        host: {
+          host: 'auth.example.com',
+          realmId: realm.id,
+          kind: 'primary',
+          createdAt: 0,
+        },
       })),
       findById: vi.fn(async () => filledRealm),
     });
@@ -469,12 +572,16 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
 
   /** The lines about seed keys, as `[fields, message]`. */
   function seedKeyLines(log: ReturnType<typeof vi.fn>): unknown[][] {
-    return log.mock.calls.filter(([fields]) => typeof fields?.variable === 'string');
+    return log.mock.calls.filter(
+      ([fields]) => typeof fields?.variable === 'string'
+    );
   }
 
   /** The variables of the lines about seed keys. */
   function variablesOf(log: ReturnType<typeof vi.fn>): string[] {
-    return seedKeyLines(log).map(([fields]) => (fields as { variable: string }).variable);
+    return seedKeyLines(log).map(
+      ([fields]) => (fields as { variable: string }).variable
+    );
   }
 
   it('fills the policies in the provisioning transaction, after the realm exists', async () => {
@@ -482,13 +589,20 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     const tx = { transaction: 'provisioning' };
     deps.db.transaction = (async (run: (handle: unknown) => Promise<unknown>) =>
       run(tx)) as typeof deps.db.transaction;
-    const realms = deps.realms as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const realms = deps.realms as unknown as Record<
+      string,
+      ReturnType<typeof vi.fn>
+    >;
 
     await bootDefaultRealm(deps, settings);
 
     expect(deps.policies.seedRealms).toHaveBeenCalledWith(tx);
-    expect(vi.mocked(deps.policies.seedRealms).mock.invocationCallOrder[0]).toBeGreaterThan(
-      defined(defined(realms['createWithPrimaryHost']).mock.invocationCallOrder[0])
+    expect(
+      vi.mocked(deps.policies.seedRealms).mock.invocationCallOrder[0]
+    ).toBeGreaterThan(
+      defined(
+        defined(realms['createWithPrimaryHost']).mock.invocationCallOrder[0]
+      )
     );
   });
 
@@ -522,11 +636,21 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
         ),
       ],
       [
-        { variable: 'PASSWORD_MIN_SCORE', realm: 'master', policy: 'password.minScore' },
-        seedKeyIgnoredWarning('PASSWORD_MIN_SCORE', 'master', 'password.minScore'),
+        {
+          variable: 'PASSWORD_MIN_SCORE',
+          realm: 'master',
+          policy: 'password.minScore',
+        },
+        seedKeyIgnoredWarning(
+          'PASSWORD_MIN_SCORE',
+          'master',
+          'password.minScore'
+        ),
       ],
     ]);
-    expect(seedKeyIgnoredWarning('PASSWORD_MIN_SCORE', 'master', 'password.minScore')).toBe(
+    expect(
+      seedKeyIgnoredWarning('PASSWORD_MIN_SCORE', 'master', 'password.minScore')
+    ).toBe(
       'PASSWORD_MIN_SCORE only seeds new realms and is ignored: the realm "master" already has its policies, and its password.minScore stays as stored'
     );
   });
@@ -557,7 +681,8 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     });
 
     const compared = seedKeyLines(warn).filter(
-      ([fields]) => (fields as { environment?: string }).environment !== undefined
+      ([fields]) =>
+        (fields as { environment?: string }).environment !== undefined
     );
     expect(compared).toEqual([
       [
@@ -567,7 +692,11 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
           policy: 'password.minScore',
           environment: 'stricter',
         },
-        seedKeyStricterWarning('PASSWORD_MIN_SCORE', 'master', 'password.minScore'),
+        seedKeyStricterWarning(
+          'PASSWORD_MIN_SCORE',
+          'master',
+          'password.minScore'
+        ),
       ],
       [
         {
@@ -581,18 +710,28 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     ]);
     // The same set of scopes, in another order, says nothing more; nor does a
     // key whose policy the server still reads from the environment.
-    expect(JSON.stringify(compared)).not.toContain('DEFAULT_DYNAMIC_REGISTRATION_SCOPES');
+    expect(JSON.stringify(compared)).not.toContain(
+      'DEFAULT_DYNAMIC_REGISTRATION_SCOPES'
+    );
     expect(JSON.stringify(compared)).not.toContain('ACCESS_TOKEN_LIFESPAN');
     // No value reaches the lines.
     expect(JSON.stringify(warn.mock.calls)).not.toContain('example.com');
-    expect(seedKeyStricterWarning('PASSWORD_MIN_SCORE', 'master', 'password.minScore')).toBe(
+    expect(
+      seedKeyStricterWarning(
+        'PASSWORD_MIN_SCORE',
+        'master',
+        'password.minScore'
+      )
+    ).toBe(
       'PASSWORD_MIN_SCORE is stricter than the stored password.minScore of the realm "master", and the stored value applies: the environment only seeds. To keep PASSWORD_MIN_SCORE\'s value, store it through the realm\'s policies'
     );
   });
 
   it('says that a key whose policy nothing reads has no effect, and never that the stored value applies (#711)', async () => {
     const { deps, warn } = existingRealm(NOTHING);
-    Object.assign(deps.policies, { ofRealm: vi.fn(() => ({ policies: defaultsFromEnv({}) })) });
+    Object.assign(deps.policies, {
+      ofRealm: vi.fn(() => ({ policies: defaultsFromEnv({}) })),
+    });
 
     await bootDefaultRealm(deps, {
       ...settings,
@@ -605,7 +744,9 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
         },
       ],
       // Stricter than the stored day: a policy the server read would say so.
-      environmentSeeds: defaultsFromEnv({ EMAIL_VERIFICATION_TOKEN_EXPIRY: '3600' }),
+      environmentSeeds: defaultsFromEnv({
+        EMAIL_VERIFICATION_TOKEN_EXPIRY: '3600',
+      }),
     });
 
     expect(seedKeyLines(warn)).toEqual([
@@ -627,14 +768,17 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
   it('logs no comparison when the stored and the seeded values agree, or there are no seeds', async () => {
     const { deps, warn } = existingRealm(NOTHING);
     const seeds = defaultsFromEnv({ PASSWORD_MIN_SCORE: '3' });
-    Object.assign(deps.policies, { ofRealm: vi.fn(() => ({ policies: seeds })) });
+    Object.assign(deps.policies, {
+      ofRealm: vi.fn(() => ({ policies: seeds })),
+    });
 
     await bootDefaultRealm(deps, { ...settings, environmentSeeds: seeds });
     await bootDefaultRealm(deps, settings);
 
     expect(
       seedKeyLines(warn).filter(
-        ([fields]) => (fields as { environment?: string }).environment !== undefined
+        ([fields]) =>
+          (fields as { environment?: string }).environment !== undefined
       )
     ).toEqual([]);
   });
@@ -716,7 +860,9 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
       { realm: 'master', realmId: REALM_ID, keptFromRow: [ALLOWLIST, CEILING] },
       'realm policies filled from the environment: the realm row owns them from now on'
     );
-    expect(warn.mock.calls.filter(([fields]) => 'policy' in (fields ?? {}))).toEqual([
+    expect(
+      warn.mock.calls.filter(([fields]) => 'policy' in (fields ?? {}))
+    ).toEqual([
       [
         {
           realm: 'master',
@@ -740,7 +886,13 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
   it('names no seed key whose field this boot completed, and the others', async () => {
     const { deps, warn, info, realm } = existingRealm({
       ...NOTHING,
-      completed: [{ realmId: REALM_ID, realmName: 'master', paths: ['password.minScore'] }],
+      completed: [
+        {
+          realmId: REALM_ID,
+          realmName: 'master',
+          paths: ['password.minScore'],
+        },
+      ],
     });
 
     await bootDefaultRealm(deps, settings);
@@ -756,7 +908,12 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     const { deps, warn } = existingRealm({
       ...NOTHING,
       skipped: [
-        { realmId: REALM_ID, realmName: 'master', schemaVersion: '1-rc.99', reason: 'newer' },
+        {
+          realmId: REALM_ID,
+          realmName: 'master',
+          schemaVersion: '1-rc.99',
+          reason: 'newer',
+        },
       ],
     });
 
@@ -772,7 +929,12 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     const { deps, warn, info, realm } = existingRealm({
       ...NOTHING,
       upgraded: [
-        { realmId: REALM_ID, realmName: 'master', from: '1-rc.0', paths: ['password.minScore'] },
+        {
+          realmId: REALM_ID,
+          realmName: 'master',
+          from: '1-rc.0',
+          paths: ['password.minScore'],
+        },
       ],
     });
 
@@ -797,7 +959,12 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     const { deps, warn } = existingRealm({
       ...NOTHING,
       skipped: [
-        { realmId: REALM_ID, realmName: 'master', schemaVersion: '1-rc.0', reason: 'no-upgrade' },
+        {
+          realmId: REALM_ID,
+          realmName: 'master',
+          schemaVersion: '1-rc.0',
+          reason: 'no-upgrade',
+        },
       ],
     });
 
@@ -822,14 +989,21 @@ describe('bootDefaultRealm and the realm policies (#516)', () => {
     const { deps } = existingRealm(NOTHING);
     vi.mocked(deps.policies.seedRealms).mockRejectedValue(
       new RealmPolicySeedRefusedError('master', [
-        { path: 'registration.dynamicRegistrationAllowedScopes', message: 'is not valid' },
+        {
+          path: 'registration.dynamicRegistrationAllowedScopes',
+          message: 'is not valid',
+        },
       ])
     );
 
-    const refused = await bootDefaultRealm(deps, settings).catch((error: unknown) => error);
+    const refused = await bootDefaultRealm(deps, settings).catch(
+      (error: unknown) => error
+    );
 
     expect(refused).toBeInstanceOf(DefaultRealmBootError);
     expect((refused as Error).message).toContain('"master"');
-    expect((refused as Error).message).toContain('registration.dynamicRegistrationAllowedScopes');
+    expect((refused as Error).message).toContain(
+      'registration.dynamicRegistrationAllowedScopes'
+    );
   });
 });

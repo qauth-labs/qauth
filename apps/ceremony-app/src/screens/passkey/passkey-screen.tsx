@@ -30,7 +30,10 @@ import { isPasskeyFirst } from './steps';
 export function PasskeyGetScreen(props: ScreenProps) {
   const { interaction } = props;
   if (isPasskeyFirst(interaction)) return <PasskeyFirstScreen {...props} />;
-  if (isFactorWithoutSwitch(interaction) && drawnMethods(interaction).length > 0) {
+  if (
+    isFactorWithoutSwitch(interaction) &&
+    drawnMethods(interaction).length > 0
+  ) {
     return <FactorScreen {...props} />;
   }
   return <PasskeyScreen {...props} />;
@@ -53,7 +56,11 @@ export function PasskeyGetScreen(props: ScreenProps) {
  * page has no address form and no "or"; the note then says why no passkey
  * button is shown.
  */
-function PasskeyFirstScreen({ interactionId, interaction, brand }: ScreenProps) {
+function PasskeyFirstScreen({
+  interactionId,
+  interaction,
+  brand,
+}: ScreenProps) {
   const { t } = useTranslator();
   const { alternatives } = interaction;
   const asksAddress = offers(alternatives, IDENTIFIER_STEP);
@@ -66,7 +73,11 @@ function PasskeyFirstScreen({ interactionId, interaction, brand }: ScreenProps) 
       />
       <SignInNotice notice={interaction.notice} held />
       {offers(alternatives, WALLET_STEP) ? (
-        <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
+        <SignInSlot
+          name="wallet"
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       ) : null}
       <StepError
         id="passkey-error"
@@ -93,7 +104,11 @@ function PasskeyFirstScreen({ interactionId, interaction, brand }: ScreenProps) 
         />
       ) : null}
       {offers(alternatives, UPSTREAM_STEP) ? (
-        <SignInSlot name="upstream" interactionId={interactionId} interaction={interaction} />
+        <SignInSlot
+          name="upstream"
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       ) : null}
       <TryAnotherWay interactionId={interactionId} interaction={interaction} />
       <SignInPaths interactionId={interactionId} interaction={interaction} />
@@ -136,15 +151,24 @@ function PasskeyScreen({ interactionId, interaction }: ScreenProps) {
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.sign-in.password.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
         {switches ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={IDENTIFIER_STEP}
+          >
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
+        <AddAccountForm
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       </div>
       <StepError
         id="passkey-error"

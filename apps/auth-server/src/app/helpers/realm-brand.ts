@@ -42,7 +42,10 @@ export interface StepBrand {
   readonly font: BrandPolicies['font'];
   readonly darkMode: 'enabled' | 'disabled';
   readonly logo?: { readonly light: BrandAsset; readonly dark?: BrandAsset };
-  readonly colors?: { readonly light?: BrandColors; readonly dark?: BrandColors };
+  readonly colors?: {
+    readonly light?: BrandColors;
+    readonly dark?: BrandColors;
+  };
   readonly links?: { readonly [kind in keyof BrandPolicies['links']]?: string };
   readonly strings?: Readonly<Record<string, BrandStrings>>;
 }
@@ -73,17 +76,25 @@ export function stepBrand(
     const logo = logos.find((candidate) => candidate.scheme === scheme);
     return logo === undefined
       ? undefined
-      : { url: brandLogoPath(logo.sha256), width: logo.width, height: logo.height };
+      : {
+          url: brandLogoPath(logo.sha256),
+          width: logo.width,
+          height: logo.height,
+        };
   };
   const light = asset('light');
   const dark = asset('dark');
   const colors = setMembers(brand.colors);
   const links = setMembers(brand.links);
   const strings = Object.fromEntries(
-    Object.entries(brand.strings).filter(([, texts]) => setMembers(texts) !== undefined)
+    Object.entries(brand.strings).filter(
+      ([, texts]) => setMembers(texts) !== undefined
+    )
   );
   return {
-    ...(light === undefined ? {} : { logo: dark === undefined ? { light } : { light, dark } }),
+    ...(light === undefined
+      ? {}
+      : { logo: dark === undefined ? { light } : { light, dark } }),
     ...(colors === undefined ? {} : { colors }),
     font: brand.font,
     ...(links === undefined ? {} : { links }),
@@ -115,14 +126,23 @@ export async function readRealmPageSettings(
   server: Pick<FastifyInstance, 'policyStore' | 'repositories'>,
   realmId: string,
   step: string
-): Promise<{ readonly brand: StepBrand; readonly textOverrides?: TextOverrides }> {
+): Promise<{
+  readonly brand: StepBrand;
+  readonly textOverrides?: TextOverrides;
+}> {
   const [snapshot, logos] = await Promise.all([
     server.policyStore.get(realmId),
     server.repositories.realmBrandLogos.listByRealm(realmId),
   ]);
-  if (snapshot === undefined) throw new Error('the realm of the step read has no policies to read');
+  if (snapshot === undefined)
+    throw new Error('the realm of the step read has no policies to read');
   const brand = stepBrand(snapshot.policies.brand, logos);
   if (STEPS_WITHOUT_OVERRIDES.has(step)) return { brand };
-  const textOverrides = ceremonyTextOverrides(snapshot.policies.localization.overrides);
-  return { brand, ...(Object.keys(textOverrides).length === 0 ? {} : { textOverrides }) };
+  const textOverrides = ceremonyTextOverrides(
+    snapshot.policies.localization.overrides
+  );
+  return {
+    brand,
+    ...(Object.keys(textOverrides).length === 0 ? {} : { textOverrides }),
+  };
 }

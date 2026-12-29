@@ -3,7 +3,11 @@ import {
   PreconditionFailedError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -14,7 +18,10 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import { unmanagedReason } from '../imports/state';
@@ -96,7 +103,9 @@ const roleListQuerySchema = pageQuerySchema.extend({
   }),
 });
 
-const rolePageSchema = pageSchema(adminRoleSchema).meta({ id: 'AdminRealmRolePage' });
+const rolePageSchema = pageSchema(adminRoleSchema).meta({
+  id: 'AdminRealmRolePage',
+});
 
 /** No body, or an empty object: an approval binds the request as it is sent. */
 const noBody = (id: string) =>
@@ -111,7 +120,9 @@ const accountRoleResultSchema = z
   .object({
     userId: z.uuid(),
     roleId: z.uuid(),
-    held: z.boolean().meta({ description: 'Whether the account holds the role directly now.' }),
+    held: z.boolean().meta({
+      description: 'Whether the account holds the role directly now.',
+    }),
     changed: z.boolean().meta({
       description:
         'Whether the call changed it: false when the account already held it (assign) or did not (remove).',
@@ -128,7 +139,8 @@ const unmanagedClientMessage = (why: string): string =>
 
 /** The role operations, by their key. */
 type RoleOperations = Record<
-  keyof typeof ROLE_OPERATION_IDS | `user${Capitalize<keyof typeof USER_ROLE_OPERATION_IDS>}`,
+  | keyof typeof ROLE_OPERATION_IDS
+  | `user${Capitalize<keyof typeof USER_ROLE_OPERATION_IDS>}`,
   AdminOperation
 >;
 
@@ -219,11 +231,12 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       reply.header('cache-control', 'no-store');
       let oauthClientId: string | undefined;
       if (clientId !== undefined) {
-        const client = await request.server.repositories.oauthClients.findByClientId(
-          realmId,
-          clientId,
-          tx
-        );
+        const client =
+          await request.server.repositories.oauthClients.findByClientId(
+            realmId,
+            clientId,
+            tx
+          );
         if (client === undefined) return { items: [], nextCursor: null };
         oauthClientId = client.id;
       }
@@ -295,11 +308,12 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       const { name, description, client_id: clientId } = request.body;
       let oauthClientId: string | null = null;
       if (clientId !== undefined) {
-        const client = await request.server.repositories.oauthClients.findByClientId(
-          realm.id,
-          clientId,
-          tx
-        );
+        const client =
+          await request.server.repositories.oauthClients.findByClientId(
+            realm.id,
+            clientId,
+            tx
+          );
         if (client === undefined) {
           throw new UnprocessableContentError(
             [{ pointer: '/client_id', message: UNKNOWN_CLIENT_MESSAGE }],
@@ -309,18 +323,24 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         // Imported here, not with the module: it reads the environment, and
         // the unit tests import the routes without one.
         const { systemClientId } = await import('../../helpers/oauth-client');
-        const serviceAccount = await request.server.repositories.serviceAccounts.findByClient(
-          realm.id,
-          client.id,
-          tx
-        );
+        const serviceAccount =
+          await request.server.repositories.serviceAccounts.findByClient(
+            realm.id,
+            client.id,
+            tx
+          );
         const why = unmanagedReason(client, {
           systemClientId: systemClientId(),
-          serviceAccountClients: new Set(serviceAccount === undefined ? [] : [client.id]),
+          serviceAccountClients: new Set(
+            serviceAccount === undefined ? [] : [client.id]
+          ),
         });
         if (why !== undefined) {
           const message = unmanagedClientMessage(why);
-          throw new UnprocessableContentError([{ pointer: '/client_id', message }], message);
+          throw new UnprocessableContentError(
+            [{ pointer: '/client_id', message }],
+            message
+          );
         }
         oauthClientId = client.id;
       }
@@ -329,7 +349,8 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         { name, description: description ?? null, oauthClientId },
         tx
       );
-      if (row === undefined) throw new UniqueConstraintError(ROLE_NAME_CONSTRAINT);
+      if (row === undefined)
+        throw new UniqueConstraintError(ROLE_NAME_CONSTRAINT);
       const role = adminRoleOf(row);
       recordAdminChange(request, {
         change: { before: null, after: role },
@@ -377,8 +398,17 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       const before = adminRoleOf(row);
       const settings = applyRolePatch(before, request.body);
       let after: AdminRole = before;
-      if (settings.name !== before.name || settings.description !== before.description) {
-        await assertRoleNameFree(request.server, realmId, before, settings.name, tx);
+      if (
+        settings.name !== before.name ||
+        settings.description !== before.description
+      ) {
+        await assertRoleNameFree(
+          request.server,
+          realmId,
+          before,
+          settings.name,
+          tx
+        );
         const updated = await request.server.repositories.roles.update(
           realmId,
           row.id,
@@ -386,9 +416,12 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
           row.version,
           tx
         );
-        if (updated === 'name_taken') throw new UniqueConstraintError(ROLE_NAME_CONSTRAINT);
+        if (updated === 'name_taken')
+          throw new UniqueConstraintError(ROLE_NAME_CONSTRAINT);
         if (updated === undefined) {
-          throw new PreconditionFailedError({ operation: operations.update.id });
+          throw new PreconditionFailedError({
+            operation: operations.update.id,
+          });
         }
         after = adminRoleOf(updated);
       }
@@ -415,7 +448,9 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         params: roleParams,
         headers: ifMatchHeadersSchema,
         body: noBody('AdminRealmRoleDeleteRequest'),
-        response: { 204: z.null().meta({ description: 'The role is deleted.' }) },
+        response: {
+          204: z.null().meta({ description: 'The role is deleted.' }),
+        },
       },
     },
     async (request, reply) => {
@@ -428,14 +463,20 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.roleId
       );
       // Who held it, read under the role's lock: what the deletion removes.
-      const before = await readRoleDeletionState(request.server, realmId, row.id, tx);
+      const before = await readRoleDeletionState(
+        request.server,
+        realmId,
+        row.id,
+        tx
+      );
       const removed = await request.server.repositories.roles.delete(
         realmId,
         row.id,
         row.version,
         tx
       );
-      if (!removed) throw new PreconditionFailedError({ operation: operations.delete.id });
+      if (!removed)
+        throw new PreconditionFailedError({ operation: operations.delete.id });
       recordAdminChange(request, {
         change: { before: auditJson(before), after: null },
         annotations: {},
@@ -468,7 +509,8 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.userId,
         tx
       );
-      if (user === undefined) throw new NotFoundError('User', request.params.userId);
+      if (user === undefined)
+        throw new NotFoundError('User', request.params.userId);
       const access = await request.server.repositories.roles.effectiveAccessOf(
         realmId,
         user.id,
@@ -501,21 +543,49 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
     const { userId, roleId } = request.params;
     // The account and the role, locked, and the state read again under the
     // locks: a change in between is 412.
-    if (!(await request.server.repositories.users.lockForChange(realmId, userId, tx))) {
+    if (
+      !(await request.server.repositories.users.lockForChange(
+        realmId,
+        userId,
+        tx
+      ))
+    ) {
       throw new NotFoundError('User', userId);
     }
     if (
-      (await request.server.repositories.roles.findByIdForUpdate(realmId, roleId, tx)) === undefined
+      (await request.server.repositories.roles.findByIdForUpdate(
+        realmId,
+        roleId,
+        tx
+      )) === undefined
     ) {
       throw new NotFoundError(ROLE_ENTITY, roleId);
     }
-    const before = await readAccountRoleState(request.server, realmId, userId, roleId, tx);
-    if (digestStateVersion(before) !== requestClassification(request).stateVersion) {
+    const before = await readAccountRoleState(
+      request.server,
+      realmId,
+      userId,
+      roleId,
+      tx
+    );
+    if (
+      digestStateVersion(before) !== requestClassification(request).stateVersion
+    ) {
       throw new PreconditionFailedError({ operation: operation.id });
     }
     const changed = assign
-      ? await request.server.repositories.roles.assignToUser(realmId, userId, roleId, tx)
-      : await request.server.repositories.roles.removeFromUser(realmId, userId, roleId, tx);
+      ? await request.server.repositories.roles.assignToUser(
+          realmId,
+          userId,
+          roleId,
+          tx
+        )
+      : await request.server.repositories.roles.removeFromUser(
+          realmId,
+          userId,
+          roleId,
+          tx
+        );
     const after = { ...before, held: assign ? true : false };
     recordAdminChange(request, {
       change: { before: auditJson(before), after: auditJson(after) },
@@ -542,7 +612,11 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await changeAccountRole(request, operations.userAssign, true);
+      const result = await changeAccountRole(
+        request,
+        operations.userAssign,
+        true
+      );
       reply.header('cache-control', 'no-store');
       return result;
     }
@@ -566,7 +640,11 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await changeAccountRole(request, operations.userRemove, false);
+      const result = await changeAccountRole(
+        request,
+        operations.userRemove,
+        false
+      );
       reply.header('cache-control', 'no-store');
       return result;
     }

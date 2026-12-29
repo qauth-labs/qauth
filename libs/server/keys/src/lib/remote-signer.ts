@@ -13,7 +13,11 @@ import type {
   SignHybridRequest,
   SignJwsRequest,
 } from './signer';
-import { isSignerError, SignerAccessDeniedError, SignerRequestRefusedError } from './signer-errors';
+import {
+  isSignerError,
+  SignerAccessDeniedError,
+  SignerRequestRefusedError,
+} from './signer-errors';
 import {
   hasSignerGrant,
   isSignerCallAllowed,
@@ -239,28 +243,41 @@ const DEFAULT_UPSTREAM_JWKS_CACHE_SIZE = 256;
  * signature or an encryption is not tried again after a deadline, so a
  * token request waits one attempt at most before it answers 503.
  */
-export const IDEMPOTENT_SIGNER_OPERATIONS: readonly SignerOperation[] = Object.freeze([
-  'getCookieSecrets',
-  'getCookieDerivedKey',
-  'verifyCookieMac',
-  'getUpstreamJwks',
-  'getVerificationKeys',
-  'getJwks',
-  'decrypt',
-]);
+export const IDEMPOTENT_SIGNER_OPERATIONS: readonly SignerOperation[] =
+  Object.freeze([
+    'getCookieSecrets',
+    'getCookieDerivedKey',
+    'verifyCookieMac',
+    'getUpstreamJwks',
+    'getVerificationKeys',
+    'getJwks',
+    'decrypt',
+  ]);
 
-function positive(value: number | undefined, fallback: number, name: string): number {
+function positive(
+  value: number | undefined,
+  fallback: number,
+  name: string
+): number {
   if (value === undefined) return fallback;
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new TypeError(`createRemoteSigner: ${name} must be a positive integer`);
+    throw new TypeError(
+      `createRemoteSigner: ${name} must be a positive integer`
+    );
   }
   return value;
 }
 
-function nonNegative(value: number | undefined, fallback: number, name: string): number {
+function nonNegative(
+  value: number | undefined,
+  fallback: number,
+  name: string
+): number {
   if (value === undefined) return fallback;
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new TypeError(`createRemoteSigner: ${name} must be a whole number of ms`);
+    throw new TypeError(
+      `createRemoteSigner: ${name} must be a whole number of ms`
+    );
   }
   return value;
 }
@@ -342,7 +359,8 @@ function createCircuit(options: {
   readonly realmId?: string;
 }): Circuit {
   const { failureThreshold, openMs, now, report } = options;
-  const whose = options.realmId === undefined ? {} : { realmId: options.realmId };
+  const whose =
+    options.realmId === undefined ? {} : { realmId: options.realmId };
   let failures = 0;
   let openUntil = 0;
   let open = false;
@@ -403,7 +421,11 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     DEFAULT_REMOTE_SIGNER_FAILURE_THRESHOLD,
     'failureThreshold'
   );
-  const openMs = positive(options.openMs, DEFAULT_REMOTE_SIGNER_OPEN_MS, 'openMs');
+  const openMs = positive(
+    options.openMs,
+    DEFAULT_REMOTE_SIGNER_OPEN_MS,
+    'openMs'
+  );
   const upstreamJwksCacheMs = positive(
     options.upstreamJwksCacheMs,
     DEFAULT_REMOTE_SIGNER_CACHE_MS,
@@ -418,7 +440,11 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
   };
 
   const turns = createRealmTurns({
-    total: positive(options.maxInFlight, DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT, 'maxInFlight'),
+    total: positive(
+      options.maxInFlight,
+      DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT,
+      'maxInFlight'
+    ),
     perRealm: positive(
       options.maxInFlightPerRealm,
       DEFAULT_REMOTE_SIGNER_MAX_IN_FLIGHT_PER_REALM,
@@ -429,7 +455,11 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
       DEFAULT_REMOTE_SIGNER_QUEUE_PER_REALM,
       'queuePerRealm'
     ),
-    maxWaitMs: positive(options.maxWaitMs, DEFAULT_REMOTE_SIGNER_MAX_WAIT_MS, 'maxWaitMs'),
+    maxWaitMs: positive(
+      options.maxWaitMs,
+      DEFAULT_REMOTE_SIGNER_MAX_WAIT_MS,
+      'maxWaitMs'
+    ),
   });
 
   // The circuit breakers: every realm's, and one per realm for the calls
@@ -440,7 +470,13 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
   function circuitOf(realm: string): Circuit {
     let own = realmCircuits.get(realm);
     if (own === undefined) {
-      own = createCircuit({ failureThreshold, openMs, now, report, realmId: realm });
+      own = createCircuit({
+        failureThreshold,
+        openMs,
+        now,
+        report,
+        realmId: realm,
+      });
       realmCircuits.set(realm, own);
     }
     return own;
@@ -471,7 +507,9 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     };
     // Each asked before either starts its probe, so a call one refuses does
     // not hold the other's.
-    const waits = [circuit.refusedFor(), own.refusedFor()].filter((ms) => ms !== undefined);
+    const waits = [circuit.refusedFor(), own.refusedFor()].filter(
+      (ms) => ms !== undefined
+    );
     if (waits.length > 0) return refuse(Math.max(...waits));
     const probe = circuit.enter();
     const ownProbe = own.enter();
@@ -506,10 +544,13 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     reason: RemoteSignerFailure,
     retryAfterMs: number
   ): TemporarilyUnavailableError {
-    return new TemporarilyUnavailableError(Math.max(1, Math.ceil(retryAfterMs / 1000)), {
-      reason: `signer_${reason}`,
-      operation,
-    });
+    return new TemporarilyUnavailableError(
+      Math.max(1, Math.ceil(retryAfterMs / 1000)),
+      {
+        reason: `signer_${reason}`,
+        operation,
+      }
+    );
   }
 
   async function attempt<O extends SignerOperation>(
@@ -532,8 +573,12 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
       return {
         kind: 'outage',
         reason: 'unreachable',
-        ...(controller.signal.aborted || code === 'timeout' ? { late: true as const } : {}),
-        ...(typeof code === 'string' && /^[a-z_]{1,32}$/.test(code) ? { code } : {}),
+        ...(controller.signal.aborted || code === 'timeout'
+          ? { late: true as const }
+          : {}),
+        ...(typeof code === 'string' && /^[a-z_]{1,32}$/.test(code)
+          ? { code }
+          : {}),
       };
     } finally {
       clearTimeout(deadline);
@@ -541,7 +586,10 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     const json = parseJson(response.body);
     if (response.status === 200) {
       try {
-        return { kind: 'answered', value: decodeSignerResult(operation, member(json, 'result')) };
+        return {
+          kind: 'answered',
+          value: decodeSignerResult(operation, member(json, 'result')),
+        };
       } catch {
         return { kind: 'outage', reason: 'malformed_answer', status: 200 };
       }
@@ -554,18 +602,28 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
         // The signer answered: a key it cannot use (one realm's, maybe) or a
         // fault of its own is no sign that it is down.
         if (code === 'SIGNER_UNAVAILABLE' || code === 'SIGNER_FAULT') {
-          return { kind: 'signer_trouble', status: response.status, reason: 'signer_failed' };
+          return {
+            kind: 'signer_trouble',
+            status: response.status,
+            reason: 'signer_failed',
+          };
         }
-        return { kind: 'outage', reason: 'signer_failed', status: response.status };
+        return {
+          kind: 'outage',
+          reason: 'signer_failed',
+          status: response.status,
+        };
       }
       // The call's own role passed the same table here (`authorize`): the
       // signer refused the role this process's certificate maps to.
-      if (isSignerError(error, 'SIGNER_ACCESS_DENIED')) return { kind: 'role_refused' };
+      if (isSignerError(error, 'SIGNER_ACCESS_DENIED'))
+        return { kind: 'role_refused' };
       return { kind: 'refused', error };
     }
     // The service's own cap on the request's size: the signer is up, and the
     // request cannot succeed as it is.
-    if (response.status === 413) return { kind: 'refused', error: tooLarge(operation) };
+    if (response.status === 413)
+      return { kind: 'refused', error: tooLarge(operation) };
     // The service's body parser refused the request before the signer read
     // it, such as claims with an own `__proto__` key: the signer is up.
     if (response.status === 400 || response.status === 415) {
@@ -586,7 +644,11 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     // Counted as an outage, one operation a signer of another version does
     // not serve would open the circuit for every operation.
     if (response.status === 404 || response.status === 405) {
-      return { kind: 'signer_trouble', status: response.status, reason: 'not_served' };
+      return {
+        kind: 'signer_trouble',
+        status: response.status,
+        reason: 'not_served',
+      };
     }
     return {
       kind: 'outage',
@@ -601,7 +663,9 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     realmId: unknown
   ): Promise<SignerOperationResult<O>> {
     const body = encodeSignerRequest(operation, args);
-    if (Buffer.byteLength(body, 'utf8') > SIGNER_REQUEST_BODY_LIMITS[operation]) {
+    if (
+      Buffer.byteLength(body, 'utf8') > SIGNER_REQUEST_BODY_LIMITS[operation]
+    ) {
       throw tooLarge(operation);
     }
     const realm = String(realmId).toLowerCase();
@@ -629,7 +693,10 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
   ): Promise<SignerOperationResult<O>> {
     const idempotent = IDEMPOTENT_SIGNER_OPERATIONS.includes(operation);
     let outcome = await attempt(operation, body, realmId);
-    if (outcome.kind === 'not_run' || (outcome.kind === 'outage' && idempotent)) {
+    if (
+      outcome.kind === 'not_run' ||
+      (outcome.kind === 'outage' && idempotent)
+    ) {
       if (outcome.kind === 'outage' && retryDelayMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
       }
@@ -645,21 +712,41 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
         throw outcome.error;
       case 'signer_trouble':
         admission.succeeded();
-        report({ type: 'call_failed', operation, reason: outcome.reason, status: outcome.status });
+        report({
+          type: 'call_failed',
+          operation,
+          reason: outcome.reason,
+          status: outcome.status,
+        });
         throw unavailable(operation, outcome.reason, openMs);
       case 'role_refused':
         admission.succeeded();
-        report({ type: 'call_failed', operation, reason: 'role_refused', status: 403 });
+        report({
+          type: 'call_failed',
+          operation,
+          reason: 'role_refused',
+          status: 403,
+        });
         throw unavailable(operation, 'role_refused', openMs);
       case 'rate_limited':
         // The signer is up and asks this peer to slow down: neither an
         // outage nor a success for the circuit.
         admission.dropped();
-        report({ type: 'call_failed', operation, reason: 'rate_limited', status: 429 });
+        report({
+          type: 'call_failed',
+          operation,
+          reason: 'rate_limited',
+          status: 429,
+        });
         throw unavailable(operation, 'rate_limited', 1000);
       case 'not_run':
         admission.failed(false);
-        report({ type: 'call_failed', operation, reason: 'peer_refused', status: outcome.status });
+        report({
+          type: 'call_failed',
+          operation,
+          reason: 'peer_refused',
+          status: outcome.status,
+        });
         throw unavailable(operation, 'peer_refused', openMs);
       case 'outage':
         admission.failed(outcome.late === true);
@@ -680,7 +767,11 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
    * type or the context it asks for. A malformed request goes on, and the
    * signer refuses it with its reason.
    */
-  function authorize(caller: unknown, operation: SignerOperation, request?: unknown): void {
+  function authorize(
+    caller: unknown,
+    operation: SignerOperation,
+    request?: unknown
+  ): void {
     const deny = (purpose?: string): never => {
       throw new SignerAccessDeniedError(
         isSignerCaller(caller) ? caller : undefined,
@@ -698,7 +789,9 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
           ? (member(request, 'purpose') ?? 'token_signing')
           : member(request, 'purpose');
       const purpose =
-        typeof purposeField === 'string' && isKeyPurpose(purposeField) ? purposeField : undefined;
+        typeof purposeField === 'string' && isKeyPurpose(purposeField)
+          ? purposeField
+          : undefined;
       if (
         typeof typ === 'string' &&
         (JWS_TYPS as readonly string[]).includes(typ) &&
@@ -718,9 +811,10 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     }
   }
 
-  const upstreamJwks = new BoundedCache<string, { value: RealmJwks; readAt: number }>(
-    options.upstreamJwksCacheSize ?? DEFAULT_UPSTREAM_JWKS_CACHE_SIZE
-  );
+  const upstreamJwks = new BoundedCache<
+    string,
+    { value: RealmJwks; readAt: number }
+  >(options.upstreamJwksCacheSize ?? DEFAULT_UPSTREAM_JWKS_CACHE_SIZE);
   const upstreamReads = new Map<string, Promise<RealmJwks>>();
 
   return Object.freeze({

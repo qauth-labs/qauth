@@ -74,7 +74,9 @@ function uriSanCheck(san: string) {
     const names = (certificate.subjectaltname ?? '').split(', ');
     return names.includes(`URI:${san}`)
       ? undefined
-      : new Error(`The server's certificate does not name ${san}: ${certificate.subjectaltname}`);
+      : new Error(
+          `The server's certificate does not name ${san}: ${certificate.subjectaltname}`
+        );
   };
 }
 
@@ -94,7 +96,9 @@ export function call(
   const method = options.method ?? 'GET';
   const secure = url.protocol === 'https:';
   if (secure && endpoint.tls === undefined) {
-    throw new Error(`${endpoint.name} is an https endpoint with no TLS settings`);
+    throw new Error(
+      `${endpoint.name} is an https endpoint with no TLS settings`
+    );
   }
   const headers: Record<string, string> = {
     host: endpoint.host ?? url.host,
@@ -122,7 +126,9 @@ export function call(
               cert: tls.cert,
               key: tls.key,
               servername: tls.servername,
-              ...(tls.uriSan === undefined ? {} : { checkServerIdentity: uriSanCheck(tls.uriSan) }),
+              ...(tls.uriSan === undefined
+                ? {}
+                : { checkServerIdentity: uriSanCheck(tls.uriSan) }),
               ...(tls.anyName ? { checkServerIdentity: () => undefined } : {}),
               ...(tls.internal
                 ? {
@@ -152,7 +158,9 @@ export function call(
     request.setTimeout(options.timeoutMs ?? 30_000, () => {
       request.destroy(new Error(`${label} timed out`));
     });
-    request.on('error', (error) => reject(new Error(`${label} failed: ${error.message}`)));
+    request.on('error', (error) =>
+      reject(new Error(`${label} failed: ${error.message}`))
+    );
     request.end(options.body);
   });
 }
@@ -163,7 +171,10 @@ export function excerpt(text: string): string {
 }
 
 /** A JSON object body, or a failure naming the request. */
-export function jsonObject(label: string, reply: Reply): Record<string, unknown> {
+export function jsonObject(
+  label: string,
+  reply: Reply
+): Record<string, unknown> {
   let body: unknown;
   try {
     body = JSON.parse(reply.text);

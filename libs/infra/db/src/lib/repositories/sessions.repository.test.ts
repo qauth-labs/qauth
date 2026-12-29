@@ -1,11 +1,22 @@
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import type { Database, NewSession, SessionsRepository } from '../../types';
 import type { DbClient } from '../db';
-import { createSessionsRepository, SESSION_LOGOUT_DELIVERIES_MAX } from './sessions.repository';
+import {
+  createSessionsRepository,
+  SESSION_LOGOUT_DELIVERIES_MAX,
+} from './sessions.repository';
 
 /**
  * SQL-shape tests for the browser sessions repository (issue #468).
@@ -45,23 +56,40 @@ const INSERT_RETURNING = /^insert\b[\s\S]*\breturning\b/i;
  * transaction's time limits (#1548) is left out of the recording; `respond`
  * sees it.
  */
-function createRecordingDb(respond: (text: string) => unknown[] | undefined = () => undefined): {
+function createRecordingDb(
+  respond: (text: string) => unknown[] | undefined = () => undefined
+): {
   db: DbClient;
   queries: CapturedQuery[];
 } {
   const queries: CapturedQuery[] = [];
 
   const client = {
-    query: (config: { text?: string; values?: unknown[] } | string, values?: unknown[]) => {
+    query: (
+      config: { text?: string; values?: unknown[] } | string,
+      values?: unknown[]
+    ) => {
       const text = typeof config === 'string' ? config : (config.text ?? '');
-      const params = typeof config === 'string' ? (values ?? []) : (config.values ?? values ?? []);
+      const params =
+        typeof config === 'string'
+          ? (values ?? [])
+          : (config.values ?? values ?? []);
       if (!RAISED_LIMITS.test(text)) queries.push({ text, values: params });
       const rows = respond(text) ?? (INSERT_RETURNING.test(text) ? [[]] : []);
-      return Promise.resolve({ rows, rowCount: rows.length, fields: [], command: '', oid: 0 });
+      return Promise.resolve({
+        rows,
+        rowCount: rows.length,
+        fields: [],
+        command: '',
+        oid: 0,
+      });
     },
   };
 
-  return { db: drizzle(client as unknown as Pool) as unknown as DbClient, queries };
+  return {
+    db: drizzle(client as unknown as Pool) as unknown as DbClient,
+    queries,
+  };
 }
 
 /** Transaction control, which {@link run} leaves out. */
@@ -69,7 +97,9 @@ const TRANSACTION_CONTROL = /^(begin|commit|rollback)\b/i;
 
 /** The statements of a recording, without transaction control. */
 function statementsOf(queries: readonly CapturedQuery[]): CapturedQuery[] {
-  return queries.filter((query) => !TRANSACTION_CONTROL.test(query.text.trim()));
+  return queries.filter(
+    (query) => !TRANSACTION_CONTROL.test(query.text.trim())
+  );
 }
 
 /** A `sessions` row as `RETURNING *` gives it, in column order. */
@@ -121,21 +151,31 @@ const NEW_SESSION: NewSession = {
 /** A credential a session's sign-in bound or proved while it was new (#1064). */
 const CREDENTIAL_ID = '0190f5a8-7c3e-7d10-8a4b-3c2d1e0f00c1';
 
-const CALLS: Record<keyof SessionsRepository, (repo: SessionsRepository) => Promise<unknown>> = {
+const CALLS: Record<
+  keyof SessionsRepository,
+  (repo: SessionsRepository) => Promise<unknown>
+> = {
   create: (repo) => repo.create(NEW_SESSION),
   findById: (repo) => repo.findById(REALM_ID, SESSION_ID),
   lockLive: (repo) => repo.lockLive(REALM_ID, SESSION_ID, {} as never),
-  updateLastSeen: (repo) => repo.updateLastSeen(REALM_ID, SESSION_ID, { minIntervalMs: 60_000 }),
+  updateLastSeen: (repo) =>
+    repo.updateLastSeen(REALM_ID, SESSION_ID, { minIntervalMs: 60_000 }),
   revoke: (repo) => repo.revoke(REALM_ID, SESSION_ID, 'sign_out'),
   listActiveForUser: (repo) => repo.listActiveForUser(REALM_ID, USER_ID),
-  listNamingCredential: (repo) => repo.listNamingCredential(REALM_ID, USER_ID, CREDENTIAL_ID),
-  nameNewCredential: (repo) => repo.nameNewCredential(REALM_ID, SESSION_ID, USER_ID, CREDENTIAL_ID),
+  listNamingCredential: (repo) =>
+    repo.listNamingCredential(REALM_ID, USER_ID, CREDENTIAL_ID),
+  nameNewCredential: (repo) =>
+    repo.nameNewCredential(REALM_ID, SESSION_ID, USER_ID, CREDENTIAL_ID),
   // In a transaction of the recording client, as it requires.
   recordClient: (repo) =>
-    recordingDb.transaction((tx) => repo.recordClient(REALM_ID, SESSION_ID, CLIENT_ID, tx)),
-  listClientsForSession: (repo) => repo.listClientsForSession(REALM_ID, SESSION_ID),
+    recordingDb.transaction((tx) =>
+      repo.recordClient(REALM_ID, SESSION_ID, CLIENT_ID, tx)
+    ),
+  listClientsForSession: (repo) =>
+    repo.listClientsForSession(REALM_ID, SESSION_ID),
   listClientsForUser: (repo) => repo.listClientsForUser(REALM_ID, USER_ID),
-  listSessionsForClient: (repo) => repo.listSessionsForClient(REALM_ID, CLIENT_ID),
+  listSessionsForClient: (repo) =>
+    repo.listSessionsForClient(REALM_ID, CLIENT_ID),
   listForUser: (repo) => repo.listForUser(REALM_ID, USER_ID, { limit: 10 }),
   listLiveForUser: (repo) =>
     repo.listLiveForUser(REALM_ID, USER_ID, {
@@ -144,22 +184,46 @@ const CALLS: Record<keyof SessionsRepository, (repo: SessionsRepository) => Prom
       defaultMaxLifespanMs: 86_400_000,
     }),
   countLiveForUser: (repo) =>
-    repo.countLiveForUser(REALM_ID, USER_ID, { now: NOW, defaultMaxLifespanMs: 86_400_000 }),
+    repo.countLiveForUser(REALM_ID, USER_ID, {
+      now: NOW,
+      defaultMaxLifespanMs: 86_400_000,
+    }),
   listLiveForRealm: (repo) =>
-    repo.listLiveForRealm(REALM_ID, { limit: 10, now: NOW, defaultMaxLifespanMs: 86_400_000 }),
+    repo.listLiveForRealm(REALM_ID, {
+      limit: 10,
+      now: NOW,
+      defaultMaxLifespanMs: 86_400_000,
+    }),
   listEndedForRealm: (repo) => repo.listEndedForRealm(REALM_ID, { limit: 10 }),
   countLiveForRealm: (repo) =>
-    repo.countLiveForRealm(REALM_ID, { now: NOW, defaultMaxLifespanMs: 86_400_000 }),
-  listLogoutDeliveries: (repo) => repo.listLogoutDeliveries(REALM_ID, [SESSION_ID]),
-  listForClient: (repo) => repo.listForClient(REALM_ID, CLIENT_ID, { limit: 10 }),
-  endClientSession: (repo) => repo.endClientSession(REALM_ID, SESSION_ID, CLIENT_ID, 'admin'),
+    repo.countLiveForRealm(REALM_ID, {
+      now: NOW,
+      defaultMaxLifespanMs: 86_400_000,
+    }),
+  listLogoutDeliveries: (repo) =>
+    repo.listLogoutDeliveries(REALM_ID, [SESSION_ID]),
+  listForClient: (repo) =>
+    repo.listForClient(REALM_ID, CLIENT_ID, { limit: 10 }),
+  endClientSession: (repo) =>
+    repo.endClientSession(REALM_ID, SESSION_ID, CLIENT_ID, 'admin'),
   endClientSessions: (repo) =>
-    repo.endClientSessions(REALM_ID, CLIENT_ID, 'client_owner', { after: null, limit: 100 }),
-  revokeForUser: (repo) => repo.revokeForUser(REALM_ID, USER_ID, 'sign_out_everywhere'),
+    repo.endClientSessions(REALM_ID, CLIENT_ID, 'client_owner', {
+      after: null,
+      limit: 100,
+    }),
+  revokeForUser: (repo) =>
+    repo.revokeForUser(REALM_ID, USER_ID, 'sign_out_everywhere'),
   revokeRealmBatch: (repo) =>
-    repo.revokeRealmBatch(REALM_ID, 'key_retired', { createdThrough: NOW, limit: 100 }),
+    repo.revokeRealmBatch(REALM_ID, 'key_retired', {
+      createdThrough: NOW,
+      limit: 100,
+    }),
   revokeLapsedBatch: (repo) =>
-    repo.revokeLapsedBatch({ now: NOW, defaultMaxLifespanMs: 86_400_000, limit: 100 }),
+    repo.revokeLapsedBatch({
+      now: NOW,
+      defaultMaxLifespanMs: 86_400_000,
+      limit: 100,
+    }),
   deleteEnded: (repo) => repo.deleteEnded({ before: NOW, limit: 100 }),
 };
 
@@ -203,7 +267,11 @@ export function bareIdsDoNotCompile(repo: SessionsRepository): void {
   // @ts-expect-error a client id alone does not list a page of sessions
   void repo.listForClient(CLIENT_ID, { limit: 10 });
   // @ts-expect-error a user id alone does not list the user's live sessions
-  void repo.listLiveForUser(USER_ID, { limit: 10, now: NOW, defaultMaxLifespanMs: 1 });
+  void repo.listLiveForUser(USER_ID, {
+    limit: 10,
+    now: NOW,
+    defaultMaxLifespanMs: 1,
+  });
   // @ts-expect-error a user id alone does not count the user's live sessions
   void repo.countLiveForUser(USER_ID, { now: NOW, defaultMaxLifespanMs: 1 });
   // @ts-expect-error a page alone does not list a realm's live sessions
@@ -213,7 +281,10 @@ export function bareIdsDoNotCompile(repo: SessionsRepository): void {
   // @ts-expect-error a user id alone does not end the user's sessions
   void repo.revokeForUser(USER_ID, 'sign_out_everywhere');
   // @ts-expect-error a batch of a realm's sessions names the realm
-  void repo.revokeRealmBatch('key_retired', { createdThrough: NOW, limit: 100 });
+  void repo.revokeRealmBatch('key_retired', {
+    createdThrough: NOW,
+    limit: 100,
+  });
   // @ts-expect-error a session and a client alone do not end the client's part
   void repo.endClientSession(SESSION_ID, CLIENT_ID, 'admin');
   // @ts-expect-error a client alone does not end its part of every session
@@ -224,7 +295,10 @@ export function bareIdsDoNotCompile(repo: SessionsRepository): void {
  * Never called: `recordClient` takes the transaction that mints the code, and
  * one without it, or with the root client in its place, does not compile.
  */
-export function recordClientNeedsATransaction(repo: SessionsRepository, root: Database): void {
+export function recordClientNeedsATransaction(
+  repo: SessionsRepository,
+  root: Database
+): void {
   // @ts-expect-error the share lock must last until the code's transaction ends
   void repo.recordClient(REALM_ID, SESSION_ID, CLIENT_ID);
   // @ts-expect-error on the root client the share lock ends with the statement
@@ -232,7 +306,9 @@ export function recordClientNeedsATransaction(repo: SessionsRepository, root: Da
 }
 
 /** The isolation level a caller's transaction reports, as `current_setting` answers it. */
-function isolationLevel(level: string): (text: string) => unknown[] | undefined {
+function isolationLevel(
+  level: string
+): (text: string) => unknown[] | undefined {
   return (text) =>
     text.toLowerCase().includes("current_setting('transaction_isolation')")
       ? [{ level }]
@@ -263,8 +339,12 @@ describe('createSessionsRepository', () => {
       const text = query.text.toLowerCase();
 
       expect(text).toContain('where ("sessions"."realm_id" = $');
-      expect(text).toMatch(/"sessions"\."realm_id" = \$\d+ and "sessions"\."id" = \$\d+/);
-      expect(query.values).toEqual(expect.arrayContaining([REALM_ID, SESSION_ID]));
+      expect(text).toMatch(
+        /"sessions"\."realm_id" = \$\d+ and "sessions"\."id" = \$\d+/
+      );
+      expect(query.values).toEqual(
+        expect.arrayContaining([REALM_ID, SESSION_ID])
+      );
     }
   );
 
@@ -303,7 +383,13 @@ describe('createSessionsRepository', () => {
     expect(text).toContain('"sessions"."revoked_at" is null');
     expect(text).toContain('"sessions"."expires_at" > $');
     expect(text).toContain('"sessions"."last_seen_at" <= $');
-    expect(query.values).toEqual([NOW, REALM_ID, SESSION_ID, NOW, NOW - 60_000]);
+    expect(query.values).toEqual([
+      NOW,
+      REALM_ID,
+      SESSION_ID,
+      NOW,
+      NOW - 60_000,
+    ]);
   });
 
   it('updateLastSeen without an interval always writes a live row', async () => {
@@ -327,26 +413,45 @@ describe('createSessionsRepository', () => {
   it('revoke with a user ends only that user’s session', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out', {
-      userId: USER_ID,
-    });
+    await createSessionsRepository(db).revoke(
+      REALM_ID,
+      SESSION_ID,
+      'sign_out',
+      {
+        userId: USER_ID,
+      }
+    );
 
     const update = defined(statementsOf(queries)[0]);
     expect(update.text.toLowerCase()).toContain('"sessions"."user_id" = $5');
-    expect(update.values).toEqual([NOW, 'sign_out', REALM_ID, SESSION_ID, USER_ID]);
+    expect(update.values).toEqual([
+      NOW,
+      'sign_out',
+      REALM_ID,
+      SESSION_ID,
+      USER_ID,
+    ]);
   });
 
   it('revoke deletes the ended session’s registry rows in the same transaction, in a later statement', async () => {
     const { db, queries } = createRecordingDb((text) =>
-      text.toLowerCase().startsWith('update "sessions"') ? [SESSION_ROW] : undefined
+      text.toLowerCase().startsWith('update "sessions"')
+        ? [SESSION_ROW]
+        : undefined
     );
 
-    const ended = await createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out');
+    const ended = await createSessionsRepository(db).revoke(
+      REALM_ID,
+      SESSION_ID,
+      'sign_out'
+    );
 
     expect(ended?.session.id).toBe(SESSION_ID);
     expect(ended?.clients).toEqual([]);
     expect(
-      queries.map((query) => query.text.toLowerCase().split(' ').slice(0, 3).join(' '))
+      queries.map((query) =>
+        query.text.toLowerCase().split(' ').slice(0, 3).join(' ')
+      )
     ).toEqual([
       'begin isolation level',
       'update "sessions" set',
@@ -356,16 +461,22 @@ describe('createSessionsRepository', () => {
     ]);
     // READ COMMITTED whatever the server's default: the DELETE needs a
     // snapshot taken after the UPDATE got the row.
-    expect(queries[0]?.text.toLowerCase()).toBe('begin isolation level read committed');
+    expect(queries[0]?.text.toLowerCase()).toBe(
+      'begin isolation level read committed'
+    );
     const remove = defined(queries[2]);
-    expect(remove.text.toLowerCase()).toContain('where "session_clients"."session_id" = $1');
+    expect(remove.text.toLowerCase()).toContain(
+      'where "session_clients"."session_id" = $1'
+    );
     expect(remove.text.toLowerCase()).toContain('returning');
     expect(remove.values).toEqual([SESSION_ID]);
   });
 
   it('revoke spends the ended session’s unredeemed codes in the same transaction', async () => {
     const { db, queries } = createRecordingDb((text) =>
-      text.toLowerCase().startsWith('update "sessions"') ? [SESSION_ROW] : undefined
+      text.toLowerCase().startsWith('update "sessions"')
+        ? [SESSION_ROW]
+        : undefined
     );
 
     await createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out');
@@ -373,7 +484,9 @@ describe('createSessionsRepository', () => {
     const spend = queries.find((query) =>
       query.text.toLowerCase().startsWith('update "authorization_codes"')
     );
-    expect(spend?.text.toLowerCase()).toContain('set "used" = $1, "used_at" = $2');
+    expect(spend?.text.toLowerCase()).toContain(
+      'set "used" = $1, "used_at" = $2'
+    );
     expect(spend?.text.toLowerCase()).toContain(
       'where ("authorization_codes"."session_id" = $3 and "authorization_codes"."used" = $4)'
     );
@@ -386,7 +499,9 @@ describe('createSessionsRepository', () => {
     await createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out');
 
     expect(
-      queries.some((query) => /session_clients|authorization_codes/.test(query.text.toLowerCase()))
+      queries.some((query) =>
+        /session_clients|authorization_codes/.test(query.text.toLowerCase())
+      )
     ).toBe(false);
   });
 
@@ -397,11 +512,16 @@ describe('createSessionsRepository', () => {
       if (lower.startsWith('delete from "session_clients"')) {
         return [[SESSION_ID, CLIENT_ID, String(NOW - 1_000)]];
       }
-      if (lower.includes('from "oauth_clients"')) return [[CLIENT_ID, REALM_ID, 'app', 'App']];
+      if (lower.includes('from "oauth_clients"'))
+        return [[CLIENT_ID, REALM_ID, 'app', 'App']];
       return undefined;
     });
 
-    const ended = await createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out');
+    const ended = await createSessionsRepository(db).revoke(
+      REALM_ID,
+      SESSION_ID,
+      'sign_out'
+    );
 
     expect(ended?.clients).toEqual([
       {
@@ -428,10 +548,19 @@ describe('createSessionsRepository', () => {
             [SESSION_ID, LOGOUT_CLIENT, String(NOW - 1_000)],
           ];
         }
-        if (lower.startsWith('select') && lower.includes('from "oauth_clients"')) {
+        if (
+          lower.startsWith('select') &&
+          lower.includes('from "oauth_clients"')
+        ) {
           return [
             [CLIENT_ID, REALM_ID, 'app', 'App', null],
-            [LOGOUT_CLIENT, REALM_ID, 'rp', 'RP', 'https://rp.example/backchannel'],
+            [
+              LOGOUT_CLIENT,
+              REALM_ID,
+              'rp',
+              'RP',
+              'https://rp.example/backchannel',
+            ],
           ];
         }
         return undefined;
@@ -441,10 +570,17 @@ describe('createSessionsRepository', () => {
     it('queues one user.client_session_ended event per client with a backchannel_logout_uri, in the revocation’s transaction', async () => {
       const { db, queries } = recording();
 
-      const ended = await createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out');
+      const ended = await createSessionsRepository(db).revoke(
+        REALM_ID,
+        SESSION_ID,
+        'sign_out'
+      );
 
       // Both clients are still returned; only the one with a URI is notified.
-      expect(ended?.clients.map((client) => client.clientId)).toEqual(['app', 'rp']);
+      expect(ended?.clients.map((client) => client.clientId)).toEqual([
+        'app',
+        'rp',
+      ]);
       const verbs = queries.map((query) =>
         query.text.toLowerCase().split(' ').slice(0, 3).join(' ')
       );
@@ -460,7 +596,9 @@ describe('createSessionsRepository', () => {
       const insert = queries.find((query) =>
         query.text.toLowerCase().startsWith('insert into "events"')
       );
-      expect(insert?.values).toContain('urn:qauth:event:user.client_session_ended:v1-rc.0');
+      expect(insert?.values).toContain(
+        'urn:qauth:event:user.client_session_ended:v1-rc.0'
+      );
       expect(insert?.values).toContain(REALM_ID);
       expect(insert?.values).toContain(USER_ID);
       expect(insert?.values).toContain('rp');
@@ -468,7 +606,10 @@ describe('createSessionsRepository', () => {
       const data = insert?.values.find(
         (value) => typeof value === 'string' && value.includes(SESSION_ID)
       );
-      expect(JSON.parse(String(data))).toEqual({ sid: SESSION_ID, reason: 'sign_out' });
+      expect(JSON.parse(String(data))).toEqual({
+        sid: SESSION_ID,
+        reason: 'sign_out',
+      });
     });
 
     it('writes the notices through the event store repository it is given', async () => {
@@ -509,10 +650,18 @@ describe('createSessionsRepository', () => {
       });
 
       await expect(
-        createSessionsRepository(db, { events: { emit } }).revoke(REALM_ID, SESSION_ID, 'sign_out')
+        createSessionsRepository(db, { events: { emit } }).revoke(
+          REALM_ID,
+          SESSION_ID,
+          'sign_out'
+        )
       ).rejects.toThrow('event store down');
-      expect(queries.some((query) => query.text.toLowerCase() === 'commit')).toBe(false);
-      expect(queries.some((query) => query.text.toLowerCase() === 'rollback')).toBe(true);
+      expect(
+        queries.some((query) => query.text.toLowerCase() === 'commit')
+      ).toBe(false);
+      expect(
+        queries.some((query) => query.text.toLowerCase() === 'rollback')
+      ).toBe(true);
     });
   });
 
@@ -523,14 +672,28 @@ describe('createSessionsRepository', () => {
     function recording() {
       return createRecordingDb((text) => {
         const lower = text.toLowerCase();
-        if (lower.startsWith('select') && lower.includes('for no key update of "sessions"')) {
+        if (
+          lower.startsWith('select') &&
+          lower.includes('for no key update of "sessions"')
+        ) {
           return [LIVE_ROW];
         }
         if (lower.startsWith('delete from "session_clients"')) {
           return [[SESSION_ID, LOGOUT_CLIENT, String(NOW - 1_000)]];
         }
-        if (lower.startsWith('select') && lower.includes('from "oauth_clients"')) {
-          return [[LOGOUT_CLIENT, REALM_ID, 'rp', 'RP', 'https://rp.example/backchannel']];
+        if (
+          lower.startsWith('select') &&
+          lower.includes('from "oauth_clients"')
+        ) {
+          return [
+            [
+              LOGOUT_CLIENT,
+              REALM_ID,
+              'rp',
+              'RP',
+              'https://rp.example/backchannel',
+            ],
+          ];
         }
         return undefined;
       });
@@ -540,12 +703,9 @@ describe('createSessionsRepository', () => {
       const { db, queries } = recording();
       const emit = vi.fn(async () => 'event-id');
 
-      const ended = await createSessionsRepository(db, { events: { emit } }).endClientSession(
-        REALM_ID,
-        SESSION_ID,
-        LOGOUT_CLIENT,
-        'client_owner'
-      );
+      const ended = await createSessionsRepository(db, {
+        events: { emit },
+      }).endClientSession(REALM_ID, SESSION_ID, LOGOUT_CLIENT, 'client_owner');
 
       expect(ended?.session.id).toBe(SESSION_ID);
       expect(ended?.client?.clientId).toBe('rp');
@@ -563,16 +723,28 @@ describe('createSessionsRepository', () => {
       assert.isDefined(lock);
       assert.isDefined(remove);
       assert.isDefined(codes);
-      expect(lock.text.toLowerCase()).toContain('"session_clients"."oauth_client_id" = $');
+      expect(lock.text.toLowerCase()).toContain(
+        '"session_clients"."oauth_client_id" = $'
+      );
       expect(lock.text.toLowerCase()).toContain('"sessions"."realm_id" = $');
-      expect(lock.text.toLowerCase()).toContain('"sessions"."revoked_at" is null');
-      expect(lock.values).toEqual(expect.arrayContaining([REALM_ID, SESSION_ID, LOGOUT_CLIENT]));
+      expect(lock.text.toLowerCase()).toContain(
+        '"sessions"."revoked_at" is null'
+      );
+      expect(lock.values).toEqual(
+        expect.arrayContaining([REALM_ID, SESSION_ID, LOGOUT_CLIENT])
+      );
       // No key update: a code redemption's foreign-key check on the session
       // passes it, so that redemption and this end cannot wait on each other.
-      expect(lock.text.toLowerCase().trim()).toMatch(/for no key update of "sessions"$/);
-      expect(remove.text.toLowerCase()).toContain('"session_clients"."oauth_client_id" = $');
+      expect(lock.text.toLowerCase().trim()).toMatch(
+        /for no key update of "sessions"$/
+      );
+      expect(remove.text.toLowerCase()).toContain(
+        '"session_clients"."oauth_client_id" = $'
+      );
       expect(remove.values).toContain(LOGOUT_CLIENT);
-      expect(codes.text.toLowerCase()).toContain('"authorization_codes"."oauth_client_id" = $');
+      expect(codes.text.toLowerCase()).toContain(
+        '"authorization_codes"."oauth_client_id" = $'
+      );
       expect(codes.values).toContain(LOGOUT_CLIENT);
       expect(emit).toHaveBeenCalledTimes(1);
       expect(emit).toHaveBeenCalledWith(expect.anything(), {
@@ -588,12 +760,9 @@ describe('createSessionsRepository', () => {
       const { db, queries } = createRecordingDb();
       const emit = vi.fn(async () => 'event-id');
 
-      const ended = await createSessionsRepository(db, { events: { emit } }).endClientSession(
-        REALM_ID,
-        SESSION_ID,
-        CLIENT_ID,
-        'admin'
-      );
+      const ended = await createSessionsRepository(db, {
+        events: { emit },
+      }).endClientSession(REALM_ID, SESSION_ID, CLIENT_ID, 'admin');
 
       expect(ended).toBeUndefined();
       expect(statementsOf(queries)).toHaveLength(1);
@@ -604,12 +773,12 @@ describe('createSessionsRepository', () => {
       const { db, queries } = recording();
       const emit = vi.fn(async () => 'event-id');
 
-      const batch = await createSessionsRepository(db, { events: { emit } }).endClientSessions(
-        REALM_ID,
-        LOGOUT_CLIENT,
-        'admin',
-        { after: OTHER_SESSION, limit: 50 }
-      );
+      const batch = await createSessionsRepository(db, {
+        events: { emit },
+      }).endClientSessions(REALM_ID, LOGOUT_CLIENT, 'admin', {
+        after: OTHER_SESSION,
+        limit: 50,
+      });
 
       expect(batch).toMatchObject({ last: SESSION_ID, selected: 1 });
       expect(batch.ended.map((part) => part.session.id)).toEqual([SESSION_ID]);
@@ -626,25 +795,28 @@ describe('createSessionsRepository', () => {
     it('notifies no client without a backchannel_logout_uri', async () => {
       const { db } = createRecordingDb((text) => {
         const lower = text.toLowerCase();
-        if (lower.startsWith('select') && lower.includes('for no key update of "sessions"')) {
+        if (
+          lower.startsWith('select') &&
+          lower.includes('for no key update of "sessions"')
+        ) {
           return [LIVE_ROW];
         }
         if (lower.startsWith('delete from "session_clients"')) {
           return [[SESSION_ID, CLIENT_ID, String(NOW - 1_000)]];
         }
-        if (lower.startsWith('select') && lower.includes('from "oauth_clients"')) {
+        if (
+          lower.startsWith('select') &&
+          lower.includes('from "oauth_clients"')
+        ) {
           return [[CLIENT_ID, REALM_ID, 'app', 'App', null]];
         }
         return undefined;
       });
       const emit = vi.fn(async () => 'event-id');
 
-      const ended = await createSessionsRepository(db, { events: { emit } }).endClientSession(
-        REALM_ID,
-        SESSION_ID,
-        CLIENT_ID,
-        'admin'
-      );
+      const ended = await createSessionsRepository(db, {
+        events: { emit },
+      }).endClientSession(REALM_ID, SESSION_ID, CLIENT_ID, 'admin');
 
       expect(ended?.client?.clientId).toBe('app');
       expect(emit).not.toHaveBeenCalled();
@@ -662,26 +834,42 @@ describe('createSessionsRepository', () => {
           [SESSION_ID, OTHER_CLIENT, String(NOW - 2_000)],
         ];
       }
-      if (lower.startsWith('select') && lower.includes('from "oauth_clients"')) {
+      if (
+        lower.startsWith('select') &&
+        lower.includes('from "oauth_clients"')
+      ) {
         return [
           [CLIENT_ID, REALM_ID, 'app', 'App'],
-          [OTHER_CLIENT, '0190a000-0000-7000-8000-000000000002', 'foreign', 'Foreign'],
+          [
+            OTHER_CLIENT,
+            '0190a000-0000-7000-8000-000000000002',
+            'foreign',
+            'Foreign',
+          ],
         ];
       }
       return undefined;
     });
 
-    const ended = await createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out');
+    const ended = await createSessionsRepository(db).revoke(
+      REALM_ID,
+      SESSION_ID,
+      'sign_out'
+    );
 
     expect(ended?.clients.map((client) => client.clientId)).toEqual(['app']);
     const lookup = queries.find((query) =>
       query.text.toLowerCase().includes('from "oauth_clients"')
     );
     // The ids go as ONE array parameter, whatever their number.
-    expect(lookup?.text.toLowerCase()).toContain('where "oauth_clients"."id" = any($1::uuid[])');
+    expect(lookup?.text.toLowerCase()).toContain(
+      'where "oauth_clients"."id" = any($1::uuid[])'
+    );
     expect(lookup?.values).toEqual([[CLIENT_ID, OTHER_CLIENT]]);
     expect(
-      queries.map((query) => query.text.toLowerCase().split(' ').slice(0, 2).join(' '))
+      queries.map((query) =>
+        query.text.toLowerCase().split(' ').slice(0, 2).join(' ')
+      )
     ).toEqual([
       'begin isolation',
       'update "sessions"',
@@ -722,14 +910,24 @@ describe('createSessionsRepository', () => {
   it('revoke inside a caller’s transaction checks it is READ COMMITTED, then runs as a savepoint of it', async () => {
     const level = isolationLevel('read committed');
     const { db, queries } = createRecordingDb((text) =>
-      text.toLowerCase().startsWith('update "sessions"') ? [SESSION_ROW] : level(text)
+      text.toLowerCase().startsWith('update "sessions"')
+        ? [SESSION_ROW]
+        : level(text)
     );
 
     await db.transaction((tx) =>
-      createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out', {}, tx)
+      createSessionsRepository(db).revoke(
+        REALM_ID,
+        SESSION_ID,
+        'sign_out',
+        {},
+        tx
+      )
     );
 
-    expect(queries.map((query) => query.text.toLowerCase().split(' ')[0])).toEqual([
+    expect(
+      queries.map((query) => query.text.toLowerCase().split(' ')[0])
+    ).toEqual([
       'begin',
       'select',
       'savepoint',
@@ -748,10 +946,18 @@ describe('createSessionsRepository', () => {
 
       await expect(
         db.transaction((tx) =>
-          createSessionsRepository(db).revoke(REALM_ID, SESSION_ID, 'sign_out', {}, tx)
+          createSessionsRepository(db).revoke(
+            REALM_ID,
+            SESSION_ID,
+            'sign_out',
+            {},
+            tx
+          )
         )
       ).rejects.toThrow(`sessions.revoke needs a READ COMMITTED transaction`);
-      expect(queries.some((query) => /^(update|delete)\b/i.test(query.text.trim()))).toBe(false);
+      expect(
+        queries.some((query) => /^(update|delete)\b/i.test(query.text.trim()))
+      ).toBe(false);
     }
   );
 
@@ -761,7 +967,12 @@ describe('createSessionsRepository', () => {
     );
 
     const recorded = await db.transaction((tx) =>
-      createSessionsRepository(db).recordClient(REALM_ID, SESSION_ID, CLIENT_ID, tx)
+      createSessionsRepository(db).recordClient(
+        REALM_ID,
+        SESSION_ID,
+        CLIENT_ID,
+        tx
+      )
     );
 
     expect(recorded).toBe(true);
@@ -777,7 +988,9 @@ describe('createSessionsRepository', () => {
     expect(lock.text).toContain(
       'inner join "oauth_clients" on ("oauth_clients"."id" = $1 and "oauth_clients"."realm_id" = "sessions"."realm_id")'
     );
-    expect(lock.text).toMatch(/"sessions"\."realm_id" = \$2 and "sessions"\."id" = \$3/);
+    expect(lock.text).toMatch(
+      /"sessions"\."realm_id" = \$2 and "sessions"\."id" = \$3/
+    );
     expect(lock.text).toContain('"sessions"."revoked_at" is null');
     expect(lock.text).toContain('"sessions"."expires_at" > $4');
     // Only the session row is locked, not the client's.
@@ -793,16 +1006,29 @@ describe('createSessionsRepository', () => {
 
     expect(
       await db.transaction((tx) =>
-        createSessionsRepository(db).recordClient(REALM_ID, SESSION_ID, CLIENT_ID, tx)
+        createSessionsRepository(db).recordClient(
+          REALM_ID,
+          SESSION_ID,
+          CLIENT_ID,
+          tx
+        )
       )
     ).toBe(false);
     expect(statementsOf(queries)).toHaveLength(1);
   });
 
   it.each([
-    ['listClientsForSession', '"session_clients"."session_id" = $3', SESSION_ID],
+    [
+      'listClientsForSession',
+      '"session_clients"."session_id" = $3',
+      SESSION_ID,
+    ],
     ['listClientsForUser', '"sessions"."user_id" = $3', USER_ID],
-    ['listSessionsForClient', '"session_clients"."oauth_client_id" = $3', CLIENT_ID],
+    [
+      'listSessionsForClient',
+      '"session_clients"."oauth_client_id" = $3',
+      CLIENT_ID,
+    ],
   ] as const)(
     '%s reads the registry of the realm’s live sessions only, oldest first',
     async (method, filter, id) => {
@@ -827,10 +1053,14 @@ describe('createSessionsRepository', () => {
     const query = await run('listActiveForUser');
     const text = query.text.toLowerCase();
 
-    expect(text).toMatch(/"sessions"\."realm_id" = \$1 and "sessions"\."user_id" = \$2/);
+    expect(text).toMatch(
+      /"sessions"\."realm_id" = \$1 and "sessions"\."user_id" = \$2/
+    );
     expect(text).toContain('"sessions"."revoked_at" is null');
     expect(text).toContain('"sessions"."expires_at" > $3');
-    expect(text).toContain('order by "sessions"."created_at" desc, "sessions"."id" desc');
+    expect(text).toContain(
+      'order by "sessions"."created_at" desc, "sessions"."id" desc'
+    );
     expect(query.values).toEqual([REALM_ID, USER_ID, NOW]);
   });
 
@@ -845,8 +1075,14 @@ describe('createSessionsRepository', () => {
     // A session that ended still names what its sign-in opened.
     expect(where).not.toContain('revoked_at');
     expect(where).not.toContain('expires_at');
-    expect(text).toContain('order by "sessions"."created_at" desc, "sessions"."id" desc');
-    expect(query.values).toEqual([REALM_ID, USER_ID, JSON.stringify([CREDENTIAL_ID])]);
+    expect(text).toContain(
+      'order by "sessions"."created_at" desc, "sessions"."id" desc'
+    );
+    expect(query.values).toEqual([
+      REALM_ID,
+      USER_ID,
+      JSON.stringify([CREDENTIAL_ID]),
+    ]);
   });
 
   it('nameNewCredential appends a credential to one session of one user, once and within the bound (#1109)', async () => {
@@ -866,7 +1102,15 @@ describe('createSessionsRepository', () => {
     expect(text).not.toContain('revoked_at');
     expect(text).not.toContain('expires_at');
     const named = JSON.stringify([CREDENTIAL_ID]);
-    expect(query.values).toEqual([named, named, REALM_ID, SESSION_ID, USER_ID, named, 16]);
+    expect(query.values).toEqual([
+      named,
+      named,
+      REALM_ID,
+      SESSION_ID,
+      USER_ID,
+      named,
+      16,
+    ]);
   });
 });
 
@@ -886,7 +1130,10 @@ describe('session lists and bulk revocations (#550)', () => {
     const { db, queries } = createRecordingDb();
 
     expect(
-      await createSessionsRepository(db).listForUser(REALM_ID, USER_ID, { limit: 10, after: AFTER })
+      await createSessionsRepository(db).listForUser(REALM_ID, USER_ID, {
+        limit: 10,
+        after: AFTER,
+      })
     ).toEqual([]);
 
     expect(queries).toHaveLength(1);
@@ -897,7 +1144,9 @@ describe('session lists and bulk revocations (#550)', () => {
       '"sessions"."realm_id" = $1 and "sessions"."user_id" = $2 and ' +
         '("sessions"."created_at" < $3 or ("sessions"."created_at" = $4 and "sessions"."id" < $5))'
     );
-    expect(text).toContain('order by "sessions"."created_at" desc, "sessions"."id" desc limit $6');
+    expect(text).toContain(
+      'order by "sessions"."created_at" desc, "sessions"."id" desc limit $6'
+    );
     expect(queries[0]?.values).toEqual([
       REALM_ID,
       USER_ID,
@@ -922,7 +1171,9 @@ describe('session lists and bulk revocations (#550)', () => {
 
     expect(queries).toHaveLength(1);
     const text = defined(queries[0]).text.toLowerCase();
-    expect(text).toContain('inner join "realms" on "realms"."id" = "sessions"."realm_id"');
+    expect(text).toContain(
+      'inner join "realms" on "realms"."id" = "sessions"."realm_id"'
+    );
     expect(text).toContain(
       '"sessions"."realm_id" = $1 and "sessions"."user_id" = $2 and "sessions"."revoked_at" is null'
     );
@@ -960,10 +1211,21 @@ describe('session lists and bulk revocations (#550)', () => {
     expect(await repo.countLiveForUser(REALM_ID, USER_ID, at)).toBe(0);
     await repo.listLiveForUser(REALM_ID, USER_ID, { ...at, limit: 10 });
 
-    const where = (text: string) => /where (.*?)(?: order by .*)?$/s.exec(text)?.[1];
-    expect(queries[0]?.text).toMatch(/^select count\(\*\) from "sessions" inner join "realms"/);
-    expect(where(defined(queries[0]).text)).toBe(where(defined(queries[1]).text));
-    expect(queries[0]?.values).toEqual([REALM_ID, USER_ID, 86_400_000, NOW, NOW]);
+    const where = (text: string) =>
+      /where (.*?)(?: order by .*)?$/s.exec(text)?.[1];
+    expect(queries[0]?.text).toMatch(
+      /^select count\(\*\) from "sessions" inner join "realms"/
+    );
+    expect(where(defined(queries[0]).text)).toBe(
+      where(defined(queries[1]).text)
+    );
+    expect(queries[0]?.values).toEqual([
+      REALM_ID,
+      USER_ID,
+      86_400_000,
+      NOW,
+      NOW,
+    ]);
   });
 
   it('listLiveForRealm reads one page of the realm’s live sessions, newest first, by listLiveForUser’s rule (#1510)', async () => {
@@ -1003,7 +1265,13 @@ describe('session lists and bulk revocations (#550)', () => {
     expect(text).toMatch(
       /order by "sessions"\."revoked_at" desc, "sessions"\."id" desc limit \$5$/
     );
-    expect(queries[0]?.values).toEqual([REALM_ID, NOW - 1, NOW - 1, SESSION_ID, 5]);
+    expect(queries[0]?.values).toEqual([
+      REALM_ID,
+      NOW - 1,
+      NOW - 1,
+      SESSION_ID,
+      5,
+    ]);
   });
 
   it('listLogoutDeliveries reads through the function of migration 0127, and no more sessions than it does (#1510)', async () => {
@@ -1051,7 +1319,12 @@ describe('session lists and bulk revocations (#550)', () => {
           finishedAt: NOW + 2,
         },
       },
-      { sessionId: SESSION_ID, clientId: 'other', queuedAt: NOW, delivery: null },
+      {
+        sessionId: SESSION_ID,
+        clientId: 'other',
+        queuedAt: NOW,
+        delivery: null,
+      },
     ]);
     expect(queries[0]?.values).toEqual([REALM_ID, [SESSION_ID]]);
     expect(await repo.listLogoutDeliveries(REALM_ID, [])).toEqual([]);
@@ -1059,7 +1332,10 @@ describe('session lists and bulk revocations (#550)', () => {
     await expect(
       repo.listLogoutDeliveries(
         REALM_ID,
-        Array.from({ length: SESSION_LOGOUT_DELIVERIES_MAX + 1 }, () => SESSION_ID)
+        Array.from(
+          { length: SESSION_LOGOUT_DELIVERIES_MAX + 1 },
+          () => SESSION_ID
+        )
       )
     ).rejects.toThrow(RangeError);
   });
@@ -1067,7 +1343,9 @@ describe('session lists and bulk revocations (#550)', () => {
   it('listForClient reads the sessions whose registry names the client, in the realm', async () => {
     const { db, queries } = createRecordingDb();
 
-    await createSessionsRepository(db).listForClient(REALM_ID, CLIENT_ID, { limit: 5 });
+    await createSessionsRepository(db).listForClient(REALM_ID, CLIENT_ID, {
+      limit: 5,
+    });
 
     const text = defined(queries[0]).text.toLowerCase();
     expect(text).toContain(
@@ -1088,13 +1366,18 @@ describe('session lists and bulk revocations (#550)', () => {
       if (lower.includes('from "session_clients"')) {
         return [[SESSION_ID, CLIENT_ID, String(NOW - 1_000)]];
       }
-      if (lower.includes('from "oauth_clients"')) return [[CLIENT_ID, REALM_ID, 'app', 'App']];
+      if (lower.includes('from "oauth_clients"'))
+        return [[CLIENT_ID, REALM_ID, 'app', 'App']];
       return undefined;
     });
 
-    const [listed] = await createSessionsRepository(db).listForUser(REALM_ID, USER_ID, {
-      limit: 10,
-    });
+    const [listed] = await createSessionsRepository(db).listForUser(
+      REALM_ID,
+      USER_ID,
+      {
+        limit: 10,
+      }
+    );
     assert.isDefined(listed);
 
     expect(listed.session.id).toBe(SESSION_ID);
@@ -1118,9 +1401,13 @@ describe('session lists and bulk revocations (#550)', () => {
       text.toLowerCase().includes('from "sessions"') ? [SESSION_ROW] : undefined
     );
 
-    const [listed] = await createSessionsRepository(db).listForUser(REALM_ID, USER_ID, {
-      limit: 10,
-    });
+    const [listed] = await createSessionsRepository(db).listForUser(
+      REALM_ID,
+      USER_ID,
+      {
+        limit: 10,
+      }
+    );
     assert.isDefined(listed);
 
     expect(listed.session.revokedReason).toBe('sign_out');
@@ -1131,19 +1418,27 @@ describe('session lists and bulk revocations (#550)', () => {
   it('revokeForUser locks the user’s unrevoked sessions in id order, then ends them as revoke ends one', async () => {
     const { db, queries } = createRecordingDb((text) => {
       const lower = text.toLowerCase();
-      if (lower.startsWith('select "id" from "sessions"')) return [[SESSION_ID]];
+      if (lower.startsWith('select "id" from "sessions"'))
+        return [[SESSION_ID]];
       if (lower.startsWith('update "sessions"')) return [SESSION_ROW];
       return undefined;
     });
 
-    const ended = await createSessionsRepository(db).revokeForUser(REALM_ID, USER_ID, 'reset', {
-      exceptId: OTHER_SESSION,
-      createdBefore: NOW - 1_000,
-    });
+    const ended = await createSessionsRepository(db).revokeForUser(
+      REALM_ID,
+      USER_ID,
+      'reset',
+      {
+        exceptId: OTHER_SESSION,
+        createdBefore: NOW - 1_000,
+      }
+    );
 
     expect(ended.map((session) => session.session.id)).toEqual([SESSION_ID]);
     expect(
-      queries.map((query) => query.text.toLowerCase().split(' ').slice(0, 3).join(' '))
+      queries.map((query) =>
+        query.text.toLowerCase().split(' ').slice(0, 3).join(' ')
+      )
     ).toEqual([
       'begin isolation level',
       'select "id" from',
@@ -1152,16 +1447,27 @@ describe('session lists and bulk revocations (#550)', () => {
       'update "authorization_codes" set',
       'commit',
     ]);
-    expect(queries[0]?.text.toLowerCase()).toBe('begin isolation level read committed');
+    expect(queries[0]?.text.toLowerCase()).toBe(
+      'begin isolation level read committed'
+    );
     const lock = defined(queries[1]);
     expect(lock.text.toLowerCase()).toContain(
       'where ("sessions"."revoked_at" is null and ("sessions"."realm_id" = $1 and ' +
         '"sessions"."user_id" = $2 and "sessions"."id" <> $3 and "sessions"."created_at" < $4))'
     );
-    expect(lock.text.toLowerCase().trim()).toMatch(/order by "sessions"\."id" asc for update$/);
-    expect(lock.values).toEqual([REALM_ID, USER_ID, OTHER_SESSION, NOW - 1_000]);
+    expect(lock.text.toLowerCase().trim()).toMatch(
+      /order by "sessions"\."id" asc for update$/
+    );
+    expect(lock.values).toEqual([
+      REALM_ID,
+      USER_ID,
+      OTHER_SESSION,
+      NOW - 1_000,
+    ]);
     const update = defined(queries[2]);
-    expect(update.text.toLowerCase()).toContain('set "revoked_at" = $1, "revoked_reason" = $2');
+    expect(update.text.toLowerCase()).toContain(
+      'set "revoked_at" = $1, "revoked_reason" = $2'
+    );
     expect(update.text.toLowerCase()).toContain(
       'where ("sessions"."id" = any($3::uuid[]) and "sessions"."revoked_at" is null)'
     );
@@ -1172,7 +1478,11 @@ describe('session lists and bulk revocations (#550)', () => {
     const { db, queries } = createRecordingDb();
 
     expect(
-      await createSessionsRepository(db).revokeForUser(REALM_ID, USER_ID, 'sign_out_everywhere')
+      await createSessionsRepository(db).revokeForUser(
+        REALM_ID,
+        USER_ID,
+        'sign_out_everywhere'
+      )
     ).toEqual([]);
     expect(statementsOf(queries)).toHaveLength(1);
   });
@@ -1192,8 +1502,12 @@ describe('session lists and bulk revocations (#550)', () => {
             tx
           )
         )
-      ).rejects.toThrow('sessions.revokeForUser needs a READ COMMITTED transaction');
-      expect(queries.some((query) => /^(update|delete)\b/i.test(query.text.trim()))).toBe(false);
+      ).rejects.toThrow(
+        'sessions.revokeForUser needs a READ COMMITTED transaction'
+      );
+      expect(
+        queries.some((query) => /^(update|delete)\b/i.test(query.text.trim()))
+      ).toBe(false);
     }
   );
 
@@ -1204,12 +1518,16 @@ describe('session lists and bulk revocations (#550)', () => {
         : undefined
     );
 
-    const batch = await createSessionsRepository(db).revokeRealmBatch(REALM_ID, 'key_retired', {
-      after: SESSION_ID,
-      createdThrough: NOW - 5,
-      activeSince: NOW - 3_600_000,
-      limit: 2,
-    });
+    const batch = await createSessionsRepository(db).revokeRealmBatch(
+      REALM_ID,
+      'key_retired',
+      {
+        after: SESSION_ID,
+        createdThrough: NOW - 5,
+        activeSince: NOW - 3_600_000,
+        limit: 2,
+      }
+    );
 
     // The recording client answers the UPDATE with no row: the batch still
     // reports what it selected, and the next one starts after it.
@@ -1222,8 +1540,16 @@ describe('session lists and bulk revocations (#550)', () => {
     expect(lock.text.toLowerCase().trim()).toMatch(
       /order by "sessions"\."id" asc limit \$5 for update$/
     );
-    expect(lock.values).toEqual([REALM_ID, SESSION_ID, NOW - 5, NOW - 3_600_000, 2]);
-    expect(queries[0]?.text.toLowerCase()).toBe('begin isolation level read committed');
+    expect(lock.values).toEqual([
+      REALM_ID,
+      SESSION_ID,
+      NOW - 5,
+      NOW - 3_600_000,
+      2,
+    ]);
+    expect(queries[0]?.text.toLowerCase()).toBe(
+      'begin isolation level read committed'
+    );
   });
 
   it('revokeRealmBatch reports an empty batch, which ends the run', async () => {
@@ -1239,7 +1565,9 @@ describe('session lists and bulk revocations (#550)', () => {
 
   it('revokeLapsedBatch judges both ends with the realm’s lifetimes and SESSION_COOKIE_TTL, and marks the sessions at the batch’s time', async () => {
     const { db, queries } = createRecordingDb((text) =>
-      text.toLowerCase().startsWith('select "sessions"."id"') ? [[SESSION_ID]] : undefined
+      text.toLowerCase().startsWith('select "sessions"."id"')
+        ? [[SESSION_ID]]
+        : undefined
     );
 
     await createSessionsRepository(db).revokeLapsedBatch({
@@ -1254,7 +1582,9 @@ describe('session lists and bulk revocations (#550)', () => {
     }));
     assert.isDefined(lock);
     assert.isDefined(update);
-    expect(lock.text).toContain('inner join "realms" on "realms"."id" = "sessions"."realm_id"');
+    expect(lock.text).toContain(
+      'inner join "realms" on "realms"."id" = "sessions"."realm_id"'
+    );
     const absolute =
       'least("sessions"."expires_at", "sessions"."created_at" + coalesce("realms"."sso_max_lifespan" * 1000,';
     expect(lock.text).toContain(absolute);
@@ -1284,10 +1614,15 @@ describe('session lists and bulk revocations (#550)', () => {
       })
     ).toEqual({ deleted: 1, last: SESSION_ID, selected: 1 });
 
-    const [select, remove] = queries.map((query) => ({ ...query, text: query.text.toLowerCase() }));
+    const [select, remove] = queries.map((query) => ({
+      ...query,
+      text: query.text.toLowerCase(),
+    }));
     assert.isDefined(select);
     assert.isDefined(remove);
-    expect(select.text).toContain('where ("sessions"."id" > $1 and "sessions"."revoked_at" < $2)');
+    expect(select.text).toContain(
+      'where ("sessions"."id" > $1 and "sessions"."revoked_at" < $2)'
+    );
     expect(select.text).not.toContain('expires_at');
     expect(select.values).toEqual([OTHER_SESSION, NOW, 1]);
     expect(remove.text).toContain('delete from "sessions"');
@@ -1305,15 +1640,24 @@ describe('session lists and bulk revocations (#550)', () => {
     const { db, queries } = createRecordingDb(
       (text) =>
         respond?.(text) ??
-        (text.toLowerCase().startsWith('select "id" from "sessions"') ? [[SESSION_ID]] : undefined)
+        (text.toLowerCase().startsWith('select "id" from "sessions"')
+          ? [[SESSION_ID]]
+          : undefined)
     );
     let failures = 0;
-    const client = (db as unknown as { $client: { query: (...args: unknown[]) => unknown } })
-      .$client;
+    const client = (
+      db as unknown as { $client: { query: (...args: unknown[]) => unknown } }
+    ).$client;
     const query = client.query;
     client.query = (config: unknown, values?: unknown) => {
-      const text = typeof config === 'string' ? config : ((config as { text?: string }).text ?? '');
-      if (text.toLowerCase().startsWith('update "sessions"') && failures < times) {
+      const text =
+        typeof config === 'string'
+          ? config
+          : ((config as { text?: string }).text ?? '');
+      if (
+        text.toLowerCase().startsWith('update "sessions"') &&
+        failures < times
+      ) {
         failures += 1;
         return Promise.reject(Object.assign(new Error('failed'), error));
       }
@@ -1325,11 +1669,19 @@ describe('session lists and bulk revocations (#550)', () => {
   it('runs a bulk revocation again when Postgres aborts it as a deadlock, up to three times', async () => {
     const twice = failingUpdates({ code: '40P01' }, 2);
 
-    await createSessionsRepository(twice.db).revokeForUser(REALM_ID, USER_ID, 'reset');
+    await createSessionsRepository(twice.db).revokeForUser(
+      REALM_ID,
+      USER_ID,
+      'reset'
+    );
 
     expect(twice.failures()).toBe(2);
-    expect(twice.queries.filter((query) => /^rollback/i.test(query.text))).toHaveLength(2);
-    expect(twice.queries.filter((query) => /^commit/i.test(query.text))).toHaveLength(1);
+    expect(
+      twice.queries.filter((query) => /^rollback/i.test(query.text))
+    ).toHaveLength(2);
+    expect(
+      twice.queries.filter((query) => /^commit/i.test(query.text))
+    ).toHaveLength(1);
 
     const always = failingUpdates({ code: '40P01' }, 3);
     await expect(
@@ -1344,14 +1696,28 @@ describe('session lists and bulk revocations (#550)', () => {
   it('does not run a bulk revocation again for any other error, or inside a caller’s transaction', async () => {
     const other = failingUpdates({ code: '23503' }, 1);
     await expect(
-      createSessionsRepository(other.db).revokeForUser(REALM_ID, USER_ID, 'reset')
+      createSessionsRepository(other.db).revokeForUser(
+        REALM_ID,
+        USER_ID,
+        'reset'
+      )
     ).rejects.toMatchObject({ cause: { code: '23503' } });
     expect(other.failures()).toBe(1);
 
-    const inCaller = failingUpdates({ code: '40P01' }, 1, isolationLevel('read committed'));
+    const inCaller = failingUpdates(
+      { code: '40P01' },
+      1,
+      isolationLevel('read committed')
+    );
     await expect(
       inCaller.db.transaction((tx) =>
-        createSessionsRepository(inCaller.db).revokeForUser(REALM_ID, USER_ID, 'reset', {}, tx)
+        createSessionsRepository(inCaller.db).revokeForUser(
+          REALM_ID,
+          USER_ID,
+          'reset',
+          {},
+          tx
+        )
       )
     ).rejects.toMatchObject({ cause: { code: '40P01' } });
     expect(inCaller.failures()).toBe(1);

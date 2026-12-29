@@ -2,9 +2,18 @@ import { parseRealmFile, type RealmFileResource } from '@qauth-labs/realm-file';
 import { describe, expect, it } from 'vitest';
 
 import { exportRealmFile } from '../exports/realm-file';
-import { applyPlan, type ApplyPlanDependencies, type ImportTransaction } from './apply';
+import {
+  applyPlan,
+  type ApplyPlanDependencies,
+  type ImportTransaction,
+} from './apply';
 import { PlanChangedError } from './errors';
-import { environmentBoundPaths, type ImportPlan, planImport, withheldFile } from './plan';
+import {
+  environmentBoundPaths,
+  type ImportPlan,
+  planImport,
+  withheldFile,
+} from './plan';
 import { RESOURCES_SECTION } from './resources-section';
 import { ImportPlanError, type ImportState } from './section';
 import { realmFileResourceOf } from './state';
@@ -19,16 +28,23 @@ import { realmFileResourceOf } from './state';
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
 const TX = { transaction: true } as unknown as ImportTransaction;
-const ACTOR = { type: 'user', id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa' } as const;
+const ACTOR = {
+  type: 'user',
+  id: '018f2d6e-8a8b-7c3d-9e0f-0000000000aa',
+} as const;
 
 const NOTES: RealmFileResource = {
   resource: 'https://notes.example.com/mcp',
-  scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+  scopes: [
+    { scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false },
+  ],
   clients: ['notes-app'],
 };
 const FILES: RealmFileResource = {
   resource: 'https://files.example.com/mcp',
-  scopes: [{ scope: 'files:read', text: { en: 'Read your files' }, sensitive: false }],
+  scopes: [
+    { scope: 'files:read', text: { en: 'Read your files' }, sensitive: false },
+  ],
   clients: 'any_client',
 };
 const DEVELOPERS = 'https://dev.example.com/mcp';
@@ -58,21 +74,24 @@ function stateOf(
   };
 }
 
-const fileOf = (resources: unknown[]) => parseRealmFile({ realm: 'acme', resources });
+const fileOf = (resources: unknown[]) =>
+  parseRealmFile({ realm: 'acme', resources });
 
 const planOf = (state: ImportState, resources: unknown[], prune = false) =>
   planImport(state, fileOf(resources), { prune });
 
 const summary = (plan: ImportPlan) =>
-  plan.changes.map(({ section, key, path, op, class: cls, permissions, direction }) => [
-    section,
-    key,
-    path,
-    op,
-    cls,
-    permissions,
-    direction,
-  ]);
+  plan.changes.map(
+    ({ section, key, path, op, class: cls, permissions, direction }) => [
+      section,
+      key,
+      path,
+      op,
+      cls,
+      permissions,
+      direction,
+    ]
+  );
 
 describe('the resources section (#1087, #605)', () => {
   it('registers, changes and removes a resource, each a security change with token-content', () => {
@@ -83,7 +102,11 @@ describe('the resources section (#1087, #605)', () => {
           ...NOTES,
           scopes: [
             ...NOTES.scopes,
-            { scope: 'notes:write', text: { en: 'Change your notes' }, sensitive: true },
+            {
+              scope: 'notes:write',
+              text: { en: 'Change your notes' },
+              sensitive: true,
+            },
           ],
           clients: 'any_client',
           access_token_signing_alg: 'RS256',
@@ -143,13 +166,16 @@ describe('the resources section (#1087, #605)', () => {
         'neutral',
       ],
     ]);
-    for (const change of plan.changes) expect(change.effects).toEqual(['token-content']);
+    for (const change of plan.changes)
+      expect(change.effects).toEqual(['token-content']);
     expect(plan.class).toBe('security');
   });
 
   it('plans a status as a security change and a name as a write, and reads either left out as none and approved', () => {
     const state = stateOf([{ ...NOTES, name: 'Notes', status: 'pending' }]);
-    const plan = planOf(state, [{ ...NOTES, name: 'My notes', status: 'approved' }]);
+    const plan = planOf(state, [
+      { ...NOTES, name: 'My notes', status: 'approved' },
+    ]);
     expect(summary(plan)).toEqual([
       [
         'resources',
@@ -170,9 +196,16 @@ describe('the resources section (#1087, #605)', () => {
         'loosening',
       ],
     ]);
-    expect(plan.changes.map(({ effects }) => effects)).toEqual([[], ['token-content']]);
+    expect(plan.changes.map(({ effects }) => effects)).toEqual([
+      [],
+      ['token-content'],
+    ]);
     expect(
-      planOf(state, [NOTES]).changes.map(({ path, before, after }) => [path, before, after])
+      planOf(state, [NOTES]).changes.map(({ path, before, after }) => [
+        path,
+        before,
+        after,
+      ])
     ).toEqual([
       ['name', 'Notes', null],
       ['status', 'pending', 'approved'],
@@ -182,13 +215,17 @@ describe('the resources section (#1087, #605)', () => {
         ({ path, direction }) => [path, direction]
       )
     ).toEqual([['status', 'tightening']]);
-    expect(planOf(stateOf([NOTES]), [{ ...NOTES, status: 'approved' }]).changes).toEqual([]);
+    expect(
+      planOf(stateOf([NOTES]), [{ ...NOTES, status: 'approved' }]).changes
+    ).toEqual([]);
   });
 
   it('keeps a resource the file leaves out unless the import prunes, and a file without the section changes none', () => {
     expect(planOf(stateOf([NOTES, FILES]), [NOTES]).changes).toEqual([]);
     expect(
-      planImport(stateOf([NOTES]), parseRealmFile({ realm: 'acme' }), { prune: true }).changes
+      planImport(stateOf([NOTES]), parseRealmFile({ realm: 'acme' }), {
+        prune: true,
+      }).changes
     ).toEqual([]);
   });
 
@@ -197,7 +234,11 @@ describe('the resources section (#1087, #605)', () => {
       {
         ...NOTES,
         scopes: [
-          { scope: 'notes:write', text: { en: 'Change your notes' }, sensitive: false },
+          {
+            scope: 'notes:write',
+            text: { en: 'Change your notes' },
+            sensitive: false,
+          },
           ...NOTES.scopes,
         ],
         clients: ['b-app', 'a-app'],
@@ -218,8 +259,12 @@ describe('the resources section (#1087, #605)', () => {
   });
 
   it("refuses a file that lists a developer's resource server, and never removes one", () => {
-    const state = stateOf([NOTES], { [DEVELOPERS]: 'a resource server a developer registered' });
-    expect(() => planOf(state, [{ ...NOTES, resource: DEVELOPERS }])).toThrow(ImportPlanError);
+    const state = stateOf([NOTES], {
+      [DEVELOPERS]: 'a resource server a developer registered',
+    });
+    expect(() => planOf(state, [{ ...NOTES, resource: DEVELOPERS }])).toThrow(
+      ImportPlanError
+    );
     try {
       planOf(state, [NOTES, { ...NOTES, resource: DEVELOPERS }]);
     } catch (error) {
@@ -232,23 +277,36 @@ describe('the resources section (#1087, #605)', () => {
       ]);
     }
     // Not in the state's resources, so a pruning import has nothing of it to remove.
-    expect(planOf(state, [], true).changes.map(({ key }) => key)).toEqual([NOTES.resource]);
+    expect(planOf(state, [], true).changes.map(({ key }) => key)).toEqual([
+      NOTES.resource,
+    ]);
   });
 
   it('exports every resource the operator registers by indicator, and the export plans no change', () => {
     const disabled = { ...NOTES, name: 'Notes', status: 'disabled' as const };
-    const state = stateOf([disabled, { ...FILES, access_token_signing_alg: 'ML-DSA-65' }], {
-      [DEVELOPERS]: 'a resource server a developer registered',
-    });
+    const state = stateOf(
+      [disabled, { ...FILES, access_token_signing_alg: 'ML-DSA-65' }],
+      {
+        [DEVELOPERS]: 'a resource server a developer registered',
+      }
+    );
     const file = exportRealmFile(state, [RESOURCES_SECTION]);
-    expect(file.resources).toEqual([{ ...FILES, access_token_signing_alg: 'ML-DSA-65' }, disabled]);
+    expect(file.resources).toEqual([
+      { ...FILES, access_token_signing_alg: 'ML-DSA-65' },
+      disabled,
+    ]);
     expect(planImport(state, file, { prune: true }).changes).toEqual([]);
-    expect(exportRealmFile(stateOf(), [RESOURCES_SECTION]).resources).toEqual([]);
+    expect(exportRealmFile(stateOf(), [RESOURCES_SECTION]).resources).toEqual(
+      []
+    );
   });
 
   it('withholds the registration or removal of a resource on http or a loopback host from a promotion', () => {
     const local = { ...NOTES, resource: 'http://localhost:8088/mcp' };
-    const state = stateOf([FILES, { ...FILES, resource: 'https://127.0.0.1/mcp' }]);
+    const state = stateOf([
+      FILES,
+      { ...FILES, resource: 'https://127.0.0.1/mcp' },
+    ]);
     const file = fileOf([FILES, local, NOTES]);
     const bound = environmentBoundPaths(state, file, { prune: true });
     expect(bound).toEqual([
@@ -263,11 +321,18 @@ describe('the resources section (#1087, #605)', () => {
           'removes the resource https://127.0.0.1/mcp, whose indicator uses http or a loopback host',
       },
     ]);
-    const withheld = withheldFile(state, file, new Set(bound.map(({ path }) => path)), {
-      prune: true,
-    });
+    const withheld = withheldFile(
+      state,
+      file,
+      new Set(bound.map(({ path }) => path)),
+      {
+        prune: true,
+      }
+    );
     const plan = planImport(state, withheld, { prune: true });
-    expect(summary(plan).map(([, key, , op]) => [key, op])).toEqual([[NOTES.resource, 'create']]);
+    expect(summary(plan).map(([, key, , op]) => [key, op])).toEqual([
+      [NOTES.resource, 'create'],
+    ]);
   });
 });
 
@@ -285,7 +350,8 @@ interface FakeResource {
 }
 
 let ids = 0;
-const nextId = () => `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
+const nextId = () =>
+  `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
 
 type Settings = Pick<
   FakeResource,
@@ -305,7 +371,10 @@ class FakeRegistry {
     this.rows.set(id, {
       id,
       resource: entry.resource,
-      scopes: entry.scopes.map((scope) => ({ ...scope, sensitive: scope.sensitive === true })),
+      scopes: entry.scopes.map((scope) => ({
+        ...scope,
+        sensitive: scope.sensitive === true,
+      })),
       anyClient: entry.clients === 'any_client',
       clientIds: entry.clients === 'any_client' ? [] : [...entry.clients],
       accessTokenSigningAlg: entry.access_token_signing_alg ?? null,
@@ -327,7 +396,10 @@ class FakeRegistry {
       Object.fromEntries(
         rows
           .filter((row) => row.ownerUserId !== null)
-          .map((row) => [row.resource, 'a resource server a developer registered'])
+          .map((row) => [
+            row.resource,
+            'a resource server a developer registered',
+          ])
       )
     );
   }
@@ -337,19 +409,33 @@ class FakeRegistry {
   }
 
   dependencies(): ApplyPlanDependencies {
-    const check = (realmId: string, tx: unknown) => expect([realmId, tx]).toEqual([REALM, TX]);
+    const check = (realmId: string, tx: unknown) =>
+      expect([realmId, tx]).toEqual([REALM, TX]);
     return {
       repositories: {
         protectedResources: {
-          findByResource: async (realmId: string, resource: string, tx: unknown) => {
+          findByResource: async (
+            realmId: string,
+            resource: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             return this.byResource(resource);
           },
-          findByIdForUpdate: async (realmId: string, id: string, tx: unknown) => {
+          findByIdForUpdate: async (
+            realmId: string,
+            id: string,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             return this.rows.get(id);
           },
-          create: async (realmId: string, resource: string, settings: Settings, tx: unknown) => {
+          create: async (
+            realmId: string,
+            resource: string,
+            settings: Settings,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             if (this.byResource(resource) !== undefined) return undefined;
             const id = nextId();
@@ -380,7 +466,12 @@ class FakeRegistry {
             this.writes.push(`update ${row.resource}`);
             return row;
           },
-          delete: async (realmId: string, id: string, version: number, tx: unknown) => {
+          delete: async (
+            realmId: string,
+            id: string,
+            version: number,
+            tx: unknown
+          ) => {
             check(realmId, tx);
             const row = this.rows.get(id);
             if (row === undefined || row.version !== version) return false;
@@ -407,11 +498,19 @@ describe('applying the resources (#1087, #605)', () => {
     const registry = new FakeRegistry();
     registry.add(FILES);
     registry.add(NOTES, { name: 'Notes', status: 'disabled' });
-    registry.add({ ...NOTES, resource: DEVELOPERS }, { ownerUserId: ACTOR.id, status: 'pending' });
+    registry.add(
+      { ...NOTES, resource: DEVELOPERS },
+      { ownerUserId: ACTOR.id, status: 'pending' }
+    );
     const resources = [
       { ...NOTES, clients: 'any_client', name: 'Notes', status: 'disabled' },
       { ...FILES, resource: 'https://mail.example.com/mcp' },
-      { ...FILES, resource: 'https://chat.example.com/mcp', name: 'Chat', status: 'pending' },
+      {
+        ...FILES,
+        resource: 'https://chat.example.com/mcp',
+        name: 'Chat',
+        status: 'pending',
+      },
     ];
     await registry.apply(planOf(registry.state(), resources, true));
     expect(registry.writes).toEqual([
@@ -420,34 +519,52 @@ describe('applying the resources (#1087, #605)', () => {
       'create https://mail.example.com/mcp approved',
       'update https://notes.example.com/mcp',
     ]);
-    expect(registry.byResource('https://chat.example.com/mcp')).toMatchObject({ name: 'Chat' });
-    expect(registry.byResource('https://mail.example.com/mcp')).toMatchObject({ name: null });
+    expect(registry.byResource('https://chat.example.com/mcp')).toMatchObject({
+      name: 'Chat',
+    });
+    expect(registry.byResource('https://mail.example.com/mcp')).toMatchObject({
+      name: null,
+    });
     expect(registry.byResource(NOTES.resource)).toMatchObject({
       name: 'Notes',
       status: 'disabled',
       anyClient: true,
       clientIds: [],
     });
-    expect(registry.byResource(DEVELOPERS)).toMatchObject({ status: 'pending', version: 1 });
+    expect(registry.byResource(DEVELOPERS)).toMatchObject({
+      status: 'pending',
+      version: 1,
+    });
     expect(planOf(registry.state(), resources, true).changes).toEqual([]);
 
     // A file that leaves them out approves the resource and clears its name.
-    await registry.apply(planOf(registry.state(), [{ ...NOTES, clients: 'any_client' }]));
-    expect(registry.byResource(NOTES.resource)).toMatchObject({ name: null, status: 'approved' });
+    await registry.apply(
+      planOf(registry.state(), [{ ...NOTES, clients: 'any_client' }])
+    );
+    expect(registry.byResource(NOTES.resource)).toMatchObject({
+      name: null,
+      status: 'approved',
+    });
   });
 
   it('refuses a plan whose resource moved since, or became a developer’s', async () => {
     const registry = new FakeRegistry();
     const id = registry.add(NOTES);
-    const plan = planOf(registry.state(), [{ ...NOTES, clients: 'any_client' }]);
+    const plan = planOf(registry.state(), [
+      { ...NOTES, clients: 'any_client' },
+    ]);
     (registry.rows.get(id) as FakeResource).clientIds = ['other-app'];
     await expect(registry.apply(plan)).rejects.toBeInstanceOf(PlanChangedError);
 
     const taken = new FakeRegistry();
     const takenId = taken.add(NOTES);
-    const takenPlan = planOf(taken.state(), [{ ...NOTES, clients: 'any_client' }]);
+    const takenPlan = planOf(taken.state(), [
+      { ...NOTES, clients: 'any_client' },
+    ]);
     (taken.rows.get(takenId) as FakeResource).ownerUserId = ACTOR.id;
-    await expect(taken.apply(takenPlan)).rejects.toBeInstanceOf(PlanChangedError);
+    await expect(taken.apply(takenPlan)).rejects.toBeInstanceOf(
+      PlanChangedError
+    );
     expect(taken.writes).toEqual([]);
   });
 });

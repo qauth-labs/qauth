@@ -10,7 +10,9 @@ import {
 /** The paths of the variables `env` is refused for, or `[]` when it parses. */
 function refusedPaths(env: Record<string, string>): string[] {
   const result = observabilityEnvSchema.safeParse(env);
-  return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+  return result.success
+    ? []
+    : result.error.issues.map((issue) => issue.path.join('.'));
 }
 
 describe('observabilityEnvSchema: the seeds of the password failure ladder (#1603)', () => {
@@ -20,7 +22,9 @@ describe('observabilityEnvSchema: the seeds of the password failure ladder (#160
       expect(refusedPaths({ FAILED_LOGIN_MAX_ATTEMPTS })).toEqual([]);
     }
     for (const FAILED_LOGIN_MAX_ATTEMPTS of ['0', '6', '100']) {
-      expect(refusedPaths({ FAILED_LOGIN_MAX_ATTEMPTS })).toEqual(['FAILED_LOGIN_MAX_ATTEMPTS']);
+      expect(refusedPaths({ FAILED_LOGIN_MAX_ATTEMPTS })).toEqual([
+        'FAILED_LOGIN_MAX_ATTEMPTS',
+      ]);
     }
   });
 

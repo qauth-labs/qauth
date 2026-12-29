@@ -1,4 +1,8 @@
-import { JWTExpiredError, JWTInvalidError, TooManyRequestsError } from '@qauth-labs/shared-errors';
+import {
+  JWTExpiredError,
+  JWTInvalidError,
+  TooManyRequestsError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
@@ -48,15 +52,21 @@ const callers = new WeakMap<FastifyRequest, string>();
 /** The sign-in the request's access token names, when the realm signed the token. */
 async function callerOf(request: FastifyRequest): Promise<string | undefined> {
   const { jwtUtils } = request.server;
-  const credential = jwtUtils.extractCredentialFromHeader(request.headers.authorization);
+  const credential = jwtUtils.extractCredentialFromHeader(
+    request.headers.authorization
+  );
   if (!credential) return undefined;
   const realm = requestRealm(request);
   try {
-    const claims = await jwtUtils.verifyOwnAccessToken(tokenRealm(realm), credential.token);
+    const claims = await jwtUtils.verifyOwnAccessToken(
+      tokenRealm(realm),
+      credential.token
+    );
     if (typeof claims.sub !== 'string' || claims.sub === '') return undefined;
     return `${realm.id}:${claims.sub}:${claims.sid ?? ''}:${claims.clientId}`;
   } catch (err) {
-    if (err instanceof JWTInvalidError || err instanceof JWTExpiredError) return undefined;
+    if (err instanceof JWTInvalidError || err instanceof JWTExpiredError)
+      return undefined;
     throw err;
   }
 }
@@ -78,19 +88,22 @@ export function registerAccountRequestCounts(fastify: FastifyInstance): void {
     keyGenerator: accountCallerRateLimitKey,
   });
 
-  fastify.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
-    // A route with a limit of its own (the realm's texts) counts there.
-    if (request.routeOptions.config.rateLimit !== false) return;
-    const caller = await callerOf(request);
-    if (caller !== undefined) callers.set(request, caller);
-    const count = await counted(request);
-    if (count.isAllowed) return;
-    reply
-      .header('x-ratelimit-limit', String(count.max))
-      .header('x-ratelimit-remaining', String(count.remaining))
-      .header('x-ratelimit-reset', String(count.ttlInSeconds));
-    if (!count.isExceeded) return;
-    reply.header('retry-after', String(count.ttlInSeconds));
-    throw new TooManyRequestsError();
-  });
+  fastify.addHook(
+    'onRequest',
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      // A route with a limit of its own (the realm's texts) counts there.
+      if (request.routeOptions.config.rateLimit !== false) return;
+      const caller = await callerOf(request);
+      if (caller !== undefined) callers.set(request, caller);
+      const count = await counted(request);
+      if (count.isAllowed) return;
+      reply
+        .header('x-ratelimit-limit', String(count.max))
+        .header('x-ratelimit-remaining', String(count.remaining))
+        .header('x-ratelimit-reset', String(count.ttlInSeconds));
+      if (!count.isExceeded) return;
+      reply.header('retry-after', String(count.ttlInSeconds));
+      throw new TooManyRequestsError();
+    }
+  );
 }

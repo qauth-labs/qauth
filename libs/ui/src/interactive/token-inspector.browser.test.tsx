@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
-import { type TokenInspection, TokenInspector, type TokenInspectorAnswer } from './token-inspector';
+import {
+  type TokenInspection,
+  TokenInspector,
+  type TokenInspectorAnswer,
+} from './token-inspector';
 
 /**
  * The token inspector (#607): a paste box and a result panel. The token is sent once and
@@ -13,7 +17,12 @@ const TOKEN = 'eyJhbGciOiJFUzM4NCJ9.eyJzdWIiOiJhZGEifQ.c2lnbmF0dXJl';
 
 const INSPECTION: TokenInspection = {
   tokenType: 'access_token',
-  key: { kid: 'key-1', algorithm: 'ES384', purpose: 'token_signing', state: 'active' },
+  key: {
+    kid: 'key-1',
+    algorithm: 'ES384',
+    purpose: 'token_signing',
+    state: 'active',
+  },
   subject: 'user-1',
   client_id: 'billing-app',
   audience: ['https://api.example.com'],
@@ -30,12 +39,18 @@ const field = page.getByRole('textbox', { name: 'Token' });
 const status = page.getByRole('status');
 const resultHeading = page.getByRole('heading', { name: 'Token details' });
 
-async function setup(answer: TokenInspectorAnswer | (() => Promise<TokenInspectorAnswer>)) {
-  const inspect = vi.fn(typeof answer === 'function' ? answer : async () => answer);
+async function setup(
+  answer: TokenInspectorAnswer | (() => Promise<TokenInspectorAnswer>)
+) {
+  const inspect = vi.fn(
+    typeof answer === 'function' ? answer : async () => answer
+  );
   const view = await render(
     <TokenInspector
       inspect={inspect}
-      renderAuthorityTree={(inspection) => <p>{`Tree slot for ${inspection.jti}`}</p>}
+      renderAuthorityTree={(inspection) => (
+        <p>{`Tree slot for ${inspection.jti}`}</p>
+      )}
     />
   );
   return { inspect, ...view };
@@ -56,7 +71,10 @@ async function pasteAndInspect() {
 
 describe('TokenInspector', () => {
   it('is used with the keyboard alone, forgets the token, and shows and announces the details', async () => {
-    const { inspect, container } = await setup({ kind: 'inspected', inspection: INSPECTION });
+    const { inspect, container } = await setup({
+      kind: 'inspected',
+      inspection: INSPECTION,
+    });
 
     await pasteAndInspect();
 
@@ -66,7 +84,9 @@ describe('TokenInspector', () => {
     expect(inspect).toHaveBeenCalledWith(TOKEN);
     await expect.element(field).toHaveValue('');
     await expect.element(resultHeading).toBeVisible();
-    await expect.element(page.getByText('Nothing has ended this token.')).toBeVisible();
+    await expect
+      .element(page.getByText('Nothing has ended this token.'))
+      .toBeVisible();
     await expect.element(page.getByText('billing-app')).toBeVisible();
     await expect.element(page.getByText('key-1 (ES384)')).toBeVisible();
     await expect.element(page.getByText('Tree slot for jti-1')).toBeVisible();
@@ -85,7 +105,9 @@ describe('TokenInspector', () => {
 
     await pasteAndInspect();
 
-    await expect.element(page.getByText('This token no longer works.')).toBeVisible();
+    await expect
+      .element(page.getByText('This token no longer works.'))
+      .toBeVisible();
     await expect
       .element(
         page.getByText(
@@ -101,7 +123,9 @@ describe('TokenInspector', () => {
 
     await pasteAndInspect();
 
-    await expect.element(status).toHaveTextContent('This realm did not issue this token.');
+    await expect
+      .element(status)
+      .toHaveTextContent('This realm did not issue this token.');
     await expect.element(resultHeading).not.toBeInTheDocument();
     expect(container.innerHTML).not.toContain(TOKEN.split('.')[1]);
   });
@@ -117,9 +141,13 @@ describe('TokenInspector', () => {
 
     await pasteAndInspect();
 
-    await expect.element(page.getByRole('button', { name: 'Inspect' })).toBeDisabled();
+    await expect
+      .element(page.getByRole('button', { name: 'Inspect' }))
+      .toBeDisabled();
     await expect.element(status).toHaveTextContent('Inspecting…');
     finish({ kind: 'failed' });
-    await expect.element(status).toHaveTextContent('The token could not be inspected. Try again.');
+    await expect
+      .element(status)
+      .toHaveTextContent('The token could not be inspected. Try again.');
   });
 });

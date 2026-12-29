@@ -1,7 +1,13 @@
 import { isIP } from 'node:net';
 
-import { isCloudMetadataAddress, isPublicUnicastAddress } from '@qauth-labs/server-egress';
-import { normalizeSmtpHost, smtpHostRefusal } from '@qauth-labs/server-realm-policy';
+import {
+  isCloudMetadataAddress,
+  isPublicUnicastAddress,
+} from '@qauth-labs/server-egress';
+import {
+  normalizeSmtpHost,
+  smtpHostRefusal,
+} from '@qauth-labs/server-realm-policy';
 
 /** The mail rule's own host checks, for the plugin that reads the operator's list. */
 export { normalizeSmtpHost, smtpHostRefusal };
@@ -33,14 +39,17 @@ export interface SmtpConnectionPolicy {
    * Resolves a host name to its addresses. The provider's SMTP process does
    * unless a test passes its own.
    */
-  readonly lookup?: (hostname: string) => Promise<readonly { readonly address: string }[]>;
+  readonly lookup?: (
+    hostname: string
+  ) => Promise<readonly { readonly address: string }[]>;
 }
 
 /** The policy with no operator switch on: TLS required, public addresses only. */
-export const STRICT_SMTP_CONNECTION_POLICY: SmtpConnectionPolicy = Object.freeze({
-  allowPlaintext: false,
-  allowedHosts: new Set<string>(),
-});
+export const STRICT_SMTP_CONNECTION_POLICY: SmtpConnectionPolicy =
+  Object.freeze({
+    allowPlaintext: false,
+    allowedHosts: new Set<string>(),
+  });
 
 /** A destination the policy refuses. The message names the host, never a credential. */
 export class SmtpDestinationRefusedError extends Error {
@@ -72,18 +81,24 @@ export async function resolveSmtpDestination(
   const normalized = normalizeSmtpHost(host);
   const refusal = smtpHostRefusal(normalized, policy.allowedHosts);
   if (refusal !== undefined) {
-    throw new SmtpDestinationRefusedError(`The SMTP host ${normalized} is refused: it ${refusal}`);
+    throw new SmtpDestinationRefusedError(
+      `The SMTP host ${normalized} is refused: it ${refusal}`
+    );
   }
-  if (isIP(normalized) !== 0) return { address: normalized, servername: undefined };
+  if (isIP(normalized) !== 0)
+    return { address: normalized, servername: undefined };
 
   if (policy.lookup === undefined) {
-    throw new SmtpDestinationRefusedError(`The SMTP host ${normalized} has no resolver`);
+    throw new SmtpDestinationRefusedError(
+      `The SMTP host ${normalized} has no resolver`
+    );
   }
   const addresses = await policy.lookup(normalized);
   const allowed = policy.allowedHosts.has(normalized);
   const usable = addresses.find(
     ({ address }) =>
-      !isCloudMetadataAddress(address) && (isPublicUnicastAddress(address) || allowed)
+      !isCloudMetadataAddress(address) &&
+      (isPublicUnicastAddress(address) || allowed)
   );
   if (usable === undefined) {
     throw new SmtpDestinationRefusedError(

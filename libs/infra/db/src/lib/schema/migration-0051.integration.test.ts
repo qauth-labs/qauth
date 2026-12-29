@@ -78,12 +78,17 @@ describe('migration 0051 — oauth_clients.client_credentials_scopes (seed-then-
   async function seedRealm(): Promise<string> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     return defined(realm).id;
   }
 
   /** A client as the previous release writes one: it does not name the new column. */
-  async function insertClientAsPreviousRelease(realmId: string, clientId: string): Promise<string> {
+  async function insertClientAsPreviousRelease(
+    realmId: string,
+    clientId: string
+  ): Promise<string> {
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -130,18 +135,29 @@ describe('migration 0051 — oauth_clients.client_credentials_scopes (seed-then-
     await migrate();
     const {
       rows: [column],
-    } = await db().query<{ is_nullable: string; column_default: string | null; data_type: string }>(
+    } = await db().query<{
+      is_nullable: string;
+      column_default: string | null;
+      data_type: string;
+    }>(
       `SELECT is_nullable, column_default, data_type
          FROM information_schema.columns
         WHERE table_name = 'oauth_clients' AND column_name = 'client_credentials_scopes'`
     );
-    expect(column).toEqual({ is_nullable: 'YES', column_default: null, data_type: 'jsonb' });
+    expect(column).toEqual({
+      is_nullable: 'YES',
+      column_default: null,
+      data_type: 'jsonb',
+    });
 
     // The rolling leg: old code inserts and updates without the column.
     const realmId = await seedRealm();
     const id = await insertClientAsPreviousRelease(realmId, 'notes');
     await setList(id, '["ssf:stream"]');
-    await db().query(`UPDATE oauth_clients SET name = 'Notes 2' WHERE id = $1`, [id]);
+    await db().query(
+      `UPDATE oauth_clients SET name = 'Notes 2' WHERE id = $1`,
+      [id]
+    );
     const {
       rows: [row],
     } = await db().query<{ client_credentials_scopes: unknown }>(
@@ -156,10 +172,21 @@ describe('migration 0051 — oauth_clients.client_credentials_scopes (seed-then-
     const realmId = await seedRealm();
     const id = await insertClientAsPreviousRelease(realmId, 'notes');
 
-    for (const json of [null, '[]', '["ssf:stream"]', '["ssf:stream", "notes:read"]']) {
+    for (const json of [
+      null,
+      '[]',
+      '["ssf:stream"]',
+      '["ssf:stream", "notes:read"]',
+    ]) {
       await expect(setList(id, json), String(json)).resolves.toBeUndefined();
     }
-    for (const json of ['"ssf:stream"', '{"scopes": ["ssf:stream"]}', '1', 'true', 'null']) {
+    for (const json of [
+      '"ssf:stream"',
+      '{"scopes": ["ssf:stream"]}',
+      '1',
+      'true',
+      'null',
+    ]) {
       await expect(setList(id, json), json).rejects.toMatchObject({
         code: '23514',
         constraint: 'oauth_clients_client_credentials_scopes_is_array',

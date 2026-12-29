@@ -46,7 +46,10 @@ export function before<T extends object>(
 export function failOnce<T extends object>(
   owner: T,
   method: keyof T & string,
-  { after = 0, when = () => true }: { after?: number; when?: (...args: unknown[]) => boolean } = {}
+  {
+    after = 0,
+    when = () => true,
+  }: { after?: number; when?: (...args: unknown[]) => boolean } = {}
 ): { readonly failed: () => boolean } {
   const { methods, real } = methodOf(owner, method);
   let left = after;

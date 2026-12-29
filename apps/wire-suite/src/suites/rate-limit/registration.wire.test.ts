@@ -34,12 +34,17 @@ describe('[POST /interaction/v1-rc.0/{interactionId}/answer] sign-ups from one a
 
       if (response.status !== 200) {
         expect(response.headers.get('retry-after') ?? '').toMatch(/^[1-9]\d*$/);
-        await expectProblem(response, { status: 429, code: 'too_many_requests' });
+        await expectProblem(response, {
+          status: 429,
+          code: 'too_many_requests',
+        });
         return;
       }
       await response.body?.cancel();
       started += 1;
-      expect(started, 'sign-ups started without a refusal').toBeLessThanOrEqual(MOST_STARTS);
+      expect(started, 'sign-ups started without a refusal').toBeLessThanOrEqual(
+        MOST_STARTS
+      );
     }
   });
 });

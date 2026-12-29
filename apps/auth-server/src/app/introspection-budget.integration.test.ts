@@ -136,7 +136,10 @@ describe('per-client introspection budgets (#750, real containers)', () => {
   }
 
   /** `token` introspected by the resource server `client`, from the shared address. */
-  function introspect(client: Seeded, token: string): Promise<LightMyRequestResponse> {
+  function introspect(
+    client: Seeded,
+    token: string
+  ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'POST',
       url: '/oauth/introspect',
@@ -157,7 +160,8 @@ describe('per-client introspection budgets (#750, real containers)', () => {
     const serverB = await seedClient('calendar-rs', RESOURCE_B);
 
     const tokens: string[] = [];
-    for (let minted = 0; minted < 100; minted += 1) tokens.push(await mint(appA));
+    for (let minted = 0; minted < 100; minted += 1)
+      tokens.push(await mint(appA));
     expect(new Set(tokens).size).toBe(100);
     const tokenB = await mint(appB);
 
@@ -178,7 +182,9 @@ describe('per-client introspection budgets (#750, real containers)', () => {
     const appA = await seedClient('notes-agent', RESOURCE_A);
     const appB = await seedClient('calendar-agent', RESOURCE_B);
     // An admin gave notes-rs a budget of its own: 5 a window.
-    const serverA = await seedClient('notes-rs', RESOURCE_A, { introspectionRateLimit: 5 });
+    const serverA = await seedClient('notes-rs', RESOURCE_A, {
+      introspectionRateLimit: 5,
+    });
     const serverB = await seedClient('calendar-rs', RESOURCE_B);
     const tokenA = await mint(appA);
     const tokenB = await mint(appB);
@@ -203,11 +209,23 @@ describe('per-client introspection budgets (#750, real containers)', () => {
     // Each client has its own count, and the address none: no client
     // authentication failed.
     const realm = await realmId();
-    const rowA = await app().repositories.oauthClients.findByClientId(realm, 'notes-rs');
-    const rowB = await app().repositories.oauthClients.findByClientId(realm, 'calendar-rs');
+    const rowA = await app().repositories.oauthClients.findByClientId(
+      realm,
+      'notes-rs'
+    );
+    const rowB = await app().repositories.oauthClients.findByClientId(
+      realm,
+      'calendar-rs'
+    );
     const keys = await app().redis.keys('*introspect:*');
-    expect(keys.some((key) => key.endsWith(`introspect:client:${realm}:${rowA?.id}`))).toBe(true);
-    expect(keys.some((key) => key.endsWith(`introspect:client:${realm}:${rowB?.id}`))).toBe(true);
-    expect(keys.some((key) => key.includes('introspect:refusals:'))).toBe(false);
+    expect(
+      keys.some((key) => key.endsWith(`introspect:client:${realm}:${rowA?.id}`))
+    ).toBe(true);
+    expect(
+      keys.some((key) => key.endsWith(`introspect:client:${realm}:${rowB?.id}`))
+    ).toBe(true);
+    expect(keys.some((key) => key.includes('introspect:refusals:'))).toBe(
+      false
+    );
   }, 120_000);
 });

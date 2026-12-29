@@ -51,19 +51,20 @@ export const KEY_ALGORITHMS = [
 export type KeyAlgorithm = (typeof KEY_ALGORITHMS)[number];
 
 /** The kind of key each algorithm needs. A purpose lists algorithms of its own kind only. */
-export const KEY_ALGORITHM_KINDS: Readonly<Record<KeyAlgorithm, KeyKind>> = Object.freeze({
-  EdDSA: 'signing',
-  RS256: 'signing',
-  ES256: 'signing',
-  ES384: 'signing',
-  'ML-DSA-44': 'signing',
-  'ML-DSA-65': 'signing',
-  'ML-DSA-87': 'signing',
-  'SLH-DSA-SHA2-128f': 'signing',
-  'ECDH-ES': 'encryption',
-  HS256: 'symmetric',
-  A256GCM: 'symmetric',
-});
+export const KEY_ALGORITHM_KINDS: Readonly<Record<KeyAlgorithm, KeyKind>> =
+  Object.freeze({
+    EdDSA: 'signing',
+    RS256: 'signing',
+    ES256: 'signing',
+    ES384: 'signing',
+    'ML-DSA-44': 'signing',
+    'ML-DSA-65': 'signing',
+    'ML-DSA-87': 'signing',
+    'SLH-DSA-SHA2-128f': 'signing',
+    'ECDH-ES': 'encryption',
+    HS256: 'symmetric',
+    A256GCM: 'symmetric',
+  });
 
 /** The default rotation period, in days (ADR-019 Decision 9). The operator can change it. */
 export const DEFAULT_KEY_ROTATION_PERIOD_DAYS = 90;
@@ -250,7 +251,14 @@ export const KEY_PURPOSES = freezeRegistry({
   token_signing: {
     description: 'Signs access tokens, ID tokens and logout tokens.',
     kind: 'signing',
-    algorithms: ['EdDSA', 'ES384', 'RS256', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'],
+    algorithms: [
+      'EdDSA',
+      'ES384',
+      'RS256',
+      'ML-DSA-65',
+      'ML-DSA-87',
+      'SLH-DSA-SHA2-128f',
+    ],
     // ES384 since #1195 (ADR-005, the 2026-12-05 amendment). The mode names
     // the algorithm a new key gets (`defaultAlgorithmOf`); this is the one a
     // list that names neither lead algorithm falls back to.
@@ -280,7 +288,14 @@ export const KEY_PURPOSES = freezeRegistry({
   event_signing: {
     description: 'Signs Security Event Tokens.',
     kind: 'signing',
-    algorithms: ['EdDSA', 'ES384', 'RS256', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'],
+    algorithms: [
+      'EdDSA',
+      'ES384',
+      'RS256',
+      'ML-DSA-65',
+      'ML-DSA-87',
+      'SLH-DSA-SHA2-128f',
+    ],
     // ES384 since #1235, as the token key's since #1195: the event key moves
     // with its post-quantum partners (ADR-022 §7, step 5).
     defaultAlgorithm: 'ES384',
@@ -324,7 +339,8 @@ export const KEY_PURPOSES = freezeRegistry({
     rotation: MANUAL,
   },
   oid4vp_response_encryption: {
-    description: 'Decrypts OID4VP responses that wallets encrypt to its public half.',
+    description:
+      'Decrypts OID4VP responses that wallets encrypt to its public half.',
     kind: 'encryption',
     algorithms: ['ECDH-ES'],
     defaultAlgorithm: 'ECDH-ES',
@@ -361,7 +377,8 @@ export const KEY_PURPOSES = freezeRegistry({
     secretShownOnce: true,
   },
   upstream_client_assertion: {
-    description: 'Signs client assertions to one upstream provider (private_key_jwt).',
+    description:
+      'Signs client assertions to one upstream provider (private_key_jwt).',
     kind: 'signing',
     algorithms: ['RS256', 'ES256', 'EdDSA'],
     defaultAlgorithm: 'RS256',
@@ -371,7 +388,8 @@ export const KEY_PURPOSES = freezeRegistry({
     importable: true,
   },
   agent_upstream_identity: {
-    description: 'The private key of one upstream app identity a credential adapter mints from.',
+    description:
+      'The private key of one upstream app identity a credential adapter mints from.',
     kind: 'signing',
     algorithms: ['RS256', 'ES256', 'EdDSA'],
     defaultAlgorithm: 'RS256',
@@ -391,11 +409,15 @@ export const KEY_PURPOSES = freezeRegistry({
 } as const satisfies Record<string, KeyPurposeDefinition>);
 
 /** Freeze the registry, its entries and their algorithm lists, so no caller can change a rule. */
-function freezeRegistry<T extends Record<string, KeyPurposeDefinition>>(registry: T): T {
+function freezeRegistry<T extends Record<string, KeyPurposeDefinition>>(
+  registry: T
+): T {
   for (const definition of Object.values(registry)) {
     Object.freeze(definition.algorithms);
-    if (definition.leadAlgorithms !== undefined) Object.freeze(definition.leadAlgorithms);
-    if (definition.hybridCompanions !== undefined) Object.freeze(definition.hybridCompanions);
+    if (definition.leadAlgorithms !== undefined)
+      Object.freeze(definition.leadAlgorithms);
+    if (definition.hybridCompanions !== undefined)
+      Object.freeze(definition.hybridCompanions);
     Object.freeze(definition);
   }
   return Object.freeze(registry);
@@ -430,9 +452,14 @@ export function getKeyPurpose(purpose: KeyPurpose): KeyPurposeDefinition {
  * have: {@link KeyPurposeDefinition.hybridCompanions}, or the default
  * companion alone. Empty for a purpose without hybrid pairs.
  */
-export function hybridCompanionsOf(definition: KeyPurposeDefinition): readonly KeyAlgorithm[] {
-  if (definition.hybridCompanions !== undefined) return definition.hybridCompanions;
-  return definition.hybridCompanion === undefined ? [] : [definition.hybridCompanion];
+export function hybridCompanionsOf(
+  definition: KeyPurposeDefinition
+): readonly KeyAlgorithm[] {
+  if (definition.hybridCompanions !== undefined)
+    return definition.hybridCompanions;
+  return definition.hybridCompanion === undefined
+    ? []
+    : [definition.hybridCompanion];
 }
 
 /**
@@ -440,8 +467,13 @@ export function hybridCompanionsOf(definition: KeyPurposeDefinition): readonly K
  * have: a key of it is created only with a key of the purpose's default
  * algorithm, never on its own, and it rotates with that key.
  */
-export function isHybridCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
-  return (hybridCompanionsOf(definition) as readonly string[]).includes(algorithm);
+export function isHybridCompanion(
+  definition: KeyPurposeDefinition,
+  algorithm: string
+): boolean {
+  return (hybridCompanionsOf(definition) as readonly string[]).includes(
+    algorithm
+  );
 }
 
 /**
@@ -449,8 +481,14 @@ export function isHybridCompanion(definition: KeyPurposeDefinition, algorithm: s
  * sets ({@link KeyPurposeDefinition.hashBasedCompanion}, #1248): created only
  * with a key of a lead algorithm and its ML-DSA key, never on its own.
  */
-export function isHashBasedCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
-  return definition.hashBasedCompanion !== undefined && definition.hashBasedCompanion === algorithm;
+export function isHashBasedCompanion(
+  definition: KeyPurposeDefinition,
+  algorithm: string
+): boolean {
+  return (
+    definition.hashBasedCompanion !== undefined &&
+    definition.hashBasedCompanion === algorithm
+  );
 }
 
 /**
@@ -459,8 +497,14 @@ export function isHashBasedCompanion(definition: KeyPurposeDefinition, algorithm
  * hash-based key ({@link isHashBasedCompanion}). Such a key is never created,
  * rotated or retired on its own.
  */
-export function isSetCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
-  return isHybridCompanion(definition, algorithm) || isHashBasedCompanion(definition, algorithm);
+export function isSetCompanion(
+  definition: KeyPurposeDefinition,
+  algorithm: string
+): boolean {
+  return (
+    isHybridCompanion(definition, algorithm) ||
+    isHashBasedCompanion(definition, algorithm)
+  );
 }
 
 /**
@@ -472,7 +516,10 @@ export function isSetCompanion(definition: KeyPurposeDefinition, algorithm: stri
  * retired together. The lead algorithms ({@link leadAlgorithmsOf}) are one
  * key place among them; RS256 is a place of its own, beside it.
  */
-export function leadsHybridSet(definition: KeyPurposeDefinition, algorithm: string): boolean {
+export function leadsHybridSet(
+  definition: KeyPurposeDefinition,
+  algorithm: string
+): boolean {
   return (
     hybridCompanionsOf(definition).length > 0 &&
     (definition.algorithms as readonly string[]).includes(algorithm) &&
@@ -491,11 +538,16 @@ const HASH_BASED_SET_ALGORITHM: KeyAlgorithm = 'SLH-DSA-SHA2-128f';
  * with an ML-DSA set lists it last, so that a realm keeps signing and
  * verifying the sets it has. Then a realm's new hybrid sets get an SLH-DSA key.
  */
-export function namesHashBasedSet(enabledSignatureAlgorithms: readonly string[]): boolean {
+export function namesHashBasedSet(
+  enabledSignatureAlgorithms: readonly string[]
+): boolean {
   const firstMlDsa = enabledSignatureAlgorithms.findIndex((algorithm) =>
     algorithm.startsWith('ML-DSA-')
   );
-  return firstMlDsa >= 0 && enabledSignatureAlgorithms[firstMlDsa + 1] === HASH_BASED_SET_ALGORITHM;
+  return (
+    firstMlDsa >= 0 &&
+    enabledSignatureAlgorithms[firstMlDsa + 1] === HASH_BASED_SET_ALGORITHM
+  );
 }
 
 /**
@@ -503,7 +555,9 @@ export function namesHashBasedSet(enabledSignatureAlgorithms: readonly string[])
  * {@link KeyPurposeDefinition.leadAlgorithms}, or the default algorithm
  * alone.
  */
-export function leadAlgorithmsOf(definition: KeyPurposeDefinition): readonly KeyAlgorithm[] {
+export function leadAlgorithmsOf(
+  definition: KeyPurposeDefinition
+): readonly KeyAlgorithm[] {
   return definition.leadAlgorithms ?? [definition.defaultAlgorithm];
 }
 
@@ -512,8 +566,13 @@ export function leadAlgorithmsOf(definition: KeyPurposeDefinition): readonly Key
  * ({@link leadAlgorithmsOf}): with hybrid signing on and a purpose that has
  * hybrid companions, a new key of it leads a pair.
  */
-export function isLeadAlgorithm(definition: KeyPurposeDefinition, algorithm: string): boolean {
-  return (leadAlgorithmsOf(definition) as readonly string[]).includes(algorithm);
+export function isLeadAlgorithm(
+  definition: KeyPurposeDefinition,
+  algorithm: string
+): boolean {
+  return (leadAlgorithmsOf(definition) as readonly string[]).includes(
+    algorithm
+  );
 }
 
 /**
@@ -522,9 +581,14 @@ export function isLeadAlgorithm(definition: KeyPurposeDefinition, algorithm: str
  * ML-DSA-87), or two of its lead algorithms (EdDSA and ES384). A realm holds
  * one active key and one next key per place.
  */
-export function shareKeyPlace(definition: KeyPurposeDefinition, a: string, b: string): boolean {
+export function shareKeyPlace(
+  definition: KeyPurposeDefinition,
+  a: string,
+  b: string
+): boolean {
   if (a === b) return true;
-  if (isHybridCompanion(definition, a) && isHybridCompanion(definition, b)) return true;
+  if (isHybridCompanion(definition, a) && isHybridCompanion(definition, b))
+    return true;
   return (
     (definition.leadAlgorithms?.length ?? 0) > 1 &&
     isLeadAlgorithm(definition, a) &&
@@ -569,7 +633,11 @@ export function defaultCompanionOf(
   const chosen = enabledSignatureAlgorithms.find((algorithm) =>
     (companions as readonly string[]).includes(algorithm)
   );
-  return (chosen as KeyAlgorithm | undefined) ?? definition.hybridCompanion ?? companions[0];
+  return (
+    (chosen as KeyAlgorithm | undefined) ??
+    definition.hybridCompanion ??
+    companions[0]
+  );
 }
 
 /**
@@ -585,6 +653,8 @@ export const RETIRABLE_KEY_PURPOSES = Object.freeze([
 export type RetirableKeyPurpose = (typeof RETIRABLE_KEY_PURPOSES)[number];
 
 /** Whether an emergency retirement retires keys of `purpose`. */
-export function isRetirableKeyPurpose(purpose: string): purpose is RetirableKeyPurpose {
+export function isRetirableKeyPurpose(
+  purpose: string
+): purpose is RetirableKeyPurpose {
   return (RETIRABLE_KEY_PURPOSES as readonly string[]).includes(purpose);
 }

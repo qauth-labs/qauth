@@ -1,9 +1,19 @@
-import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type {
+  FastifyInstance,
+  FastifyPluginAsync,
+  FastifyRequest,
+} from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { type CimdValidation, validateCimdUrl } from '../../helpers/cimd-validation';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
+import {
+  type CimdValidation,
+  validateCimdUrl,
+} from '../../helpers/cimd-validation';
 import {
   cimdValidationSchema,
   validateCimdRequestSchema,
@@ -45,7 +55,9 @@ const validations = new WeakMap<FastifyRequest, CimdValidation>();
  * The validator's operation, from the registry the admin pipeline classifies
  * against. A registry without it, such as a test's, registers no route.
  */
-function validateOperation(fastify: FastifyInstance): AdminOperation | undefined {
+function validateOperation(
+  fastify: FastifyInstance
+): AdminOperation | undefined {
   return fastify.adminApi.registry.get(CIMD_OPERATION_IDS.validate);
 }
 
@@ -64,7 +76,10 @@ export const cimdRoutes: FastifyPluginAsync = async (fastify) => {
       preHandler: async (request) => {
         const caller = requestAdminCaller(request);
         const { url } = request.body as { url: string };
-        validations.set(request, await validateCimdUrl(request.server, caller.targetRealm, url));
+        validations.set(
+          request,
+          await validateCimdUrl(request.server, caller.targetRealm, url)
+        );
       },
       schema: {
         ...operationSchemaExtensions(operation),
@@ -83,7 +98,8 @@ export const cimdRoutes: FastifyPluginAsync = async (fastify) => {
     async (_request, reply) => {
       reply.header('cache-control', 'no-store');
       const validation = validations.get(_request);
-      if (validation === undefined) throw new Error('The CIMD validation did not run');
+      if (validation === undefined)
+        throw new Error('The CIMD validation did not run');
       return validation;
     }
   );

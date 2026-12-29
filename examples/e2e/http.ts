@@ -1,8 +1,12 @@
 /** Small helpers the examples' tests share: discovery and the token endpoint. */
 
 /** RFC 6749 §2.3.1: each part is form-urlencoded before the two are joined. */
-export function basicAuthorization(clientId: string, clientSecret: string): string {
-  const encode = (value: string) => encodeURIComponent(value).replace(/%20/g, '+');
+export function basicAuthorization(
+  clientId: string,
+  clientSecret: string
+): string {
+  const encode = (value: string) =>
+    encodeURIComponent(value).replace(/%20/g, '+');
   return `Basic ${Buffer.from(`${encode(clientId)}:${encode(clientSecret)}`).toString('base64')}`;
 }
 
@@ -38,7 +42,9 @@ export async function clientCredentialsToken(options: {
   });
   const body = (await response.json()) as { access_token?: unknown };
   if (!response.ok || typeof body.access_token !== 'string') {
-    throw new Error(`the token endpoint answered ${response.status}: ${JSON.stringify(body)}`);
+    throw new Error(
+      `the token endpoint answered ${response.status}: ${JSON.stringify(body)}`
+    );
   }
   return body.access_token;
 }

@@ -48,9 +48,13 @@ describe('migration 0117 (token_mappers)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0116', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0116_protected_resources_registration');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0116_protected_resources_registration'
+    );
   });
 
   it("adds the scope catalog's unique (id, realm_id) before the key that needs it", () => {
@@ -65,7 +69,9 @@ describe('migration 0117 (token_mappers)', () => {
       'ALTER TABLE "token_mappers" ADD CONSTRAINT "token_mappers_scope_realm_fk" FOREIGN KEY ("realm_scope_id","realm_id") REFERENCES "public"."realm_scopes"("id","realm_id") ON DELETE cascade ON UPDATE no action;'
     );
     expect(
-      getTableConfig(realmScopes).uniqueConstraints.map((constraint) => constraint.name)
+      getTableConfig(realmScopes).uniqueConstraints.map(
+        (constraint) => constraint.name
+      )
     ).toContain('realm_scopes_id_realm_id_unique');
   });
 
@@ -95,7 +101,9 @@ describe('migration 0117 (token_mappers)', () => {
       statement.startsWith('CREATE TABLE "token_mappers"')
     );
     const listed = TOKEN_MAPPER_TYPES.map((type) => `'${type}'`).join(', ');
-    expect(create).toContain(`"token_mappers"."definition" ->> 'type' IN (${listed})`);
+    expect(create).toContain(
+      `"token_mappers"."definition" ->> 'type' IN (${listed})`
+    );
     const config = getTableConfig(tokenMappers);
     expect(config.checks.map((check) => check.name)).toEqual(
       expect.arrayContaining([

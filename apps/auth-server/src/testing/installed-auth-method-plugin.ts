@@ -2,7 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-import { AUTH_METHOD_CONTRACT, UPSTREAM_STEP_URN } from '@qauth-labs/fastify-plugin-federation';
+import {
+  AUTH_METHOD_CONTRACT,
+  UPSTREAM_STEP_URN,
+} from '@qauth-labs/fastify-plugin-federation';
 import {
   AUTH_METHOD_PLUGIN_MANIFEST_FILE,
   authMethodPluginManifest,
@@ -48,7 +51,8 @@ export interface InstalledFixturePlugin {
 }
 
 /** What the code of {@link installFixturePluginPackage}'s throwing package throws. */
-export const INSTALLED_PLUGIN_CODE_RAN = 'the code of the installed fixture plugin ran';
+export const INSTALLED_PLUGIN_CODE_RAN =
+  'the code of the installed fixture plugin ran';
 
 /** The installed plugin's display name. */
 const INSTALLED_PLUGIN_NAME = 'Installed fixture provider';
@@ -97,7 +101,10 @@ export const authMethod = {
  */
 function pluginManifest(): string {
   const authMethod = {
-    ...fixturePluginMethod({ type: INSTALLED_PLUGIN_TYPE, id: INSTALLED_PLUGIN_ID }),
+    ...fixturePluginMethod({
+      type: INSTALLED_PLUGIN_TYPE,
+      id: INSTALLED_PLUGIN_ID,
+    }),
     display: { name: INSTALLED_PLUGIN_NAME },
   };
   return `${JSON.stringify(authMethodPluginManifest({ authMethod }), null, 2)}\n`;
@@ -116,7 +123,9 @@ export async function installFixturePluginPackage(
   const directory = join(WORKSPACE_ROOT, 'node_modules', packageName);
   // The Zod the server itself imports, so the plugin's schema is built with
   // it: the peer dependency a deployment installs once.
-  const zod = await realpath(join(WORKSPACE_ROOT, 'libs/server/federation/node_modules/zod'));
+  const zod = await realpath(
+    join(WORKSPACE_ROOT, 'libs/server/federation/node_modules/zod')
+  );
 
   await mkdir(join(directory, 'dist'), { recursive: true });
   await mkdir(join(directory, 'node_modules'));
@@ -135,7 +144,10 @@ export async function installFixturePluginPackage(
       2
     )}\n`
   );
-  await writeFile(join(directory, AUTH_METHOD_PLUGIN_MANIFEST_FILE), pluginManifest());
+  await writeFile(
+    join(directory, AUTH_METHOD_PLUGIN_MANIFEST_FILE),
+    pluginManifest()
+  );
   await writeFile(
     join(directory, 'dist', 'index.js'),
     options.throwsOnImport === true

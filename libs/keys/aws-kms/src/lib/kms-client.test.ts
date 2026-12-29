@@ -1,19 +1,43 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
-import { type AddressInfo, createServer as createTcpServer, type Socket } from 'node:net';
+import {
+  type AddressInfo,
+  createServer as createTcpServer,
+  type Socket,
+} from 'node:net';
 
-import { type DecryptCommandInput, type EncryptCommandInput, KMSClient } from '@aws-sdk/client-kms';
+import {
+  type DecryptCommandInput,
+  type EncryptCommandInput,
+  KMSClient,
+} from '@aws-sdk/client-kms';
 import { isKeyCustodyError } from '@qauth-labs/server-keys';
 import {
   KEY_AAD_VERSION,
   type KeyAad,
   runKekProviderContract,
 } from '@qauth-labs/server-keys/custody';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { createKmsDouble, DOUBLE_KEY_ARN, type KmsDouble } from '../testing/kms-double';
-import { createAwsKmsKekProvider, createKekProvider } from './aws-kms-kek-provider';
+import {
+  createKmsDouble,
+  DOUBLE_KEY_ARN,
+  type KmsDouble,
+} from '../testing/kms-double';
+import {
+  createAwsKmsKekProvider,
+  createKekProvider,
+} from './aws-kms-kek-provider';
 import {
   KMS_CONNECTION_TIMEOUT_MS,
   KMS_MAX_ATTEMPTS,
@@ -46,7 +70,9 @@ const AAD: KeyAad = Object.freeze({
 });
 
 /** What the server answers: the double, or one KMS exception every time. */
-type Mode = { readonly kind: 'double' } | { readonly kind: 'fail'; readonly name: string };
+type Mode =
+  | { readonly kind: 'double' }
+  | { readonly kind: 'fail'; readonly name: string };
 
 interface ReceivedRequest {
   readonly target: string | undefined;
@@ -61,7 +87,9 @@ function decodeBlobs<T>(body: Record<string, unknown>): T {
   const decoded = { ...body };
   for (const field of BLOB_FIELDS) {
     if (typeof decoded[field] === 'string') {
-      decoded[field] = new Uint8Array(Buffer.from(decoded[field] as string, 'base64'));
+      decoded[field] = new Uint8Array(
+        Buffer.from(decoded[field] as string, 'base64')
+      );
     }
   }
   return decoded as T;
@@ -71,7 +99,10 @@ function encodeBlobs(output: Record<string, unknown>): Record<string, unknown> {
   const encoded: Record<string, unknown> = {};
   for (const [field, value] of Object.entries(output)) {
     if (field === '$metadata') continue;
-    encoded[field] = value instanceof Uint8Array ? Buffer.from(value).toString('base64') : value;
+    encoded[field] =
+      value instanceof Uint8Array
+        ? Buffer.from(value).toString('base64')
+        : value;
   }
   return encoded;
 }
@@ -96,7 +127,12 @@ beforeAll(async () => {
           'content-type': 'application/x-amz-json-1.1',
           'x-amzn-errortype': name,
         });
-        response.end(JSON.stringify({ __type: name, message: `${name} from the test server` }));
+        response.end(
+          JSON.stringify({
+            __type: name,
+            message: `${name} from the test server`,
+          })
+        );
       };
       if (mode.kind === 'fail') {
         fail(mode.name, mode.name === 'KMSInternalException' ? 500 : 400);
@@ -108,12 +144,20 @@ beforeAll(async () => {
           : target === 'TrentService.Decrypt'
             ? kms.decrypt(decodeBlobs<DecryptCommandInput>(body))
             : Promise.reject(
-                Object.assign(new Error('unknown'), { name: 'UnknownOperationException' })
+                Object.assign(new Error('unknown'), {
+                  name: 'UnknownOperationException',
+                })
               );
       operation.then(
         (output) => {
-          response.writeHead(200, { 'content-type': 'application/x-amz-json-1.1' });
-          response.end(JSON.stringify(encodeBlobs(output as unknown as Record<string, unknown>)));
+          response.writeHead(200, {
+            'content-type': 'application/x-amz-json-1.1',
+          });
+          response.end(
+            JSON.stringify(
+              encodeBlobs(output as unknown as Record<string, unknown>)
+            )
+          );
         },
         (error: Error) => fail(error.name, 400)
       );
@@ -146,10 +190,15 @@ afterEach(() => {
 
 /** The provider exactly as `KEK_PROVIDER=aws-kms` creates it. */
 function productionProvider() {
-  return createKekProvider({ env: { KEK_AWS_KMS_KEY_ID: DOUBLE_KEY_ARN }, warn: () => undefined });
+  return createKekProvider({
+    env: { KEK_AWS_KMS_KEY_ID: DOUBLE_KEY_ARN },
+    warn: () => undefined,
+  });
 }
 
-async function rejection(promise: Promise<unknown>): Promise<Error & { cause?: unknown }> {
+async function rejection(
+  promise: Promise<unknown>
+): Promise<Error & { cause?: unknown }> {
   return promise.then(
     () => {
       throw new Error('expected a rejection');
@@ -174,9 +223,11 @@ describe('the KMS client configuration', () => {
       },
     });
     expect(config).not.toHaveProperty('credentials');
-    expect([KMS_MAX_ATTEMPTS, KMS_CONNECTION_TIMEOUT_MS, KMS_REQUEST_TIMEOUT_MS]).toEqual([
-      3, 2_000, 3_000,
-    ]);
+    expect([
+      KMS_MAX_ATTEMPTS,
+      KMS_CONNECTION_TIMEOUT_MS,
+      KMS_REQUEST_TIMEOUT_MS,
+    ]).toEqual([3, 2_000, 3_000]);
   });
 
   it('prefers the hybrid post-quantum key exchange over a kept-alive HTTPS agent (#1188)', () => {
@@ -220,8 +271,12 @@ describe('the SDK client against a KMS endpoint', () => {
       EncryptionAlgorithm: 'SYMMETRIC_DEFAULT',
     });
     for (const request of received) {
-      expect(request.headers.authorization).toContain(`Credential=${ACCESS_KEY_ID}/`);
-      expect(request.headers.authorization).toContain('/eu-central-1/kms/aws4_request');
+      expect(request.headers.authorization).toContain(
+        `Credential=${ACCESS_KEY_ID}/`
+      );
+      expect(request.headers.authorization).toContain(
+        '/eu-central-1/kms/aws4_request'
+      );
     }
   });
 
@@ -270,7 +325,9 @@ describe('the SDK client against a KMS endpoint', () => {
       sockets.push(socket);
       socket.resume();
     });
-    await new Promise<void>((resolve) => blackHole.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve) =>
+      blackHole.listen(0, '127.0.0.1', resolve)
+    );
     vi.stubEnv(
       'AWS_ENDPOINT_URL_KMS',
       `http://127.0.0.1:${(blackHole.address() as AddressInfo).port}`
@@ -279,7 +336,11 @@ describe('the SDK client against a KMS endpoint', () => {
     const config = kmsClientConfig('eu-central-1');
     const client = new KMSClient({
       ...config,
-      requestHandler: { connectionTimeout: 200, requestTimeout: 200, throwOnRequestTimeout: true },
+      requestHandler: {
+        connectionTimeout: 200,
+        requestTimeout: 200,
+        throwOnRequestTimeout: true,
+      },
     });
     const provider = createAwsKmsKekProvider({
       keyArn: DOUBLE_KEY_ARN,

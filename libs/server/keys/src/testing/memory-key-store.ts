@@ -41,7 +41,8 @@ export interface MemoryKeyRow {
   readonly publicJwk?: Record<string, unknown>;
 }
 
-export interface MemoryKeyStore extends RealmKeyBootStore<MemoryTx>, KeyRotationStore<MemoryTx> {
+export interface MemoryKeyStore
+  extends RealmKeyBootStore<MemoryTx>, KeyRotationStore<MemoryTx> {
   /** The committed rows, oldest first. */
   readonly rows: MemoryKeyRow[];
   /** The denied `kid`s, as `<realm id> <kid>`, in the order they were denied (#551). */
@@ -64,7 +65,11 @@ export interface MemoryKeyStoreOptions {
  * The algorithms of a hybrid set's partners, which the one-active indexes
  * count per set rather than per purpose (migration 0091, #1235).
  */
-const SET_PARTNER_ALGORITHMS: readonly string[] = ['ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'];
+const SET_PARTNER_ALGORITHMS: readonly string[] = [
+  'ML-DSA-65',
+  'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
+];
 
 /** Whether `key` is a hybrid set's partner: of a partner algorithm, in a set. */
 function isSetPartner(key: {
@@ -96,7 +101,9 @@ function activeConflict(
   if (stored.status !== 'active' || stored.kid === key.kid) return false;
   if (stored.algorithm !== key.algorithm) return false;
   if (isSetPartner(stored) || isSetPartner(key)) {
-    return isSetPartner(stored) && isSetPartner(key) && stored.pairId === key.pairId;
+    return (
+      isSetPartner(stored) && isSetPartner(key) && stored.pairId === key.pairId
+    );
   }
   return (
     stored.realmId === key.realmId &&
@@ -105,7 +112,9 @@ function activeConflict(
   );
 }
 
-export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): MemoryKeyStore {
+export function createMemoryKeyStore(
+  options: MemoryKeyStoreOptions = {}
+): MemoryKeyStore {
   const rows: MemoryKeyRow[] = [];
   const denied: string[] = [];
   const calls: { method: string; tx?: MemoryTx }[] = [];
@@ -119,7 +128,10 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
     calls,
     outerTransactions,
 
-    async transaction<T>(work: (tx: MemoryTx) => Promise<T>, outer?: MemoryTx): Promise<T> {
+    async transaction<T>(
+      work: (tx: MemoryTx) => Promise<T>,
+      outer?: MemoryTx
+    ): Promise<T> {
       calls.push({ method: 'transaction', tx: outer });
       outerTransactions.push(outer);
       const snapshot = [...rows];
@@ -133,10 +145,16 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       }
     },
 
-    async findByKid(realmId: string, kid: string, tx: MemoryTx): Promise<object | undefined> {
+    async findByKid(
+      realmId: string,
+      kid: string,
+      tx: MemoryTx
+    ): Promise<object | undefined> {
       calls.push({ method: 'findByKid', tx });
       if (options.everyKidTaken) return { realmId, kid };
-      return rows.find((row) => row.key.realmId === realmId && row.key.kid === kid)?.key;
+      return rows.find(
+        (row) => row.key.realmId === realmId && row.key.kid === kid
+      )?.key;
     },
 
     async listByRealm(
@@ -161,7 +179,10 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
         }));
     },
 
-    async listRealmIds(afterRealmId: string | null, limit: number): Promise<readonly string[]> {
+    async listRealmIds(
+      afterRealmId: string | null,
+      limit: number
+    ): Promise<readonly string[]> {
       calls.push({ method: 'listRealmIds' });
       return [...new Set(rows.map((row) => row.key.realmId))]
         .filter((realmId) => afterRealmId === null || realmId > afterRealmId)
@@ -175,7 +196,9 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       tx: MemoryTx
     ): Promise<WrappedSignerKey | undefined> {
       calls.push({ method: 'getWrappedKey', tx });
-      const key = rows.find((row) => row.key.realmId === realmId && row.key.kid === kid)?.key;
+      const key = rows.find(
+        (row) => row.key.realmId === realmId && row.key.kid === kid
+      )?.key;
       if (key === undefined) return undefined;
       return {
         realmId: key.realmId,
@@ -196,11 +219,21 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       calls.push({ method: 'lockRealm', tx });
     },
 
-    async listPublicKeys(realmId: string, tx: MemoryTx): Promise<readonly StoredPublicKey[]> {
+    async listPublicKeys(
+      realmId: string,
+      tx: MemoryTx
+    ): Promise<readonly StoredPublicKey[]> {
       calls.push({ method: 'listPublicKeys', tx });
       return rows.flatMap(({ key, publicJwk }) =>
         key.realmId === realmId && publicJwk !== undefined
-          ? [{ kid: key.kid, purpose: key.purpose, status: key.status, publicJwk }]
+          ? [
+              {
+                kid: key.kid,
+                purpose: key.purpose,
+                status: key.status,
+                publicJwk,
+              },
+            ]
           : []
       );
     },
@@ -216,7 +249,8 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
           key.realmId !== realmId &&
           publicJwk !== undefined &&
           Object.entries(identity).every(
-            ([name, value]) => (publicJwk as Record<string, unknown>)[name] === value
+            ([name, value]) =>
+              (publicJwk as Record<string, unknown>)[name] === value
           )
       );
     },
@@ -225,25 +259,47 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       calls.push({ method: 'create', tx });
       options.beforeCreate?.(input, creates++);
       const { key } = input;
-      if (rows.some((row) => row.key.realmId === key.realmId && row.key.kid === key.kid)) {
+      if (
+        rows.some(
+          (row) => row.key.realmId === key.realmId && row.key.kid === key.kid
+        )
+      ) {
         throw new Error('realm_keys_realm_id_kid_unique');
       }
-      if (key.status === 'active' && rows.some((row) => activeConflict(row.key, key))) {
+      if (
+        key.status === 'active' &&
+        rows.some((row) => activeConflict(row.key, key))
+      ) {
         throw new Error('idx_realm_keys_one_active');
       }
-      rows.push(input.publicJwk === undefined ? { key } : { key, publicJwk: input.publicJwk });
+      rows.push(
+        input.publicJwk === undefined
+          ? { key }
+          : { key, publicJwk: input.publicJwk }
+      );
       return key;
     },
 
-    async updateStatus(realmId, kid, change, tx: MemoryTx): Promise<object | undefined> {
+    async updateStatus(
+      realmId,
+      kid,
+      change,
+      tx: MemoryTx
+    ): Promise<object | undefined> {
       calls.push({ method: 'updateStatus', tx });
       const from = change.status === 'active' ? 'next' : 'active';
       const index = rows.findIndex(
-        (row) => row.key.realmId === realmId && row.key.kid === kid && row.key.status === from
+        (row) =>
+          row.key.realmId === realmId &&
+          row.key.kid === kid &&
+          row.key.status === from
       );
       if (index === -1) return undefined;
       const { key } = defined(rows[index]);
-      if (change.status === 'active' && rows.some((row) => activeConflict(row.key, key))) {
+      if (
+        change.status === 'active' &&
+        rows.some((row) => activeConflict(row.key, key))
+      ) {
         throw new Error('idx_realm_keys_one_active');
       }
       const updated: MemoryStoredKey =
@@ -259,11 +315,18 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       return updated;
     },
 
-    async markCompromised(realmId, kid, compromisedAt, tx: MemoryTx): Promise<object | undefined> {
+    async markCompromised(
+      realmId,
+      kid,
+      compromisedAt,
+      tx: MemoryTx
+    ): Promise<object | undefined> {
       calls.push({ method: 'markCompromised', tx });
       const index = rows.findIndex(
         (row) =>
-          row.key.realmId === realmId && row.key.kid === kid && row.key.status !== 'compromised'
+          row.key.realmId === realmId &&
+          row.key.kid === kid &&
+          row.key.status !== 'compromised'
       );
       if (index === -1) return undefined;
       const { key } = defined(rows[index]);
@@ -280,12 +343,21 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       return updated;
     },
 
-    async deleteByScope(realmId, purpose, scopeId, tx: MemoryTx): Promise<readonly string[]> {
+    async deleteByScope(
+      realmId,
+      purpose,
+      scopeId,
+      tx: MemoryTx
+    ): Promise<readonly string[]> {
       calls.push({ method: 'deleteByScope', tx });
       const deleted: string[] = [];
       for (let index = rows.length - 1; index >= 0; index--) {
         const { key } = defined(rows[index]);
-        if (key.realmId === realmId && key.purpose === purpose && key.scopeId === scopeId) {
+        if (
+          key.realmId === realmId &&
+          key.purpose === purpose &&
+          key.scopeId === scopeId
+        ) {
           deleted.unshift(key.kid);
           rows.splice(index, 1);
         }

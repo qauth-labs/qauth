@@ -21,6 +21,8 @@ describe('PqcSignatureUnavailableError', () => {
   });
 
   it('is not every TemporarilyUnavailableError', () => {
-    expect(new TemporarilyUnavailableError(1)).not.toBeInstanceOf(PqcSignatureUnavailableError);
+    expect(new TemporarilyUnavailableError(1)).not.toBeInstanceOf(
+      PqcSignatureUnavailableError
+    );
   });
 });

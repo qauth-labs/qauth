@@ -113,7 +113,8 @@ function parseFetchableHttpsUrl(raw: string): URL | undefined {
   if (url.username !== '' || url.password !== '') return undefined;
   if (url.hash !== '') return undefined;
   if (url.hostname === '') return undefined;
-  if (isIpv6Literal(url.hostname) || isIpv4Literal(url.hostname)) return undefined;
+  if (isIpv6Literal(url.hostname) || isIpv4Literal(url.hostname))
+    return undefined;
   if (isAlwaysRefusedHost(url.hostname)) return undefined;
 
   return url;
@@ -140,9 +141,10 @@ export interface StatusListUriAllowlist {
  * know where status lists may live" and "status lists may live nowhere" are the
  * same object — the same shape `DENY_ALL_TRUST_REGISTRY` gives issuer trust.
  */
-export const DENY_ALL_STATUS_LIST_URI_ALLOWLIST: StatusListUriAllowlist = Object.freeze({
-  permits: (): boolean => false,
-});
+export const DENY_ALL_STATUS_LIST_URI_ALLOWLIST: StatusListUriAllowlist =
+  Object.freeze({
+    permits: (): boolean => false,
+  });
 
 /** One compiled prefix: the origin it pins and the path it pins under it. */
 interface CompiledPrefix {
@@ -189,7 +191,9 @@ interface CompiledPrefix {
  * @throws InvalidConfigurationError when an entry is not a usable HTTPS
  * prefix. The entry is on `details`, not in the message.
  */
-export function createStatusListUriAllowlist(prefixes: readonly string[]): StatusListUriAllowlist {
+export function createStatusListUriAllowlist(
+  prefixes: readonly string[]
+): StatusListUriAllowlist {
   if (!Array.isArray(prefixes)) {
     throw new InvalidConfigurationError(
       'Status list URI allowlist must be an array of https:// prefixes (#297).'
@@ -215,7 +219,10 @@ export function createStatusListUriAllowlist(prefixes: readonly string[]): Statu
       );
     }
 
-    compiled.push({ origin: parsed.origin, path: parsed.pathname.replace(/\/+$/, '') });
+    compiled.push({
+      origin: parsed.origin,
+      path: parsed.pathname.replace(/\/+$/, ''),
+    });
   }
 
   if (compiled.length === 0) return DENY_ALL_STATUS_LIST_URI_ALLOWLIST;
@@ -288,7 +295,9 @@ export function createStatusListSignerDelegations(
 ): StatusListSignerDelegations {
   const compiled: CompiledDelegation[] = [];
 
-  for (const [index, [prefix, signer]] of Object.entries(entries ?? {}).entries()) {
+  for (const [index, [prefix, signer]] of Object.entries(
+    entries ?? {}
+  ).entries()) {
     const parsedPrefix =
       prefix.trim().length > 0 && prefix.trim().length <= MAX_PREFIX_LENGTH
         ? parseFetchableHttpsUrl(prefix.trim())
@@ -298,10 +307,18 @@ export function createStatusListSignerDelegations(
         ? parseFetchableHttpsUrl(signer.trim())
         : undefined;
 
-    if (parsedPrefix === undefined || parsedPrefix.search !== '' || parsedSigner === undefined) {
+    if (
+      parsedPrefix === undefined ||
+      parsedPrefix.search !== '' ||
+      parsedSigner === undefined
+    ) {
       throw new InvalidConfigurationError(
         'An OID4VP_STATUS_LIST_SIGNERS entry is not usable. Keys must be https:// status list URI prefixes with a named host, no userinfo, no query string and no fragment; values must be the https:// identifier of the status issuer whose certificate signs the lists under that prefix. See this error\'s "details" for the position and the value.',
-        { index, entry: summarizeConfiguredValue(prefix), signer: summarizeConfiguredValue(signer) }
+        {
+          index,
+          entry: summarizeConfiguredValue(prefix),
+          signer: summarizeConfiguredValue(signer),
+        }
       );
     }
 

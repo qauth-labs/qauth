@@ -17,7 +17,15 @@ import { createHash, randomBytes } from 'node:crypto';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { adminEnrolments, realms, userCredentials, users } from '../schema';
 import {
@@ -65,13 +73,19 @@ describe('admin enrolments (real Postgres, #602)', () => {
   }
 
   async function realm(name: string): Promise<string> {
-    const [row] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [row] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(row);
     return row.id;
   }
 
   async function account(realmId: string): Promise<string> {
-    const [row] = await db().insert(users).values({ realmId }).returning({ id: users.id });
+    const [row] = await db()
+      .insert(users)
+      .values({ realmId })
+      .returning({ id: users.id });
     assert.isDefined(row);
     return row.id;
   }
@@ -91,9 +105,17 @@ describe('admin enrolments (real Postgres, #602)', () => {
     const userId = created.id;
     expect(created).toEqual({ id: userId, realmId, createdAt: T0 });
     const [user] = await db().select().from(users).where(eq(users.id, userId));
-    expect(user).toMatchObject({ realmId, enabled: true, isServiceAccount: false, createdAt: T0 });
+    expect(user).toMatchObject({
+      realmId,
+      enabled: true,
+      isServiceAccount: false,
+      createdAt: T0,
+    });
     expect(
-      await db().select().from(userCredentials).where(eq(userCredentials.userId, userId))
+      await db()
+        .select()
+        .from(userCredentials)
+        .where(eq(userCredentials.userId, userId))
     ).toEqual([]);
 
     expect(Buffer.from(token, 'base64url')).toHaveLength(32);
@@ -105,7 +127,9 @@ describe('admin enrolments (real Postgres, #602)', () => {
       id: enrolment.id,
       realmId,
       userId,
-      tokenHash: createHash('sha256').update(Buffer.from(token, 'base64url')).digest(),
+      tokenHash: createHash('sha256')
+        .update(Buffer.from(token, 'base64url'))
+        .digest(),
       createdAt: T0,
       expiresAt: T0 + ADMIN_ENROLMENT_DEFAULT_TTL_MS,
       usedAt: null,
@@ -115,7 +139,9 @@ describe('admin enrolments (real Postgres, #602)', () => {
       `SELECT row_to_json(e)::text AS row FROM admin_enrolments e`
     );
     expect(rows[0]?.row).not.toContain(token);
-    expect(rows[0]?.row).not.toContain(Buffer.from(token, 'base64url').toString('hex'));
+    expect(rows[0]?.row).not.toContain(
+      Buffer.from(token, 'base64url').toString('hex')
+    );
 
     expect(await repository.redeem(realmId, token, T0 + 1_000)).toEqual({
       id: enrolment.id,
@@ -131,9 +157,15 @@ describe('admin enrolments (real Postgres, #602)', () => {
     const realmId = await realm('acme');
     const { token, enrolment } = await issued(realmId, 60_000);
 
-    expect(await repository.redeem(realmId, token, T0 + 60_000)).toBeUndefined();
-    expect(await repository.redeem(realmId, token, T0 + 3_600_000)).toBeUndefined();
-    expect((await repository.findByUser(realmId, enrolment.userId))?.usedAt).toBeNull();
+    expect(
+      await repository.redeem(realmId, token, T0 + 60_000)
+    ).toBeUndefined();
+    expect(
+      await repository.redeem(realmId, token, T0 + 3_600_000)
+    ).toBeUndefined();
+    expect(
+      (await repository.findByUser(realmId, enrolment.userId))?.usedAt
+    ).toBeNull();
     // One moment before it expires, it works.
     expect(await repository.redeem(realmId, token, T0 + 59_999)).toMatchObject({
       id: enrolment.id,
@@ -148,10 +180,19 @@ describe('admin enrolments (real Postgres, #602)', () => {
     expect(await repository.redeem(other, token, T0 + 1)).toBeUndefined();
     const unknown = Buffer.alloc(32, 7).toString('base64url');
     expect(await repository.redeem(acme, unknown, T0 + 1)).toBeUndefined();
-    for (const malformed of ['', 'x', `${token}=`, `${token}A`, token.slice(1), 'not-a-uuid']) {
+    for (const malformed of [
+      '',
+      'x',
+      `${token}=`,
+      `${token}A`,
+      token.slice(1),
+      'not-a-uuid',
+    ]) {
       expect(await repository.redeem(acme, malformed, T0 + 1)).toBeUndefined();
     }
-    expect(await repository.redeem('not-a-uuid', token, T0 + 1)).toBeUndefined();
+    expect(
+      await repository.redeem('not-a-uuid', token, T0 + 1)
+    ).toBeUndefined();
     // Still unused for its own realm.
     expect(await repository.redeem(acme, token, T0 + 1)).toBeDefined();
   });
@@ -171,11 +212,21 @@ describe('admin enrolments (real Postgres, #602)', () => {
     if (tokenHash === undefined) throw new Error('not a token');
     await db()
       .insert(adminEnrolments)
-      .values({ realmId, userId, tokenHash, createdAt: T0 - 7_200_000, expiresAt: T0 - 3_600_000 });
+      .values({
+        realmId,
+        userId,
+        tokenHash,
+        createdAt: T0 - 7_200_000,
+        expiresAt: T0 - 3_600_000,
+      });
 
     // The writer's clock says the token is still valid: the trigger refuses.
-    await expect(repository.redeem(realmId, token, T0 - 5_400_000)).rejects.toMatchObject({
-      cause: expect.objectContaining({ constraint: 'admin_enrolments_use_once' }),
+    await expect(
+      repository.redeem(realmId, token, T0 - 5_400_000)
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({
+        constraint: 'admin_enrolments_use_once',
+      }),
     });
     expect((await repository.findByUser(realmId, userId))?.usedAt).toBeNull();
   });
@@ -192,25 +243,45 @@ describe('admin enrolments (real Postgres, #602)', () => {
       expiresAt: T0 + 60_000,
     };
 
-    expect(await repository.findRedeemable(acme, token, T0 + 1)).toEqual(redeemable);
+    expect(await repository.findRedeemable(acme, token, T0 + 1)).toEqual(
+      redeemable
+    );
     // Reading twice changes nothing.
-    expect(await repository.findRedeemable(acme, token, T0 + 2)).toEqual(redeemable);
-    expect((await repository.findByUser(acme, enrolment.userId))?.usedAt).toBeNull();
+    expect(await repository.findRedeemable(acme, token, T0 + 2)).toEqual(
+      redeemable
+    );
+    expect(
+      (await repository.findByUser(acme, enrolment.userId))?.usedAt
+    ).toBeNull();
 
     // Another realm's, unknown, malformed, before it was made, at and after its expiry.
-    expect(await repository.findRedeemable(other, token, T0 + 1)).toBeUndefined();
+    expect(
+      await repository.findRedeemable(other, token, T0 + 1)
+    ).toBeUndefined();
     const unknown = Buffer.alloc(32, 7).toString('base64url');
-    expect(await repository.findRedeemable(acme, unknown, T0 + 1)).toBeUndefined();
+    expect(
+      await repository.findRedeemable(acme, unknown, T0 + 1)
+    ).toBeUndefined();
     for (const malformed of ['', `${token}=`, token.slice(1)]) {
-      expect(await repository.findRedeemable(acme, malformed, T0 + 1)).toBeUndefined();
+      expect(
+        await repository.findRedeemable(acme, malformed, T0 + 1)
+      ).toBeUndefined();
     }
-    expect(await repository.findRedeemable('not-a-uuid', token, T0 + 1)).toBeUndefined();
-    expect(await repository.findRedeemable(acme, token, T0 - 1)).toBeUndefined();
-    expect(await repository.findRedeemable(acme, token, T0 + 60_000)).toBeUndefined();
+    expect(
+      await repository.findRedeemable('not-a-uuid', token, T0 + 1)
+    ).toBeUndefined();
+    expect(
+      await repository.findRedeemable(acme, token, T0 - 1)
+    ).toBeUndefined();
+    expect(
+      await repository.findRedeemable(acme, token, T0 + 60_000)
+    ).toBeUndefined();
 
     // Used: no longer redeemable.
     expect(await repository.redeem(acme, token, T0 + 3)).toBeDefined();
-    expect(await repository.findRedeemable(acme, token, T0 + 4)).toBeUndefined();
+    expect(
+      await repository.findRedeemable(acme, token, T0 + 4)
+    ).toBeUndefined();
   });
 
   it('redeems an enrolment by its id once, for its own account and realm only (#621)', async () => {
@@ -220,21 +291,35 @@ describe('admin enrolments (real Postgres, #602)', () => {
     const { enrolment } = await issued(acme, 60_000);
     const { id, userId } = enrolment;
 
-    expect(await repository.redeemEnrolment(other, id, userId, T0 + 1)).toBeUndefined();
-    expect(await repository.redeemEnrolment(acme, id, stranger, T0 + 1)).toBeUndefined();
-    expect(await repository.redeemEnrolment(acme, id, userId, T0 - 1)).toBeUndefined();
-    expect(await repository.redeemEnrolment(acme, id, userId, T0 + 60_000)).toBeUndefined();
-    expect(await repository.redeemEnrolment(acme, 'not-a-uuid', userId, T0 + 1)).toBeUndefined();
+    expect(
+      await repository.redeemEnrolment(other, id, userId, T0 + 1)
+    ).toBeUndefined();
+    expect(
+      await repository.redeemEnrolment(acme, id, stranger, T0 + 1)
+    ).toBeUndefined();
+    expect(
+      await repository.redeemEnrolment(acme, id, userId, T0 - 1)
+    ).toBeUndefined();
+    expect(
+      await repository.redeemEnrolment(acme, id, userId, T0 + 60_000)
+    ).toBeUndefined();
+    expect(
+      await repository.redeemEnrolment(acme, 'not-a-uuid', userId, T0 + 1)
+    ).toBeUndefined();
     expect((await repository.findByUser(acme, userId))?.usedAt).toBeNull();
 
-    expect(await repository.redeemEnrolment(acme, id, userId, T0 + 1_000)).toEqual({
+    expect(
+      await repository.redeemEnrolment(acme, id, userId, T0 + 1_000)
+    ).toEqual({
       id,
       realmId: acme,
       userId,
       expiresAt: T0 + 60_000,
       usedAt: T0 + 1_000,
     });
-    expect(await repository.redeemEnrolment(acme, id, userId, T0 + 2_000)).toBeUndefined();
+    expect(
+      await repository.redeemEnrolment(acme, id, userId, T0 + 2_000)
+    ).toBeUndefined();
   });
 
   it('lets two redemptions by id at once use the enrolment once (#621)', async () => {
@@ -242,7 +327,12 @@ describe('admin enrolments (real Postgres, #602)', () => {
     const { enrolment } = await issued(realmId);
     const results = await Promise.all(
       Array.from({ length: 5 }, () =>
-        repository.redeemEnrolment(realmId, enrolment.id, enrolment.userId, T0 + 1)
+        repository.redeemEnrolment(
+          realmId,
+          enrolment.id,
+          enrolment.userId,
+          T0 + 1
+        )
       )
     );
     expect(results.filter((result) => result !== undefined)).toHaveLength(1);
@@ -273,7 +363,9 @@ describe('admin enrolments (real Postgres, #602)', () => {
       { usedAt: T0 + ADMIN_ENROLMENT_DEFAULT_TTL_MS },
     ]) {
       await expect(refused(change)).rejects.toMatchObject({
-        cause: expect.objectContaining({ constraint: 'admin_enrolments_use_once' }),
+        cause: expect.objectContaining({
+          constraint: 'admin_enrolments_use_once',
+        }),
       });
     }
     await db()
@@ -283,7 +375,9 @@ describe('admin enrolments (real Postgres, #602)', () => {
     // Used: made usable again, or used again, is refused.
     for (const change of [{ usedAt: null }, { usedAt: T0 + 6 }]) {
       await expect(refused(change)).rejects.toMatchObject({
-        cause: expect.objectContaining({ constraint: 'admin_enrolments_use_once' }),
+        cause: expect.objectContaining({
+          constraint: 'admin_enrolments_use_once',
+        }),
       });
     }
   });
@@ -292,19 +386,37 @@ describe('admin enrolments (real Postgres, #602)', () => {
     const acme = await realm('acme');
     const other = await realm('other');
     const { account: created } = await issued(acme);
-    const row = (userId: string, realmId = acme, tokenHash = Buffer.alloc(32, 9)) =>
+    const row = (
+      userId: string,
+      realmId = acme,
+      tokenHash = Buffer.alloc(32, 9)
+    ) =>
       db()
         .insert(adminEnrolments)
-        .values({ realmId, userId, tokenHash, createdAt: T0, expiresAt: T0 + 1 });
+        .values({
+          realmId,
+          userId,
+          tokenHash,
+          createdAt: T0,
+          expiresAt: T0 + 1,
+        });
 
     await expect(row(created.id)).rejects.toMatchObject({
-      cause: expect.objectContaining({ constraint: 'admin_enrolments_user_id_unique' }),
+      cause: expect.objectContaining({
+        constraint: 'admin_enrolments_user_id_unique',
+      }),
     });
     await expect(row(await account(acme), other)).rejects.toMatchObject({
-      cause: expect.objectContaining({ constraint: 'admin_enrolments_user_realm_fk' }),
+      cause: expect.objectContaining({
+        constraint: 'admin_enrolments_user_realm_fk',
+      }),
     });
-    await expect(row(await account(acme), acme, Buffer.alloc(16))).rejects.toMatchObject({
-      cause: expect.objectContaining({ constraint: 'admin_enrolments_token_hash_sha256' }),
+    await expect(
+      row(await account(acme), acme, Buffer.alloc(16))
+    ).rejects.toMatchObject({
+      cause: expect.objectContaining({
+        constraint: 'admin_enrolments_token_hash_sha256',
+      }),
     });
     await expect(
       repository.issue({
@@ -320,7 +432,12 @@ describe('admin enrolments (real Postgres, #602)', () => {
     const acme = await realm('acme');
     const taken = await account(acme);
     await expect(
-      repository.issue({ realmId: acme, accountId: taken, createdAt: T0, expiresAt: T0 + 1 })
+      repository.issue({
+        realmId: acme,
+        accountId: taken,
+        createdAt: T0,
+        expiresAt: T0 + 1,
+      })
     ).rejects.toThrow();
     const [counted] = await db()
       .select({ count: sql<number>`count(*)::int` })

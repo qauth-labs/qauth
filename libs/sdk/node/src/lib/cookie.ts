@@ -58,8 +58,10 @@ export function clearLoginCookie(cookie: LoginCookie): string {
 function stripCookieWhitespace(text: string): string {
   let start = 0;
   let end = text.length;
-  while (start < end && (text[start] === ' ' || text[start] === '\t')) start += 1;
-  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '\t')) end -= 1;
+  while (start < end && (text[start] === ' ' || text[start] === '\t'))
+    start += 1;
+  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '\t'))
+    end -= 1;
   return text.slice(start, end);
 }
 
@@ -70,7 +72,10 @@ function stripCookieWhitespace(text: string): string {
  * matched as the browser sent it, with only SP and HTAB stripped around it
  * ({@link stripCookieWhitespace}).
  */
-export function readCookie(header: string | null, name: string): string | undefined {
+export function readCookie(
+  header: string | null,
+  name: string
+): string | undefined {
   if (header === null) return undefined;
   let found: string | undefined;
   let count = 0;

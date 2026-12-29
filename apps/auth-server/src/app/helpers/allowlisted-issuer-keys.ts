@@ -7,7 +7,11 @@ import {
   pqcAlgsOf,
   type SigningKey,
 } from '@qauth-labs/core-crypto';
-import { type EgressSource, hostForLog, isEgressError } from '@qauth-labs/fastify-plugin-egress';
+import {
+  type EgressSource,
+  hostForLog,
+  isEgressError,
+} from '@qauth-labs/fastify-plugin-egress';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -88,14 +92,20 @@ import { egressGet } from './egress-get';
  * server share no secret. A token whose header names anything else is refused
  * BEFORE any key is resolved.
  */
-export const ALLOWLISTED_ISSUER_SIGNING_ALG_VALUES: readonly JwsAlgorithm[] = Object.freeze(
-  (['EdDSA', 'RS256', 'ES256', 'ES384'] satisfies JwsAlgorithm[]).filter((alg) =>
-    (ASSERTION_SIGNING_ALG_VALUES_SUPPORTED as readonly string[]).includes(alg)
-  )
-);
+export const ALLOWLISTED_ISSUER_SIGNING_ALG_VALUES: readonly JwsAlgorithm[] =
+  Object.freeze(
+    (['EdDSA', 'RS256', 'ES256', 'ES384'] satisfies JwsAlgorithm[]).filter(
+      (alg) =>
+        (ASSERTION_SIGNING_ALG_VALUES_SUPPORTED as readonly string[]).includes(
+          alg
+        )
+    )
+  );
 
 /** Whether `alg` is one {@link ALLOWLISTED_ISSUER_SIGNING_ALG_VALUES} names. */
-export function isAllowlistedIssuerAlgorithm(alg: unknown): alg is JwsAlgorithm {
+export function isAllowlistedIssuerAlgorithm(
+  alg: unknown
+): alg is JwsAlgorithm {
   return (
     typeof alg === 'string' &&
     (ALLOWLISTED_ISSUER_SIGNING_ALG_VALUES as readonly string[]).includes(alg)
@@ -121,7 +131,12 @@ const issuerMetadataSchema = z.object({
   // Where the issuer hands out its tokens' detached post-quantum signatures
   // (ADR-022 §2, #1235). One it cannot read is left out, never a refusal of
   // the document: the fallback below applies then.
-  pqc_signature_endpoint: z.string().min(1).max(MAX_ISSUER_LENGTH).optional().catch(undefined),
+  pqc_signature_endpoint: z
+    .string()
+    .min(1)
+    .max(MAX_ISSUER_LENGTH)
+    .optional()
+    .catch(undefined),
 });
 
 type IssuerMetadata = z.infer<typeof issuerMetadataSchema>;
@@ -130,7 +145,16 @@ type IssuerMetadata = z.infer<typeof issuerMetadataSchema>;
  * JWK members that carry PRIVATE key material. Mirrors the list
  * `importPublicSigningJwk` refuses on.
  */
-const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k', 'priv'] as const;
+const PRIVATE_JWK_MEMBERS = [
+  'd',
+  'p',
+  'q',
+  'dp',
+  'dq',
+  'qi',
+  'k',
+  'priv',
+] as const;
 
 /**
  * A single published verification key.
@@ -157,9 +181,13 @@ const issuerJwkSchema = z
     // ML-DSA-87's is 2592 bytes, 3456 characters of base64url.
     pub: z.string().min(1).max(8192).optional(),
   })
-  .refine((jwk) => PRIVATE_JWK_MEMBERS.every((member) => jwk[member] === undefined), {
-    message: 'a published verification key must not carry private key material',
-  })
+  .refine(
+    (jwk) => PRIVATE_JWK_MEMBERS.every((member) => jwk[member] === undefined),
+    {
+      message:
+        'a published verification key must not carry private key material',
+    }
+  )
   .transform((jwk) => ({
     kty: jwk.kty,
     ...(jwk.kid !== undefined ? { kid: jwk.kid } : {}),
@@ -309,7 +337,10 @@ export interface AllowlistedIssuerKeyOptions {
    */
   readonly allowlist: (issuer: unknown) => string | undefined;
   /** Whether a discovery document's `issuer` member names `identifier` (OIDC Discovery §4.3). */
-  readonly documentNames: (documentIssuer: string, identifier: string) => boolean;
+  readonly documentNames: (
+    documentIssuer: string,
+    identifier: string
+  ) => boolean;
   /** The discovery document's URL for `identifier` (OIDC Discovery §4). */
   readonly discoveryUrl: (identifier: string) => string;
   /** Who wrote the allowlist, and so set the discovery URL. */
@@ -358,7 +389,10 @@ async function writeCache(
  * running and share its answer, so a fetch that hangs until its deadline is
  * still one attempt.
  */
-const fetchesInFlight = new WeakMap<FastifyInstance, Map<string, Promise<unknown>>>();
+const fetchesInFlight = new WeakMap<
+  FastifyInstance,
+  Map<string, Promise<unknown>>
+>();
 
 /**
  * What a fetch yields when the address check refused a destination the
@@ -425,7 +459,9 @@ export function createAllowlistedIssuerKeyResolver(
   /** Whether `realm`'s discovery fetch for `issuer` was refused recently. */
   async function fetchRecentlyRefused(issuer: string): Promise<boolean> {
     try {
-      return (await fastify.redis.get(keys.fetchRefused(issuer, realm))) !== null;
+      return (
+        (await fastify.redis.get(keys.fetchRefused(issuer, realm))) !== null
+      );
     } catch {
       return false;
     }
@@ -445,27 +481,34 @@ export function createAllowlistedIssuerKeyResolver(
     shareKey: string,
     fetch: () => Promise<Fetched<T>>
   ): Promise<T | undefined> {
-    const fetched = await shareInFlight<Fetched<T>>(fastify, `${label} ${shareKey}`, async () => {
-      if (await fetchRecentlyFailed(issuer)) {
-        fastify.log.debug({ issuer, what }, `${label} issuer fetch skipped: a recent fetch failed`);
-        return undefined;
-      }
-
-      const document = await fetch();
-      if (document === undefined) {
-        try {
-          await fastify.redis.set(
-            keys.fetchFailed(issuer),
-            '1',
-            'EX',
-            options.limits().negativeCacheTtlSeconds
+    const fetched = await shareInFlight<Fetched<T>>(
+      fastify,
+      `${label} ${shareKey}`,
+      async () => {
+        if (await fetchRecentlyFailed(issuer)) {
+          fastify.log.debug(
+            { issuer, what },
+            `${label} issuer fetch skipped: a recent fetch failed`
           );
-        } catch {
-          // Best-effort: an unwritten entry only costs the next request a fetch.
+          return undefined;
         }
+
+        const document = await fetch();
+        if (document === undefined) {
+          try {
+            await fastify.redis.set(
+              keys.fetchFailed(issuer),
+              '1',
+              'EX',
+              options.limits().negativeCacheTtlSeconds
+            );
+          } catch {
+            // Best-effort: an unwritten entry only costs the next request a fetch.
+          }
+        }
+        return document;
       }
-      return document;
-    });
+    );
     return fetched === REFUSED_FOR_REALM ? undefined : fetched;
   }
 
@@ -478,7 +521,10 @@ export function createAllowlistedIssuerKeyResolver(
    */
   async function claimRefresh(issuer: string): Promise<boolean> {
     if (await fetchRecentlyFailed(issuer)) {
-      fastify.log.debug({ issuer }, `${label} issuer key refresh skipped: a recent fetch failed`);
+      fastify.log.debug(
+        { issuer },
+        `${label} issuer key refresh skipped: a recent fetch failed`
+      );
       return false;
     }
 
@@ -499,7 +545,10 @@ export function createAllowlistedIssuerKeyResolver(
       return false;
     }
     if (claimed !== 'OK') {
-      fastify.log.debug({ issuer }, `${label} issuer key refresh refused: inside the cooldown`);
+      fastify.log.debug(
+        { issuer },
+        `${label} issuer key refresh refused: inside the cooldown`
+      );
       return false;
     }
     return true;
@@ -526,7 +575,10 @@ export function createAllowlistedIssuerKeyResolver(
     let result;
     try {
       result = await egressGet(fastify, url, {
-        purpose: what === 'discovery' ? options.purposes.discovery : options.purposes.jwks,
+        purpose:
+          what === 'discovery'
+            ? options.purposes.discovery
+            : options.purposes.jwks,
         source,
         realm,
         timeoutMs: limits.fetchTimeoutMs,
@@ -534,15 +586,25 @@ export function createAllowlistedIssuerKeyResolver(
       });
     } catch (err) {
       const blocked = isEgressError(err) && err.outcome === 'blocked';
-      fastify.log.debug({ host, what, blocked }, `${label} issuer document fetch failed`);
-      if (blocked && err.reason === 'address' && source === options.discoverySource) {
+      fastify.log.debug(
+        { host, what, blocked },
+        `${label} issuer document fetch failed`
+      );
+      if (
+        blocked &&
+        err.reason === 'address' &&
+        source === options.discoverySource
+      ) {
         return REFUSED_FOR_REALM;
       }
       return undefined;
     }
 
     if (result.status !== 200) {
-      fastify.log.debug({ host, what, status: result.status }, `${label} issuer document not 200`);
+      fastify.log.debug(
+        { host, what, status: result.status },
+        `${label} issuer document not 200`
+      );
       return undefined;
     }
 
@@ -550,13 +612,19 @@ export function createAllowlistedIssuerKeyResolver(
     try {
       json = JSON.parse(result.body);
     } catch {
-      fastify.log.debug({ host, what }, `${label} issuer document is not valid JSON`);
+      fastify.log.debug(
+        { host, what },
+        `${label} issuer document is not valid JSON`
+      );
       return undefined;
     }
 
     const parsed = schema.safeParse(json);
     if (!parsed.success) {
-      fastify.log.debug({ host, what }, `${label} issuer document failed schema validation`);
+      fastify.log.debug(
+        { host, what },
+        `${label} issuer document failed schema validation`
+      );
       return undefined;
     }
     return parsed.data;
@@ -568,14 +636,17 @@ export function createAllowlistedIssuerKeyResolver(
    * under (OIDC Discovery §4.3): otherwise an allowlisted host could claim to
    * be ANOTHER issuer and point key resolution at that issuer's key set.
    */
-  async function fetchIssuerMetadata(issuer: string): Promise<Fetched<IssuerMetadata>> {
+  async function fetchIssuerMetadata(
+    issuer: string
+  ): Promise<Fetched<IssuerMetadata>> {
     const metadata = await fetchJsonDocument(
       options.discoveryUrl(issuer),
       issuerMetadataSchema,
       'discovery',
       options.discoverySource
     );
-    if (metadata === undefined || metadata === REFUSED_FOR_REALM) return metadata;
+    if (metadata === undefined || metadata === REFUSED_FOR_REALM)
+      return metadata;
 
     if (!options.documentNames(metadata.issuer, issuer)) {
       fastify.log.debug(
@@ -593,7 +664,10 @@ export function createAllowlistedIssuerKeyResolver(
     try {
       jwksUrl = new URL(metadata.jwks_uri);
     } catch {
-      fastify.log.debug({ issuer }, `${label} issuer metadata has an unparseable jwks_uri`);
+      fastify.log.debug(
+        { issuer },
+        `${label} issuer metadata has an unparseable jwks_uri`
+      );
       return undefined;
     }
     if (jwksUrl.protocol !== 'https:') {
@@ -648,7 +722,12 @@ export function createAllowlistedIssuerKeyResolver(
     );
     if (!metadata) return undefined;
 
-    await writeCache(fastify, cacheKey, metadata, options.limits().cacheTtlSeconds);
+    await writeCache(
+      fastify,
+      cacheKey,
+      metadata,
+      options.limits().cacheTtlSeconds
+    );
     return metadata;
   }
 
@@ -666,8 +745,12 @@ export function createAllowlistedIssuerKeyResolver(
 
     // A remote document: the allowlist never applies, so the realm changes
     // nothing and the fetch is shared across realms.
-    const jwks = await fetchUnlessRecentlyFailed(issuer, 'jwks', `jwks ${issuer}`, () =>
-      fetchJsonDocument(jwksUri, issuerJwksSchema, 'jwks', 'remote_document')
+    const jwks = await fetchUnlessRecentlyFailed(
+      issuer,
+      'jwks',
+      `jwks ${issuer}`,
+      () =>
+        fetchJsonDocument(jwksUri, issuerJwksSchema, 'jwks', 'remote_document')
     );
     if (!jwks) return undefined;
 
@@ -689,7 +772,11 @@ export function createAllowlistedIssuerKeyResolver(
     const metadata = await resolveIssuerMetadata(identifier, forceRefresh);
     if (!metadata) return undefined;
 
-    const jwks = await resolveIssuerJwks(identifier, metadata.jwks_uri, forceRefresh);
+    const jwks = await resolveIssuerJwks(
+      identifier,
+      metadata.jwks_uri,
+      forceRefresh
+    );
     if (!jwks) return undefined;
 
     const jwk = selectJwk(jwks, request.keyId);
@@ -700,7 +787,12 @@ export function createAllowlistedIssuerKeyResolver(
       return {
         key,
         identifier,
-        postQuantum: issuerPostQuantumOf(jwks, jwk, identifier, metadata.pqc_signature_endpoint),
+        postQuantum: issuerPostQuantumOf(
+          jwks,
+          jwk,
+          identifier,
+          metadata.pqc_signature_endpoint
+        ),
       };
     } catch {
       // A published key that cannot be imported under the algorithm the token

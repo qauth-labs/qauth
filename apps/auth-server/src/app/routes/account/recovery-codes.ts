@@ -10,7 +10,10 @@ import {
   regenerateAnsweredRecoveryCodes,
 } from '../../helpers/account-factors';
 import { AccountFactorConflictError } from '../../helpers/account-operation-errors';
-import { accountOperation, passwordOnlyBesideFactor } from '../../helpers/account-operation-guard';
+import {
+  accountOperation,
+  passwordOnlyBesideFactor,
+} from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
 import { requestRealm } from '../../helpers/request-realm';
 import { recoveryCodeSetSchema, toRecoveryCodeSet } from './recovery-code-set';
@@ -39,10 +42,9 @@ const recoveryCodeStatusSchema = z.strictObject({
     .min(0)
     .max(RECOVERY_CODE_COUNT)
     .meta({ description: 'How many unused codes are left.' }),
-  issuedAt: z.iso
-    .datetime()
-    .nullable()
-    .meta({ description: 'When the current set was issued; `null` without one.' }),
+  issuedAt: z.iso.datetime().nullable().meta({
+    description: 'When the current set was issued; `null` without one.',
+  }),
 });
 
 export function registerAccountRecoveryCodeRoutes(
@@ -116,11 +118,14 @@ export function registerAccountRecoveryCodeRoutes(
         },
         (held) => {
           if (passwordOnlyBesideFactor(request, held)) {
-            throw new AccountFactorConflictError('a second factor the sign-in did not prove');
+            throw new AccountFactorConflictError(
+              'a second factor the sign-in did not prove'
+            );
           }
         }
       );
-      if (set === 'conflict') throw new AccountFactorConflictError('no second factor');
+      if (set === 'conflict')
+        throw new AccountFactorConflictError('no second factor');
       return reply.send(toRecoveryCodeSet(set));
     },
   });

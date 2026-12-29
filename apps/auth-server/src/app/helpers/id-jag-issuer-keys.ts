@@ -117,7 +117,9 @@ export function isSupportedIdJagAlgorithm(alg: unknown): alg is JwsAlgorithm {
  * make the trust anchor and the compared value two different strings.
  */
 function trustedIssuerIdentifiers(): string[] {
-  return env.ID_JAG_TRUSTED_ISSUERS.map((entry) => resolveIssuerIdentifier(entry));
+  return env.ID_JAG_TRUSTED_ISSUERS.map((entry) =>
+    resolveIssuerIdentifier(entry)
+  );
 }
 
 /**
@@ -220,7 +222,8 @@ const ID_JAG_ISSUER_KEYS: AllowlistedIssuerKeyOptions = {
   allowlist: resolveTrustedIdJagIssuer,
   documentNames: (documentIssuer, identifier) =>
     resolveIssuerIdentifier(documentIssuer) === identifier,
-  discoveryUrl: (identifier) => `${identifier}/.well-known/openid-configuration`,
+  discoveryUrl: (identifier) =>
+    `${identifier}/.well-known/openid-configuration`,
   discoverySource: 'operator',
   purposes: { discovery: 'id-jag-discovery', jwks: 'id-jag-jwks' },
   keys: {

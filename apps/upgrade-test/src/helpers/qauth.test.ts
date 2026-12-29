@@ -4,7 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createPkcePair } from './pkce';
-import { authorizeInBrowser, createAccount, listConsents, passwordLogin } from './qauth';
+import {
+  authorizeInBrowser,
+  createAccount,
+  listConsents,
+  passwordLogin,
+} from './qauth';
 
 /**
  * The sign-in against both kinds of server the upgrade test meets, imitated on
@@ -70,7 +75,10 @@ const redirect = (location: string, cookie?: string): Reply => ({
 
 const json = (body: unknown, cookie?: string, status = 200): Reply => ({
   status,
-  headers: { 'content-type': 'application/json', ...(cookie ? { 'set-cookie': cookie } : {}) },
+  headers: {
+    'content-type': 'application/json',
+    ...(cookie ? { 'set-cookie': cookie } : {}),
+  },
   body: JSON.stringify(body),
 });
 
@@ -100,7 +108,9 @@ function ownPages({ method, url, body }: Received): Reply {
         body: '<form method="post" action="/ui/login"><input type="email" name="email"><input type="password" name="password"></form>',
       };
     case 'POST /ui/login':
-      return form.get('password') === PASSWORD ? redirect('/ui/consent') : { status: 401 };
+      return form.get('password') === PASSWORD
+        ? redirect('/ui/consent')
+        : { status: 401 };
     case 'GET /ui/consent':
       return {
         status: 200,
@@ -114,7 +124,10 @@ function ownPages({ method, url, body }: Received): Reply {
 }
 
 /** A server whose authorization endpoint starts an interaction, and which serves no page. */
-function interactions(consent: boolean, answers: Record<string, unknown>[] = []) {
+function interactions(
+  consent: boolean,
+  answers: Record<string, unknown>[] = []
+) {
   return ({ method, url, headers, body }: Received): Reply => {
     const step = (name: string, error?: string) => ({
       step: `urn:qauth:ia:${name}:v1-rc.0`,
@@ -123,11 +136,17 @@ function interactions(consent: boolean, answers: Record<string, unknown>[] = [])
       ...(error === undefined ? {} : { error }),
     });
     if (url.pathname === '/oauth/authorize') {
-      return redirect(`/ui/interaction/${SIGN_IN_ID}`, 'flow=f1; Path=/; HttpOnly');
+      return redirect(
+        `/ui/interaction/${SIGN_IN_ID}`,
+        'flow=f1; Path=/; HttpOnly'
+      );
     }
-    if (method === 'GET' && url.pathname === `${API}${SIGN_IN_ID}`) return json(step('identifier'));
-    if (method === 'GET' && url.pathname === `${API}${CONSENT_ID}`) return json(step('consent'));
-    if (method !== 'POST' || !url.pathname.endsWith('/answer')) return { status: 404 };
+    if (method === 'GET' && url.pathname === `${API}${SIGN_IN_ID}`)
+      return json(step('identifier'));
+    if (method === 'GET' && url.pathname === `${API}${CONSENT_ID}`)
+      return json(step('consent'));
+    if (method !== 'POST' || !url.pathname.endsWith('/answer'))
+      return { status: 404 };
     if (
       headers['origin'] !== url.origin ||
       headers['sec-fetch-site'] !== 'same-origin' ||
@@ -142,7 +161,10 @@ function interactions(consent: boolean, answers: Record<string, unknown>[] = [])
         return json({ result: 'step', interaction: step('password') });
       case 'urn:qauth:ia:password:v1-rc.0':
         if (answer['password'] !== PASSWORD) {
-          return json({ result: 'step', interaction: step('password', 'invalid_credentials') });
+          return json({
+            result: 'step',
+            interaction: step('password', 'invalid_credentials'),
+          });
         }
         return json({
           result: 'redirect',
@@ -151,14 +173,20 @@ function interactions(consent: boolean, answers: Record<string, unknown>[] = [])
             : `${REDIRECT_URI}?code=new&state=st`,
         });
       default:
-        return json({ result: 'redirect', location: `${REDIRECT_URI}?code=new&state=st` });
+        return json({
+          result: 'redirect',
+          location: `${REDIRECT_URI}?code=new&state=st`,
+        });
     }
   };
 }
 
 describe('authorizeInBrowser', () => {
   it('signs in and allows on the pages an old release renders', async () => {
-    expect(await authorize(await start(ownPages))).toEqual({ code: 'old', consented: true });
+    expect(await authorize(await start(ownPages))).toEqual({
+      code: 'old',
+      consented: true,
+    });
   });
 
   it('answers the interaction a ceremony page names, and allows for good', async () => {
@@ -173,7 +201,11 @@ describe('authorizeInBrowser', () => {
         csrf: 'csrf-identifier',
         login_hint: 'a@example.com',
       },
-      { type: 'urn:qauth:ia:password:v1-rc.0', csrf: 'csrf-password', password: PASSWORD },
+      {
+        type: 'urn:qauth:ia:password:v1-rc.0',
+        csrf: 'csrf-password',
+        password: PASSWORD,
+      },
       {
         type: 'urn:qauth:ia:consent:v1-rc.0',
         csrf: 'csrf-consent',
@@ -207,15 +239,21 @@ const DEVELOPER_TOKEN = `e30.${Buffer.from('{"sub":"user-1"}').toString('base64u
 
 /** Mailpit's API, holding one mail with `text`. */
 function mailbox({ url }: Received, text: string): Reply | undefined {
-  if (url.pathname === '/api/v1/search') return json({ messages: [{ ID: 'm1' }] });
-  return url.pathname === '/api/v1/message/m1' ? json({ Text: text }) : undefined;
+  if (url.pathname === '/api/v1/search')
+    return json({ messages: [{ ID: 'm1' }] });
+  return url.pathname === '/api/v1/message/m1'
+    ? json({ Text: text })
+    : undefined;
 }
 
 describe('an account and a developer token on a release with the /auth routes', () => {
   /** The requests to the /auth routes, as `path` and body. */
   function legacy(requests: [string, unknown][]) {
     return (request: Received): Reply => {
-      const mail = mailbox(request, `http://localhost:3000/auth/verify?token=${TOKEN}`);
+      const mail = mailbox(
+        request,
+        `http://localhost:3000/auth/verify?token=${TOKEN}`
+      );
       if (mail !== undefined) return mail;
       requests.push([request.url.pathname, JSON.parse(request.body)]);
       switch (request.url.pathname) {
@@ -251,14 +289,19 @@ describe('an account and a developer token on a release with the /auth routes', 
 
 describe('an account and a developer token on a server without the /auth routes', () => {
   /** The hosted sign-up, the code flow and the token endpoint. */
-  function hosted(authorizations: URLSearchParams[], answers: unknown[], exchanges: string[]) {
+  function hosted(
+    authorizations: URLSearchParams[],
+    answers: unknown[],
+    exchanges: string[]
+  ) {
     const signIn = interactions(true);
     return (request: Received): Reply => {
       const { method, url, body } = request;
       const mail = mailbox(request, `Enter this code:\n\n${CODE}\n`);
       if (mail !== undefined) return mail;
       const back = `?code=new&state=${authorizations.at(-1)?.get('state')}`;
-      if (url.pathname === '/oauth/authorize') authorizations.push(url.searchParams);
+      if (url.pathname === '/oauth/authorize')
+        authorizations.push(url.searchParams);
       if (url.pathname === '/oauth/token') {
         exchanges.push(body);
         return json({ access_token: DEVELOPER_TOKEN });
@@ -324,28 +367,40 @@ describe('an account and a developer token on a server without the /auth routes'
       userId: 'user-1',
     });
 
-    expect(authorizations[1]?.get('resource')).toBe('urn:qauth:aud:developer:v1-rc.1');
+    expect(authorizations[1]?.get('resource')).toBe(
+      'urn:qauth:aud:developer:v1-rc.1'
+    );
     expect(authorizations[1]?.get('prompt')).toBeNull();
-    expect(Object.fromEntries(new URLSearchParams(exchanges[0]))).toMatchObject({
-      grant_type: 'authorization_code',
-      code: 'new',
-      client_id: 'upgrade-cli',
-      resource: 'urn:qauth:aud:developer:v1-rc.1',
-    });
+    expect(Object.fromEntries(new URLSearchParams(exchanges[0]))).toMatchObject(
+      {
+        grant_type: 'authorization_code',
+        code: 'new',
+        client_id: 'upgrade-cli',
+        resource: 'urn:qauth:aud:developer:v1-rc.1',
+      }
+    );
   });
 });
 
 describe('the consents of a person', () => {
-  const PERSON = { email: 'a@example.com', password: PASSWORD, accessToken: DEVELOPER_TOKEN };
+  const PERSON = {
+    email: 'a@example.com',
+    password: PASSWORD,
+    accessToken: DEVELOPER_TOKEN,
+  };
 
   it('are read from GET /api/consents on a release that has it, with the developer token', async () => {
     const seen: string[] = [];
     const baseUrl = await start(({ method, url, headers }) => {
-      seen.push(`${method} ${url.pathname} ${String(headers['authorization'])}`);
+      seen.push(
+        `${method} ${url.pathname} ${String(headers['authorization'])}`
+      );
       return json({ consents: [{ clientId: 'app', scopes: ['openid'] }] });
     });
 
-    expect(await listConsents(baseUrl, PERSON)).toEqual([{ clientId: 'app', scopes: ['openid'] }]);
+    expect(await listConsents(baseUrl, PERSON)).toEqual([
+      { clientId: 'app', scopes: ['openid'] },
+    ]);
     expect(seen).toEqual([`GET /api/consents Bearer ${DEVELOPER_TOKEN}`]);
   });
 
@@ -366,7 +421,10 @@ describe('the consents of a person', () => {
           return json({ access_token: 'account-token' });
         case 'GET /account/v1-rc.1/consents':
           return headers['authorization'] === 'Bearer account-token'
-            ? json({ items: [{ client_id: 'app', scopes: ['openid'] }], nextCursor: null })
+            ? json({
+                items: [{ client_id: 'app', scopes: ['openid'] }],
+                nextCursor: null,
+              })
             : { status: 401 };
         default: {
           const reply = signIn(request);
@@ -380,7 +438,9 @@ describe('the consents of a person', () => {
       }
     });
 
-    expect(await listConsents(baseUrl, PERSON)).toEqual([{ clientId: 'app', scopes: ['openid'] }]);
+    expect(await listConsents(baseUrl, PERSON)).toEqual([
+      { clientId: 'app', scopes: ['openid'] },
+    ]);
     expect(Object.fromEntries(asked ?? [])).toMatchObject({
       client_id: 'upgrade-cli',
       scope: 'openid qauth:account:read',

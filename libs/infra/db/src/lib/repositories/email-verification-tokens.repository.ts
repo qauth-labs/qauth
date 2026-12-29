@@ -28,9 +28,15 @@ export function createEmailVerificationTokensRepository(
      * @param tx - Optional transaction client
      * @returns Created token
      */
-    async create(data: NewEmailVerificationToken, tx?: DbClient): Promise<EmailVerificationToken> {
+    async create(
+      data: NewEmailVerificationToken,
+      tx?: DbClient
+    ): Promise<EmailVerificationToken> {
       const invoker = tx ?? defaultDb;
-      const rows = await invoker.insert(emailVerificationTokens).values(data).returning();
+      const rows = await invoker
+        .insert(emailVerificationTokens)
+        .values(data)
+        .returning();
       return returnedRow(rows, 'emailVerificationTokens.create');
     },
 
@@ -60,7 +66,10 @@ export function createEmailVerificationTokensRepository(
       const [result] = await invoker
         .select(getTableColumns(emailVerificationTokens))
         .from(emailVerificationTokens)
-        .innerJoin(userCredentials, eq(emailVerificationTokens.credentialId, userCredentials.id))
+        .innerJoin(
+          userCredentials,
+          eq(emailVerificationTokens.credentialId, userCredentials.id)
+        )
         .where(
           and(
             eq(userCredentials.realmId, realmId),
@@ -86,7 +95,10 @@ export function createEmailVerificationTokensRepository(
      * used (or does not exist) — an expected race outcome, not an exception;
      * callers map it to their surface's generic error.
      */
-    async markUsed(id: string, tx?: DbClient): Promise<EmailVerificationToken | undefined> {
+    async markUsed(
+      id: string,
+      tx?: DbClient
+    ): Promise<EmailVerificationToken | undefined> {
       const invoker = tx ?? defaultDb;
       const now = Date.now();
 
@@ -96,7 +108,12 @@ export function createEmailVerificationTokensRepository(
           used: true,
           usedAt: now,
         })
-        .where(and(eq(emailVerificationTokens.id, id), eq(emailVerificationTokens.used, false)))
+        .where(
+          and(
+            eq(emailVerificationTokens.id, id),
+            eq(emailVerificationTokens.used, false)
+          )
+        )
         .returning();
 
       return token;
@@ -113,7 +130,10 @@ export function createEmailVerificationTokensRepository(
      * @param tx - Optional transaction client
      * @returns Number of tokens invalidated
      */
-    async invalidateCredentialTokens(credentialId: string, tx?: DbClient): Promise<number> {
+    async invalidateCredentialTokens(
+      credentialId: string,
+      tx?: DbClient
+    ): Promise<number> {
       const invoker = tx ?? defaultDb;
       const now = Date.now();
 

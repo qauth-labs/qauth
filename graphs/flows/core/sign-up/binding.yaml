@@ -110,11 +110,18 @@ scenarios:
     open: '{ceremonyApp}/ui/interaction/dW5hdmFpbGFibGUtaWRlbnRpZmllci1zdGVwLW9mMzI'
 
 states:
-  offeringCode: { url: '{ceremonyApp}/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0' }
+  offeringCode:
+    {
+      url: '{ceremonyApp}/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0',
+    }
   offeringNewPassword:
-    { url: '{ceremonyApp}/ui/interaction/bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8' }
+    {
+      url: '{ceremonyApp}/ui/interaction/bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8',
+    }
   switchedToSignIn:
-    { url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU' }
+    {
+      url: '{ceremonyApp}/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    }
   registered: { url: '{client}/**' }
 
 nodes:
@@ -131,4 +138,9 @@ nodes:
       - fill: { role: textbox, name: Code, value: '12345678' }
   createButton:
     before:
-      - fill: { role: textbox, name: New password, value: correct horse battery staple }
+      - fill:
+          {
+            role: textbox,
+            name: New password,
+            value: correct horse battery staple,
+          }

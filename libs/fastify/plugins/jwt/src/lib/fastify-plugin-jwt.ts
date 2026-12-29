@@ -101,7 +101,9 @@ declare module 'fastify' {
  */
 export function refuseBoundTokenAsBearer(claims: { cnf?: unknown }): void {
   if (claims.cnf !== undefined) {
-    throw new JWTInvalidError('A DPoP-bound access token cannot be used as a Bearer token');
+    throw new JWTInvalidError(
+      'A DPoP-bound access token cannot be used as a Bearer token'
+    );
   }
 }
 
@@ -126,7 +128,9 @@ interface VerifyingKey<K extends TokenVerificationKey = TokenVerificationKey> {
  * `token_signing` keys, or for a plain ML-DSA token (#1241) its
  * `ml_dsa_token_signing` keys, never the ML-DSA key of a hybrid pair.
  */
-function purposeOfAlgorithm(alg: string): 'token_signing' | 'ml_dsa_token_signing' {
+function purposeOfAlgorithm(
+  alg: string
+): 'token_signing' | 'ml_dsa_token_signing' {
   return isMlDsaAlgorithm(alg) ? 'ml_dsa_token_signing' : 'token_signing';
 }
 
@@ -138,7 +142,8 @@ function purposeOfAlgorithm(alg: string): 'token_signing' | 'ml_dsa_token_signin
  * (the key store unreachable) is the server's, and passes unchanged.
  */
 function ownTokenRefusal(error: unknown): unknown {
-  if (error instanceof JWTInvalidError || error instanceof JWTExpiredError) return error;
+  if (error instanceof JWTInvalidError || error instanceof JWTExpiredError)
+    return error;
   // By name as well: a test's module registry can load a second copy.
   const isVerificationFailure =
     error instanceof CryptoVerificationError ||
@@ -146,7 +151,9 @@ function ownTokenRefusal(error: unknown): unknown {
   if (!isVerificationFailure) return error;
   return (error as CryptoVerificationError).reason === 'expired'
     ? new JWTExpiredError()
-    : new JWTInvalidError('Invalid token: its ML-DSA signature does not verify');
+    : new JWTInvalidError(
+        'Invalid token: its ML-DSA signature does not verify'
+      );
 }
 
 /**
@@ -193,7 +200,9 @@ function withLifetime(
 ): Record<string, unknown> {
   const issuedAt = Math.floor(Date.now() / 1000);
   const exp =
-    notAfter === undefined ? issuedAt + expiresIn : Math.min(issuedAt + expiresIn, notAfter);
+    notAfter === undefined
+      ? issuedAt + expiresIn
+      : Math.min(issuedAt + expiresIn, notAfter);
   return { ...claims, aud: audience, iat: issuedAt, exp };
 }
 
@@ -263,14 +272,18 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * under: those the operator enabled. Empty: no plain ML-DSA token
      * verifies here, and the realm signs no ML-DSA ID token.
      */
-    const plainMlDsaAlgorithms: readonly MlDsaAlgorithm[] = ML_DSA_ALGORITHMS.filter(
-      (algorithm) => options.enabledSignatureAlgorithms?.includes(algorithm) === true
-    );
+    const plainMlDsaAlgorithms: readonly MlDsaAlgorithm[] =
+      ML_DSA_ALGORITHMS.filter(
+        (algorithm) =>
+          options.enabledSignatureAlgorithms?.includes(algorithm) === true
+      );
     const isEnabledMlDsa = (alg: unknown): alg is MlDsaAlgorithm =>
       plainMlDsaAlgorithms.some((candidate) => candidate === alg);
 
     /** The keys a token without a `kid` may be tried against (#491), by `kid`. */
-    const kidlessKeyIds: ReadonlySet<string> = new Set(options.kidlessKeyIds ?? []);
+    const kidlessKeyIds: ReadonlySet<string> = new Set(
+      options.kidlessKeyIds ?? []
+    );
 
     /**
      * The public keys imported for verification, by realm and key. Public
@@ -301,9 +314,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // allowlist, pinned to the token's parameter set.
         imported = isMlDsaAlgorithm(alg)
           ? Promise.resolve().then(() =>
-              importPublicMlDsaJwk(key.publicJwk as Record<string, unknown>, alg, {
-                enabledSignatureAlgorithms: plainMlDsaAlgorithms,
-              })
+              importPublicMlDsaJwk(
+                key.publicJwk as Record<string, unknown>,
+                alg,
+                {
+                  enabledSignatureAlgorithms: plainMlDsaAlgorithms,
+                }
+              )
             )
           : importPublicSigningJwk(key.publicJwk, alg);
         // A failed import is not kept, so a later call tries again.
@@ -346,10 +363,16 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       realm: Pick<TokenRealm, 'id'>,
       token: string,
       plainMlDsa: boolean
-    ): Promise<{ keys: VerifyingKey[]; verificationKeys: readonly VerificationKey[] }> {
+    ): Promise<{
+      keys: VerifyingKey[];
+      verificationKeys: readonly VerificationKey[];
+    }> {
       const header = decodeProtectedHeaderUnsafe(token);
       const alg = header['alg'];
-      if (!isAccessTokenAlgorithm(alg) && !(plainMlDsa && isEnabledMlDsa(alg))) {
+      if (
+        !isAccessTokenAlgorithm(alg) &&
+        !(plainMlDsa && isEnabledMlDsa(alg))
+      ) {
         throw new JWTInvalidError(
           'Invalid JWT token: an access token is signed with EdDSA or ES384'
         );
@@ -362,7 +385,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // `alg` picks no key of the other type (verificationKeyFor).
       const found = await realmKeysFor(realm, alg, kid);
       if (found.keys.length === 0) {
-        throw new JWTInvalidError('Invalid JWT token: no key of this realm verifies it');
+        throw new JWTInvalidError(
+          'Invalid JWT token: no key of this realm verifies it'
+        );
       }
       return found;
     }
@@ -377,7 +402,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       realm: Pick<TokenRealm, 'id'>,
       alg: IdTokenAlgorithm,
       kid: string | undefined
-    ): Promise<{ keys: VerifyingKey[]; verificationKeys: readonly VerificationKey[] }> {
+    ): Promise<{
+      keys: VerifyingKey[];
+      verificationKeys: readonly VerificationKey[];
+    }> {
       const verificationKeys = await signer.getVerificationKeys(
         SIGNER_CALLER,
         realm.id,
@@ -387,10 +415,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         kid !== undefined
           ? [kid]
           : alg === 'EdDSA'
-            ? verificationKeys.map((key) => key.kid).filter((keyId) => kidlessKeyIds.has(keyId))
+            ? verificationKeys
+                .map((key) => key.kid)
+                .filter((keyId) => kidlessKeyIds.has(keyId))
             : [];
       const candidates = namedKids.flatMap(
-        (keyId) => verificationKeyFor(verificationKeys, { kid: keyId, alg }) ?? []
+        (keyId) =>
+          verificationKeyFor(verificationKeys, { kid: keyId, alg }) ?? []
       );
       return {
         keys: await Promise.all(
@@ -461,13 +492,19 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     async function verifyRealmAccessToken(
       realm: TokenRealm,
       token: string,
-      verifyOptions: { audience?: string | string[]; pinIssuer: boolean; requireTyp: boolean }
+      verifyOptions: {
+        audience?: string | string[];
+        pinIssuer: boolean;
+        requireTyp: boolean;
+      }
     ): Promise<JWTPayload> {
       const { keys } = await accessTokenKeys(realm, token, true);
       return withEachKey(realm, keys, (key) =>
         verifyAccessToken(token, key, {
           ...(verifyOptions.pinIssuer ? { issuer: realm.issuer } : {}),
-          ...(verifyOptions.audience !== undefined ? { audience: verifyOptions.audience } : {}),
+          ...(verifyOptions.audience !== undefined
+            ? { audience: verifyOptions.audience }
+            : {}),
           requireTyp: verifyOptions.requireTyp,
           enabledSignatureAlgorithms: plainMlDsaAlgorithms,
         })
@@ -484,8 +521,14 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       verificationKeys: readonly VerificationKey[],
       pqcBackend: PqcBackendSelection
     ): {
-      mlDsa: (signedPqcKid: string | undefined, signedPqcAlg: PqcAlgorithm) => MlDsaKey | undefined;
-      slhDsa: (signedHbsKid: string, signedHbsAlg: PqcHbsAlgorithm) => SlhDsaKey | undefined;
+      mlDsa: (
+        signedPqcKid: string | undefined,
+        signedPqcAlg: PqcAlgorithm
+      ) => MlDsaKey | undefined;
+      slhDsa: (
+        signedHbsKid: string,
+        signedHbsAlg: PqcHbsAlgorithm
+      ) => SlhDsaKey | undefined;
     } {
       // The ML-DSA key is resolved from the Ed25519-SIGNED `pqc_kid` (#248
       // F5) and `pqc_alg` (#1198) by `(pqc_kid, pqc_alg)` among the realm's
@@ -501,7 +544,8 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         signedPqcKid: string | undefined,
         signedPqcAlg: PqcAlgorithm
       ): MlDsaKey | undefined => {
-        if (!pqcBackend.enabledSignatureAlgorithms.includes(signedPqcAlg)) return undefined;
+        if (!pqcBackend.enabledSignatureAlgorithms.includes(signedPqcAlg))
+          return undefined;
         const ofAlg = verificationKeys.filter(
           (key) => key.algorithm === signedPqcAlg && key.publicJwk.kty === 'AKP'
         );
@@ -510,13 +554,16 @@ export const jwtPlugin = fp<JwtPluginOptions>(
             ? ofAlg.length === 1
               ? ofAlg[0]
               : undefined
-            : verificationKeyFor(verificationKeys, { kid: signedPqcKid, alg: signedPqcAlg });
+            : verificationKeyFor(verificationKeys, {
+                kid: signedPqcKid,
+                alg: signedPqcAlg,
+              });
         const pub = key?.publicJwk['pub'];
         if (typeof pub !== 'string') return undefined;
-        return getSignatureBackend(signedPqcAlg, pqcBackend.enabledSignatureAlgorithms).importKey(
-          pub,
-          'public'
-        );
+        return getSignatureBackend(
+          signedPqcAlg,
+          pqcBackend.enabledSignatureAlgorithms
+        ).importKey(pub, 'public');
       };
       // The SLH-DSA key (#1248) is resolved the same way, from the signed
       // `pqc_hbs_kid` and `pqc_hbs_alg`, among the realm's verification keys,
@@ -526,14 +573,19 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         signedHbsKid: string,
         signedHbsAlg: PqcHbsAlgorithm
       ): SlhDsaKey | undefined => {
-        if (!pqcBackend.enabledSignatureAlgorithms.includes(signedHbsAlg)) return undefined;
-        const key = verificationKeyFor(verificationKeys, { kid: signedHbsKid, alg: signedHbsAlg });
+        if (!pqcBackend.enabledSignatureAlgorithms.includes(signedHbsAlg))
+          return undefined;
+        const key = verificationKeyFor(verificationKeys, {
+          kid: signedHbsKid,
+          alg: signedHbsAlg,
+        });
         const pub = key?.publicJwk['pub'];
-        if (key?.publicJwk.kty !== 'AKP' || typeof pub !== 'string') return undefined;
-        return getSignatureBackend(signedHbsAlg, pqcBackend.enabledSignatureAlgorithms).importKey(
-          pub,
-          'public'
-        );
+        if (key?.publicJwk.kty !== 'AKP' || typeof pub !== 'string')
+          return undefined;
+        return getSignatureBackend(
+          signedHbsAlg,
+          pqcBackend.enabledSignatureAlgorithms
+        ).importKey(pub, 'public');
       };
       return { mlDsa, slhDsa };
     }
@@ -561,10 +613,16 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       }
     ): Promise<JWTPayload> {
       if (pqcBackend === undefined) {
-        throw new JWTInvalidError('PQC verification is not configured on this server');
+        throw new JWTInvalidError(
+          'PQC verification is not configured on this server'
+        );
       }
       // The classical half only: a plain ML-DSA token is no hybrid carrier.
-      const { keys: anyKeys, verificationKeys } = await accessTokenKeys(realm, hybrid.token, false);
+      const { keys: anyKeys, verificationKeys } = await accessTokenKeys(
+        realm,
+        hybrid.token,
+        false
+      );
       const keys = anyKeys.filter(
         (candidate): candidate is VerifyingKey<SigningKey> =>
           !isMlDsaAlgorithm((candidate.key as { readonly alg?: unknown }).alg)
@@ -582,11 +640,15 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           {
             ...(verifyOptions.pinIssuer ? { issuer: realm.issuer } : {}),
             requirePqc: verifyOptions.requirePqc,
-            ...(verifyOptions.requirePqcHbs === true ? { requirePqcHbs: true } : {}),
+            ...(verifyOptions.requirePqcHbs === true
+              ? { requirePqcHbs: true }
+              : {}),
             // RFC 9068 `typ`, under the same rollout switch as the classical
             // path (#283): never a hybrid ID token.
             requireTyp: verifyOptions.requireTyp,
-            ...(verifyOptions.audience !== undefined ? { audience: verifyOptions.audience } : {}),
+            ...(verifyOptions.audience !== undefined
+              ? { audience: verifyOptions.audience }
+              : {}),
             ...pqcBackend,
           }
         )
@@ -607,17 +669,23 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     async function verifyOwnRealmAccessToken(
       realm: TokenRealm,
       token: string,
-      verifyOptions: { audience?: string | string[]; pinIssuer: boolean; requireTyp: boolean }
+      verifyOptions: {
+        audience?: string | string[];
+        pinIssuer: boolean;
+        requireTyp: boolean;
+      }
     ): Promise<JWTPayload> {
       // The Ed25519 half first: the store is read only for a token whose
       // signature, expiry, issuer and key already verified, so an unsigned
       // token never reaches it, and an expired token is refused as expired.
       const claims = await verifyRealmAccessToken(realm, token, verifyOptions);
-      if (!hybridSigningEnabled || pqcSignatureLookup === undefined) return claims;
+      if (!hybridSigningEnabled || pqcSignatureLookup === undefined)
+        return claims;
       // A plain ML-DSA token (#1241) is post-quantum-signed itself, by its
       // ML-DSA key, which just verified it under the alg its signed header
       // names: no detached signature applies to it.
-      if (isMlDsaAlgorithm(decodeProtectedHeaderUnsafe(token)['alg'])) return claims;
+      if (isMlDsaAlgorithm(decodeProtectedHeaderUnsafe(token)['alg']))
+        return claims;
       // Every signature the key set that signed the token makes is required
       // (ADR-022): a classical token key with no set makes none beside its
       // own. Such a key signs while its realm moves to a set (#1195), and
@@ -634,7 +702,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       }
       let stored: StoredPqcSignature | undefined;
       try {
-        stored = await pqcSignatureLookup({ digest: jwsSigningInputDigest(token), jti });
+        stored = await pqcSignatureLookup({
+          digest: jwsSigningInputDigest(token),
+          jti,
+        });
       } catch (error) {
         throw error instanceof PqcSignatureUnavailableError
           ? error
@@ -644,7 +715,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // A token this server issued with hybrid signing on always has its
         // signature stored for as long as it lives; one with none was signed
         // with Ed25519 alone, before the switch or by whoever forged it.
-        throw new JWTInvalidError('Invalid token: no ML-DSA signature is stored for it');
+        throw new JWTInvalidError(
+          'Invalid token: no ML-DSA signature is stored for it'
+        );
       }
       // A parameter set this server knows: the token's signed `pqc_alg` must
       // name the same one, and the key of its `pqc_kid` be of it (#1198).
@@ -678,9 +751,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
             token,
             pqcSignature: stored.pqcSignature,
             pqcAlg: storedAlg,
-            ...(stored.pqcHbsSignature === undefined || storedHbsAlg === undefined
+            ...(stored.pqcHbsSignature === undefined ||
+            storedHbsAlg === undefined
               ? {}
-              : { pqcHbsSignature: stored.pqcHbsSignature, pqcHbsAlg: storedHbsAlg }),
+              : {
+                  pqcHbsSignature: stored.pqcHbsSignature,
+                  pqcHbsAlg: storedHbsAlg,
+                }),
           },
           { ...verifyOptions, requirePqc: true, requirePqcHbs }
         );
@@ -719,13 +796,20 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       verificationKeys: readonly VerificationKey[],
       hint: IdTokenHint
     ): Promise<boolean> {
-      if (!hybridSigningEnabled || pqcSignatureLookup === undefined || pqcBackend === undefined) {
+      if (
+        !hybridSigningEnabled ||
+        pqcSignatureLookup === undefined ||
+        pqcBackend === undefined
+      ) {
         return true;
       }
       if (isMlDsaAlgorithm(alg)) return true;
       // Only a known `null` set counts: a key this node cannot find among the
       // realm's is no key without a set.
-      if (verificationKeyFor(verificationKeys, { kid: key.kid, alg })?.pairId === null) {
+      if (
+        verificationKeyFor(verificationKeys, { kid: key.kid, alg })?.pairId ===
+        null
+      ) {
         return true;
       }
       if (hint.expired) return false;
@@ -735,7 +819,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       if (typeof jti !== 'string' || jti.length === 0) return false;
       let stored: StoredPqcSignature | undefined;
       try {
-        stored = await pqcSignatureLookup({ digest: jwsSigningInputDigest(token), jti });
+        stored = await pqcSignatureLookup({
+          digest: jwsSigningInputDigest(token),
+          jti,
+        });
       } catch {
         // Fails closed: the hint names its client only.
         return false;
@@ -757,9 +844,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
             token,
             pqcSignature: stored.pqcSignature,
             pqcAlg: storedAlg,
-            ...(stored.pqcHbsSignature === undefined || storedHbsAlg === undefined
+            ...(stored.pqcHbsSignature === undefined ||
+            storedHbsAlg === undefined
               ? {}
-              : { pqcHbsSignature: stored.pqcHbsSignature, pqcHbsAlg: storedHbsAlg }),
+              : {
+                  pqcHbsSignature: stored.pqcHbsSignature,
+                  pqcHbsAlg: storedHbsAlg,
+                }),
           },
           // Not an ML-DSA key: the hint's alg is classical here.
           { ed: key.key as SigningKey, mlDsa, slhDsa },
@@ -793,11 +884,17 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     ): Promise<boolean> {
       const { kid, alg } = decodeProtectedHeaderUnsafe(token);
       if (typeof kid !== 'string' || typeof alg !== 'string') return false;
-      const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
+      const keys = await signer.getVerificationKeys(
+        SIGNER_CALLER,
+        realm.id,
+        'token_signing'
+      );
       const classical = verificationKeyFor(keys, { kid, alg });
       const pairId = classical?.pairId;
       if (pairId === undefined || pairId === null) return false;
-      return keys.some((key) => key.pairId === pairId && isPqcHbsAlgorithm(key.algorithm));
+      return keys.some(
+        (key) => key.pairId === pairId && isPqcHbsAlgorithm(key.algorithm)
+      );
     }
 
     /**
@@ -813,16 +910,31 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       token: string
     ): Promise<boolean> {
       const { kid, alg } = decodeProtectedHeaderUnsafe(token);
-      if (typeof kid !== 'string' || (alg !== 'EdDSA' && alg !== 'ES384')) return false;
-      const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
+      if (typeof kid !== 'string' || (alg !== 'EdDSA' && alg !== 'ES384'))
+        return false;
+      const keys = await signer.getVerificationKeys(
+        SIGNER_CALLER,
+        realm.id,
+        'token_signing'
+      );
       const key = verificationKeyFor(keys, { kid, alg });
       return key !== undefined && key.pairId === null;
     }
 
     /** The algorithms of the realm's active `token_signing` keys. */
-    async function activeTokenAlgorithms(realm: Pick<TokenRealm, 'id'>): Promise<Set<string>> {
-      const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
-      return new Set(keys.filter((key) => key.status === 'active').map((key) => key.algorithm));
+    async function activeTokenAlgorithms(
+      realm: Pick<TokenRealm, 'id'>
+    ): Promise<Set<string>> {
+      const keys = await signer.getVerificationKeys(
+        SIGNER_CALLER,
+        realm.id,
+        'token_signing'
+      );
+      return new Set(
+        keys
+          .filter((key) => key.status === 'active')
+          .map((key) => key.algorithm)
+      );
     }
 
     /**
@@ -840,7 +952,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         'ml_dsa_token_signing'
       );
       const active = new Set(
-        keys.filter((key) => key.status === 'active').map((key) => key.algorithm)
+        keys
+          .filter((key) => key.status === 'active')
+          .map((key) => key.algorithm)
       );
       return plainMlDsaAlgorithms.filter((algorithm) => active.has(algorithm));
     }
@@ -869,7 +983,8 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // realm with no active key of the algorithm is refused by the signer,
         // never signed with another key.
         const named = signingOptions.algorithm;
-        const algorithm = named === 'RS256' || isMlDsaAlgorithm(named) ? named : undefined;
+        const algorithm =
+          named === 'RS256' || isMlDsaAlgorithm(named) ? named : undefined;
         return signer.signJws(SIGNER_CALLER, {
           realmId: realm.id,
           purpose: 'token_signing',
@@ -895,7 +1010,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // plain ML-DSA access token (#1241) is never a hybrid carrier.
         const named = signingOptions.algorithm;
         if (named !== undefined && named !== 'RS256') {
-          throw new Error(`signHybridAccessToken: ${String(named)} signs no hybrid access token`);
+          throw new Error(
+            `signHybridAccessToken: ${String(named)} signs no hybrid access token`
+          );
         }
         // Same lifespan semantics as the classical signer: `expiresInOverride`
         // replaces the configured lifespan (the realm's, or an RFC 8693
@@ -917,7 +1034,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       },
       async verifyHybridAccessToken(realm, hybrid, verifyOptions) {
         return verifyRealmHybridToken(realm, hybrid, {
-          ...(verifyOptions.audience !== undefined ? { audience: verifyOptions.audience } : {}),
+          ...(verifyOptions.audience !== undefined
+            ? { audience: verifyOptions.audience }
+            : {}),
           pinIssuer: true,
           requirePqc: verifyOptions.requirePqc,
           requireTyp: options.requireAccessTokenTyp === true,
@@ -946,16 +1065,23 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         const { claims, audience } = buildIdTokenClaims(fields);
         const named = signingOptions.algorithm;
         if (named !== undefined && !isIdTokenAlgorithm(named)) {
-          throw new Error(`signIdToken: ${String(named)} is no ID-token algorithm`);
+          throw new Error(
+            `signIdToken: ${String(named)} is no ID-token algorithm`
+          );
         }
         // The signer signs logout tokens by the same rule (#624).
-        const algorithm = named ?? idTokenAlgorithm(await activeTokenAlgorithms(realm));
+        const algorithm =
+          named ?? idTokenAlgorithm(await activeTokenAlgorithms(realm));
         return signer.signJws(SIGNER_CALLER, {
           realmId: realm.id,
           purpose: 'token_signing',
           typ: ID_TOKEN_TYP,
           algorithm,
-          claims: withLifetime(claims, audience, expiresInOverride ?? options.accessTokenLifespan),
+          claims: withLifetime(
+            claims,
+            audience,
+            expiresInOverride ?? options.accessTokenLifespan
+          ),
         });
       },
       async signHybridIdToken(realm, payload, signingOptions = {}) {
@@ -970,15 +1096,25 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         const { expiresInOverride, ...fields } = payload;
         const { claims, audience } = buildIdTokenClaims(fields);
         const named = signingOptions.algorithm;
-        if (named !== undefined && (!isIdTokenAlgorithm(named) || isMlDsaAlgorithm(named))) {
-          throw new Error(`signHybridIdToken: ${String(named)} signs no hybrid ID token`);
+        if (
+          named !== undefined &&
+          (!isIdTokenAlgorithm(named) || isMlDsaAlgorithm(named))
+        ) {
+          throw new Error(
+            `signHybridIdToken: ${String(named)} signs no hybrid ID token`
+          );
         }
-        const algorithm = named ?? idTokenAlgorithm(await activeTokenAlgorithms(realm));
+        const algorithm =
+          named ?? idTokenAlgorithm(await activeTokenAlgorithms(realm));
         return signer.signHybrid(SIGNER_CALLER, {
           realmId: realm.id,
           typ: ID_TOKEN_TYP,
           algorithm,
-          claims: withLifetime(claims, audience, expiresInOverride ?? options.accessTokenLifespan),
+          claims: withLifetime(
+            claims,
+            audience,
+            expiresInOverride ?? options.accessTokenLifespan
+          ),
         });
       },
       generateRefreshToken() {
@@ -1000,18 +1136,25 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // operator enabled, with the realm's ml_dsa_token_signing key.
         const header = decodeProtectedHeaderUnsafe(token);
         const alg = header['alg'];
-        if (!isIdTokenAlgorithm(alg) || (isMlDsaAlgorithm(alg) && !isEnabledMlDsa(alg))) {
+        if (
+          !isIdTokenAlgorithm(alg) ||
+          (isMlDsaAlgorithm(alg) && !isEnabledMlDsa(alg))
+        ) {
           throw new JWTInvalidError(
             'Invalid ID token hint: an ID token is signed with RS256, EdDSA or ES384, or an ML-DSA set this server enables'
           );
         }
         const kid = header['kid'];
         if (kid !== undefined && typeof kid !== 'string') {
-          throw new JWTInvalidError('Invalid ID token hint: kid is not a string');
+          throw new JWTInvalidError(
+            'Invalid ID token hint: kid is not a string'
+          );
         }
         const { keys, verificationKeys } = await realmKeysFor(realm, alg, kid);
         if (keys.length === 0) {
-          throw new JWTInvalidError('Invalid ID token hint: no key of this realm verifies it');
+          throw new JWTInvalidError(
+            'Invalid ID token hint: no key of this realm verifies it'
+          );
         }
         let verifiedWith: VerifyingKey | undefined;
         const hint = await withEachKey(realm, keys, async (key) => {
@@ -1028,12 +1171,21 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         const fullyVerified =
           verifiedWith === undefined
             ? false
-            : await idTokenHintPqcVerified(realm, token, alg, verifiedWith, verificationKeys, hint);
+            : await idTokenHintPqcVerified(
+                realm,
+                token,
+                alg,
+                verifiedWith,
+                verificationKeys,
+                hint
+              );
         return { ...hint, fullyVerified };
       },
       async verifyAccessToken(realm, token, verifyOptions = {}) {
         return verifyRealmAccessToken(realm, token, {
-          ...(verifyOptions.audience !== undefined ? { audience: verifyOptions.audience } : {}),
+          ...(verifyOptions.audience !== undefined
+            ? { audience: verifyOptions.audience }
+            : {}),
           pinIssuer: true,
           // #283: the operator's rollout switch is applied HERE, not left to
           // each call site, so no route can accidentally verify with a weaker
@@ -1043,7 +1195,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       },
       async verifyOwnAccessToken(realm, token, verifyOptions = {}) {
         return verifyOwnRealmAccessToken(realm, token, {
-          ...(verifyOptions.audience !== undefined ? { audience: verifyOptions.audience } : {}),
+          ...(verifyOptions.audience !== undefined
+            ? { audience: verifyOptions.audience }
+            : {}),
           pinIssuer: true,
           requireTyp: options.requireAccessTokenTyp === true,
         });
@@ -1075,14 +1229,22 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // key for, so a realm that holds no P-384 key does not advertise
         // ES384 and an Ed25519 realm's document is what it was. EdDSA is the
         // fallback of a realm with no classical key, as it always was.
-        const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
+        const keys = await signer.getVerificationKeys(
+          SIGNER_CALLER,
+          realm.id,
+          'token_signing'
+        );
         const active = new Set(
-          keys.filter((key) => key.status === 'active').map((key) => key.algorithm)
+          keys
+            .filter((key) => key.status === 'active')
+            .map((key) => key.algorithm)
         );
         const published = new Set(keys.map((key) => key.algorithm));
         const classical = CLASSICAL_TOKEN_ALGORITHMS.filter((algorithm) =>
           published.has(algorithm)
-        ).sort((left, right) => Number(active.has(right)) - Number(active.has(left)));
+        ).sort(
+          (left, right) => Number(active.has(right)) - Number(active.has(left))
+        );
         const listed = classical.length > 0 ? classical : ['EdDSA'];
         // #1241: then each ML-DSA set a client may register, smallest first.
         const mlDsa = await activePlainMlDsaAlgorithms(realm);
@@ -1124,12 +1286,16 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       const credential =
         routeProof === undefined
           ? jwtUtils.extractCredentialFromHeader(request.headers.authorization)
-          : extractAccessTokenCredential(request.headers.authorization, { allowDpop: true });
+          : extractAccessTokenCredential(request.headers.authorization, {
+              allowDpop: true,
+            });
       if (!credential) {
         // No credential at all, an empty token or a scheme this server does
         // not take: the request "lacks any authentication information" (RFC
         // 6750 §3.1), which is not a refused token.
-        throw new MissingAccessTokenError('Missing or malformed Authorization header');
+        throw new MissingAccessTokenError(
+          'Missing or malformed Authorization header'
+        );
       }
       const { scheme, token } = credential;
       const { acceptIssuer } = policy;
@@ -1142,13 +1308,22 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // operator's rollout switch (#283), never loosen it. With hybrid signing
       // on, the token's ML-DSA half is checked as well (#1187): this is the
       // server checking a token of its own.
-      const payload = await verifyOwnRealmAccessToken(options.requestRealm(request), token, {
-        pinIssuer: acceptIssuer === undefined,
-        requireTyp: options.requireAccessTokenTyp === true || policy.requireTyp === true,
-      });
+      const payload = await verifyOwnRealmAccessToken(
+        options.requestRealm(request),
+        token,
+        {
+          pinIssuer: acceptIssuer === undefined,
+          requireTyp:
+            options.requireAccessTokenTyp === true ||
+            policy.requireTyp === true,
+        }
+      );
       if (acceptIssuer !== undefined) {
         // A token that names no issuer is refused before the rule sees it.
-        if (payload.iss === undefined || !(await acceptIssuer(payload.iss, request))) {
+        if (
+          payload.iss === undefined ||
+          !(await acceptIssuer(payload.iss, request))
+        ) {
           throw new JWTInvalidError('Access token issuer is not accepted here');
         }
       }
@@ -1157,7 +1332,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // token. The denylist check runs only AFTER verification (so an attacker
       // cannot probe the store with unsigned tokens) and only when the host app
       // wired a denylist; otherwise behaviour is unchanged.
-      if (options.isTokenRevoked && (await options.isTokenRevoked(payload.jti))) {
+      if (
+        options.isTokenRevoked &&
+        (await options.isTokenRevoked(payload.jti))
+      ) {
         throw new JWTInvalidError('Token has been revoked');
       }
 
@@ -1166,10 +1344,14 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // token, never a token bound to no key, and the proof is checked
         // against the route's own URL.
         if (scheme !== 'DPoP') {
-          throw new JWTInvalidError('This resource takes a DPoP-bound access token only');
+          throw new JWTInvalidError(
+            'This resource takes a DPoP-bound access token only'
+          );
         }
         if (payload.cnf === undefined) {
-          throw new JWTInvalidError('The access token is not bound to a DPoP key');
+          throw new JWTInvalidError(
+            'The access token is not bound to a DPoP key'
+          );
         }
         await routeProof(request, token, payload);
       } else if (scheme === 'DPoP' && options.verifyDpopProof !== undefined) {
@@ -1177,7 +1359,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // against the proof's key. A token bound to no key has nothing to
         // check the proof against.
         if (payload.cnf === undefined) {
-          throw new JWTInvalidError('The access token is not bound to a DPoP key');
+          throw new JWTInvalidError(
+            'The access token is not bound to a DPoP key'
+          );
         }
         await options.verifyDpopProof(request, token, payload);
       } else {

@@ -39,6 +39,9 @@ export function createRealmKeyProvisioning(
 ): RealmKeyProvisioning {
   return {
     provision: (realmName, tx) =>
-      bootRealmKeysByName({ ...deps, db: tx }, { realmName, environmentKeys: {} }),
+      bootRealmKeysByName(
+        { ...deps, db: tx },
+        { realmName, environmentKeys: {} }
+      ),
   };
 }

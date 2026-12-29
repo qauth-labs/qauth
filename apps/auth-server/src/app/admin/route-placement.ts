@@ -12,7 +12,9 @@ export const ADMIN_REALM_ROUTE_PREFIX = `${API_FAMILY_PREFIXES.admin}/realms/:re
 
 /** `GET /path`, or `GET,POST /path`. */
 function describeRoute(route: Pick<RouteOptions, 'method' | 'url'>): string {
-  const methods = Array.isArray(route.method) ? route.method.join(',') : route.method;
+  const methods = Array.isArray(route.method)
+    ? route.method.join(',')
+    : route.method;
   return `${methods} ${route.url}`;
 }
 

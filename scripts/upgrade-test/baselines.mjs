@@ -39,7 +39,10 @@ import {
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function gitTags() {
-  const result = spawnSync('git', ['tag', '--list'], { cwd: REPO_ROOT, encoding: 'utf8' });
+  const result = spawnSync('git', ['tag', '--list'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+  });
   if (result.status !== 0) {
     throw new BaselinesError(`git tag --list failed: ${result.stderr.trim()}`);
   }
@@ -48,13 +51,18 @@ function gitTags() {
 
 function outputPath(args) {
   if (args.length === 0) return null;
-  if (args.length === 2 && args[0] === '--output' && args[1] !== '') return args[1];
-  throw new BaselinesError('Usage: node scripts/upgrade-test/baselines.mjs [--output <file>]');
+  if (args.length === 2 && args[0] === '--output' && args[1] !== '')
+    return args[1];
+  throw new BaselinesError(
+    'Usage: node scripts/upgrade-test/baselines.mjs [--output <file>]'
+  );
 }
 
 try {
   const output = outputPath(process.argv.slice(2));
-  const baselines = parseBaselines(readFileSync(join(REPO_ROOT, BASELINES_PATH), 'utf8'));
+  const baselines = parseBaselines(
+    readFileSync(join(REPO_ROOT, BASELINES_PATH), 'utf8')
+  );
   const tags = gitTags();
   assertBaselinesAreTags(baselines, tags);
   const lines = [

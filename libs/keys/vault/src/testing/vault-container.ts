@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { GenericContainer, type StartedTestContainer, Wait } from 'testcontainers';
+import {
+  GenericContainer,
+  type StartedTestContainer,
+  Wait,
+} from 'testcontainers';
 
 import { createHttpsTransport } from '../lib/https-transport';
 import { createVaultClient } from '../lib/vault-client';
@@ -35,7 +39,11 @@ export interface StartedVault {
    * Call the Vault API as root. Resolves with the answer's body; a status other
    * than 200 or 204 rejects with a `VaultHttpError`.
    */
-  admin(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>): Promise<unknown>;
+  admin(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: Record<string, unknown>
+  ): Promise<unknown>;
   /** Call the Vault API with `token`. */
   call(
     token: string,
@@ -49,7 +57,9 @@ export interface StartedVault {
 /** Start a Vault dev server, writing its CA certificate into `dir`. */
 export async function startVaultContainer(dir: string): Promise<StartedVault> {
   const rootToken = `root-${randomUUID()}`;
-  const container: StartedTestContainer = await new GenericContainer(VAULT_IMAGE)
+  const container: StartedTestContainer = await new GenericContainer(
+    VAULT_IMAGE
+  )
     .withEnvironment({ VAULT_DEV_ROOT_TOKEN_ID: rootToken })
     .withAddedCapabilities('IPC_LOCK')
     .withEntrypoint(['sh', '-c'])
@@ -57,18 +67,24 @@ export async function startVaultContainer(dir: string): Promise<StartedVault> {
       `mkdir -p ${TLS_DIR} && exec vault server -dev -dev-tls -dev-tls-cert-dir=${TLS_DIR} -dev-listen-address=0.0.0.0:8200`,
     ])
     .withExposedPorts(8200)
-    .withWaitStrategy(Wait.forLogMessage(/Development mode should NOT be used in production/))
+    .withWaitStrategy(
+      Wait.forLogMessage(/Development mode should NOT be used in production/)
+    )
     .withStartupTimeout(120_000)
     .start();
 
   const ca = await container.exec(['cat', `${TLS_DIR}/vault-ca.pem`]);
-  if (ca.exitCode !== 0) throw new Error('The Vault dev server wrote no CA certificate');
+  if (ca.exitCode !== 0)
+    throw new Error('The Vault dev server wrote no CA certificate');
   const caFile = join(dir, 'vault-ca.pem');
   writeFileSync(caFile, ca.output);
 
   const address = `https://localhost:${container.getMappedPort(8200)}`;
   const client = createVaultClient({
-    transport: createHttpsTransport({ origin: address, ca: readFileSync(caFile, 'utf8') }),
+    transport: createHttpsTransport({
+      origin: address,
+      ca: readFileSync(caFile, 'utf8'),
+    }),
   });
   const call: StartedVault['call'] = async (token, method, path, body) =>
     (

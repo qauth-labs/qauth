@@ -43,7 +43,8 @@ import {
  */
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** A role as the plan compares it: its key's members and its description, nothing left out. */
 export interface StoredRole {
@@ -63,18 +64,27 @@ export function storedRoleOf(entry: RealmFileRole): StoredRole {
 
 /** The key of a role the plan compares. */
 export const storedRoleKey = (role: StoredRole): string =>
-  roleKeyOf({ role: role.role, ...(role.client_id === null ? {} : { client_id: role.client_id }) });
+  roleKeyOf({
+    role: role.role,
+    ...(role.client_id === null ? {} : { client_id: role.client_id }),
+  });
 
 /**
  * The `client_id`s of the managed clients a pruning import deletes: those
  * the realm holds and the file's `clients` section leaves out. None when
  * the import does not prune or the file has no `clients` section.
  */
-export function clientsDeletedBy(state: ImportState, file: RealmFile, prune: boolean): Set<string> {
+export function clientsDeletedBy(
+  state: ImportState,
+  file: RealmFile,
+  prune: boolean
+): Set<string> {
   if (!prune || file.clients === undefined) return new Set();
   const listed = new Set(file.clients.map((entry) => entry.client_id));
   return new Set(
-    state.clients.map((entry) => entry.client_id).filter((clientId) => !listed.has(clientId))
+    state.clients
+      .map((entry) => entry.client_id)
+      .filter((clientId) => !listed.has(clientId))
   );
 }
 
@@ -87,7 +97,11 @@ export function clientsDeletedBy(state: ImportState, file: RealmFile, prune: boo
  * outside the admin API, it would take its roles and their assignments
  * with it unaudited.
  */
-export function roleClientsAfter(state: ImportState, file: RealmFile, prune: boolean): Set<string> {
+export function roleClientsAfter(
+  state: ImportState,
+  file: RealmFile,
+  prune: boolean
+): Set<string> {
   const deleted = clientsDeletedBy(state, file, prune);
   const clients = new Set<string>([
     ...state.clients.map((entry) => entry.client_id),
@@ -103,7 +117,11 @@ export function roleClientsAfter(state: ImportState, file: RealmFile, prune: boo
  * section or the import does not prune, each the realm holds; never one
  * whose client the import deletes.
  */
-export function roleKeysAfter(state: ImportState, file: RealmFile, prune: boolean): Set<string> {
+export function roleKeysAfter(
+  state: ImportState,
+  file: RealmFile,
+  prune: boolean
+): Set<string> {
   const deleted = clientsDeletedBy(state, file, prune);
   const keys = new Set<string>();
   const keepsStored = file.roles === undefined || !prune;
@@ -118,7 +136,11 @@ export function roleKeysAfter(state: ImportState, file: RealmFile, prune: boolea
   return keys;
 }
 
-function diffRoleSection({ state, file, prune }: ImportSectionContext): ImportSectionDiff {
+function diffRoleSection({
+  state,
+  file,
+  prune,
+}: ImportSectionContext): ImportSectionDiff {
   if (file.roles === undefined) return { changes: [] };
   const clients = roleClientsAfter(state, file, prune);
   const deletedClients = clientsDeletedBy(state, file, prune);
@@ -140,11 +162,16 @@ function diffRoleSection({ state, file, prune }: ImportSectionContext): ImportSe
   const current = new Map<string, StoredRole>();
   for (const entry of state.roles) {
     // A client the import deletes takes its roles: no change of their own.
-    if (entry.client_id !== undefined && deletedClients.has(entry.client_id)) continue;
+    if (entry.client_id !== undefined && deletedClients.has(entry.client_id))
+      continue;
     current.set(roleKeyOf(entry), storedRoleOf(entry));
   }
-  const wanted = new Map(file.roles.map((entry) => [roleKeyOf(entry), storedRoleOf(entry)]));
-  const keys = [...new Set([...wanted.keys(), ...(prune ? current.keys() : [])])].sort(byCodeUnit);
+  const wanted = new Map(
+    file.roles.map((entry) => [roleKeyOf(entry), storedRoleOf(entry)])
+  );
+  const keys = [
+    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+  ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
     const before = current.get(key);
@@ -208,7 +235,8 @@ export const ROLES_SECTION = defineSection({
   export: (state) => state.roles.map((entry) => structuredClone(entry)),
   // As the role operations need them: `roles.write` to create one,
   // `roles.security` to change or delete one.
-  permissionsFor: (change) => (change.op === 'create' ? ['roles.write'] : ['roles.security']),
+  permissionsFor: (change) =>
+    change.op === 'create' ? ['roles.write'] : ['roles.security'],
   environmentBound: () => [],
   withhold: ({ file }) => file.roles?.map((entry) => structuredClone(entry)),
 });

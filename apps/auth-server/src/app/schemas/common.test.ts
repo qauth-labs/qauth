@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { createClientRequestSchema, updateClientRequestSchema } from './clients';
-import { boundedArray, boundedRecord, exactUrl, hasInteriorTabOrNewline } from './common';
+import {
+  createClientRequestSchema,
+  updateClientRequestSchema,
+} from './clients';
+import {
+  boundedArray,
+  boundedRecord,
+  exactUrl,
+  hasInteriorTabOrNewline,
+} from './common';
 import {
   authorizeQuerySchema,
   dynamicClientRegistrationRequestSchema,
@@ -28,8 +36,12 @@ describe('exactUrl', () => {
   });
 
   it('trims leading and trailing whitespace, line breaks included, as z.url() always has', () => {
-    expect(exactUrl().parse(' https://app.example.com/cb\r\n')).toBe('https://app.example.com/cb');
-    expect(exactUrl().parse('\thttps://app.example.com/cb')).toBe('https://app.example.com/cb');
+    expect(exactUrl().parse(' https://app.example.com/cb\r\n')).toBe(
+      'https://app.example.com/cb'
+    );
+    expect(exactUrl().parse('\thttps://app.example.com/cb')).toBe(
+      'https://app.example.com/cb'
+    );
   });
 
   it('rejects a tab, LF or CR inside the value instead of deleting it', () => {
@@ -50,7 +62,10 @@ describe('exactUrl', () => {
   });
 
   it('is still documented as `format: "uri"`', () => {
-    expect(z.toJSONSchema(exactUrl())).toMatchObject({ type: 'string', format: 'uri' });
+    expect(z.toJSONSchema(exactUrl())).toMatchObject({
+      type: 'string',
+      format: 'uri',
+    });
   });
 });
 
@@ -61,7 +76,9 @@ describe('exactUrl', () => {
  * set first, and the URL parser never sees a value that fails either.
  */
 describe('exactUrl — bounded before it is parsed', () => {
-  const cjkHost = Array.from({ length: 1000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('');
+  const cjkHost = Array.from({ length: 1000 }, (_, i) =>
+    String.fromCodePoint(0x4e00 + i)
+  ).join('');
   const atBound = `https://app.example.com/${'a'.repeat(2048 - 'https://app.example.com/'.length)}`;
 
   function urlParses(run: () => void): number {
@@ -75,9 +92,11 @@ describe('exactUrl — bounded before it is parsed', () => {
   }
 
   it('refuses a value over 2048 characters without parsing it', () => {
-    expect(urlParses(() => expect(exactUrl().safeParse(`${atBound}a`).success).toBe(false))).toBe(
-      0
-    );
+    expect(
+      urlParses(() =>
+        expect(exactUrl().safeParse(`${atBound}a`).success).toBe(false)
+      )
+    ).toBe(0);
     expect(exactUrl().parse(atBound)).toBe(atBound);
   });
 
@@ -99,13 +118,18 @@ describe('exactUrl — bounded before it is parsed', () => {
   });
 
   it('publishes the bound', () => {
-    expect(z.toJSONSchema(exactUrl())).toMatchObject({ maxLength: 2048, format: 'uri' });
+    expect(z.toJSONSchema(exactUrl())).toMatchObject({
+      maxLength: 2048,
+      format: 'uri',
+    });
   });
 });
 
 describe('hasInteriorTabOrNewline', () => {
   it('ignores the leading and trailing whitespace that z.url() trims', () => {
-    expect(hasInteriorTabOrNewline('\thttps://app.example.com/cb\r\n')).toBe(false);
+    expect(hasInteriorTabOrNewline('\thttps://app.example.com/cb\r\n')).toBe(
+      false
+    );
     expect(hasInteriorTabOrNewline('https://app.example.com/c\tb')).toBe(true);
   });
 });
@@ -114,17 +138,22 @@ describe('client-management redirectUris use exactUrl', () => {
   const tabbed = 'https://app.example.com/c\tb';
 
   it('POST /api/clients refuses a redirect URI with a tab inside instead of storing it stripped', () => {
-    expect(createClientRequestSchema.safeParse({ name: 'x', redirectUris: [tabbed] }).success).toBe(
-      false
-    );
     expect(
-      createClientRequestSchema.parse({ name: 'x', redirectUris: ['https://app.example.com/cb'] })
-        .redirectUris
+      createClientRequestSchema.safeParse({ name: 'x', redirectUris: [tabbed] })
+        .success
+    ).toBe(false);
+    expect(
+      createClientRequestSchema.parse({
+        name: 'x',
+        redirectUris: ['https://app.example.com/cb'],
+      }).redirectUris
     ).toEqual(['https://app.example.com/cb']);
   });
 
   it('PATCH /api/clients/:id refuses it too', () => {
-    expect(updateClientRequestSchema.safeParse({ redirectUris: [tabbed] }).success).toBe(false);
+    expect(
+      updateClientRequestSchema.safeParse({ redirectUris: [tabbed] }).success
+    ).toBe(false);
   });
 });
 
@@ -132,13 +161,19 @@ describe('client-management scopes are bounded', () => {
   // A scope can be no longer than the `scope` parameter it is requested in.
   it('refuses a scope longer than OAUTH_SCOPE_PARAM_MAX_LENGTH on create and PATCH', () => {
     const atBound = 'a'.repeat(2048);
-    expect(createClientRequestSchema.safeParse({ name: 'x', scopes: [atBound] }).success).toBe(
-      true
-    );
     expect(
-      createClientRequestSchema.safeParse({ name: 'x', scopes: [`${atBound}a`] }).success
+      createClientRequestSchema.safeParse({ name: 'x', scopes: [atBound] })
+        .success
+    ).toBe(true);
+    expect(
+      createClientRequestSchema.safeParse({
+        name: 'x',
+        scopes: [`${atBound}a`],
+      }).success
     ).toBe(false);
-    expect(updateClientRequestSchema.safeParse({ scopes: [`${atBound}a`] }).success).toBe(false);
+    expect(
+      updateClientRequestSchema.safeParse({ scopes: [`${atBound}a`] }).success
+    ).toBe(false);
   });
 });
 
@@ -154,8 +189,12 @@ describe('boundedArray', () => {
 
   it('accepts an array up to the bound and still validates its elements', () => {
     expect(schema.parse(['a', 'b', 'c'])).toEqual(['a', 'b', 'c']);
-    expect(schema.safeParse(['a', '']).error?.issues).toMatchObject([{ path: [1] }]);
-    expect(schema.safeParse('a').error?.issues).toMatchObject([{ code: 'invalid_type' }]);
+    expect(schema.safeParse(['a', '']).error?.issues).toMatchObject([
+      { path: [1] },
+    ]);
+    expect(schema.safeParse('a').error?.issues).toMatchObject([
+      { code: 'invalid_type' },
+    ]);
   });
 
   it('refuses an oversized array with ONE too_big issue, before looking at any element', () => {
@@ -163,35 +202,53 @@ describe('boundedArray', () => {
     const result = schema.safeParse(Array(10_000).fill('a'));
 
     expect(result.error?.issues).toEqual([
-      expect.objectContaining({ code: 'too_big', origin: 'array', maximum: 3, path: [] }),
+      expect.objectContaining({
+        code: 'too_big',
+        origin: 'array',
+        maximum: 3,
+        path: [],
+      }),
     ]);
     expect(element).not.toHaveBeenCalled();
   });
 
   it('publishes the same JSON Schema as the plain array', () => {
     const plain = z.array(z.string()).max(3);
-    expect(z.toJSONSchema(boundedArray(z.array(z.string()), 3), { io: 'input' })).toEqual(
-      z.toJSONSchema(plain, { io: 'input' })
-    );
+    expect(
+      z.toJSONSchema(boundedArray(z.array(z.string()), 3), { io: 'input' })
+    ).toEqual(z.toJSONSchema(plain, { io: 'input' }));
   });
 });
 
 describe('boundedRecord', () => {
   const member = vi.fn((value: string) => value.length > 0);
-  const record = z.record(z.string().regex(/^[a-z]+$/), z.string().refine(member));
+  const record = z.record(
+    z.string().regex(/^[a-z]+$/),
+    z.string().refine(member)
+  );
   const schema = boundedRecord(record, 3);
 
   it('accepts an object up to the bound and still validates its members', () => {
-    expect(schema.parse({ a: '1', b: '2', c: '3' })).toEqual({ a: '1', b: '2', c: '3' });
-    expect(schema.safeParse({ a: '1', b: '' }).error?.issues).toMatchObject([{ path: ['b'] }]);
+    expect(schema.parse({ a: '1', b: '2', c: '3' })).toEqual({
+      a: '1',
+      b: '2',
+      c: '3',
+    });
+    expect(schema.safeParse({ a: '1', b: '' }).error?.issues).toMatchObject([
+      { path: ['b'] },
+    ]);
     for (const other of ['a', null, ['a']]) {
-      expect(schema.safeParse(other).error?.issues).toMatchObject([{ code: 'invalid_type' }]);
+      expect(schema.safeParse(other).error?.issues).toMatchObject([
+        { code: 'invalid_type' },
+      ]);
     }
   });
 
   it('refuses an oversized object with ONE issue, before looking at any member', () => {
     member.mockClear();
-    const oversized = Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [`${i}`, '']));
+    const oversized = Object.fromEntries(
+      Array.from({ length: 10_000 }, (_, i) => [`${i}`, ''])
+    );
     expect(schema.safeParse(oversized).error?.issues).toEqual([
       expect.objectContaining({ message: 'At most 3 members', path: [] }),
     ]);
@@ -212,15 +269,27 @@ describe('request schemas — the caller does not choose the number of issues', 
     subject_token: 't',
     subject_token_type: 't',
   };
-  const cases: ReadonlyArray<readonly [string, z.ZodType, string, Record<string, unknown>]> = [
+  const cases: ReadonlyArray<
+    readonly [string, z.ZodType, string, Record<string, unknown>]
+  > = [
     ...['redirect_uris', 'grant_types', 'response_types', 'contacts'].map(
       (field) =>
-        ['POST /oauth/register', dynamicClientRegistrationRequestSchema, field, {}] as const
+        [
+          'POST /oauth/register',
+          dynamicClientRegistrationRequestSchema,
+          field,
+          {},
+        ] as const
     ),
     ...['redirectUris', 'scopes', 'grantTypes', 'responseTypes'].flatMap(
       (field) =>
         [
-          ['POST /api/clients', createClientRequestSchema, field, { name: 'n' }],
+          [
+            'POST /api/clients',
+            createClientRequestSchema,
+            field,
+            { name: 'n' },
+          ],
           ['PATCH /api/clients/:id', updateClientRequestSchema, field, {}],
         ] as const
     ),
@@ -231,7 +300,10 @@ describe('request schemas — the caller does not choose the number of issues', 
 
   it.each(cases)('%s %#: an oversized array is refused whole', (...args) => {
     const [, schema, field, rest] = args;
-    const result = schema.safeParse({ ...rest, [field]: Array(10_000).fill(1) });
+    const result = schema.safeParse({
+      ...rest,
+      [field]: Array(10_000).fill(1),
+    });
 
     expect(result.success).toBe(false);
     // Serialised, so issues nested inside an `invalid_union` count as well.
@@ -242,8 +314,12 @@ describe('request schemas — the caller does not choose the number of issues', 
     const canParse = vi.spyOn(URL, 'canParse');
     try {
       const redirectUris = Array(1000).fill('https://app.example.com/cb');
-      expect(createClientRequestSchema.safeParse({ name: 'n', redirectUris }).success).toBe(false);
-      expect(updateClientRequestSchema.safeParse({ redirectUris }).success).toBe(false);
+      expect(
+        createClientRequestSchema.safeParse({ name: 'n', redirectUris }).success
+      ).toBe(false);
+      expect(
+        updateClientRequestSchema.safeParse({ redirectUris }).success
+      ).toBe(false);
       expect(canParse).not.toHaveBeenCalled();
     } finally {
       canParse.mockRestore();

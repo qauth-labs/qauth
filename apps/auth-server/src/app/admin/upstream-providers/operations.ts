@@ -102,8 +102,13 @@ export async function resolveUpstreamProvider(
   tx?: Transaction
 ): Promise<UpstreamMapperProvider> {
   if (UPSTREAM_OIDC_TYPE_PATTERN.test(type)) {
-    const row = await server.repositories.realmUpstreamProviders.find(realmId, type, tx);
-    if (row === undefined) throw new NotFoundError(UPSTREAM_PROVIDER_ENTITY, type);
+    const row = await server.repositories.realmUpstreamProviders.find(
+      realmId,
+      type,
+      tx
+    );
+    if (row === undefined)
+      throw new NotFoundError(UPSTREAM_PROVIDER_ENTITY, type);
     return { providerType: row.type };
   }
   const plugin = server.authMethodPluginDescriptions.installed.find(
@@ -112,7 +117,11 @@ export async function resolveUpstreamProvider(
   const state =
     plugin === undefined
       ? undefined
-      : await server.repositories.realmAuthMethodPlugins.find(realmId, plugin.id, tx);
+      : await server.repositories.realmAuthMethodPlugins.find(
+          realmId,
+          plugin.id,
+          tx
+        );
   if (
     plugin === undefined ||
     state === undefined ||
@@ -129,7 +138,9 @@ export async function profileFieldNames(
   realmId: string,
   tx?: Transaction
 ): Promise<ReadonlySet<string>> {
-  return new Set((await profileFieldsOf(server, realmId, tx)).map((field) => field.name));
+  return new Set(
+    (await profileFieldsOf(server, realmId, tx)).map((field) => field.name)
+  );
 }
 
 /**
@@ -147,7 +158,12 @@ export async function readUpstreamMapperState(
 ): Promise<AdminUpstreamMapper> {
   const provider = await resolveUpstreamProvider(server, realmId, type, tx);
   const row = UUID.test(id)
-    ? await server.repositories.upstreamProviderMappers.findById(realmId, provider, id, tx)
+    ? await server.repositories.upstreamProviderMappers.findById(
+        realmId,
+        provider,
+        id,
+        tx
+      )
     : undefined;
   if (row === undefined) throw new NotFoundError(UPSTREAM_MAPPER_ENTITY, id);
   return adminUpstreamMapperOf(row, type);
@@ -194,7 +210,8 @@ export const UPSTREAM_MAPPER_REFUSED_MESSAGE =
   'The change of the identity-provider mapper was refused.';
 
 /** The message of a change too large to show an approver in full. */
-const NOT_SHOWN_MESSAGE = 'The change cannot be shown to an approver in full: shorten the value.';
+const NOT_SHOWN_MESSAGE =
+  'The change cannot be shown to an approver in full: shorten the value.';
 
 /**
  * Refuse a patch of `state` that `upstreamProviders.mappers.update` refuses:
@@ -209,7 +226,9 @@ export function assertUpstreamMapperUpdate(
   body: unknown,
   profileFields: ReadonlySet<string>
 ): UpstreamMapperSettings {
-  const patch = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const patch = (
+    typeof body === 'object' && body !== null ? body : {}
+  ) as Record<string, unknown>;
   const removed = ['name', 'definition'].filter(
     (member) => Object.hasOwn(patch, member) && patch[member] === null
   );
@@ -223,7 +242,9 @@ export function assertUpstreamMapperUpdate(
     );
   }
   const settings = applyUpstreamMapperPatch(state, body);
-  const check = checkUpstreamClaimMapper(settings.definition, { profileFields });
+  const check = checkUpstreamClaimMapper(settings.definition, {
+    profileFields,
+  });
   if (!check.ok) {
     throw new UnprocessableContentError(
       check.problems.map(upstreamDefinitionProblem),
@@ -231,7 +252,8 @@ export function assertUpstreamMapperUpdate(
     );
   }
   const shown = upstreamMapperChangeLines(state, settings).problems;
-  if (shown.length > 0) throw new UnprocessableContentError(shown, NOT_SHOWN_MESSAGE);
+  if (shown.length > 0)
+    throw new UnprocessableContentError(shown, NOT_SHOWN_MESSAGE);
   return settings;
 }
 
@@ -240,7 +262,9 @@ function pipelineRealmId(request: FastifyRequest, operationId: string): string {
   // Not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
   if (caller === undefined) {
-    throw new Error(`${operationId} reads its mapper only behind the admin pipeline`);
+    throw new Error(
+      `${operationId} reads its mapper only behind the admin pipeline`
+    );
   }
   return caller.targetRealm.id;
 }
@@ -252,7 +276,10 @@ async function mapperOfRequest(
   operationId: string
 ): Promise<AdminUpstreamMapper> {
   const realmId = pipelineRealmId(request, operationId);
-  const { provider, mapperId } = (input.params ?? {}) as { provider?: unknown; mapperId?: unknown };
+  const { provider, mapperId } = (input.params ?? {}) as {
+    provider?: unknown;
+    mapperId?: unknown;
+  };
   if (typeof provider !== 'string') {
     throw new NotFoundError(UPSTREAM_PROVIDER_ENTITY, String(provider));
   }
@@ -281,7 +308,11 @@ async function loadUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminUpstreamMapper> {
-  const state = await mapperOfRequest(request, input, UPSTREAM_MAPPER_OPERATION_IDS.update);
+  const state = await mapperOfRequest(
+    request,
+    input,
+    UPSTREAM_MAPPER_OPERATION_IDS.update
+  );
   const fields = await profileFieldNames(
     request.server,
     pipelineRealmId(request, UPSTREAM_MAPPER_OPERATION_IDS.update),
@@ -310,7 +341,9 @@ const mapperStateVersion = (state: unknown): string =>
  */
 function shownLines(lines: MapperLines): readonly RenderedField[] {
   if (lines.problems.length > 0) {
-    throw new Error(lines.problems.map((problem) => problem.message).join('; '));
+    throw new Error(
+      lines.problems.map((problem) => problem.message).join('; ')
+    );
   }
   return lines.fields;
 }
@@ -323,7 +356,8 @@ const EFFECT =
 function renderCreate(input: RenderInput): RenderedOperation {
   const { provider } = (input.params ?? {}) as { provider?: unknown };
   return {
-    title: 'Add an identity-provider mapper: a claim of the provider stored on its accounts',
+    title:
+      'Add an identity-provider mapper: a claim of the provider stored on its accounts',
     fields: [
       { label: 'effect', value: EFFECT },
       upstreamProviderLine(provider),
@@ -340,14 +374,22 @@ function renderCreate(input: RenderInput): RenderedOperation {
 function renderUpdate(input: RenderInput): RenderedOperation {
   const state = input.state as AdminUpstreamMapper | undefined;
   if (state === undefined) {
-    throw new Error('A mapper update is shown against the mapper it was filed against');
+    throw new Error(
+      'A mapper update is shown against the mapper it was filed against'
+    );
   }
   return {
-    title: 'Change an identity-provider mapper: what it reads, what it writes, or its name',
+    title:
+      'Change an identity-provider mapper: what it reads, what it writes, or its name',
     fields: [
       { label: 'effect', value: EFFECT },
       upstreamProviderLine(state.provider),
-      ...shownLines(upstreamMapperChangeLines(state, applyUpstreamMapperPatch(state, input.body))),
+      ...shownLines(
+        upstreamMapperChangeLines(
+          state,
+          applyUpstreamMapperPatch(state, input.body)
+        )
+      ),
     ],
   };
 }
@@ -356,7 +398,9 @@ function renderUpdate(input: RenderInput): RenderedOperation {
 function renderDelete(input: RenderInput): RenderedOperation {
   const state = input.state as AdminUpstreamMapper | undefined;
   if (state === undefined) {
-    throw new Error('A deletion is shown against the mapper it was filed against');
+    throw new Error(
+      'A deletion is shown against the mapper it was filed against'
+    );
   }
   return {
     title: 'Remove an identity-provider mapper',
@@ -416,7 +460,8 @@ export const UPSTREAM_MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       class: 'security',
       effects: ['credential-path'],
       permissions: ['upstreamProviders.mappers.security'],
-      description: 'Remove a mapper of an upstream provider against the version it names.',
+      description:
+        'Remove a mapper of an upstream provider against the version it names.',
       loadState: loadDeleteState,
       stateVersion: mapperStateVersion,
       render: renderDelete,

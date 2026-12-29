@@ -47,7 +47,9 @@ export function clientAddressKey(request: ClientAddressSource): string {
   try {
     const [bare = address] = address.split('%');
     const prefixLength =
-      isIPv6(bare) && TRANSLATED_IPV4.check(bare, 'ipv6') ? 128 : CLIENT_IPV6_PREFIX_LENGTH;
+      isIPv6(bare) && TRANSLATED_IPV4.check(bare, 'ipv6')
+        ? 128
+        : CLIENT_IPV6_PREFIX_LENGTH;
     return normalizeIP(address, prefixLength);
   } catch {
     // Unparseable input keys as itself rather than failing the request.

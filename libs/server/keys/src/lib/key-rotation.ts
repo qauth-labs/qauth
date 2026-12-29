@@ -17,7 +17,11 @@ import {
 } from './approved-operation';
 import type { KekProvider } from './kek-provider';
 import { KeyChangeRefusedError } from './key-creation-errors';
-import { type CreatedKey, createRotationKeyFactory, type RotationKeyFactory } from './key-factory';
+import {
+  type CreatedKey,
+  createRotationKeyFactory,
+  type RotationKeyFactory,
+} from './key-factory';
 import { isAllowedBySigningMode } from './key-generation';
 import {
   isKeyPurpose,
@@ -50,7 +54,11 @@ import {
   resolveKeyRotationSettings,
   type RotatedKey,
 } from './key-rotation-plan';
-import type { RealmKeyStore, StoredKeyStatus, StoredKeySummary } from './key-store';
+import type {
+  RealmKeyStore,
+  StoredKeyStatus,
+  StoredKeySummary,
+} from './key-store';
 import { isRealmId } from './realm-id';
 
 /**
@@ -74,7 +82,10 @@ export interface KeyRotationStore<Tx> extends RealmKeyStore<Tx> {
    * Up to `limit` ids of realms that hold at least one key, in ascending
    * order, after `afterRealmId` (from the first when `null`).
    */
-  listRealmIds(afterRealmId: string | null, limit: number): Promise<readonly string[]>;
+  listRealmIds(
+    afterRealmId: string | null,
+    limit: number
+  ): Promise<readonly string[]>;
   /**
    * Retire the key with `kid` in an emergency (#551), and its public row
    * with it: mark it `compromised` at `compromisedAt` from any other status,
@@ -126,7 +137,10 @@ export interface KeyRotationRunOptions<Tx> {
    * the switch. `null` when one may live for ever; only an unpublished
    * purpose may answer `null`. Asked before the purpose's transaction opens.
    */
-  readonly lifetimeOf: (realmId: string, purpose: KeyPurpose) => Promise<number | null>;
+  readonly lifetimeOf: (
+    realmId: string,
+    purpose: KeyPurpose
+  ) => Promise<number | null>;
   /**
    * Called for each step inside its transaction, after the keys changed: the
    * place to write the audit row, in the same transaction. A throw rolls the
@@ -298,7 +312,10 @@ export interface KeyRotation<Tx> {
   /** The windows it runs with. */
   readonly settings: ResolvedKeyRotationSettings;
   /** Rotate every rotating purpose of one realm. */
-  rotateRealm(realmId: string, run: KeyRotationRunOptions<Tx>): Promise<KeyRotationReport>;
+  rotateRealm(
+    realmId: string,
+    run: KeyRotationRunOptions<Tx>
+  ): Promise<KeyRotationReport>;
   /** Rotate every rotating purpose of every realm that holds keys. */
   rotateAll(run: KeyRotationRunOptions<Tx>): Promise<KeyRotationReport>;
   /**
@@ -382,10 +399,14 @@ const DEFAULT_PAGE_SIZE = 100;
  *
  * @throws InvalidConfigurationError for windows {@link resolveKeyRotationSettings} refuses
  */
-export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotation<Tx> {
+export function createKeyRotation<Tx>(
+  options: KeyRotationOptions<Tx>
+): KeyRotation<Tx> {
   const { store, kekProvider, enabledSignatureAlgorithms } = options;
   const hybridSigning = options.hybridSigning === true;
-  const settings = resolveKeyRotationSettings(options.settings ?? DEFAULT_KEY_ROTATION_SETTINGS);
+  const settings = resolveKeyRotationSettings(
+    options.settings ?? DEFAULT_KEY_ROTATION_SETTINGS
+  );
 
   /**
    * The companion of a new pair led by a key of `algorithm`: the one of the
@@ -398,7 +419,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     algorithm: KeyAlgorithm,
     keys: readonly StoredKeySummary[]
   ): KeyAlgorithm | undefined {
-    if (!hybridSigning || !leadsHybridSet(definition, algorithm)) return undefined;
+    if (!hybridSigning || !leadsHybridSet(definition, algorithm))
+      return undefined;
     return pairCompanionOf(definition, keys, algorithm);
   }
 
@@ -413,7 +435,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     algorithm: KeyAlgorithm,
     keys: readonly StoredKeySummary[]
   ): true | undefined {
-    if (!hybridSigning || !leadsHybridSet(definition, algorithm)) return undefined;
+    if (!hybridSigning || !leadsHybridSet(definition, algorithm))
+      return undefined;
     return pairHasHashBasedKey(definition, keys, algorithm) ? true : undefined;
   }
 
@@ -428,8 +451,15 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     place: KeyAlgorithm,
     keys: readonly StoredKeySummary[]
   ): KeyMove | undefined {
-    const move = keyMoveOf({ purpose, place, keys, enabledSignatureAlgorithms, hybridSigning });
-    if (move === undefined || options.heldKids?.().has(move.from.kid) === true) return undefined;
+    const move = keyMoveOf({
+      purpose,
+      place,
+      keys,
+      enabledSignatureAlgorithms,
+      hybridSigning,
+    });
+    if (move === undefined || options.heldKids?.().has(move.from.kid) === true)
+      return undefined;
     return move;
   }
 
@@ -440,7 +470,11 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
    */
   async function createNext(
     factory: RotationKeyFactory<Tx>,
-    target: { readonly realmId: string; readonly purpose: KeyPurpose; readonly tx: Tx },
+    target: {
+      readonly realmId: string;
+      readonly purpose: KeyPurpose;
+      readonly tx: Tx;
+    },
     plan: {
       readonly algorithm: KeyAlgorithm;
       readonly activatesAt: number;
@@ -456,8 +490,12 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         ? {
             ...target,
             algorithm: move.algorithm,
-            ...(move.companion === undefined ? {} : { companion: move.companion }),
-            ...(move.hashBased === undefined ? {} : { hashBased: move.hashBased }),
+            ...(move.companion === undefined
+              ? {}
+              : { companion: move.companion }),
+            ...(move.hashBased === undefined
+              ? {}
+              : { hashBased: move.hashBased }),
           }
         : {
             ...target,
@@ -481,7 +519,10 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
   ): Promise<KeyRotationStep[]> {
     const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
     const lifetimeMs = await run.lifetimeOf(realmId, purpose);
-    if (lifetimeMs !== null && (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 0)) {
+    if (
+      lifetimeMs !== null &&
+      (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 0)
+    ) {
       throw new TypeError(
         `The lifetime of a '${purpose}' key is a non-negative whole number of ms`
       );
@@ -493,7 +534,11 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       await store.lockRealm(realmId, tx);
       const steps: KeyRotationStep[] = [];
       for (const algorithm of places) {
-        const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
+        const keys = await store.listByRealm(
+          realmId,
+          { purpose, scopeId: null },
+          tx
+        );
         const at = now();
         const move = movableKeyMove(purpose, algorithm, keys);
         const plan = planKeyRotation({
@@ -506,7 +551,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           ...(move === undefined ? {} : { move }),
         });
         if (plan.action === 'none') continue;
-        if (plan.action === 'refuse') throw new KeyChangeRefusedError(plan.reason, plan.message);
+        if (plan.action === 'refuse')
+          throw new KeyChangeRefusedError(plan.reason, plan.message);
 
         let step: KeyRotationStep;
         if (plan.action === 'create') {
@@ -523,7 +569,9 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
             realmId,
             purpose,
             keys: Object.freeze(
-              created.map((key) => Object.freeze({ kid: key.kid, algorithm: key.algorithm }))
+              created.map((key) =>
+                Object.freeze({ kid: key.kid, algorithm: key.algorithm })
+              )
             ),
             activatesAt: plan.activatesAt,
           });
@@ -541,22 +589,30 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           // otherwise mint such tokens for the whole retention.
           const leavesSetlessKey =
             plan.outgoing.some(
-              (key) => key.pairId === null && leadsHybridSet(definition, key.algorithm)
+              (key) =>
+                key.pairId === null && leadsHybridSet(definition, key.algorithm)
             ) &&
             plan.incoming.some(
-              (key) => key.pairId !== null && leadsHybridSet(definition, key.algorithm)
+              (key) =>
+                key.pairId !== null && leadsHybridSet(definition, key.algorithm)
             );
           const retainedUntil =
             lifetimeMs === null
               ? null
               : switchAt +
-                (leavesSetlessKey ? lifetimeMs : Math.max(settings.retiredRetentionMs, lifetimeMs));
+                (leavesSetlessKey
+                  ? lifetimeMs
+                  : Math.max(settings.retiredRetentionMs, lifetimeMs));
           // Retire first: the one-active index allows no moment with two.
           for (const key of plan.outgoing) {
             const moved = await store.updateStatus(
               realmId,
               key.kid,
-              { status: 'retired', retireAt: switchAt, unpublishAt: retainedUntil },
+              {
+                status: 'retired',
+                retireAt: switchAt,
+                unpublishAt: retainedUntil,
+              },
               tx
             );
             if (moved === undefined) throw keyChanged(purpose);
@@ -598,7 +654,9 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     for (const purpose of AUTOMATIC_ROTATION_PURPOSES) {
       run.signal?.throwIfAborted();
       try {
-        steps.push(...(await rotatePurpose(realmId, purpose, run, now, factory)));
+        steps.push(
+          ...(await rotatePurpose(realmId, purpose, run, now, factory))
+        );
       } catch (error) {
         if (run.signal?.aborted === true) throw error;
         failures.push(Object.freeze({ realmId, purpose, error }));
@@ -631,7 +689,9 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     });
   }
 
-  async function rotateNow(input: RotateNowInput<Tx>): Promise<KeyRotationNowRecord> {
+  async function rotateNow(
+    input: RotateNowInput<Tx>
+  ): Promise<KeyRotationNowRecord> {
     const approval = checkedApproval<Tx>(
       input?.approval,
       KEY_ROTATE_OPERATION,
@@ -658,7 +718,11 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
 
     return store.transaction(async (tx) => {
       await store.lockRealm(realmId, tx);
-      const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
+      const keys = await store.listByRealm(
+        realmId,
+        { purpose, scopeId: null },
+        tx
+      );
       const at = now();
       // Every key place is planned before anything is written or consumed,
       // so a refusal leaves the approval unused.
@@ -678,7 +742,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           now: at,
           ...(move === undefined ? {} : { move }),
         });
-        if (plan.action === 'refuse') throw new KeyChangeRefusedError(plan.reason, plan.message);
+        if (plan.action === 'refuse')
+          throw new KeyChangeRefusedError(plan.reason, plan.message);
         if (plan.action !== 'none') plans.push({ algorithm, plan, move });
       }
       if (plans.length === 0) {
@@ -707,10 +772,13 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         if (plan.action === 'keep') {
           // The waiting key's own algorithm, which may be the other one of
           // its key place (#1245).
-          const lead = plan.keys.find((key) => !isSetCompanion(definition, key.algorithm));
+          const lead = plan.keys.find(
+            (key) => !isSetCompanion(definition, key.algorithm)
+          );
           next.push(
             Object.freeze({
-              algorithm: (lead?.algorithm as KeyAlgorithm | undefined) ?? algorithm,
+              algorithm:
+                (lead?.algorithm as KeyAlgorithm | undefined) ?? algorithm,
               keys: Object.freeze(plan.keys.map(rotatedKey)),
               created: false,
               activatesAt: plan.activatesAt,
@@ -721,9 +789,18 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         if (plan.action !== 'create') continue;
         // The planned moment is written on the key: the scheduled rotation
         // switches to it once its window has run, not the active key's period.
-        const created = await createNext(factory, { realmId, purpose, tx }, plan, move, keys, true);
+        const created = await createNext(
+          factory,
+          { realmId, purpose, tx },
+          plan,
+          move,
+          keys,
+          true
+        );
         const rotated = Object.freeze(
-          created.map((key) => Object.freeze({ kid: key.kid, algorithm: key.algorithm }))
+          created.map((key) =>
+            Object.freeze({ kid: key.kid, algorithm: key.algorithm })
+          )
         );
         const step: NextKeyCreatedStep = Object.freeze({
           kind: 'next_created',
@@ -767,21 +844,30 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
    */
   async function retirableKey(realmId: string, kid: string, tx: Tx) {
     for (const purpose of RETIRABLE_KEY_PURPOSES) {
-      const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
+      const keys = await store.listByRealm(
+        realmId,
+        { purpose, scopeId: null },
+        tx
+      );
       const named = keys.find((key) => key.kid === kid);
       if (named !== undefined) return { purpose, keys, named };
     }
     // Asked only to tell the two refusals apart: nothing is changed either way.
     const other = await store.findByKid(realmId, kid, tx);
     throw other === undefined
-      ? new KeyChangeRefusedError('UNKNOWN_KEY', 'The realm holds no key with that kid')
+      ? new KeyChangeRefusedError(
+          'UNKNOWN_KEY',
+          'The realm holds no key with that kid'
+        )
       : new KeyChangeRefusedError(
           'NOT_A_RETIRABLE_PURPOSE',
           `Only a key that signs tokens (${RETIRABLE_KEY_PURPOSES.join(', ')}) is retired in an emergency`
         );
   }
 
-  async function retireNow(input: RetireNowInput<Tx>): Promise<KeyRetirementRecord> {
+  async function retireNow(
+    input: RetireNowInput<Tx>
+  ): Promise<KeyRetirementRecord> {
     const approval = checkedApproval<Tx>(
       input?.approval,
       KEY_RETIRE_OPERATION,
@@ -813,16 +899,27 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           'The key is compromised already; nothing was changed'
         );
       }
-      const { retiring } = planKeyRetirement(named, keys, now(), settings.activationDelayMs);
+      const { retiring } = planKeyRetirement(
+        named,
+        keys,
+        now(),
+        settings.activationDelayMs
+      );
       // The algorithms the realm loses its active key of: each gets a new
       // one. A hybrid companion comes with its lead key's.
       const replaced = [
         ...new Set(
           retiring
-            .filter((key) => key.status === 'active' && !isSetCompanion(definition, key.algorithm))
+            .filter(
+              (key) =>
+                key.status === 'active' &&
+                !isSetCompanion(definition, key.algorithm)
+            )
             .map((key) => key.algorithm as KeyAlgorithm)
         ),
-      ].filter((algorithm) => isAllowedBySigningMode(algorithm, enabledSignatureAlgorithms));
+      ].filter((algorithm) =>
+        isAllowedBySigningMode(algorithm, enabledSignatureAlgorithms)
+      );
       try {
         await approval.consume(Buffer.from(digest), tx);
       } catch (error) {
@@ -835,7 +932,12 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       }
 
       const at = now();
-      const { signedSince } = planKeyRetirement(named, keys, at, settings.activationDelayMs);
+      const { signedSince } = planKeyRetirement(
+        named,
+        keys,
+        at,
+        settings.activationDelayMs
+      );
       // Out first: the one-active index allows no moment with two.
       for (const key of retiring) {
         const moved = await store.markCompromised(realmId, key.kid, at, tx);
@@ -852,7 +954,9 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           isLeadAlgorithm(definition, key.algorithm) &&
           !retiring.some((retired) => retired.kid === key.kid) &&
           replaced.some(
-            (algorithm) => isLeadAlgorithm(definition, algorithm) && algorithm !== key.algorithm
+            (algorithm) =>
+              isLeadAlgorithm(definition, algorithm) &&
+              algorithm !== key.algorithm
           )
       );
       const [lead] = moving;
@@ -860,7 +964,9 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         const set = keys.filter(
           (key) =>
             key.kid === lead.kid ||
-            (lead.pairId !== null && key.pairId === lead.pairId && key.status === 'next')
+            (lead.pairId !== null &&
+              key.pairId === lead.pairId &&
+              key.status === 'next')
         );
         for (const key of set) {
           const moved = await store.updateStatus(
@@ -871,12 +977,17 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           );
           if (moved === undefined) throw keyChanged(purpose);
           replacements.push(
-            Object.freeze({ kid: key.kid, algorithm: key.algorithm as KeyAlgorithm })
+            Object.freeze({
+              kid: key.kid,
+              algorithm: key.algorithm as KeyAlgorithm,
+            })
           );
         }
       }
       for (const algorithm of moving.length === 1
-        ? replaced.filter((algorithm) => !isLeadAlgorithm(definition, algorithm))
+        ? replaced.filter(
+            (algorithm) => !isLeadAlgorithm(definition, algorithm)
+          )
         : replaced) {
         const created = await factory.createKey({
           realmId,
@@ -890,7 +1001,9 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           tx,
         });
         replacements.push(
-          ...created.map((key) => Object.freeze({ kid: key.kid, algorithm: key.algorithm }))
+          ...created.map((key) =>
+            Object.freeze({ kid: key.kid, algorithm: key.algorithm })
+          )
         );
       }
 
@@ -926,18 +1039,33 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     rotateNow,
     retireNow,
 
-    async rotateRealm(realmId: string, run: KeyRotationRunOptions<Tx>): Promise<KeyRotationReport> {
+    async rotateRealm(
+      realmId: string,
+      run: KeyRotationRunOptions<Tx>
+    ): Promise<KeyRotationReport> {
       if (typeof realmId !== 'string' || !isRealmId(realmId)) {
-        throw new KeyChangeRefusedError('INVALID_REALM_ID', 'A realm id is a UUID');
+        throw new KeyChangeRefusedError(
+          'INVALID_REALM_ID',
+          'A realm id is a UUID'
+        );
       }
       const now = run.now ?? Date.now;
       const steps: KeyRotationStep[] = [];
       const failures: KeyRotationFailure[] = [];
-      await rotateRealmWith(realmId.toLowerCase(), run, now, factoryFor(now), steps, failures);
+      await rotateRealmWith(
+        realmId.toLowerCase(),
+        run,
+        now,
+        factoryFor(now),
+        steps,
+        failures
+      );
       return report(1, steps, failures);
     },
 
-    async rotateAll(run: KeyRotationRunOptions<Tx>): Promise<KeyRotationReport> {
+    async rotateAll(
+      run: KeyRotationRunOptions<Tx>
+    ): Promise<KeyRotationReport> {
       const now = run.now ?? Date.now;
       const pageSize = run.pageSize ?? DEFAULT_PAGE_SIZE;
       if (!Number.isSafeInteger(pageSize) || pageSize < 1) {
@@ -965,7 +1093,10 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
 }
 
 function rotatedKey(key: StoredKeySummary): RotatedKey {
-  return Object.freeze({ kid: key.kid, algorithm: key.algorithm as KeyAlgorithm });
+  return Object.freeze({
+    kid: key.kid,
+    algorithm: key.algorithm as KeyAlgorithm,
+  });
 }
 
 function keyChanged(purpose: KeyPurpose): KeyChangeRefusedError {
@@ -981,7 +1112,9 @@ function keyChanged(purpose: KeyPurpose): KeyChangeRefusedError {
  *
  * @throws KeyChangeRefusedError otherwise
  */
-function rotateNowTarget(input: Pick<RotateNowInput<unknown>, 'realmId' | 'purpose' | 'scopeId'>): {
+function rotateNowTarget(
+  input: Pick<RotateNowInput<unknown>, 'realmId' | 'purpose' | 'scopeId'>
+): {
   readonly realmId: string;
   readonly purpose: KeyPurpose;
 } {
@@ -990,7 +1123,10 @@ function rotateNowTarget(input: Pick<RotateNowInput<unknown>, 'realmId' | 'purpo
     throw new KeyChangeRefusedError('INVALID_REALM_ID', 'A realm id is a UUID');
   }
   if (typeof purpose !== 'string' || !isKeyPurpose(purpose)) {
-    throw new KeyChangeRefusedError('UNKNOWN_PURPOSE', 'An unknown key purpose');
+    throw new KeyChangeRefusedError(
+      'UNKNOWN_PURPOSE',
+      'An unknown key purpose'
+    );
   }
   if (!AUTOMATIC_ROTATION_PURPOSES.includes(purpose)) {
     throw new KeyChangeRefusedError(
@@ -1014,7 +1150,9 @@ function rotateNowTarget(input: Pick<RotateNowInput<unknown>, 'realmId' | 'purpo
  *
  * @throws KeyChangeRefusedError otherwise
  */
-function retireNowTarget(input: Pick<RetireNowInput<unknown>, 'realmId' | 'kid'>): {
+function retireNowTarget(
+  input: Pick<RetireNowInput<unknown>, 'realmId' | 'kid'>
+): {
   readonly realmId: string;
   readonly kid: string;
 } {
@@ -1029,6 +1167,8 @@ function retireNowTarget(input: Pick<RetireNowInput<unknown>, 'realmId' | 'kid'>
 }
 
 /** The `hashBased` member of a key request, when it is set. */
-function withHashBased(hashBased: true | undefined): { readonly hashBased?: true } {
+function withHashBased(hashBased: true | undefined): {
+  readonly hashBased?: true;
+} {
   return hashBased === undefined ? {} : { hashBased };
 }

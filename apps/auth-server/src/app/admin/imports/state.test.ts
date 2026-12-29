@@ -20,7 +20,8 @@ import {
  */
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
-const SECRET_HASH = '$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0LXNhbHQ$aGFzaC1vZi10aGUtc2VjcmV0';
+const SECRET_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0LXNhbHQ$aGFzaC1vZi10aGUtc2VjcmV0';
 const PRIVATE_D = 'nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A';
 
 /** A stored client, as the repository returns it, every column filled as the seed manifest fills it. */
@@ -195,12 +196,18 @@ describe('a stored value the format normalizes (#518)', () => {
       unmanagedIdentityProviders: new Map(),
       reservedClientId: () => undefined,
     };
-    const file = parseRealmFile({ realm: 'acme', clients: [realmFileClientOf(stored)] });
+    const file = parseRealmFile({
+      realm: 'acme',
+      clients: [realmFileClientOf(stored)],
+    });
     expect(planImport(state, file).changes).toEqual([]);
   });
 
   it('keeps a stored value the format cannot hold, so a file that names the client shows the change', () => {
-    const stored = row({ firstPartyProfile: 'web_redirect', firstPartyReason: '   ' });
+    const stored = row({
+      firstPartyProfile: 'web_redirect',
+      firstPartyReason: '   ',
+    });
     expect(normalizedClientOf(stored)).toEqual(realmFileClientOf(stored));
   });
 });
@@ -216,15 +223,30 @@ describe('the clients no realm file may name (#518)', () => {
   });
 
   it.each([
-    ['a developer’s', row({ developerId: '018f2d6e-8a8b-7c3d-9e0f-0000000000d1' }), 'developer'],
+    [
+      'a developer’s',
+      row({ developerId: '018f2d6e-8a8b-7c3d-9e0f-0000000000d1' }),
+      'developer',
+    ],
     [
       'a self-registered',
-      row({ dynamicRegisteredAt: Date.UTC(2026, 10, 1), provisionedByOperator: false }),
+      row({
+        dynamicRegisteredAt: Date.UTC(2026, 10, 1),
+        provisionedByOperator: false,
+      }),
       'registered itself',
     ],
     ['the system', row({ clientId: 'system' }), 'system client'],
-    ['a service account’s', row({ id: '018f2d6e-8a8b-7c3d-9e0f-00000000000a' }), 'service account'],
-    ['an unprovisioned', row({ provisionedByOperator: false }), 'no operator provisioned'],
+    [
+      'a service account’s',
+      row({ id: '018f2d6e-8a8b-7c3d-9e0f-00000000000a' }),
+      'service account',
+    ],
+    [
+      'an unprovisioned',
+      row({ provisionedByOperator: false }),
+      'no operator provisioned',
+    ],
   ])('refuses %s client', (_, stored, why) => {
     expect(unmanagedReason(stored, context)).toContain(why);
   });
@@ -303,7 +325,11 @@ describe('what an import reads of the realm (#704, #714, #1511)', () => {
               vouched: false,
               status: 'pending',
             },
-            { resource: 'https://dev.example.com/api', ownerUserId: 'u1', status: 'approved' },
+            {
+              resource: 'https://dev.example.com/api',
+              ownerUserId: 'u1',
+              status: 'approved',
+            },
           ].map((entry) => ({
             ...entry,
             scopes: [],
@@ -346,13 +372,20 @@ describe('what an import reads of the realm (#704, #714, #1511)', () => {
               fetchUserinfo: false,
             },
           },
-          { type: 'oidc_broken', config: { issuer: 'https://id.corp.example.com' } },
+          {
+            type: 'oidc_broken',
+            config: { issuer: 'https://id.corp.example.com' },
+          },
         ],
-        countLinks: async (_realmId: string, type: string) => (type === 'oidc_corp' ? 3 : 0),
+        countLinks: async (_realmId: string, type: string) =>
+          type === 'oidc_corp' ? 3 : 0,
       },
       upstreamProviderMappers: {
         listByProvider: async () => [
-          { name: 'Title', definition: { claim: ['title'], attribute: 'title' } },
+          {
+            name: 'Title',
+            definition: { claim: ['title'], attribute: 'title' },
+          },
         ],
       },
     },
@@ -370,7 +403,9 @@ describe('what an import reads of the realm (#704, #714, #1511)', () => {
       { scope: 'notes:read', name: 'Scope', definition: ROLES },
     ]);
     // Approved, whoever registered it: what an audience mapper may name.
-    expect([...state.approvedResources]).toEqual(['https://dev.example.com/api']);
+    expect([...state.approvedResources]).toEqual([
+      'https://dev.example.com/api',
+    ]);
   });
 
   it('lists the roles a client of the operator’s holds as itself with the client (#1511)', async () => {
@@ -380,7 +415,10 @@ describe('what an import reads of the realm (#704, #714, #1511)', () => {
     expect(state.clients).toMatchObject([
       {
         client_id: 'portal',
-        service_account_roles: [{ role: 'editor', client_id: 'portal' }, { role: 'viewer' }],
+        service_account_roles: [
+          { role: 'editor', client_id: 'portal' },
+          { role: 'viewer' },
+        ],
       },
     ]);
   });
@@ -408,7 +446,12 @@ describe('what an import reads of the realm (#704, #714, #1511)', () => {
           response_mode: 'query',
           id_token_signing_algorithms: ['RS256'],
           fetch_userinfo: false,
-          mappers: [{ name: 'Title', definition: { claim: ['title'], attribute: 'title' } }],
+          mappers: [
+            {
+              name: 'Title',
+              definition: { claim: ['title'], attribute: 'title' },
+            },
+          ],
         },
         uploadedIcon: false,
         clientSecretSet: true,

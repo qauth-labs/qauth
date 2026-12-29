@@ -51,7 +51,9 @@ const UNKNOWN = 'nobody@example.com';
 const T0 = 1_800_000_000_000;
 
 /** The hosted pages' steps but the bot challenge. */
-const HOSTED: readonly StepName[] = STEP_NAMES.filter((step) => step !== 'captcha');
+const HOSTED: readonly StepName[] = STEP_NAMES.filter(
+  (step) => step !== 'captcha'
+);
 
 function manualClock(start = T0): Clock & { advance(ms: number): void } {
   let now = start;
@@ -75,7 +77,9 @@ class ChallengingRegistrations extends FakeRegistrations {
 }
 
 function build(
-  accounts: readonly [string, FakeAccount][] = [[KNOWN, passwordAccount(USER, PASSWORD)]],
+  accounts: readonly [string, FakeAccount][] = [
+    [KNOWN, passwordAccount(USER, PASSWORD)],
+  ],
   options: Partial<SignInEngineDependencies> = {}
 ) {
   const directory = new FakeDirectory(new Map(accounts));
@@ -88,7 +92,10 @@ function build(
     policy: new FakePolicy(),
     identifierDigest: fakeIdentifierDigest,
     requireVerifiedAccount: false,
-    emailCodes: { digest: fakeEmailCodeDigest, addresses: new FakeAddresses(directory) },
+    emailCodes: {
+      digest: fakeEmailCodeDigest,
+      addresses: new FakeAddresses(directory),
+    },
     passwordUpdates: new FakePasswordUpdates(directory),
     breachCheck: new FakeBreachList(new Set()),
     registrations,
@@ -97,16 +104,28 @@ function build(
     clock,
     steps: [
       createCaptchaStep(
-        createProofOfWorkProvider({ difficulty: () => 4, random: (size) => Buffer.alloc(size, 7) })
+        createProofOfWorkProvider({
+          difficulty: () => 4,
+          random: (size) => Buffer.alloc(size, 7),
+        })
       ),
     ],
     ...options,
   });
-  return { engine, directory, registrations, resets, clock, sender: new FakeCodeSender() };
+  return {
+    engine,
+    directory,
+    registrations,
+    resets,
+    clock,
+    sender: new FakeCodeSender(),
+  };
 }
 type Built = ReturnType<typeof build>;
 
-type Ctx = RoundContext & { readonly records: ReturnType<typeof recordingAudit>['records'] };
+type Ctx = RoundContext & {
+  readonly records: ReturnType<typeof recordingAudit>['records'];
+};
 
 /** A round of the Interaction API for an authorization request: the flows may switch. */
 function context(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
@@ -123,21 +142,29 @@ function context(built: Built, overrides: Partial<RoundContext> = {}): Ctx {
   };
 }
 
-function answer(step: StepName, fields: Record<string, unknown> = {}): RoundAnswer {
+function answer(
+  step: StepName,
+  fields: Record<string, unknown> = {}
+): RoundAnswer {
   return { step: STEP_URNS[step], fields };
 }
-const identifierAnswer = (address: string) => answer('identifier', { login_hint: address });
+const identifierAnswer = (address: string) =>
+  answer('identifier', { login_hint: address });
 
 /** The transaction a result keeps, through its stored form; fails the test when it keeps none. */
 function kept(result: RoundResult): SignInTransaction {
-  if (result.transaction === null) throw new Error(`${result.kind} kept no transaction`);
-  const read = readSignInTransaction(JSON.parse(JSON.stringify(result.transaction)));
+  if (result.transaction === null)
+    throw new Error(`${result.kind} kept no transaction`);
+  const read = readSignInTransaction(
+    JSON.parse(JSON.stringify(result.transaction))
+  );
   if (read === null) throw new Error('the kept transaction does not read back');
   return read;
 }
 
 function offerOf(result: RoundResult): StepOffer {
-  if (result.kind !== 'step') throw new Error(`a ${JSON.stringify(result)}, not a step`);
+  if (result.kind !== 'step')
+    throw new Error(`a ${JSON.stringify(result)}, not a step`);
   return result.offer;
 }
 
@@ -156,7 +183,9 @@ describe('the register marker beside a sign-in’s first step', () => {
       alternatives: [{ step: 'register', params: {} }],
     });
     expect(kept(result).flow).toBeUndefined();
-    expect(built.registrations.gates).toEqual([{ realmId: REALM, clientId: CLIENT }]);
+    expect(built.registrations.gates).toEqual([
+      { realmId: REALM, clientId: CLIENT },
+    ]);
   });
 
   it.each<[string, (built: Built) => Partial<RoundContext>]>([
@@ -167,8 +196,14 @@ describe('the register marker beside a sign-in’s first step', () => {
         return {};
       },
     ],
-    ['the request asks for a fresh sign-in (max_age, prompt=login)', () => ({ freshSignIn: true })],
-    ['the transport does not let the flows switch', () => ({ switchFlows: false })],
+    [
+      'the request asks for a fresh sign-in (max_age, prompt=login)',
+      () => ({ freshSignIn: true }),
+    ],
+    [
+      'the transport does not let the flows switch',
+      () => ({ switchFlows: false }),
+    ],
     [
       'the transport does not serve the marker',
       () => ({ serves: HOSTED.filter((s) => s !== 'register') }),
@@ -184,7 +219,8 @@ describe('the register marker beside a sign-in’s first step', () => {
     const built = build();
     const ctx = context(built, set(built));
     const result = await built.engine.advance(null, null, ctx);
-    if (result.kind === 'step') expect(offered(result)).not.toContain('register');
+    if (result.kind === 'step')
+      expect(offered(result)).not.toContain('register');
   });
 
   it('is not offered by an engine that cannot register', async () => {
@@ -200,7 +236,9 @@ describe('the register marker beside a sign-in’s first step', () => {
       const ctx = context(built);
       const first = await built.engine.advance(null, null, ctx);
       expect(offered(first)).toEqual(['identifier', 'register']);
-      results.push(await built.engine.advance(kept(first), identifierAnswer(address), ctx));
+      results.push(
+        await built.engine.advance(kept(first), identifierAnswer(address), ctx)
+      );
     }
     const [known, unknown] = results as [RoundResult, RoundResult];
     expect(offerOf(known)).toEqual(offerOf(unknown));
@@ -216,7 +254,11 @@ describe('answering register', () => {
     const first = await built.engine.advance(null, null, ctx);
     const before = kept(first);
     built.clock.advance(5_000);
-    const switched = await built.engine.advance(before, answer('register'), ctx);
+    const switched = await built.engine.advance(
+      before,
+      answer('register'),
+      ctx
+    );
     expect(offerOf(switched)).toMatchObject({
       current: { step: 'identifier', params: {} },
       alternatives: [{ step: 'sign_in', params: {} }],
@@ -231,7 +273,11 @@ describe('answering register', () => {
 
   it('is taken at round 0 too, from a first step the transport offered itself', async () => {
     const built = build();
-    const switched = await built.engine.advance(null, answer('register'), context(built));
+    const switched = await built.engine.advance(
+      null,
+      answer('register'),
+      context(built)
+    );
     expect(offered(switched)).toEqual(['identifier', 'sign_in']);
     expect(kept(switched).flow).toBe('register');
   });
@@ -240,7 +286,11 @@ describe('answering register', () => {
     const built = build([]);
     const ctx = context(built);
     let result = await built.engine.advance(null, answer('register'), ctx);
-    result = await built.engine.advance(kept(result), identifierAnswer(UNKNOWN), ctx);
+    result = await built.engine.advance(
+      kept(result),
+      identifierAnswer(UNKNOWN),
+      ctx
+    );
     expect(offerOf(result).current).toMatchObject({
       step: 'email_code',
       params: { purpose: 'verify_account', length: 8 },
@@ -263,7 +313,11 @@ describe('answering register', () => {
     expect(result).toEqual({
       kind: 'complete',
       transaction: null,
-      signIn: { subject: created?.userId, identifier: UNKNOWN, registered: true },
+      signIn: {
+        subject: created?.userId,
+        identifier: UNKNOWN,
+        registered: true,
+      },
     });
   });
 
@@ -273,7 +327,11 @@ describe('answering register', () => {
     const ctx = context(built, { serves: STEP_NAMES });
     const first = await built.engine.advance(null, null, ctx);
     expect(offered(first)).toEqual(['identifier', 'register']);
-    const switched = await built.engine.advance(kept(first), answer('register'), ctx);
+    const switched = await built.engine.advance(
+      kept(first),
+      answer('register'),
+      ctx
+    );
     expect(offered(switched)).toEqual(['captcha']);
     const params = offerOf(switched).current.params as StepParams<'captcha'>;
     let nonce = 0;
@@ -292,8 +350,15 @@ describe('answering register', () => {
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
     built.registrations.allows = false;
-    const refused = await built.engine.advance(kept(first), answer('register'), ctx);
-    expect(refused).toMatchObject({ kind: 'refused', reason: 'invalid_answer' });
+    const refused = await built.engine.advance(
+      kept(first),
+      answer('register'),
+      ctx
+    );
+    expect(refused).toMatchObject({
+      kind: 'refused',
+      reason: 'invalid_answer',
+    });
     expect(kept(refused)).toEqual(kept(first));
     expect(ctx.records).toEqual([
       { outcome: 'refused', step: 'register', reason: 'invalid_answer' },
@@ -303,10 +368,17 @@ describe('answering register', () => {
   it('reads no gate on a round the limiters throttle', async () => {
     const limits: LimitsHook = {
       round: async () => ({ kind: 'throttled', retryAfterSeconds: 30 }),
-      reserve: async () => ({ kind: 'reserved', settle: async () => undefined }),
+      reserve: async () => ({
+        kind: 'reserved',
+        settle: async () => undefined,
+      }),
     };
     const built = build(undefined, { hooks: { limits } });
-    const throttled = await built.engine.advance(null, answer('register'), context(built));
+    const throttled = await built.engine.advance(
+      null,
+      answer('register'),
+      context(built)
+    );
     expect(throttled).toMatchObject({ kind: 'refused', reason: 'throttled' });
     expect(built.registrations.gates).toEqual([]);
   });
@@ -315,13 +387,21 @@ describe('answering register', () => {
     const built = build();
     const ctx = context(built);
     const first = await built.engine.advance(null, null, ctx);
-    const named = await built.engine.advance(kept(first), identifierAnswer(UNKNOWN), ctx);
-    expect(await built.engine.advance(kept(named), answer('register'), ctx)).toMatchObject({
+    const named = await built.engine.advance(
+      kept(first),
+      identifierAnswer(UNKNOWN),
+      ctx
+    );
+    expect(
+      await built.engine.advance(kept(named), answer('register'), ctx)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'invalid_answer',
     });
     const fixed = context(built, { switchFlows: false });
-    expect(await built.engine.advance(null, answer('register'), fixed)).toMatchObject({
+    expect(
+      await built.engine.advance(null, answer('register'), fixed)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'invalid_answer',
     });
@@ -334,20 +414,31 @@ describe('answering sign_in, the way back', () => {
     const ctx = context(built, { flow: 'register' });
     const first = await built.engine.advance(null, null, ctx);
     expect(offered(first)).toEqual(['identifier', 'sign_in']);
-    const back = await built.engine.advance(kept(first), answer('sign_in'), ctx);
+    const back = await built.engine.advance(
+      kept(first),
+      answer('sign_in'),
+      ctx
+    );
     // The sign-in's first step, which offers the registration again.
     expect(offered(back)).toEqual(['identifier', 'register']);
     expect(kept(back).flow).toBeUndefined();
     expect(ctx.records).toContainEqual({ outcome: 'passed', step: 'sign_in' });
     // The request still says prompt=create: the transaction's flow decides.
-    const named = await built.engine.advance(kept(back), identifierAnswer(KNOWN), ctx);
+    const named = await built.engine.advance(
+      kept(back),
+      identifierAnswer(KNOWN),
+      ctx
+    );
     expect(offerOf(named).current.step).toBe('password');
     const done = await built.engine.advance(
       kept(named),
       answer('password', { password: PASSWORD }),
       ctx
     );
-    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pwd'] },
+    });
     expect(built.registrations.created).toEqual([]);
   });
 
@@ -366,9 +457,15 @@ describe('answering sign_in, the way back', () => {
     const built = build();
     const ctx = context(built, { flow: 'register' });
     const first = await built.engine.advance(null, null, ctx);
-    const code = await built.engine.advance(kept(first), identifierAnswer(UNKNOWN), ctx);
+    const code = await built.engine.advance(
+      kept(first),
+      identifierAnswer(UNKNOWN),
+      ctx
+    );
     expect(offered(code)).toEqual(['email_code']);
-    expect(await built.engine.advance(kept(code), answer('sign_in'), ctx)).toMatchObject({
+    expect(
+      await built.engine.advance(kept(code), answer('sign_in'), ctx)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'invalid_answer',
     });
@@ -378,17 +475,33 @@ describe('answering sign_in, the way back', () => {
     const built = build();
     const ctx = context(built, { flow: 'register' });
     const first = await built.engine.advance(null, null, ctx);
-    const back = await built.engine.advance(kept(first), answer('sign_in'), ctx);
-    const named = await built.engine.advance(kept(back), identifierAnswer(KNOWN), ctx);
+    const back = await built.engine.advance(
+      kept(first),
+      answer('sign_in'),
+      ctx
+    );
+    const named = await built.engine.advance(
+      kept(back),
+      identifierAnswer(KNOWN),
+      ctx
+    );
     expect(offered(named)).toContain('password_reset');
-    const reset = await built.engine.advance(kept(named), answer('password_reset'), ctx);
+    const reset = await built.engine.advance(
+      kept(named),
+      answer('password_reset'),
+      ctx
+    );
     expect(offerOf(reset).current).toMatchObject({
       step: 'email_code',
       params: { purpose: 'recovery' },
     });
     expect(kept(reset).flow).toBe('reset');
     // The reset's next round, with the request still saying prompt=create.
-    const again = await built.engine.advance(kept(reset), answer('email_code', {}), ctx);
+    const again = await built.engine.advance(
+      kept(reset),
+      answer('email_code', {}),
+      ctx
+    );
     expect(again.kind).toBe('step');
   });
 });
@@ -397,10 +510,16 @@ describe('the transaction of another flow', () => {
   it('still ends on a transport that does not let the flows switch', async () => {
     const built = build();
     const registration = kept(
-      await built.engine.advance(null, null, context(built, { flow: 'register' }))
+      await built.engine.advance(
+        null,
+        null,
+        context(built, { flow: 'register' })
+      )
     );
     const ctx = context(built, { switchFlows: false });
-    expect(await built.engine.advance(registration, identifierAnswer(KNOWN), ctx)).toMatchObject({
+    expect(
+      await built.engine.advance(registration, identifierAnswer(KNOWN), ctx)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'transaction_ended',
     });
@@ -431,9 +550,17 @@ describe('with passkeys on the hosted pages', () => {
       answer('register'),
       context(built)
     );
-    expect(offered(registration)).toEqual(['webauthn_create', 'identifier', 'sign_in']);
+    expect(offered(registration)).toEqual([
+      'webauthn_create',
+      'identifier',
+      'sign_in',
+    ]);
     expect(kept(registration).ceremony?.step).toBe('webauthn_create');
-    const back = await built.engine.advance(kept(registration), answer('sign_in'), context(built));
+    const back = await built.engine.advance(
+      kept(registration),
+      answer('sign_in'),
+      context(built)
+    );
     expect(offered(back)[0]).toBe('webauthn_get');
     expect(kept(back).ceremony?.step).toBe('webauthn_get');
   });

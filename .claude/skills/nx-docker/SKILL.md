@@ -89,5 +89,7 @@ docker compose down --rmi local  # Remove images
 ```typescript
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 
-const container = await new PostgreSqlContainer().withDatabase('qauth_test').start();
+const container = await new PostgreSqlContainer()
+  .withDatabase('qauth_test')
+  .start();
 ```

@@ -31,7 +31,15 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { EnvironmentKeySettings } from '../types';
 import { signerPlugin } from './fastify-plugin-signer';
@@ -42,7 +50,10 @@ import {
   shortRsaKeyWarning,
 } from './realm-keys';
 
-const KEK_ENV = { KEK: Buffer.alloc(32, 0xa1).toString('base64'), NODE_ENV: 'test' };
+const KEK_ENV = {
+  KEK: Buffer.alloc(32, 0xa1).toString('base64'),
+  NODE_ENV: 'test',
+};
 const REALM = 'master';
 const ISSUER = 'https://auth.example.test';
 const COOKIE_SECRET = 'an-operator-session-cookie-secret-0123456789';
@@ -68,7 +79,10 @@ const OLD_VARIABLES: EnvironmentKeySettings = {
     publicKey: { value: ED25519.publicKey, variables: ['JWT_PUBLIC_KEY'] },
   },
   rs256: {
-    privateKey: { value: RSA.privateKey, variables: ['JWT_RS256_PRIVATE_KEY_PATH'] },
+    privateKey: {
+      value: RSA.privateKey,
+      variables: ['JWT_RS256_PRIVATE_KEY_PATH'],
+    },
     kid: { value: 'rsa-2026', variables: ['JWT_RS256_KID'] },
   },
   cookieSecret: { value: COOKIE_SECRET, variables: ['SESSION_COOKIE_SECRET'] },
@@ -78,7 +92,9 @@ const OLD_VARIABLES: EnvironmentKeySettings = {
 function publicMembers(jwk: object): Record<string, unknown> {
   const { kty, crv, x, n, e } = jwk as Record<string, unknown>;
   return Object.fromEntries(
-    Object.entries({ kty, crv, x, n, e }).filter(([, value]) => value !== undefined)
+    Object.entries({ kty, crv, x, n, e }).filter(
+      ([, value]) => value !== undefined
+    )
   );
 }
 
@@ -97,7 +113,9 @@ async function verifyWithKeys(
     kid?: string;
   };
   const candidates = keys.filter(
-    (key) => key.alg === header.alg && (header.kid === undefined || key.kid === header.kid)
+    (key) =>
+      key.alg === header.alg &&
+      (header.kid === undefined || key.kid === header.kid)
   );
   expect(candidates).toHaveLength(1);
   const { claims } = await verifyWithHeader(
@@ -110,7 +128,12 @@ async function verifyWithKeys(
 
 interface Node {
   readonly app: FastifyInstance;
-  readonly warnings: { variable?: string; bits?: number; msg: string; [field: string]: unknown }[];
+  readonly warnings: {
+    variable?: string;
+    bits?: number;
+    msg: string;
+    [field: string]: unknown;
+  }[];
 }
 
 describe('realm key boot integration (real Postgres)', () => {
@@ -123,7 +146,9 @@ describe('realm key boot integration (real Postgres)', () => {
     if (!dockerUp) return;
     container = await startPostgresContainer({ schema: 'migrated' });
     for (let node = 0; node < 2; node++) {
-      databases.push(createDatabase({ connectionString: container.connectionString }));
+      databases.push(
+        createDatabase({ connectionString: container.connectionString })
+      );
     }
   }, 180_000);
 
@@ -138,7 +163,9 @@ describe('realm key boot integration (real Postgres)', () => {
       return;
     }
     await defined(databases[0]).pool.query(truncateDomainTablesStatement());
-    await createRealmsRepository(defined(databases[0]).db).createWithPrimaryHost(
+    await createRealmsRepository(
+      defined(databases[0]).db
+    ).createWithPrimaryHost(
       { name: REALM, issuer: ISSUER },
       'auth.example.test'
     );
@@ -178,13 +205,18 @@ describe('realm key boot integration (real Postgres)', () => {
   }
 
   async function realmId(): Promise<string> {
-    const realm = await createRealmsRepository(defined(databases[0]).db).findByName(REALM);
+    const realm = await createRealmsRepository(
+      defined(databases[0]).db
+    ).findByName(REALM);
     if (realm === undefined) throw new Error('no realm');
     return realm.id;
   }
 
   async function storedKeys(): Promise<string[]> {
-    const { rows } = await defined(databases[0]).pool.query<{ purpose: string; algorithm: string }>(
+    const { rows } = await defined(databases[0]).pool.query<{
+      purpose: string;
+      algorithm: string;
+    }>(
       'SELECT purpose, algorithm FROM realm_keys WHERE realm_id = $1 ORDER BY purpose, algorithm',
       [await realmId()]
     );
@@ -202,14 +234,24 @@ describe('realm key boot integration (real Postgres)', () => {
       'token_signing/RS256',
     ]);
     const jwks = await app.signer.getJwks('local', await realmId());
-    const tokenKeys = jwks.keys.filter((key) => key.kty !== 'OKP' || key.x !== undefined);
+    const tokenKeys = jwks.keys.filter(
+      (key) => key.kty !== 'OKP' || key.x !== undefined
+    );
     const ed25519 = tokenKeys.find(
       (key) =>
         JSON.stringify(publicMembers(key)) ===
-        JSON.stringify(publicMembers(createPublicKey(ED25519.publicKey).export({ format: 'jwk' })))
+        JSON.stringify(
+          publicMembers(
+            createPublicKey(ED25519.publicKey).export({ format: 'jwk' })
+          )
+        )
     );
     const rs256 = tokenKeys.find((key) => key.kty === 'RSA');
-    expect(ed25519).toMatchObject({ alg: 'EdDSA', use: 'sig', kid: expect.any(String) });
+    expect(ed25519).toMatchObject({
+      alg: 'EdDSA',
+      use: 'sig',
+      kid: expect.any(String),
+    });
     expect(publicMembers(rs256 ?? {})).toEqual(
       publicMembers(createPublicKey(RSA.publicKey).export({ format: 'jwk' }))
     );
@@ -245,24 +287,38 @@ describe('realm key boot integration (real Postgres)', () => {
     // lists the event-signing key, so a relying party that resolves by `alg`
     // alone must try both, as jose does.
     const keys = (
-      await app.signer.getVerificationKeys('local', await realmId(), 'token_signing')
+      await app.signer.getVerificationKeys(
+        'local',
+        await realmId(),
+        'token_signing'
+      )
     ).map((key) => key.publicJwk);
 
-    expect(await verifyWithKeys(accessToken, keys)).toMatchObject({ sub: 'user-1' });
-    expect(await verifyWithKeys(idToken, keys)).toMatchObject({ sub: 'user-1' });
+    expect(await verifyWithKeys(accessToken, keys)).toMatchObject({
+      sub: 'user-1',
+    });
+    expect(await verifyWithKeys(idToken, keys)).toMatchObject({
+      sub: 'user-1',
+    });
     await app.close();
   });
 
   it('imports nothing on a second boot with the variables still set, and warns once per variable', async () => {
     const first = await boot(OLD_VARIABLES);
     await first.app.close();
-    const { rows: before } = await defined(databases[0]).pool.query('SELECT kid FROM realm_keys');
+    const { rows: before } = await defined(databases[0]).pool.query(
+      'SELECT kid FROM realm_keys'
+    );
 
     const second = await boot(OLD_VARIABLES);
 
-    const { rows: after } = await defined(databases[0]).pool.query('SELECT kid FROM realm_keys');
+    const { rows: after } = await defined(databases[0]).pool.query(
+      'SELECT kid FROM realm_keys'
+    );
     expect(after).toEqual(before);
-    const variableWarnings = second.warnings.filter((entry) => entry.variable !== undefined);
+    const variableWarnings = second.warnings.filter(
+      (entry) => entry.variable !== undefined
+    );
     expect(variableWarnings.map((entry) => entry.variable)).toEqual([
       'JWT_PRIVATE_KEY',
       'JWT_PUBLIC_KEY',
@@ -271,12 +327,17 @@ describe('realm key boot integration (real Postgres)', () => {
       'SESSION_COOKIE_SECRET',
     ]);
     for (const entry of variableWarnings) {
-      const purpose = entry.variable === 'SESSION_COOKIE_SECRET' ? 'cookie_hmac' : 'token_signing';
+      const purpose =
+        entry.variable === 'SESSION_COOKIE_SECRET'
+          ? 'cookie_hmac'
+          : 'token_signing';
       expect(entry.msg).toBe(keyVariableWarning(entry.variable ?? '', purpose));
       // Tokens (#491) and the session cookie (#493) are signed through the
       // store, which reads a key variable only to replace the stored key.
       expect(entry.msg).toContain(
-        purpose === 'cookie_hmac' ? 'replaces the stored cookie key' : 'replaces the stored key'
+        purpose === 'cookie_hmac'
+          ? 'replaces the stored cookie key'
+          : 'replaces the stored key'
       );
     }
     await second.app.close();
@@ -289,7 +350,9 @@ describe('realm key boot integration (real Postgres)', () => {
 
     const { app, warnings } = await boot({
       ...OLD_VARIABLES,
-      ed25519: { privateKey: { value: next.privateKey, variables: ['JWT_PRIVATE_KEY'] } },
+      ed25519: {
+        privateKey: { value: next.privateKey, variables: ['JWT_PRIVATE_KEY'] },
+      },
     });
 
     const { rows } = await defined(databases[0]).pool.query<{ status: string }>(
@@ -298,22 +361,29 @@ describe('realm key boot integration (real Postgres)', () => {
       [await realmId()]
     );
     expect(rows.map((row) => row.status).sort()).toEqual(['active', 'retired']);
-    const published = (await app.signer.getJwks('local', await realmId())).keys.map((key) =>
-      JSON.stringify(publicMembers(key))
-    );
+    const published = (
+      await app.signer.getJwks('local', await realmId())
+    ).keys.map((key) => JSON.stringify(publicMembers(key)));
     const publicJwk = (pem: string) =>
-      JSON.stringify(publicMembers(createPublicKey(pem).export({ format: 'jwk' })));
+      JSON.stringify(
+        publicMembers(createPublicKey(pem).export({ format: 'jwk' }))
+      );
     expect(published).toContain(publicJwk(next.publicKey));
     expect(published).not.toContain(publicJwk(ED25519.publicKey));
     expect(warnings).toContainEqual(
-      expect.objectContaining({ msg: keyReplacedWarning(['JWT_PRIVATE_KEY'], 'EdDSA') })
+      expect.objectContaining({
+        msg: keyReplacedWarning(['JWT_PRIVATE_KEY'], 'EdDSA'),
+      })
     );
     await app.close();
   });
 
   it('replaces the stored cookie key when SESSION_COOKIE_SECRET changes; the old key stays previous (#493)', async () => {
     const first = await boot(OLD_VARIABLES);
-    const before = await first.app.signer.getCookieSecrets('local', await realmId());
+    const before = await first.app.signer.getCookieSecrets(
+      'local',
+      await realmId()
+    );
     await first.app.close();
     const changed = `${COOKIE_SECRET}-rotated`;
 
@@ -322,13 +392,21 @@ describe('realm key boot integration (real Postgres)', () => {
     });
 
     const after = await app.signer.getCookieSecrets('local', await realmId());
-    expect(after.current.secret.equals(Buffer.from(changed, 'utf8'))).toBe(true);
+    expect(after.current.secret.equals(Buffer.from(changed, 'utf8'))).toBe(
+      true
+    );
     expect(after.current.kid).not.toBe(before.current.kid);
     expect(after.previous?.kid).toBe(before.current.kid);
-    expect(after.previous?.secret.equals(Buffer.from(COOKIE_SECRET, 'utf8'))).toBe(true);
+    expect(
+      after.previous?.secret.equals(Buffer.from(COOKIE_SECRET, 'utf8'))
+    ).toBe(true);
     expect(warnings).toContainEqual(
       expect.objectContaining({
-        msg: keyReplacedWarning(['SESSION_COOKIE_SECRET'], 'HS256', 'cookie_hmac'),
+        msg: keyReplacedWarning(
+          ['SESSION_COOKIE_SECRET'],
+          'HS256',
+          'cookie_hmac'
+        ),
       })
     );
     // Neither value reaches a log line.
@@ -351,14 +429,22 @@ describe('realm key boot integration (real Postgres)', () => {
   it('stops the boot when JWT_PUBLIC_KEY is not the public half of the private key', async () => {
     const mismatched: EnvironmentKeySettings = {
       ed25519: {
-        privateKey: OLD_VARIABLES.ed25519?.privateKey ?? { value: '', variables: [] },
-        publicKey: { value: pemPair('ed25519').publicKey, variables: ['JWT_PUBLIC_KEY'] },
+        privateKey: OLD_VARIABLES.ed25519?.privateKey ?? {
+          value: '',
+          variables: [],
+        },
+        publicKey: {
+          value: pemPair('ed25519').publicKey,
+          variables: ['JWT_PUBLIC_KEY'],
+        },
       },
     };
 
     await expect(boot(mismatched)).rejects.toMatchObject({
       name: 'InvalidConfigurationError',
-      message: expect.stringContaining('JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY'),
+      message: expect.stringContaining(
+        'JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY'
+      ),
     });
     expect(await storedKeys()).toEqual([]);
   });
@@ -385,10 +471,14 @@ describe('realm key boot integration (real Postgres)', () => {
       realmId: id,
       plaintext: Buffer.from('hello'),
     });
-    expect((await app.signer.decrypt('local', { realmId: id, ciphertext })).toString('utf8')).toBe(
-      'hello'
+    expect(
+      (await app.signer.decrypt('local', { realmId: id, ciphertext })).toString(
+        'utf8'
+      )
+    ).toBe('hello');
+    expect(warnings.filter((entry) => entry.variable !== undefined)).toEqual(
+      []
     );
-    expect(warnings.filter((entry) => entry.variable !== undefined)).toEqual([]);
     // A generated RSA key has 3072 bits, so no key size warning (#1251).
     const rsa = jwks.keys.find((key) => key.kty === 'RSA');
     expect(rsaModulusBits(rsa ?? {})).toBe(3072);
@@ -439,12 +529,16 @@ describe('realm key boot integration (real Postgres)', () => {
         msg: shortRsaKeyWarning(2048),
       }),
     ]);
-    expect(warnings.find((entry) => entry.bits !== undefined)).not.toHaveProperty('variables');
+    expect(
+      warnings.find((entry) => entry.bits !== undefined)
+    ).not.toHaveProperty('variables');
     await app.close();
   });
 
   it('stops the boot with a clear message when keys must be imported and no KEK is set', async () => {
-    await expect(boot(OLD_VARIABLES, { kekEnv: { NODE_ENV: 'test' } })).rejects.toMatchObject({
+    await expect(
+      boot(OLD_VARIABLES, { kekEnv: { NODE_ENV: 'test' } })
+    ).rejects.toMatchObject({
       name: 'InvalidConfigurationError',
       message: expect.stringContaining('no KEK is set'),
     });
@@ -506,8 +600,16 @@ describe('createRealmKey integration (real Postgres)', () => {
     });
     assert.isDefined(key);
 
-    expect(key).toMatchObject({ purpose: 'token_signing', algorithm: 'RS256', status: 'active' });
-    expect(key.publicJwk).toMatchObject({ kty: 'RSA', kid: key.kid, alg: 'RS256' });
+    expect(key).toMatchObject({
+      purpose: 'token_signing',
+      algorithm: 'RS256',
+      status: 'active',
+    });
+    expect(key.publicJwk).toMatchObject({
+      kty: 'RSA',
+      kid: key.kid,
+      alg: 'RS256',
+    });
     expect(key).not.toHaveProperty('material');
   });
 
@@ -519,7 +621,11 @@ describe('createRealmKey integration (real Postgres)', () => {
     });
 
     await expect(
-      createRealmKey(deps(), { realmName: REALM, purpose: 'token_signing', algorithm: 'RS256' })
+      createRealmKey(deps(), {
+        realmName: REALM,
+        purpose: 'token_signing',
+        algorithm: 'RS256',
+      })
     ).rejects.toMatchObject({ code: 'ACTIVE_KEY_CONFLICT' });
     await expect(
       createRealmKey(deps(), {
@@ -534,9 +640,16 @@ describe('createRealmKey integration (real Postgres)', () => {
   it('refuses an unknown purpose, an unknown algorithm and an unknown realm', async () => {
     await expect(
       createRealmKey(deps(), { realmName: REALM, purpose: 'nonsense' })
-    ).rejects.toMatchObject({ code: 'KEY_CREATION_REFUSED', reason: 'UNKNOWN_PURPOSE' });
+    ).rejects.toMatchObject({
+      code: 'KEY_CREATION_REFUSED',
+      reason: 'UNKNOWN_PURPOSE',
+    });
     await expect(
-      createRealmKey(deps(), { realmName: REALM, purpose: 'token_signing', algorithm: 'HS512' })
+      createRealmKey(deps(), {
+        realmName: REALM,
+        purpose: 'token_signing',
+        algorithm: 'HS512',
+      })
     ).rejects.toMatchObject({ code: 'KEY_CREATION_REFUSED' });
     await expect(
       createRealmKey(deps(), { realmName: 'nowhere', purpose: 'token_signing' })

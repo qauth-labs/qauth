@@ -37,7 +37,8 @@ function resolve(raw: Record<string, string | undefined>): Resolution {
     const configured = readConfiguredEnv(CONFIG_KEY_REGISTRY, env);
     return {
       ok: true,
-      requireVerifiedAccount: configured.parse(authEnvSchema).REQUIRE_VERIFIED_ACCOUNT,
+      requireVerifiedAccount:
+        configured.parse(authEnvSchema).REQUIRE_VERIFIED_ACCOUNT,
       deprecation: configured.deprecations[0],
     };
   } catch (error) {
@@ -47,10 +48,14 @@ function resolve(raw: Record<string, string | undefined>): Resolution {
 }
 
 describe('authEnvSchema verified-account flags', () => {
-  const parse = (name: 'REQUIRE_VERIFIED_ACCOUNT' | 'REQUIRE_EMAIL_VERIFIED', raw?: string) =>
-    readConfiguredEnv(CONFIG_KEY_REGISTRY, raw === undefined ? {} : { [name]: raw }).parse(
-      authEnvSchema
-    ).REQUIRE_VERIFIED_ACCOUNT;
+  const parse = (
+    name: 'REQUIRE_VERIFIED_ACCOUNT' | 'REQUIRE_EMAIL_VERIFIED',
+    raw?: string
+  ) =>
+    readConfiguredEnv(
+      CONFIG_KEY_REGISTRY,
+      raw === undefined ? {} : { [name]: raw }
+    ).parse(authEnvSchema).REQUIRE_VERIFIED_ACCOUNT;
 
   it.each(['REQUIRE_VERIFIED_ACCOUNT', 'REQUIRE_EMAIL_VERIFIED'] as const)(
     '%s parses "true" and "false" strictly (not the z.coerce.boolean footgun)',
@@ -92,7 +97,9 @@ describe('the REQUIRE_EMAIL_VERIFIED alias', () => {
   });
 
   it('defaults to true when both names are forwarded blank, as docker-compose.yml does', () => {
-    expect(resolve({ REQUIRE_VERIFIED_ACCOUNT: '', REQUIRE_EMAIL_VERIFIED: '' })).toEqual({
+    expect(
+      resolve({ REQUIRE_VERIFIED_ACCOUNT: '', REQUIRE_EMAIL_VERIFIED: '' })
+    ).toEqual({
       ok: true,
       requireVerifiedAccount: true,
       deprecation: undefined,
@@ -102,23 +109,29 @@ describe('the REQUIRE_EMAIL_VERIFIED alias', () => {
   it.each([
     ['true', true],
     ['false', false],
-  ])('uses REQUIRE_VERIFIED_ACCOUNT=%s on its own, with no warning', (raw, expected) => {
-    expect(resolve({ REQUIRE_VERIFIED_ACCOUNT: raw })).toEqual({
-      ok: true,
-      requireVerifiedAccount: expected,
-      deprecation: undefined,
-    });
-  });
+  ])(
+    'uses REQUIRE_VERIFIED_ACCOUNT=%s on its own, with no warning',
+    (raw, expected) => {
+      expect(resolve({ REQUIRE_VERIFIED_ACCOUNT: raw })).toEqual({
+        ok: true,
+        requireVerifiedAccount: expected,
+        deprecation: undefined,
+      });
+    }
+  );
 
   it.each([
     ['true', true],
     ['false', false],
-  ])('honours the deprecated REQUIRE_EMAIL_VERIFIED=%s on its own', (raw, expected) => {
-    const resolution = resolve({ REQUIRE_EMAIL_VERIFIED: raw });
+  ])(
+    'honours the deprecated REQUIRE_EMAIL_VERIFIED=%s on its own',
+    (raw, expected) => {
+      const resolution = resolve({ REQUIRE_EMAIL_VERIFIED: raw });
 
-    expect(resolution.ok).toBe(true);
-    expect(resolution.ok && resolution.requireVerifiedAccount).toBe(expected);
-  });
+      expect(resolution.ok).toBe(true);
+      expect(resolution.ok && resolution.requireVerifiedAccount).toBe(expected);
+    }
+  );
 
   it('warns at boot when only the deprecated name is set', () => {
     const resolution = resolve({ REQUIRE_EMAIL_VERIFIED: 'true' });
@@ -126,16 +139,23 @@ describe('the REQUIRE_EMAIL_VERIFIED alias', () => {
     expect(resolution.ok && resolution.deprecation).toEqual({
       variable: 'REQUIRE_EMAIL_VERIFIED',
       replacement: 'REQUIRE_VERIFIED_ACCOUNT',
-      message: expect.stringMatching(/deprecated.*Rename it to REQUIRE_VERIFIED_ACCOUNT/),
+      message: expect.stringMatching(
+        /deprecated.*Rename it to REQUIRE_VERIFIED_ACCOUNT/
+      ),
     });
   });
 
   it.each(['true', 'false'])(
     'accepts both names set to the same value (%s), and still warns about the old one',
     (raw) => {
-      const resolution = resolve({ REQUIRE_VERIFIED_ACCOUNT: raw, REQUIRE_EMAIL_VERIFIED: raw });
+      const resolution = resolve({
+        REQUIRE_VERIFIED_ACCOUNT: raw,
+        REQUIRE_EMAIL_VERIFIED: raw,
+      });
 
-      expect(resolution.ok && resolution.requireVerifiedAccount).toBe(raw === 'true');
+      expect(resolution.ok && resolution.requireVerifiedAccount).toBe(
+        raw === 'true'
+      );
       expect(resolution.ok && resolution.deprecation).toMatchObject({
         variable: 'REQUIRE_EMAIL_VERIFIED',
         message: expect.stringMatching(/Remove REQUIRE_EMAIL_VERIFIED/),
@@ -162,7 +182,9 @@ describe('the REQUIRE_EMAIL_VERIFIED alias', () => {
   );
 
   it('treats a blank deprecated name as unset, so compose forwarding it cannot conflict', () => {
-    expect(resolve({ REQUIRE_VERIFIED_ACCOUNT: 'true', REQUIRE_EMAIL_VERIFIED: '' })).toEqual({
+    expect(
+      resolve({ REQUIRE_VERIFIED_ACCOUNT: 'true', REQUIRE_EMAIL_VERIFIED: '' })
+    ).toEqual({
       ok: true,
       requireVerifiedAccount: true,
       deprecation: undefined,
@@ -177,8 +199,9 @@ describe('the REQUIRE_EMAIL_VERIFIED alias', () => {
  */
 describe('authEnvSchema MAX_CLIENTS_PER_DEVELOPER', () => {
   const parse = (raw?: string) =>
-    authEnvSchema.parse(raw === undefined ? {} : { MAX_CLIENTS_PER_DEVELOPER: raw })
-      .MAX_CLIENTS_PER_DEVELOPER;
+    authEnvSchema.parse(
+      raw === undefined ? {} : { MAX_CLIENTS_PER_DEVELOPER: raw }
+    ).MAX_CLIENTS_PER_DEVELOPER;
 
   it('defaults to 100', () => {
     expect(parse()).toBe(100);
@@ -203,20 +226,27 @@ describe('authEnvSchema MAX_CLIENTS_PER_DEVELOPER', () => {
  */
 describe('authEnvSchema DEFAULT_DYNAMIC_REGISTRATION_SCOPES', () => {
   const parse = (raw?: string) =>
-    authEnvSchema.parse(raw === undefined ? {} : { DEFAULT_DYNAMIC_REGISTRATION_SCOPES: raw })
-      .DEFAULT_DYNAMIC_REGISTRATION_SCOPES;
+    authEnvSchema.parse(
+      raw === undefined ? {} : { DEFAULT_DYNAMIC_REGISTRATION_SCOPES: raw }
+    ).DEFAULT_DYNAMIC_REGISTRATION_SCOPES;
 
   it('defaults to the OIDC core scopes', () => {
     expect(parse()).toEqual(['openid', 'profile', 'email', 'offline_access']);
   });
 
   it('splits on spaces and commas', () => {
-    expect(parse('openid, mcp:read  mcp:write')).toEqual(['openid', 'mcp:read', 'mcp:write']);
+    expect(parse('openid, mcp:read  mcp:write')).toEqual([
+      'openid',
+      'mcp:read',
+      'mcp:write',
+    ]);
   });
 
   // Other servers' scopes that look administrative are ordinary scopes.
   it('accepts admin: scopes and scopes that only contain "qauth"', () => {
-    expect(parse('openid admin:read admin:org example:qauth qauthx:read')).toEqual([
+    expect(
+      parse('openid admin:read admin:org example:qauth qauthx:read')
+    ).toEqual([
       'openid',
       'admin:read',
       'admin:org',
@@ -232,7 +262,9 @@ describe('authEnvSchema DEFAULT_DYNAMIC_REGISTRATION_SCOPES', () => {
     'QAUTH:admin:read',
     'qauth:custom',
   ])('refuses the boot for %j, naming the reserved scope', (raw) => {
-    const result = authEnvSchema.safeParse({ DEFAULT_DYNAMIC_REGISTRATION_SCOPES: raw });
+    const result = authEnvSchema.safeParse({
+      DEFAULT_DYNAMIC_REGISTRATION_SCOPES: raw,
+    });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toMatch(
       /^DEFAULT_DYNAMIC_REGISTRATION_SCOPES lists "[^"]+": the "qauth:" scope namespace is reserved/
@@ -247,8 +279,9 @@ describe('authEnvSchema DEFAULT_DYNAMIC_REGISTRATION_SCOPES', () => {
  */
 describe('authEnvSchema SESSION_LAST_SEEN_INTERVAL', () => {
   const parse = (raw?: string) =>
-    authEnvSchema.parse(raw === undefined ? {} : { SESSION_LAST_SEEN_INTERVAL: raw })
-      .SESSION_LAST_SEEN_INTERVAL;
+    authEnvSchema.parse(
+      raw === undefined ? {} : { SESSION_LAST_SEEN_INTERVAL: raw }
+    ).SESSION_LAST_SEEN_INTERVAL;
 
   it('defaults to 60 seconds', () => {
     expect(parse()).toBe(60);
@@ -274,7 +307,8 @@ describe('authEnvSchema SESSION_LAST_SEEN_INTERVAL', () => {
  */
 describe('authEnvSchema INTERACTION_TTL', () => {
   const parse = (raw?: string) =>
-    authEnvSchema.parse(raw === undefined ? {} : { INTERACTION_TTL: raw }).INTERACTION_TTL;
+    authEnvSchema.parse(raw === undefined ? {} : { INTERACTION_TTL: raw })
+      .INTERACTION_TTL;
 
   it('defaults to 30 minutes', () => {
     expect(parse()).toBe(1800);
@@ -301,7 +335,12 @@ describe('authEnvSchema INTERACTION_TTL', () => {
  */
 describe('authEnvSchema ID-JAG issuer key cache', () => {
   const parse = (key: string, raw?: string) =>
-    (authEnvSchema.parse(raw === undefined ? {} : { [key]: raw }) as Record<string, unknown>)[key];
+    (
+      authEnvSchema.parse(raw === undefined ? {} : { [key]: raw }) as Record<
+        string,
+        unknown
+      >
+    )[key];
 
   it('defaults to a 5-minute cache, a 30-second cooldown and a 30-second negative cache', () => {
     expect(parse('ID_JAG_JWKS_CACHE_TTL')).toBe(300);
@@ -339,8 +378,9 @@ describe('authEnvSchema ID-JAG issuer key cache', () => {
  */
 describe('authEnvSchema SESSION_RETENTION_DAYS', () => {
   const parse = (raw?: string) =>
-    authEnvSchema.parse(raw === undefined ? {} : { SESSION_RETENTION_DAYS: raw })
-      .SESSION_RETENTION_DAYS;
+    authEnvSchema.parse(
+      raw === undefined ? {} : { SESSION_RETENTION_DAYS: raw }
+    ).SESSION_RETENTION_DAYS;
 
   it('defaults to 30 days', () => {
     expect(parse()).toBe(30);

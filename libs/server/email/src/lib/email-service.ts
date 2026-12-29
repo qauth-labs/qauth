@@ -1,4 +1,9 @@
-import type { EmailProvider, EmailResult, EmailService, EmailServiceConfig } from '../types';
+import type {
+  EmailProvider,
+  EmailResult,
+  EmailService,
+  EmailServiceConfig,
+} from '../types';
 import { DEFAULT_MAIL_BRAND } from './engine-mail/brand';
 import {
   type EngineMail,
@@ -49,7 +54,9 @@ export function createEmailService(
       const { subject, html, text, images } = await renderEngineMail(mail, {
         baseUrl: context.baseUrl,
         brand: context.brand ?? brand,
-        ...(context.securityLog === undefined ? {} : { securityLog: context.securityLog }),
+        ...(context.securityLog === undefined
+          ? {}
+          : { securityLog: context.securityLog }),
       });
       return provider.sendEmail({
         to,

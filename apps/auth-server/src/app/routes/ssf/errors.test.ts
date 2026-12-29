@@ -1,11 +1,17 @@
 import { SsfRequestError } from '@qauth-labs/fastify-plugin-ssf';
-import { JWTInvalidError, MissingAccessTokenError } from '@qauth-labs/shared-errors';
+import {
+  JWTInvalidError,
+  MissingAccessTokenError,
+} from '@qauth-labs/shared-errors';
 import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
   type LightMyRequestResponse,
 } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The event emitter's module and the error handler's logger import
@@ -45,9 +51,24 @@ const PROBLEM_CONTENT_TYPE = /^application\/problem\+json(?:;|$)/;
 
 /** The claims of each test token, by its value. */
 const TOKENS: Record<string, Record<string, unknown>> = {
-  receiver: { sub: 'receiver', clientId: 'receiver', scope: 'ssf:stream', aud: ISSUER },
-  'no-scope': { sub: 'receiver', clientId: 'receiver', scope: 'reports:read', aud: ISSUER },
-  'for-a-user': { sub: 'some-user', clientId: 'receiver', scope: 'ssf:stream', aud: ISSUER },
+  receiver: {
+    sub: 'receiver',
+    clientId: 'receiver',
+    scope: 'ssf:stream',
+    aud: ISSUER,
+  },
+  'no-scope': {
+    sub: 'receiver',
+    clientId: 'receiver',
+    scope: 'reports:read',
+    aud: ISSUER,
+  },
+  'for-a-user': {
+    sub: 'some-user',
+    clientId: 'receiver',
+    scope: 'ssf:stream',
+    aud: ISSUER,
+  },
 };
 
 const apps: FastifyInstance[] = [];
@@ -90,7 +111,8 @@ async function buildApp(options: { switchOn?: boolean } = {}) {
   } as unknown as never);
   app.decorate('requireJwt', (async (request: FastifyRequest) => {
     // As the JWT plugin's `requireJwt`: no credential is not a refused token.
-    if (request.headers.authorization === undefined) throw new MissingAccessTokenError();
+    if (request.headers.authorization === undefined)
+      throw new MissingAccessTokenError();
     const token = request.headers.authorization.replace(/^Bearer /, '');
     const claims = TOKENS[token];
     if (claims === undefined) throw new JWTInvalidError('Invalid access token');
@@ -118,7 +140,10 @@ function call(
   return app.inject({
     method,
     url,
-    headers: options.token === undefined ? {} : { authorization: `Bearer ${options.token}` },
+    headers:
+      options.token === undefined
+        ? {}
+        : { authorization: `Bearer ${options.token}` },
     ...(options.payload === undefined ? {} : { payload: options.payload }),
   });
 }
@@ -138,7 +163,8 @@ function problemOf(
     code,
     trace_id: expect.any(String),
   });
-  for (const member of ['error', 'statusCode', 'message']) expect(body).not.toHaveProperty(member);
+  for (const member of ['error', 'statusCode', 'message'])
+    expect(body).not.toHaveProperty(member);
   return body;
 }
 
@@ -146,8 +172,15 @@ describe('SSF stream management errors (#513)', () => {
   it('answers a realm that does not run the transmitter as an unknown path, before validation', async () => {
     const { app } = await buildApp({ switchOn: false });
 
-    const unknown = await app.inject({ method: 'POST', url: '/ssf/no-such-route', payload: {} });
-    const response = await call(app, 'POST', '/ssf/stream', { token: 'receiver', payload: {} });
+    const unknown = await app.inject({
+      method: 'POST',
+      url: '/ssf/no-such-route',
+      payload: {},
+    });
+    const response = await call(app, 'POST', '/ssf/stream', {
+      token: 'receiver',
+      payload: {},
+    });
 
     const expected = problemOf(unknown, 404, 'not_found');
     const body = problemOf(response, 404, 'not_found');
@@ -185,7 +218,9 @@ describe('SSF stream management errors (#513)', () => {
   it('answers a token without ssf:stream with 403 forbidden, naming the scope in the challenge', async () => {
     const { app } = await buildApp();
 
-    const response = await call(app, 'GET', '/ssf/stream', { token: 'no-scope' });
+    const response = await call(app, 'GET', '/ssf/stream', {
+      token: 'no-scope',
+    });
 
     problemOf(response, 403, 'forbidden');
     expect(response.headers['www-authenticate']).toBe(
@@ -196,9 +231,14 @@ describe('SSF stream management errors (#513)', () => {
   it('answers a stream the receiver does not have with 404 not_found', async () => {
     const { app } = await buildApp();
 
-    const response = await call(app, 'GET', `/ssf/stream?stream_id=${STREAM_ID}`, {
-      token: 'receiver',
-    });
+    const response = await call(
+      app,
+      'GET',
+      `/ssf/stream?stream_id=${STREAM_ID}`,
+      {
+        token: 'receiver',
+      }
+    );
 
     expect(problemOf(response, 404, 'not_found')).toMatchObject({
       detail: 'Stream not found',
@@ -211,7 +251,12 @@ describe('SSF stream management errors (#513)', () => {
 
     const response = await call(app, 'POST', '/ssf/stream', {
       token: 'receiver',
-      payload: { delivery: { method: PUSH, endpoint_url: 'https://receiver.example/events' } },
+      payload: {
+        delivery: {
+          method: PUSH,
+          endpoint_url: 'https://receiver.example/events',
+        },
+      },
     });
 
     problemOf(response, 409, 'conflict');
@@ -224,14 +269,25 @@ describe('SSF stream management errors (#513)', () => {
       token: 'receiver',
       payload: { delivery: { method: 'urn:ietf:rfc:8936' } },
     });
-    expect(problemOf(poll, 400, 'bad_request')['detail']).toMatch(/^poll delivery is not offered/);
+    expect(problemOf(poll, 400, 'bad_request')['detail']).toMatch(
+      /^poll delivery is not offered/
+    );
 
-    checkEndpoint.mockRejectedValueOnce(new SsfRequestError('endpoint_url is refused'));
+    checkEndpoint.mockRejectedValueOnce(
+      new SsfRequestError('endpoint_url is refused')
+    );
     const refused = await call(app, 'POST', '/ssf/stream', {
       token: 'receiver',
-      payload: { delivery: { method: PUSH, endpoint_url: 'https://internal.example/events' } },
+      payload: {
+        delivery: {
+          method: PUSH,
+          endpoint_url: 'https://internal.example/events',
+        },
+      },
     });
-    expect(problemOf(refused, 400, 'bad_request')['detail']).toBe('endpoint_url is refused');
+    expect(problemOf(refused, 400, 'bad_request')['detail']).toBe(
+      'endpoint_url is refused'
+    );
   });
 
   it('answers a user the receiver may not add with 403 forbidden, and no scope challenge (#540)', async () => {
@@ -241,13 +297,18 @@ describe('SSF stream management errors (#513)', () => {
     const add = () =>
       call(app, 'POST', '/ssf/subjects/add', {
         token: 'receiver',
-        payload: { stream_id: STREAM_ID, subject: { format: 'iss_sub', iss: ISSUER, sub: user } },
+        payload: {
+          stream_id: STREAM_ID,
+          subject: { format: 'iss_sub', iss: ISSUER, sub: user },
+        },
       });
 
     const refused = await add();
     problemOf(refused, 403, 'forbidden');
     // No other token would let this through: the challenge names no scope.
-    expect(refused.headers['www-authenticate']).not.toMatch(/insufficient_scope|scope=/);
+    expect(refused.headers['www-authenticate']).not.toMatch(
+      /insufficient_scope|scope=/
+    );
     expect(streams.isRelatedUser).toHaveBeenCalledWith(
       REALM_ID,
       'receiver-row',
@@ -287,7 +348,11 @@ describe('SSF stream management errors (#513)', () => {
     expect(streams.addSubject).toHaveBeenCalledWith(
       STREAM_ID,
       {
-        subjectKey: JSON.stringify({ format: 'iss_sub', iss: ISSUER, sub: user }),
+        subjectKey: JSON.stringify({
+          format: 'iss_sub',
+          iss: ISSUER,
+          sub: user,
+        }),
         subject: stored,
         eventSubject: { type: 'user', id: user },
         verified: true,
@@ -311,7 +376,10 @@ describe('SSF stream management errors (#513)', () => {
     streams.find.mockResolvedValue({ id: STREAM_ID });
     const response = await call(app, 'POST', '/ssf/subjects/add', {
       token: 'receiver',
-      payload: { stream_id: STREAM_ID, subject: { format: 'opaque', id: 'notes-app' } },
+      payload: {
+        stream_id: STREAM_ID,
+        subject: { format: 'opaque', id: 'notes-app' },
+      },
     });
     expect(response.statusCode, response.body).toBe(200);
     expect(streams.isRelatedUser).not.toHaveBeenCalled();
@@ -325,11 +393,16 @@ describe('SSF stream management errors (#513)', () => {
       token: 'receiver',
       payload: {
         stream_id: STREAM_ID,
-        subject: { format: 'uri', uri: `https://receiver.example/${'a'.repeat(2023)}` },
+        subject: {
+          format: 'uri',
+          uri: `https://receiver.example/${'a'.repeat(2023)}`,
+        },
       },
     });
 
-    expect(problemOf(response, 400, 'bad_request')['detail']).toBe('The subject is too long');
+    expect(problemOf(response, 400, 'bad_request')['detail']).toBe(
+      'The subject is too long'
+    );
     expect(streams.addSubject).not.toHaveBeenCalled();
   });
 

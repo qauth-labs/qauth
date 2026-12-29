@@ -77,17 +77,21 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
   }
 
   /** An approval as #512 filed it, in `status`, with its body and both hashes. */
-  async function fileAsBefore(status: 'pending' | 'approved' | 'consumed' | 'denied') {
+  async function fileAsBefore(
+    status: 'pending' | 'approved' | 'consumed' | 'denied'
+  ) {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ($1) RETURNING id`, [
-      `migration-0054-${randomBytes(4).toString('hex')}`,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ($1) RETURNING id`,
+      [`migration-0054-${randomBytes(4).toString('hex')}`]
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const canonical = {
       operationId: 'keys.rotate',
       method: 'POST',
@@ -95,11 +99,18 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
       query: { dryRun: 'false' },
       body: { smtpPassword: SECRET },
       realmId: defined(realm).id,
-      requester: { kind: 'human', realmId: defined(realm).id, accountId: defined(user).id },
+      requester: {
+        kind: 'human',
+        realmId: defined(realm).id,
+        accountId: defined(user).id,
+      },
     };
-    const requestHash = createHash('sha256').update(JSON.stringify(canonical)).digest();
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify(canonical))
+      .digest();
     const nonce = randomBytes(32);
-    const given = status === 'pending' ? [] : [{ approverId: defined(user).id }];
+    const given =
+      status === 'pending' ? [] : [{ approverId: defined(user).id }];
     const {
       rows: [approval],
     } = await db().query<{ id: string }>(
@@ -123,7 +134,12 @@ describe('migration 0054 — admin_approvals keep no request body (seed-then-mig
         status === 'consumed' ? NOW + 1_000 : null,
       ]
     );
-    return { id: defined(approval).id, realmId: defined(realm).id, requestHash, nonce };
+    return {
+      id: defined(approval).id,
+      realmId: defined(realm).id,
+      requestHash,
+      nonce,
+    };
   }
 
   interface Row {

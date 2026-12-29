@@ -1,6 +1,9 @@
 import { OID4VP_REQUEST_OBJECT_MEDIA_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { envMock } = vi.hoisted(() => ({
@@ -26,7 +29,8 @@ import requestObjectRoute from './request-object';
  *     learns nothing about which ones exist.
  */
 
-const REQUEST_OBJECT = 'eyJhbGciOiJFUzI1NiJ9.eyJjbGllbnRfaWQiOiJ4NTA5X2hhc2g6YWJjIn0.c2ln';
+const REQUEST_OBJECT =
+  'eyJhbGciOiJFUzI1NiJ9.eyJjbGllbnRfaWQiOiJ4NTA5X2hhc2g6YWJjIn0.c2ln';
 
 interface RouteOptions {
   readonly config?: {
@@ -105,7 +109,10 @@ function makeReply() {
   return reply;
 }
 
-async function invoke(ctx: TestContext, handle: unknown): Promise<ReturnType<typeof makeReply>> {
+async function invoke(
+  ctx: TestContext,
+  handle: unknown
+): Promise<ReturnType<typeof makeReply>> {
   const reply = makeReply();
   await (ctx.handler as (r: unknown, p: unknown) => Promise<unknown>)(
     { params: { handle }, ip: '203.0.113.7' },
@@ -147,10 +154,12 @@ describe('the registration gate', () => {
 
     expect(ctx.routeOptions?.config?.rateLimit?.max).toBe(30);
     expect(ctx.routeOptions?.config?.rateLimit?.timeWindow).toBe(60_000);
-    expect(ctx.routeOptions?.config?.rateLimit?.keyGenerator?.({ ip: '203.0.113.7' })).toBe(
-      '203.0.113.7'
+    expect(
+      ctx.routeOptions?.config?.rateLimit?.keyGenerator?.({ ip: '203.0.113.7' })
+    ).toBe('203.0.113.7');
+    expect(ctx.routeOptions?.config?.rateLimit?.keyGenerator?.({})).toBe(
+      'unknown'
     );
-    expect(ctx.routeOptions?.config?.rateLimit?.keyGenerator?.({})).toBe('unknown');
   });
 
   it('declares NO response schema, so the JWT is not JSON-quoted', async () => {
@@ -160,9 +169,9 @@ describe('the registration gate', () => {
 
     await requestObjectRoute(fastify);
 
-    expect((ctx.routeOptions as { schema?: Record<string, unknown> }).schema).not.toHaveProperty(
-      'response'
-    );
+    expect(
+      (ctx.routeOptions as { schema?: Record<string, unknown> }).schema
+    ).not.toHaveProperty('response');
   });
 });
 
@@ -176,7 +185,9 @@ describe('serving a parked request object', () => {
 
     expect(reply.statusCode).toBe(200);
     expect(reply.body).toBe(REQUEST_OBJECT);
-    expect(reply.headers['Content-Type']).toBe(OID4VP_REQUEST_OBJECT_MEDIA_TYPE);
+    expect(reply.headers['Content-Type']).toBe(
+      OID4VP_REQUEST_OBJECT_MEDIA_TYPE
+    );
   });
 
   it("forbids caching — the body carries this flow's state and nonce", async () => {
@@ -184,7 +195,9 @@ describe('serving a parked request object', () => {
     await requestObjectRoute(fastify);
     const handle = await storeWalletRequestObject(fastify, REQUEST_OBJECT);
 
-    expect((await invoke(ctx, handle)).headers['Cache-Control']).toBe('no-store');
+    expect((await invoke(ctx, handle)).headers['Cache-Control']).toBe(
+      'no-store'
+    );
   });
 
   it('CONSUMES nothing, so a wallet may retry the fetch', async () => {
@@ -236,11 +249,14 @@ describe('every miss is the same miss', () => {
   it('answers an unreachable store the same way', async () => {
     const { fastify, ctx } = createFastifyStub();
     await requestObjectRoute(fastify);
-    (fastify.sessionUtils.getSession as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('redis down')
-    );
+    (
+      fastify.sessionUtils.getSession as ReturnType<typeof vi.fn>
+    ).mockRejectedValueOnce(new Error('redis down'));
 
-    const reply = await invoke(ctx, 'wRDlPCVLwlfHrCsMgTNMHfxYbUpKfANMlQaBcDeFgHi');
+    const reply = await invoke(
+      ctx,
+      'wRDlPCVLwlfHrCsMgTNMHfxYbUpKfANMlQaBcDeFgHi'
+    );
 
     expect(reply.statusCode).toBe(404);
     expect(reply.body).toBeUndefined();
@@ -295,14 +311,19 @@ describe('through real Fastify serialization', () => {
     const { app, handle } = await buildApp();
 
     try {
-      const response = await app.inject({ method: 'GET', url: `/oid4vp/request/${handle}` });
+      const response = await app.inject({
+        method: 'GET',
+        url: `/oid4vp/request/${handle}`,
+      });
 
       expect(response.statusCode).toBe(200);
       // The assertion the stub cannot make: the body IS the token, with no
       // surrounding quotes and no JSON escaping.
       expect(response.body).toBe(REQUEST_OBJECT);
       expect(response.body.startsWith('"')).toBe(false);
-      expect(response.headers['content-type']).toBe(OID4VP_REQUEST_OBJECT_MEDIA_TYPE);
+      expect(response.headers['content-type']).toBe(
+        OID4VP_REQUEST_OBJECT_MEDIA_TYPE
+      );
       expect(response.headers['cache-control']).toBe('no-store');
     } finally {
       await app.close();
@@ -333,9 +354,13 @@ describe('through real Fastify serialization', () => {
       // `/oid4vp/oid4vp/request/:handle` once autoload applies the directory
       // prefix.
       expect(
-        (await app.inject({ method: 'GET', url: `/oid4vp/request/${handle}` })).statusCode
+        (await app.inject({ method: 'GET', url: `/oid4vp/request/${handle}` }))
+          .statusCode
       ).toBe(200);
-      expect((await app.inject({ method: 'GET', url: `/request/${handle}` })).statusCode).toBe(404);
+      expect(
+        (await app.inject({ method: 'GET', url: `/request/${handle}` }))
+          .statusCode
+      ).toBe(404);
     } finally {
       await app.close();
     }

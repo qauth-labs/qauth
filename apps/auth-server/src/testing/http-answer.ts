@@ -16,5 +16,9 @@ export function httpAnswer(response: LightMyRequestResponse) {
     ])
   );
   const json = String(response.headers['content-type'] ?? '').includes('json');
-  return { status: response.statusCode, headers, body: json ? response.json() : response.body };
+  return {
+    status: response.statusCode,
+    headers,
+    body: json ? response.json() : response.body,
+  };
 }

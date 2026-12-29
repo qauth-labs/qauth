@@ -1,7 +1,11 @@
 import type { SignInMethod } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance } from 'fastify';
 
-import { asksSecondFactor, signInPolicyOfClient, signInPolicyReaderOf } from './sign-in-policy';
+import {
+  asksSecondFactor,
+  signInPolicyOfClient,
+  signInPolicyReaderOf,
+} from './sign-in-policy';
 
 /**
  * THE CLIENT'S OWN SIGN-IN POLICY AND A LIVE SESSION (#1511): whether what a
@@ -46,7 +50,10 @@ async function provedMethods(
     ...((session.upstream ?? null) === null ? [] : (['upstream'] as const)),
   ];
   if (methods.length > 0) return methods;
-  const row = await fastify.repositories.sessions.findById(session.realmId, session.sid);
+  const row = await fastify.repositories.sessions.findById(
+    session.realmId,
+    session.sid
+  );
   return row?.recoveryCodeUsed === true ? ['passkey'] : ['wallet'];
 }
 
@@ -81,7 +88,8 @@ export async function unmetClientSignInPolicy(
   const { sid } = subject;
   if (methods !== null && sid !== undefined) {
     const proved = await provedMethods(fastify, { ...subject, sid });
-    if (!proved.some((method) => methods.includes(method))) return 'client_method_not_allowed';
+    if (!proved.some((method) => methods.includes(method)))
+      return 'client_method_not_allowed';
   }
   if (
     mfa !== null &&
@@ -94,12 +102,17 @@ export async function unmetClientSignInPolicy(
     const { realmId } = subject;
     const scope = { realmId, clientId: client.clientId };
     const policy = await signInPolicyReaderOf(fastify).ofScope(scope);
-    if (await asksSecondFactor(fastify, policy.mfa, subject)) return 'realm_mfa_required';
+    if (await asksSecondFactor(fastify, policy.mfa, subject))
+      return 'realm_mfa_required';
     const owed = await fastify.repositories.userRequiredActions.listForUser(
       realmId,
       subject.userId
     );
-    if (owed.some(({ action }) => action === 'setup_mfa' || action === 'setup_passkey')) {
+    if (
+      owed.some(
+        ({ action }) => action === 'setup_mfa' || action === 'setup_passkey'
+      )
+    ) {
       return 'realm_mfa_required';
     }
   }

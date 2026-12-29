@@ -12,7 +12,9 @@ import type { ConfigKey } from './types';
  *
  * @throws TypeError when the schema is not an object, or a pipe from one
  */
-export function envSchemaShape(schema: z.ZodType): Readonly<Record<string, z.ZodType>> {
+export function envSchemaShape(
+  schema: z.ZodType
+): Readonly<Record<string, z.ZodType>> {
   if (schema instanceof z.ZodObject) {
     return schema.shape;
   }
@@ -21,7 +23,9 @@ export function envSchemaShape(schema: z.ZodType): Readonly<Record<string, z.Zod
     // classic one.
     return envSchemaShape(schema.in as z.ZodType);
   }
-  throw new TypeError('An env schema must be a z.object, or a refinement or transform of one.');
+  throw new TypeError(
+    'An env schema must be a z.object, or a refinement or transform of one.'
+  );
 }
 
 /** The disagreements {@link findRegistryDrift} finds. */

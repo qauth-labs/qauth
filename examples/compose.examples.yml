@@ -92,7 +92,8 @@ services:
       INTROSPECT_RATE_LIMIT: '1000'
       USERINFO_RATE_LIMIT: '1000'
       REGISTER_CLIENT_RATE_LIMIT: '100'
-    ports: !override # The admin relay's port: it shares this container's network.
+    ports:
+      !override # The admin relay's port: it shares this container's network.
       - 127.0.0.1:${QAUTH_EXAMPLES_ADMIN_PORT:-3003}:3003
     healthcheck:
       interval: 2s

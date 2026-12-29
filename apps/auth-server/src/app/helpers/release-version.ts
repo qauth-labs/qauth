@@ -8,7 +8,8 @@
 export const UNRELEASED_VERSION = '0.0.0-dev';
 
 /** A release version as `release-images.yml` reads it from the tag: `X.Y.Z` or `X.Y.Z-rc.N`. */
-const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$/;
+const RELEASE_VERSION =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$/;
 
 /**
  * The release the server was built from. The release workflow passes the
@@ -16,6 +17,10 @@ const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]
  * {@link UNRELEASED_VERSION}, and so does a value that is not a release
  * version.
  */
-export function releaseVersion(value: string | undefined = process.env['QAUTH_VERSION']): string {
-  return value !== undefined && RELEASE_VERSION.test(value) ? value : UNRELEASED_VERSION;
+export function releaseVersion(
+  value: string | undefined = process.env['QAUTH_VERSION']
+): string {
+  return value !== undefined && RELEASE_VERSION.test(value)
+    ? value
+    : UNRELEASED_VERSION;
 }

@@ -15,7 +15,11 @@ import type { UpstreamFailureReason } from '@qauth-labs/server-federation';
 export class UpstreamOidcError extends Error {
   readonly reason: UpstreamFailureReason;
 
-  constructor(reason: UpstreamFailureReason, message: string, options?: { cause?: unknown }) {
+  constructor(
+    reason: UpstreamFailureReason,
+    message: string,
+    options?: { cause?: unknown }
+  ) {
     super(message, options);
     this.name = 'UpstreamOidcError';
     this.reason = reason;
@@ -24,6 +28,9 @@ export class UpstreamOidcError extends Error {
 }
 
 /** Shorthand: an `invalid_response` error. */
-export function invalidResponse(message: string, options?: { cause?: unknown }): UpstreamOidcError {
+export function invalidResponse(
+  message: string,
+  options?: { cause?: unknown }
+): UpstreamOidcError {
   return new UpstreamOidcError('invalid_response', message, options);
 }

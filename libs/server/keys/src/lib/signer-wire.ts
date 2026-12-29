@@ -1,4 +1,8 @@
-import { type HybridSignedToken, isPqcAlgorithm, isPqcHbsAlgorithm } from '@qauth-labs/core-crypto';
+import {
+  type HybridSignedToken,
+  isPqcAlgorithm,
+  isPqcHbsAlgorithm,
+} from '@qauth-labs/core-crypto';
 import { PqcHbsSigningBusyError } from '@qauth-labs/shared-errors';
 import type { JWK } from 'jose';
 
@@ -62,21 +66,22 @@ import { isSignerCaller } from './signer-policy';
 export const SIGNER_SERVICE_PATH = '/internal/signer/v1-rc.0';
 
 /** Each operation's route, below {@link SIGNER_SERVICE_PATH}. Every route is a `POST`. */
-export const SIGNER_SERVICE_ROUTES: Readonly<Record<SignerOperation, string>> = Object.freeze({
-  signJws: '/sign-jws',
-  signHybrid: '/sign-hybrid',
-  signWebhook: '/sign-webhook',
-  signClientAssertion: '/sign-client-assertion',
-  signRequestObject: '/sign-request-object',
-  getCookieSecrets: '/cookie-secrets',
-  getCookieDerivedKey: '/cookie-derived-key',
-  verifyCookieMac: '/verify-cookie-mac',
-  encrypt: '/encrypt',
-  decrypt: '/decrypt',
-  getVerificationKeys: '/verification-keys',
-  getJwks: '/jwks',
-  getUpstreamJwks: '/upstream-jwks',
-});
+export const SIGNER_SERVICE_ROUTES: Readonly<Record<SignerOperation, string>> =
+  Object.freeze({
+    signJws: '/sign-jws',
+    signHybrid: '/sign-hybrid',
+    signWebhook: '/sign-webhook',
+    signClientAssertion: '/sign-client-assertion',
+    signRequestObject: '/sign-request-object',
+    getCookieSecrets: '/cookie-secrets',
+    getCookieDerivedKey: '/cookie-derived-key',
+    verifyCookieMac: '/verify-cookie-mac',
+    encrypt: '/encrypt',
+    decrypt: '/decrypt',
+    getVerificationKeys: '/verification-keys',
+    getJwks: '/jwks',
+    getUpstreamJwks: '/upstream-jwks',
+  });
 
 /** The largest request body of a call that names a realm and a few ids. */
 const SMALL_REQUEST_BYTES = 64 * 1024;
@@ -103,7 +108,9 @@ const DATA_ENVELOPE_OVERHEAD_BYTES = 1024;
  * sent (`REQUEST_TOO_LARGE`), and the service answers `413` to one that
  * arrives.
  */
-export const SIGNER_REQUEST_BODY_LIMITS: Readonly<Record<SignerOperation, number>> = Object.freeze({
+export const SIGNER_REQUEST_BODY_LIMITS: Readonly<
+  Record<SignerOperation, number>
+> = Object.freeze({
   signJws: LARGE_REQUEST_BYTES,
   signHybrid: LARGE_REQUEST_BYTES,
   signWebhook: LARGE_REQUEST_BYTES,
@@ -128,7 +135,10 @@ export const SIGNER_MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 
 /** Whether `value` names a {@link SignerOperation}. */
 export function isSignerOperation(value: unknown): value is SignerOperation {
-  return typeof value === 'string' && (SIGNER_OPERATIONS as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (SIGNER_OPERATIONS as readonly string[]).includes(value)
+  );
 }
 
 /** The codes a signer service's error carries: the signer's own, and two of the service's. */
@@ -164,24 +174,27 @@ export interface SignerWireError {
 }
 
 /** A body of the signer service, success or error, ready for `JSON.stringify`. */
-export type SignerWireBody = { readonly result: unknown } | { readonly error: SignerWireError };
+export type SignerWireBody =
+  | { readonly result: unknown }
+  | { readonly error: SignerWireError };
 
 /** The HTTP status of each error code. A refusal is 4xx; the signer's own trouble is 5xx. */
-export const SIGNER_WIRE_ERROR_STATUS: Readonly<Record<SignerWireErrorCode, number>> =
-  Object.freeze({
-    SIGNER_ACCESS_DENIED: 403,
-    SIGNER_REQUEST_REFUSED: 400,
-    // The signer answered, and the request cannot succeed as asked: neither
-    // the caller's fault (400) nor the signer's trouble (5xx), so a remote
-    // signer never counts it as an outage.
-    SIGNER_ISSUER_NOT_FOUND: 422,
-    SIGNER_UPSTREAM_CLIENT_NOT_FOUND: 422,
-    SIGNER_KEY_NOT_FOUND: 422,
-    DATA_DECRYPTION_FAILED: 422,
-    SIGNER_UNAVAILABLE: 503,
-    SIGNER_BUSY: 503,
-    SIGNER_FAULT: 500,
-  });
+export const SIGNER_WIRE_ERROR_STATUS: Readonly<
+  Record<SignerWireErrorCode, number>
+> = Object.freeze({
+  SIGNER_ACCESS_DENIED: 403,
+  SIGNER_REQUEST_REFUSED: 400,
+  // The signer answered, and the request cannot succeed as asked: neither
+  // the caller's fault (400) nor the signer's trouble (5xx), so a remote
+  // signer never counts it as an outage.
+  SIGNER_ISSUER_NOT_FOUND: 422,
+  SIGNER_UPSTREAM_CLIENT_NOT_FOUND: 422,
+  SIGNER_KEY_NOT_FOUND: 422,
+  DATA_DECRYPTION_FAILED: 422,
+  SIGNER_UNAVAILABLE: 503,
+  SIGNER_BUSY: 503,
+  SIGNER_FAULT: 500,
+});
 
 // ---------------------------------------------------------------------------
 // Bytes
@@ -197,7 +210,11 @@ const BASE64URL = /^[A-Za-z0-9_-]*$/;
 /** `bytes` as {@link WireBytes}. */
 export function encodeWireBytes(bytes: Uint8Array): WireBytes {
   return {
-    bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64url'),
+    bytes: Buffer.from(
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.byteLength
+    ).toString('base64url'),
   };
 }
 
@@ -206,12 +223,17 @@ export function encodeWireBytes(bytes: Uint8Array): WireBytes {
  * base64url value and nothing else, or `undefined`. Never echoes the value.
  */
 export function decodeWireBytes(value: unknown): Buffer | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return undefined;
   const keys = Object.keys(value);
   if (keys.length !== 1 || keys[0] !== 'bytes') return undefined;
   const text = (value as { bytes: unknown }).bytes;
   // A length of 4n + 1 is no base64url text: no byte string encodes to it.
-  if (typeof text !== 'string' || !BASE64URL.test(text) || text.length % 4 === 1) {
+  if (
+    typeof text !== 'string' ||
+    !BASE64URL.test(text) ||
+    text.length % 4 === 1
+  ) {
     return undefined;
   }
   return Buffer.from(text, 'base64url');
@@ -226,7 +248,9 @@ export type SignerOperationArgs<O extends SignerOperation> =
   Parameters<Signer[O]> extends [unknown, ...infer Rest] ? Rest : never;
 
 /** The answer of each operation. */
-export type SignerOperationResult<O extends SignerOperation> = Awaited<ReturnType<Signer[O]>>;
+export type SignerOperationResult<O extends SignerOperation> = Awaited<
+  ReturnType<Signer[O]>
+>;
 
 /** The field names of an operation whose arguments travel by name, not as one request object. */
 const NAMED_ARGUMENTS = {
@@ -238,7 +262,9 @@ const NAMED_ARGUMENTS = {
 
 type NamedOperation = keyof typeof NAMED_ARGUMENTS;
 
-function isNamedOperation(operation: SignerOperation): operation is NamedOperation {
+function isNamedOperation(
+  operation: SignerOperation
+): operation is NamedOperation {
   return Object.hasOwn(NAMED_ARGUMENTS, operation);
 }
 
@@ -271,7 +297,11 @@ export function encodeSignerRequest<O extends SignerOperation>(
     body = named;
   } else {
     const [request] = args as readonly unknown[];
-    if (typeof request === 'object' && request !== null && !Array.isArray(request)) {
+    if (
+      typeof request === 'object' &&
+      request !== null &&
+      !Array.isArray(request)
+    ) {
       const fields = { ...(request as Record<string, unknown>) };
       if (operation === 'signWebhook' && Object.hasOwn(fields, 'body')) {
         fields['body'] = bytesField(fields['body']);
@@ -289,7 +319,10 @@ export function encodeSignerRequest<O extends SignerOperation>(
     if (typeof text !== 'string') throw new TypeError('not JSON');
     return text;
   } catch {
-    throw new SignerRequestRefusedError('INVALID_CLAIMS', 'The request does not serialize as JSON');
+    throw new SignerRequestRefusedError(
+      'INVALID_CLAIMS',
+      'The request does not serialize as JSON'
+    );
   }
 }
 
@@ -307,7 +340,10 @@ export function decodeSignerRequest<O extends SignerOperation>(
   body: unknown
 ): SignerOperationArgs<O> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    throw new SignerRequestRefusedError('UNEXPECTED_FIELD', 'A signer request is a JSON object');
+    throw new SignerRequestRefusedError(
+      'UNEXPECTED_FIELD',
+      'A signer request is a JSON object'
+    );
   }
   const fields = body as Record<string, unknown>;
   if (isNamedOperation(operation)) {
@@ -319,14 +355,17 @@ export function decodeSignerRequest<O extends SignerOperation>(
         'The request names an argument this operation does not take'
       );
     }
-    return names.map((name) => fields[name]) as unknown as SignerOperationArgs<O>;
+    return names.map(
+      (name) => fields[name]
+    ) as unknown as SignerOperationArgs<O>;
   }
   const request = { ...fields };
   if (operation === 'signWebhook' && typeof request['body'] !== 'string') {
     request['body'] = decodeWireBytes(request['body']) ?? request['body'];
   }
   if (operation === 'encrypt') {
-    request['plaintext'] = decodeWireBytes(request['plaintext']) ?? request['plaintext'];
+    request['plaintext'] =
+      decodeWireBytes(request['plaintext']) ?? request['plaintext'];
   }
   return [request] as unknown as SignerOperationArgs<O>;
 }
@@ -377,7 +416,9 @@ export function encodeSignerResult<O extends SignerOperation>(
 /** An answer of the signer service that does not have the shape its operation answers. */
 export class SignerWireFormatError extends Error {
   constructor(operation: SignerOperation) {
-    super(`The signer service's answer to ${operation} is not in the form it answers`);
+    super(
+      `The signer service's answer to ${operation} is not in the form it answers`
+    );
     this.name = 'SignerWireFormatError';
   }
 }
@@ -399,8 +440,10 @@ function isNonEmptyString(value: unknown): value is string {
 
 /** A public JWK the answer carries, frozen, or `undefined` for one with a private member. */
 function publicJwk(value: unknown): JWK | undefined {
-  if (!isPlainObject(value) || typeof value['kty'] !== 'string') return undefined;
-  if (PRIVATE_JWK_MEMBERS.some((member) => Object.hasOwn(value, member))) return undefined;
+  if (!isPlainObject(value) || typeof value['kty'] !== 'string')
+    return undefined;
+  if (PRIVATE_JWK_MEMBERS.some((member) => Object.hasOwn(value, member)))
+    return undefined;
   return deepFreeze(structuredClone(value) as JWK);
 }
 
@@ -425,7 +468,8 @@ function decodeJwks(operation: SignerOperation, value: unknown): RealmJwks {
 }
 
 function decodeCookieSecret(value: unknown): CookieSecret | undefined {
-  if (!isPlainObject(value) || !isNonEmptyString(value['kid'])) return undefined;
+  if (!isPlainObject(value) || !isNonEmptyString(value['kid']))
+    return undefined;
   const { kid, ...rest } = value;
   const secret = decodeWireBytes(rest);
   if (secret === undefined || secret.length === 0) return undefined;
@@ -453,7 +497,9 @@ export function decodeSignerResult<O extends SignerOperation>(
     case 'signClientAssertion':
     case 'signRequestObject':
     case 'encrypt':
-      return (isNonEmptyString(value) ? value : fail()) as SignerOperationResult<O>;
+      return (
+        isNonEmptyString(value) ? value : fail()
+      ) as SignerOperationResult<O>;
     case 'signHybrid': {
       if (
         !isPlainObject(value) ||
@@ -476,7 +522,8 @@ export function decodeSignerResult<O extends SignerOperation>(
         };
         return Object.freeze(signed) as SignerOperationResult<O>;
       }
-      if (!isNonEmptyString(hbsSignature) || !isPqcHbsAlgorithm(hbsAlg)) return fail();
+      if (!isNonEmptyString(hbsSignature) || !isPqcHbsAlgorithm(hbsAlg))
+        return fail();
       const signed: HybridSignedToken = {
         token: value['token'],
         pqcSignature: value['pqcSignature'],
@@ -489,7 +536,10 @@ export function decodeSignerResult<O extends SignerOperation>(
     case 'getCookieSecrets': {
       if (!isPlainObject(value)) return fail();
       const current = decodeCookieSecret(value['current']);
-      const previous = value['previous'] === null ? null : decodeCookieSecret(value['previous']);
+      const previous =
+        value['previous'] === null
+          ? null
+          : decodeCookieSecret(value['previous']);
       if (current === undefined || previous === undefined) return fail();
       return Object.freeze({ current, previous }) as SignerOperationResult<O>;
     }
@@ -497,10 +547,15 @@ export function decodeSignerResult<O extends SignerOperation>(
       // Of the same shape as a cookie secret: a `kid` and the key's bytes.
       const derived = decodeCookieSecret(value);
       if (derived === undefined || derived.secret.length !== 32) return fail();
-      return Object.freeze({ kid: derived.kid, key: derived.secret }) as SignerOperationResult<O>;
+      return Object.freeze({
+        kid: derived.kid,
+        key: derived.secret,
+      }) as SignerOperationResult<O>;
     }
     case 'verifyCookieMac':
-      return (typeof value === 'boolean' ? value : fail()) as SignerOperationResult<O>;
+      return (
+        typeof value === 'boolean' ? value : fail()
+      ) as SignerOperationResult<O>;
     case 'decrypt': {
       const plaintext = decodeWireBytes(value);
       return (plaintext ?? fail()) as SignerOperationResult<O>;
@@ -521,7 +576,8 @@ export function decodeSignerResult<O extends SignerOperation>(
         // The key's hybrid set (#1248), a UUID, when it is in one; `null`
         // for a key outside a set (#1195).
         const pairId = entry['pairId'];
-        if (pairId !== undefined && pairId !== null && !isRealmId(pairId)) return fail();
+        if (pairId !== undefined && pairId !== null && !isRealmId(pairId))
+          return fail();
         return Object.freeze({
           kid: entry['kid'],
           algorithm: entry['algorithm'],
@@ -550,14 +606,18 @@ export function decodeSignerResult<O extends SignerOperation>(
 const ALGORITHM_NAME = /^[A-Za-z0-9+-]{1,32}$/;
 
 function publicAlgorithm(value: unknown): string | undefined {
-  return typeof value === 'string' && ALGORITHM_NAME.test(value) ? value : undefined;
+  return typeof value === 'string' && ALGORITHM_NAME.test(value)
+    ? value
+    : undefined;
 }
 
 /** An error's class name or code fit for a log line: a short identifier. */
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
 function publicIdentifier(value: unknown): string | undefined {
-  return typeof value === 'string' && IDENTIFIER.test(value) ? value : undefined;
+  return typeof value === 'string' && IDENTIFIER.test(value)
+    ? value
+    : undefined;
 }
 
 /** A key purpose fit to travel: one of `KEY_PURPOSES`, never the caller's text. */
@@ -589,7 +649,10 @@ export interface EncodedSignerError {
  * - any other error is `SIGNER_FAULT`, 500.
  */
 export function encodeSignerError(error: unknown): EncodedSignerError {
-  const answer = (wire: SignerWireError, fault?: EncodedSignerError['fault']) => ({
+  const answer = (
+    wire: SignerWireError,
+    fault?: EncodedSignerError['fault']
+  ) => ({
     status: SIGNER_WIRE_ERROR_STATUS[wire.code],
     body: { error: Object.freeze(wire) },
     ...(fault === undefined ? {} : { fault }),
@@ -598,8 +661,12 @@ export function encodeSignerError(error: unknown): EncodedSignerError {
     const fields = error as unknown as Record<string, unknown>;
     switch (error.code) {
       case 'SIGNER_ACCESS_DENIED': {
-        const caller = isSignerCaller(fields['caller']) ? fields['caller'] : undefined;
-        const operation = isSignerOperation(fields['operation']) ? fields['operation'] : undefined;
+        const caller = isSignerCaller(fields['caller'])
+          ? fields['caller']
+          : undefined;
+        const operation = isSignerOperation(fields['operation'])
+          ? fields['operation']
+          : undefined;
         const purpose = publicPurpose(fields['purpose']);
         return answer({
           code: error.code,
@@ -609,8 +676,13 @@ export function encodeSignerError(error: unknown): EncodedSignerError {
         });
       }
       case 'SIGNER_REQUEST_REFUSED': {
-        const reason = isSignerRefusalReason(fields['reason']) ? fields['reason'] : undefined;
-        return answer({ code: error.code, ...(reason === undefined ? {} : { reason }) });
+        const reason = isSignerRefusalReason(fields['reason'])
+          ? fields['reason']
+          : undefined;
+        return answer({
+          code: error.code,
+          ...(reason === undefined ? {} : { reason }),
+        });
       }
       case 'SIGNER_KEY_NOT_FOUND': {
         const purpose = publicPurpose(fields['purpose']);
@@ -627,14 +699,19 @@ export function encodeSignerError(error: unknown): EncodedSignerError {
         return answer({ code: error.code });
     }
   }
-  if (error instanceof PqcHbsSigningBusyError) return answer({ code: 'SIGNER_BUSY' });
+  if (error instanceof PqcHbsSigningBusyError)
+    return answer({ code: 'SIGNER_BUSY' });
   const name = error instanceof Error ? error.name : typeof error;
-  const code = error instanceof Error ? publicIdentifier(member(error, 'code')) : undefined;
+  const code =
+    error instanceof Error
+      ? publicIdentifier(member(error, 'code'))
+      : undefined;
   const fault = {
     name: publicIdentifier(name) ?? 'Error',
     ...(code === undefined ? {} : { code }),
   };
-  if (isKeyCustodyError(error)) return answer({ code: 'SIGNER_UNAVAILABLE' }, fault);
+  if (isKeyCustodyError(error))
+    return answer({ code: 'SIGNER_UNAVAILABLE' }, fault);
   return answer({ code: 'SIGNER_FAULT' }, fault);
 }
 
@@ -653,16 +730,27 @@ export interface SignerErrorContext {
  * trouble (`SIGNER_UNAVAILABLE`, `SIGNER_FAULT`): the caller then fails
  * closed as for an outage.
  */
-export function decodeSignerError(value: unknown, context: SignerErrorContext): Error | undefined {
+export function decodeSignerError(
+  value: unknown,
+  context: SignerErrorContext
+): Error | undefined {
   if (!isPlainObject(value)) return undefined;
-  const realmId = isRealmId(context.realmId) ? context.realmId.toLowerCase() : 'unknown';
+  const realmId = isRealmId(context.realmId)
+    ? context.realmId.toLowerCase()
+    : 'unknown';
   switch (value['code']) {
     case 'SIGNER_ACCESS_DENIED': {
-      const caller = isSignerCaller(value['caller']) ? value['caller'] : undefined;
+      const caller = isSignerCaller(value['caller'])
+        ? value['caller']
+        : undefined;
       const operation = isSignerOperation(value['operation'])
         ? value['operation']
         : context.operation;
-      return new SignerAccessDeniedError(caller, operation, publicPurpose(value['purpose']));
+      return new SignerAccessDeniedError(
+        caller,
+        operation,
+        publicPurpose(value['purpose'])
+      );
     }
     case 'SIGNER_REQUEST_REFUSED': {
       const reason = value['reason'];

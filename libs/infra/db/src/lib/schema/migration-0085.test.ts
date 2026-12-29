@@ -43,20 +43,28 @@ describe('migration 0085 (oauth_clients.not_valid_before)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0084', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0084_event_stream_reads');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0084_event_stream_reads'
+    );
   });
 
   it('adds one nullable column with no default, fills it for suspended clients, and adds the two triggers', () => {
     expect(statements).toHaveLength(6);
-    expect(statements[0]).toBe('ALTER TABLE "oauth_clients" ADD COLUMN "not_valid_before" bigint;');
+    expect(statements[0]).toBe(
+      'ALTER TABLE "oauth_clients" ADD COLUMN "not_valid_before" bigint;'
+    );
     // The one row write: clients suspended before the column existed.
     expect(statements[1]).toBe(
       'UPDATE "oauth_clients" SET "not_valid_before" = floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint WHERE "suspended";'
     );
     expect(
-      statements.filter((statement) => /^(UPDATE|INSERT|DELETE)\b/.test(statement))
+      statements.filter((statement) =>
+        /^(UPDATE|INSERT|DELETE)\b/.test(statement)
+      )
     ).toHaveLength(1);
     expect(statements[2]).toMatch(
       /^CREATE FUNCTION "oauth_clients_not_valid_before"\(\) RETURNS trigger /
@@ -82,7 +90,9 @@ describe('migration 0085 (oauth_clients.not_valid_before)', () => {
     expect(fn).toContain(
       'IF OLD."not_valid_before" IS NOT NULL AND (NEW."not_valid_before" IS NULL OR NEW."not_valid_before" < OLD."not_valid_before") THEN'
     );
-    expect(fn).toContain("CONSTRAINT = 'oauth_clients_not_valid_before_forward_only'");
+    expect(fn).toContain(
+      "CONSTRAINT = 'oauth_clients_not_valid_before_forward_only'"
+    );
     // The owner's switch is no suspension: it moves nothing.
     expect(fn).not.toContain('"enabled"');
   });

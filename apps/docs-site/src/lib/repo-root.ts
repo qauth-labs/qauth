@@ -20,12 +20,17 @@ import { fileURLToPath } from 'node:url';
 export function resolveRepoRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (let depth = 0; depth < 10; depth += 1) {
-    if (existsSync(join(dir, 'pnpm-workspace.yaml')) && existsSync(join(dir, 'nx.json'))) {
+    if (
+      existsSync(join(dir, 'pnpm-workspace.yaml')) &&
+      existsSync(join(dir, 'nx.json'))
+    ) {
       return dir;
     }
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  throw new Error(`Could not locate the workspace root by walking up from ${import.meta.url}`);
+  throw new Error(
+    `Could not locate the workspace root by walking up from ${import.meta.url}`
+  );
 }

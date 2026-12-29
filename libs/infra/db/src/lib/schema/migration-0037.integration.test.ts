@@ -72,15 +72,22 @@ describe('migration 0037 — DPoP binding (seed-then-migrate)', () => {
   }
 
   /** A realm, a user, a client, a code and a refresh token, as 0036 left them. */
-  async function seedGrant(): Promise<{ clientId: string; codeId: string; refreshId: string }> {
+  async function seedGrant(): Promise<{
+    clientId: string;
+    codeId: string;
+    refreshId: string;
+  }> {
     const {
       rows: [realm],
-    } = await db().query<{ id: string }>(`INSERT INTO realms (name) VALUES ('r') RETURNING id`);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO realms (name) VALUES ('r') RETURNING id`
+    );
     const {
       rows: [user],
-    } = await db().query<{ id: string }>(`INSERT INTO users (realm_id) VALUES ($1) RETURNING id`, [
-      defined(realm).id,
-    ]);
+    } = await db().query<{ id: string }>(
+      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
+      [defined(realm).id]
+    );
     const {
       rows: [client],
     } = await db().query<{ id: string }>(
@@ -181,10 +188,10 @@ describe('migration 0037 — DPoP binding (seed-then-migrate)', () => {
     const seeded = await seedGrant();
     await migrate();
 
-    await db().query('UPDATE authorization_codes SET dpop_jkt = $1 WHERE id = $2', [
-      THUMBPRINT,
-      seeded.codeId,
-    ]);
+    await db().query(
+      'UPDATE authorization_codes SET dpop_jkt = $1 WHERE id = $2',
+      [THUMBPRINT, seeded.codeId]
+    );
     await db().query('UPDATE refresh_tokens SET cnf_jkt = $1 WHERE id = $2', [
       THUMBPRINT,
       seeded.refreshId,
@@ -198,17 +205,23 @@ describe('migration 0037 — DPoP binding (seed-then-migrate)', () => {
       THUMBPRINT.slice(0, 42),
     ]) {
       await expect(
-        db().query('UPDATE authorization_codes SET dpop_jkt = $1 WHERE id = $2', [
-          value,
-          seeded.codeId,
-        ])
-      ).rejects.toMatchObject({ code: '23514', constraint: 'authorization_codes_dpop_jkt_format' });
+        db().query(
+          'UPDATE authorization_codes SET dpop_jkt = $1 WHERE id = $2',
+          [value, seeded.codeId]
+        )
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'authorization_codes_dpop_jkt_format',
+      });
       await expect(
         db().query('UPDATE refresh_tokens SET cnf_jkt = $1 WHERE id = $2', [
           value,
           seeded.refreshId,
         ])
-      ).rejects.toMatchObject({ code: '23514', constraint: 'refresh_tokens_cnf_jkt_format' });
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'refresh_tokens_cnf_jkt_format',
+      });
     }
     // One character too long is refused by the column's length.
     await expect(

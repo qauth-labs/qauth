@@ -15,8 +15,10 @@ const resendForm = (wait: string) => `
     <button type="submit" data-resend-after="${wait}" aria-describedby="resend-wait">Send a new code</button>
   </form>`;
 
-const button = () => document.querySelector('[data-resend-after]') as HTMLButtonElement;
-const waitLine = () => document.querySelector('[data-resend-wait]') as HTMLElement;
+const button = () =>
+  document.querySelector('[data-resend-after]') as HTMLButtonElement;
+const waitLine = () =>
+  document.querySelector('[data-resend-wait]') as HTMLElement;
 
 function run(html: string): void {
   document.body.innerHTML = html;

@@ -5,7 +5,15 @@ import {
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
 
 import { blockedEgress, failedEgress } from '../../../testing/egress';
 import { testPolicyStore } from '../../../testing/realm-policies';
@@ -16,9 +24,13 @@ import type { RealmRow } from '../../helpers/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/user-events')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
-  return { ...actual, emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)) };
+  return {
+    ...actual,
+    emitUserEvent: vi.fn(checkedEmitUserEvent(actual.userEventFor)),
+  };
 });
 
 const emitUserEventMock = vi.mocked(emitUserEvent);
@@ -60,20 +72,27 @@ vi.mock('../../../config/env', () => ({
 }));
 
 vi.mock('../../helpers/interaction', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/interaction')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/interaction')>();
   return { ...actual, startInteraction };
 });
 
 // Mock only the network layer so CIMD resolution runs against a fixture doc.
 vi.mock('../../helpers/egress-get', () => ({ egressGet }));
 
-vi.mock('../../helpers/passkey-first', () => ({ passkeyFirstStarter: vi.fn(() => passkeyStart) }));
+vi.mock('../../helpers/passkey-first', () => ({
+  passkeyFirstStarter: vi.fn(() => passkeyStart),
+}));
 vi.mock('../../helpers/background-tasks', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../helpers/background-tasks')>();
+  const actual =
+    await importOriginal<typeof import('../../helpers/background-tasks')>();
   return { ...actual, createBackgroundTasks: vi.fn(() => ({})) };
 });
 
-import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  ceremonyPagePath,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { defined } from '@qauth-labs/shared-testing/defined';
 
 import { env } from '../../../config/env';
@@ -140,7 +159,10 @@ function expectConsent(state: { readonly redirected?: string }): void {
   expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
   const input = takeStartedInteraction();
   expect(input.step.name).toBe(stepUrn('consent'));
-  expect(input.transaction).toMatchObject({ userId: expect.any(String), sid: expect.any(String) });
+  expect(input.transaction).toMatchObject({
+    userId: expect.any(String),
+    sid: expect.any(String),
+  });
 }
 
 /** A route handler as a test calls it: with only the request fields the route reads. */
@@ -241,7 +263,10 @@ function makeFastify() {
         })),
       },
       // No registered protected resource (#1087): the client's list alone.
-      protectedResources: { findByResource: async () => undefined, listForRequest: async () => [] },
+      protectedResources: {
+        findByResource: async () => undefined,
+        listForRequest: async () => [],
+      },
       realmScopes: { listByRealm: async () => [] },
       // No audience mapper (#703): the consent shows the client's own audience.
       tokenMappers: { listForToken: async () => [] },
@@ -249,8 +274,9 @@ function makeFastify() {
         findActive,
         // The locked re-read in the code-insert transaction sees what the
         // first read saw, unless a test says otherwise.
-        findActiveForShare: vi.fn((realmId: string, userId: string, oauthClientId: string) =>
-          findActive(realmId, userId, oauthClientId)
+        findActiveForShare: vi.fn(
+          (realmId: string, userId: string, oauthClientId: string) =>
+            findActive(realmId, userId, oauthClientId)
         ),
       },
       authorizationCodes: {
@@ -266,7 +292,11 @@ function makeFastify() {
       // The session path accepts only a user who is still enabled, looked up
       // in the request's realm (#489).
       users: {
-        findById: vi.fn(async (realmId: string, id: string) => ({ id, enabled: true, realmId })),
+        findById: vi.fn(async (realmId: string, id: string) => ({
+          id,
+          enabled: true,
+          realmId,
+        })),
       },
       // The realm's upstream providers (#639): none, unless a test says otherwise.
       realmUpstreamProviders: {
@@ -276,7 +306,11 @@ function makeFastify() {
     },
     // A nested `transaction()` is a savepoint of the same transaction, as in
     // drizzle, so the stub hands the code insert the same handle.
-    db: { transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(transaction())) },
+    db: {
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb(transaction())
+      ),
+    },
     jwtUtils: {
       extractFromHeader: vi.fn(),
       verifyAccessToken: vi.fn(),
@@ -330,8 +364,12 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   it('sends an unauthenticated request to sign in, in an interaction that holds it', async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
 
     const { reply, state } = createReply();
     await defined(ctx.handler)(
@@ -353,12 +391,22 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   it('asks for consent when the session is valid but there is no prior consent', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(undefined);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(undefined);
 
     // A signed-in browser: a live session in the request's realm.
-    const { cookie } = await sessions.signIn({ sid: 'sid-1', realmId: REALM.id, userId: 'user-1' });
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-1',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
 
     const { reply, state } = createReply();
     await defined(ctx.handler)(
@@ -373,20 +421,32 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
 
     expectConsent(state);
     // The code must NOT have been issued yet.
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('skips consent and issues code when existing consent covers the requested scopes', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email', 'read:foo'],
       revokedAt: null,
     });
 
-    const { cookie } = await sessions.signIn({ sid: 'sid-2', realmId: REALM.id, userId: 'user-1' });
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-2',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
 
     const { reply, state } = createReply();
     await defined(ctx.handler)(
@@ -399,11 +459,14 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       reply
     );
 
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
     // The consent is re-read under a lock, in the transaction the code is
     // written in.
     const [, tx] = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     );
     expect(tx).toMatchObject({ tx: true });
     // Both consent reads are in the request's realm (#489).
@@ -412,12 +475,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       'user-1',
       CLIENT.id
     );
-    expect(fastify.repositories.oauthConsents.findActiveForShare).toHaveBeenCalledWith(
-      REALM.id,
-      'user-1',
-      CLIENT.id,
-      tx
-    );
+    expect(
+      fastify.repositories.oauthConsents.findActiveForShare
+    ).toHaveBeenCalledWith(REALM.id, 'user-1', CLIENT.id, tx);
     // The issued code's event commits in the same transaction.
     expect(emitUserEventMock).toHaveBeenCalledTimes(1);
     expect(emitUserEventMock).toHaveBeenCalledWith(
@@ -441,9 +501,15 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   async function authorizeWithSession(query: Record<string, unknown> = {}) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       revokedAt: null,
     });
@@ -472,15 +538,22 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     await call();
 
     expect(state.redirected).toContain('code=');
-    const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
-    const recordClient = fastify.repositories.sessions.recordClient as unknown as Mock;
+    const create = fastify.repositories.authorizationCodes
+      .create as unknown as Mock;
+    const recordClient = fastify.repositories.sessions
+      .recordClient as unknown as Mock;
     const [code, tx] = defined(create.mock.calls[0]);
     expect(code).toMatchObject({ sessionId: 'sid-549', userId: 'user-1' });
     // #916: the skip rests on a standing approval, and never serves an agent.
     expect(code).toMatchObject({ remembered: true, agentClient: false });
     // #958: the skip rests on the user's stored consent, not an administrative one.
     expect(code).toMatchObject({ consentBasis: 'user' });
-    expect(recordClient).toHaveBeenCalledExactlyOnceWith(REALM.id, 'sid-549', CLIENT.id, tx);
+    expect(recordClient).toHaveBeenCalledExactlyOnceWith(
+      REALM.id,
+      'sid-549',
+      CLIENT.id,
+      tx
+    );
     // READ COMMITTED, so the share locks see a revocation that made them wait.
     expect(fastify.db.transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'read committed',
@@ -495,28 +568,43 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     const { fastify, state, call } = await authorizeWithSession();
     // A sign-out committed between the cookie's check and the code's
     // transaction: the share lock finds no live session.
-    (fastify.repositories.sessions.recordClient as unknown as Mock).mockResolvedValue(false);
+    (
+      fastify.repositories.sessions.recordClient as unknown as Mock
+    ).mockResolvedValue(false);
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expectSignIn(state);
     expect(state.redirected).not.toContain('code=');
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
       { error: 'login_required', reason: 'session_ended_during_authorization' },
-      { realmId: REALM.id, userId: 'user-1', clientId: CLIENT.clientId, actor: 'user' }
+      {
+        realmId: REALM.id,
+        userId: 'user-1',
+        clientId: CLIENT.clientId,
+        actor: 'user',
+      }
     );
   });
 
   it('answers login_required under prompt=none when the session ended under the request (#549)', async () => {
-    const { fastify, state, call } = await authorizeWithSession({ prompt: 'none' });
-    (fastify.repositories.sessions.recordClient as unknown as Mock).mockResolvedValue(false);
+    const { fastify, state, call } = await authorizeWithSession({
+      prompt: 'none',
+    });
+    (
+      fastify.repositories.sessions.recordClient as unknown as Mock
+    ).mockResolvedValue(false);
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     const location = new URL(state.redirected as string);
     expect(location.origin + location.pathname).toBe('https://example.com/cb');
     expect(location.searchParams.get('error')).toBe('login_required');
@@ -526,9 +614,15 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   it("resolves the client in the request's realm and records that realm (#487)", async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       revokedAt: null,
     });
@@ -555,13 +649,18 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
 
     expect(state.redirected).toContain('code=');
     // The session is looked up in that realm too.
-    expect(sessions.service.get).toHaveBeenCalledWith({ realmId: 'realm-tenant', sid: 'sid-1' });
-    expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalledWith(
-      'realm-tenant',
-      CLIENT.clientId
-    );
+    expect(sessions.service.get).toHaveBeenCalledWith({
+      realmId: 'realm-tenant',
+      sid: 'sid-1',
+    });
+    expect(
+      fastify.repositories.oauthClients.findByClientId
+    ).toHaveBeenCalledWith('realm-tenant', CLIENT.clientId);
     // So are the session's user and its consent (#489).
-    expect(fastify.repositories.users.findById).toHaveBeenCalledWith('realm-tenant', 'user-1');
+    expect(fastify.repositories.users.findById).toHaveBeenCalledWith(
+      'realm-tenant',
+      'user-1'
+    );
     expect(fastify.repositories.oauthConsents.findActive).toHaveBeenCalledWith(
       'realm-tenant',
       'user-1',
@@ -581,9 +680,15 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   it('treats a session cookie of another realm as no session and sends the browser to sign in', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email', 'read:foo'],
       revokedAt: null,
     });
@@ -610,7 +715,9 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     // session is even looked up.
     expect(sessions.service.get).not.toHaveBeenCalled();
     expectSignIn(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(fastify.repositories.users.findById).not.toHaveBeenCalled();
     // The cookie is cleared as one that does not verify; the session itself
     // is left to its own realm.
@@ -624,24 +731,32 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   // request is answered as one arriving after the revocation would be.
   it.each([
     ['shows the consent screen', { prompt: undefined }, 'consent'],
-    ['answers consent_required to prompt=none', { prompt: 'none' }, 'error=consent_required'],
+    [
+      'answers consent_required to prompt=none',
+      { prompt: 'none' },
+      'error=consent_required',
+    ],
   ])(
     'issues no code and %s when the consent is revoked between the read and the code insert',
     async (_label, extraQuery, expectedRedirect) => {
       const { fastify, ctx, sessions } = makeFastify();
       await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        CLIENT
+      (
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(CLIENT);
+      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+        null
       );
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      (
+        fastify.repositories.oauthConsents.findActive as unknown as Mock
+      ).mockResolvedValue({
         scopes: ['email', 'read:foo'],
         revokedAt: null,
       });
       // Revoked by the time the row is locked.
-      (fastify.repositories.oauthConsents.findActiveForShare as unknown as Mock).mockResolvedValue(
-        undefined
-      );
+      (
+        fastify.repositories.oauthConsents.findActiveForShare as unknown as Mock
+      ).mockResolvedValue(undefined);
       const { cookie } = await sessions.signIn({
         sid: 'sid-race',
         realmId: REALM.id,
@@ -659,8 +774,12 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
         reply
       );
 
-      expect(fastify.repositories.oauthConsents.findActiveForShare).toHaveBeenCalledOnce();
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oauthConsents.findActiveForShare
+      ).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
       if (expectedRedirect === 'consent') expectConsent(state);
       else expect(state.redirected).toContain(expectedRedirect);
       expect(state.redirected).not.toContain('code=');
@@ -671,15 +790,21 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     // A consent that keeps vanishing under the lock must not loop the handler.
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       revokedAt: null,
     });
-    (fastify.repositories.oauthConsents.findActiveForShare as unknown as Mock).mockResolvedValue(
-      undefined
-    );
+    (
+      fastify.repositories.oauthConsents.findActiveForShare as unknown as Mock
+    ).mockResolvedValue(undefined);
     const { cookie } = await sessions.signIn({
       sid: 'sid-race-2',
       realmId: REALM.id,
@@ -698,14 +823,23 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     );
 
     // One pass through the handler: one client lookup, one first read.
-    expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalledOnce();
-    expect(fastify.repositories.oauthConsents.findActive).toHaveBeenCalledOnce();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.oauthClients.findByClientId
+    ).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.oauthConsents.findActive
+    ).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(state.redirected).toContain('error=consent_required');
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'consent_required', reason: 'consent_withdrawn_during_authorization' },
+      {
+        error: 'consent_required',
+        reason: 'consent_withdrawn_during_authorization',
+      },
       expect.objectContaining({ clientId: CLIENT.clientId, actor: 'user' })
     );
     expect(emitUserEventMock).not.toHaveBeenCalledWith(
@@ -721,13 +855,21 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     // the code row MUST carry it so /oauth/token can set `aud` correctly.
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       resourceScopes: { 'https://api.example.com/v1': ['email'] },
       revokedAt: null,
     });
-    const { cookie } = await sessions.signIn({ sid: 'sid-3', realmId: REALM.id, userId: 'user-1' });
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-3',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
 
     const { reply } = createReply();
     await defined(ctx.handler)(
@@ -740,9 +882,12 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       reply
     );
 
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
     const createArg = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(createArg.resource).toEqual(['https://api.example.com/v1']);
   });
@@ -750,15 +895,22 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   describe('a QAuth API audience as resource (#509)', () => {
     const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
 
-    async function authorizeFor(client: Record<string, unknown>, resource: string[]) {
+    async function authorizeFor(
+      client: Record<string, unknown>,
+      resource: string[]
+    ) {
       const { fastify, ctx, sessions } = makeFastify();
       await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        client
-      );
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      (
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(client);
+      (
+        fastify.repositories.oauthConsents.findActive as unknown as Mock
+      ).mockResolvedValue({
         scopes: ['email'],
-        resourceScopes: Object.fromEntries(resource.map((value) => [value, ['email']])),
+        resourceScopes: Object.fromEntries(
+          resource.map((value) => [value, ['email']])
+        ),
         revokedAt: null,
       });
       const { cookie } = await sessions.signIn({
@@ -786,17 +938,23 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       ]) {
         const { fastify, state } = await authorizeFor(CLIENT, resource);
         expect(state.redirected).toContain('error=invalid_target');
-        expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+        expect(
+          fastify.repositories.authorizationCodes.create
+        ).not.toHaveBeenCalled();
       }
     });
 
     it('is bound to the code when the client lists it', async () => {
-      const { fastify } = await authorizeFor({ ...CLIENT, audience: [DEVELOPER_AUDIENCE] }, [
-        DEVELOPER_AUDIENCE,
-      ]);
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+      const { fastify } = await authorizeFor(
+        { ...CLIENT, audience: [DEVELOPER_AUDIENCE] },
+        [DEVELOPER_AUDIENCE]
+      );
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).toHaveBeenCalledOnce();
       const createArg = defined(
-        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+          .calls[0]
       )[0];
       expect(createArg.resource).toEqual([DEVELOPER_AUDIENCE]);
     });
@@ -811,12 +969,20 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     // authorize-routing.test.ts covers the same thing with the real router.
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       revokedAt: null,
     });
-    const { cookie } = await sessions.signIn({ sid: 'sid-4', realmId: REALM.id, userId: 'user-1' });
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-4',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
 
     const { reply } = createReply();
     await defined(ctx.handler)(
@@ -832,7 +998,8 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     );
 
     const createArg = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(createArg.resource).toEqual([]);
   });
@@ -840,8 +1007,12 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   it('persists multiple RFC 8707 resource indicators as an array', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       resourceScopes: {
         'https://api.example.com/v1': ['email'],
@@ -849,14 +1020,21 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
       },
       revokedAt: null,
     });
-    const { cookie } = await sessions.signIn({ sid: 'sid-5', realmId: REALM.id, userId: 'user-1' });
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-5',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
 
     const { reply } = createReply();
     await defined(ctx.handler)(
       {
         query: {
           ...BASE_QUERY,
-          resource: ['https://api.example.com/v1', 'https://api2.example.com/v1'],
+          resource: [
+            'https://api.example.com/v1',
+            'https://api2.example.com/v1',
+          ],
         },
         url:
           '/oauth/authorize?response_type=code&client_id=app-123&scope=email' +
@@ -869,7 +1047,8 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
     );
 
     const createArg = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(createArg.resource).toEqual([
       'https://api.example.com/v1',
@@ -881,58 +1060,81 @@ describe('GET /oauth/authorize — session-cookie integration', () => {
   // remembered for one resource server must not silently yield a code for
   // another, on the interactive path or under prompt=none.
   it.each([
-    ['a resource the stored consent does not list', { 'https://api.example.com/v1': ['email'] }],
+    [
+      'a resource the stored consent does not list',
+      { 'https://api.example.com/v1': ['email'] },
+    ],
     [
       'a scope that was approved for another resource only',
-      { 'https://api.example.com/v1': ['email'], 'https://other.example.com/v1': ['read:foo'] },
+      {
+        'https://api.example.com/v1': ['email'],
+        'https://other.example.com/v1': ['read:foo'],
+      },
     ],
-  ])('does not issue a code silently for %s', async (_label, resourceScopes) => {
-    for (const [prompt, expectedRedirect] of [
-      [undefined, 'consent'],
-      ['none', 'error=consent_required'],
-    ] as const) {
-      startInteraction.mockClear();
-      const { fastify, ctx, sessions } = makeFastify();
-      await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        CLIENT
-      );
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
-        scopes: ['email', 'read:foo'],
-        resourceScopes,
-        revokedAt: null,
-      });
-      const { cookie } = await sessions.signIn({
-        sid: 'sid-other-resource',
-        realmId: REALM.id,
-        userId: 'user-1',
-      });
+  ])(
+    'does not issue a code silently for %s',
+    async (_label, resourceScopes) => {
+      for (const [prompt, expectedRedirect] of [
+        [undefined, 'consent'],
+        ['none', 'error=consent_required'],
+      ] as const) {
+        startInteraction.mockClear();
+        const { fastify, ctx, sessions } = makeFastify();
+        await authorizeRoute(fastify);
+        (
+          fastify.repositories.oauthClients.findByClientId as unknown as Mock
+        ).mockResolvedValue(CLIENT);
+        (
+          fastify.repositories.oauthConsents.findActive as unknown as Mock
+        ).mockResolvedValue({
+          scopes: ['email', 'read:foo'],
+          resourceScopes,
+          revokedAt: null,
+        });
+        const { cookie } = await sessions.signIn({
+          sid: 'sid-other-resource',
+          realmId: REALM.id,
+          userId: 'user-1',
+        });
 
-      const { reply, state } = createReply();
-      await defined(ctx.handler)(
-        {
-          query: { ...BASE_QUERY, prompt, resource: ['https://other.example.com/v1'] },
-          url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email&resource=https%3A%2F%2Fother.example.com%2Fv1',
-          headers: { cookie },
-          ip: '127.0.0.1',
-        },
-        reply
-      );
+        const { reply, state } = createReply();
+        await defined(ctx.handler)(
+          {
+            query: {
+              ...BASE_QUERY,
+              prompt,
+              resource: ['https://other.example.com/v1'],
+            },
+            url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email&resource=https%3A%2F%2Fother.example.com%2Fv1',
+            headers: { cookie },
+            ip: '127.0.0.1',
+          },
+          reply
+        );
 
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-      if (expectedRedirect === 'consent') expectConsent(state);
-      else expect(state.redirected).toContain(expectedRedirect);
+        expect(
+          fastify.repositories.authorizationCodes.create
+        ).not.toHaveBeenCalled();
+        if (expectedRedirect === 'consent') expectConsent(state);
+        else expect(state.redirected).toContain(expectedRedirect);
+      }
     }
-  });
+  );
 });
 
 describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
   it('issues a code from a form-encoded POST body, identically to GET', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email', 'read:foo'],
       revokedAt: null,
     });
@@ -959,14 +1161,17 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
       reply
     );
 
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
     expect(state.redirected).toContain('https://example.com/cb');
     expect(state.redirected).toContain('code=');
     expect(state.redirected).toContain('state=xyz');
 
     // OIDC Core §2: the REAL session auth-time (ms) is persisted on the code.
     const createArg = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(createArg.authTime).toBe(session.authTime);
     // #552: and the session's absolute end, which caps the refresh family.
@@ -990,11 +1195,15 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     async (_label, sessionLevel, expected) => {
       const { fastify, ctx, sessions } = makeFastify();
       await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        CLIENT
+      (
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(CLIENT);
+      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+        null
       );
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      (
+        fastify.repositories.oauthConsents.findActive as unknown as Mock
+      ).mockResolvedValue({
         scopes: ['email', 'read:foo'],
         revokedAt: null,
       });
@@ -1021,7 +1230,8 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
       );
 
       const createArg = defined(
-        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+          .calls[0]
       )[0];
       expect(createArg.assuranceLevel).toBe(expected);
     }
@@ -1030,8 +1240,12 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
   it('holds the POST body as the request the sign-in goes on with', async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
 
     const { reply, state } = createReply();
     await defined(ctx.postHandler)(
@@ -1059,8 +1273,12 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
   it('converts no structure of the POST body to a string (nested dpop_jkt)', async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
     // The schema refuses this body; the handler must not convert it either.
     // `String()` of an array nested a few thousand levels deep joins it at
     // every level, a second or more of event-loop time per request.
@@ -1072,7 +1290,12 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     await defined(ctx.postHandler)(
       {
         method: 'POST',
-        body: { ...BASE_QUERY, scope: 'email', dpop_jkt: nested, nonce: { toString } },
+        body: {
+          ...BASE_QUERY,
+          scope: 'email',
+          dpop_jkt: nested,
+          nonce: { toString },
+        },
         query: {},
         url: '/oauth/authorize',
         headers: {},
@@ -1088,9 +1311,15 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
   it('binds RFC 8707 resource from the POST body onto the code', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       resourceScopes: { 'https://api.example.com/v1': ['email'] },
       revokedAt: null,
@@ -1105,7 +1334,11 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     await defined(ctx.postHandler)(
       {
         method: 'POST',
-        body: { ...BASE_QUERY, scope: 'email', resource: ['https://api.example.com/v1'] },
+        body: {
+          ...BASE_QUERY,
+          scope: 'email',
+          resource: ['https://api.example.com/v1'],
+        },
         query: {},
         url: '/oauth/authorize',
         headers: { cookie },
@@ -1115,7 +1348,8 @@ describe('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     );
 
     const createArg = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(createArg.resource).toEqual(['https://api.example.com/v1']);
   });
@@ -1165,7 +1399,10 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
         }),
       },
       passwordHasher: { hashPassword: vi.fn(async () => 'argon2id$sentinel') },
-      policyStore: testPolicyStore({}, cimd === undefined ? {} : { registration: { cimd } }),
+      policyStore: testPolicyStore(
+        {},
+        cimd === undefined ? {} : { registration: { cimd } }
+      ),
       repositories: {
         oauthClients: {
           // No pre-registered row → falls through to CIMD resolution.
@@ -1186,8 +1423,13 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
         // No audience mapper (#703): the consent shows the client's own audience.
         tokenMappers: { listForToken: async () => [] },
         oauthConsents: { findActive: vi.fn() },
-        authorizationCodes: { create: vi.fn().mockResolvedValue({ id: 'code-1' }) },
-        realmUpstreamProviders: { listByRealm: vi.fn(async () => []), find: vi.fn() },
+        authorizationCodes: {
+          create: vi.fn().mockResolvedValue({ id: 'code-1' }),
+        },
+        realmUpstreamProviders: {
+          listByRealm: vi.fn(async () => []),
+          find: vi.fn(),
+        },
       },
       jwtUtils: {
         extractFromHeader: vi.fn(),
@@ -1231,7 +1473,9 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
         reply
       ).catch((err: unknown) => err);
       expect(refusal).toBeInstanceOf(InvalidRequestError);
-      expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oauthClients.upsertCimdClient
+      ).not.toHaveBeenCalled();
       refusals.push({
         message: (refusal as InvalidRequestError).message,
         description: (refusal as InvalidRequestError).errorDescription,
@@ -1295,7 +1539,10 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
     async (_label, requested) => {
       egressGet.mockReset();
       egressGet.mockResolvedValue(
-        cimdDoc(['https://app.example.com/callback', 'http://app.example.com/callback'])
+        cimdDoc([
+          'https://app.example.com/callback',
+          'http://app.example.com/callback',
+        ])
       );
 
       const { fastify, ctx } = makeCimdFastify();
@@ -1322,7 +1569,9 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
       ).rejects.toBeInstanceOf(CimdClientRefusedError);
       expect(state.redirected).toBeUndefined();
       // Fail closed: nothing is materialised from the refused document.
-      expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.oauthClients.upsertCimdClient
+      ).not.toHaveBeenCalled();
       // The refusal's prose stays in the log; the event carries the code the
       // caller is answered (CIMD -03 §6.1, #1178), and names no client: none
       // resolved.
@@ -1339,7 +1588,10 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
   // `invalid_client` on the issuer, a document it cannot fetch now `503`, and
   // neither ever sends the browser to the client.
   describe('CIMD -03 failures (#1178)', () => {
-    async function authorize(fastify: FastifyInstance, ctx: { handler?: Handler }) {
+    async function authorize(
+      fastify: FastifyInstance,
+      ctx: { handler?: Handler }
+    ) {
       await authorizeRoute(fastify);
       const { reply, state } = createReply();
       const refusal = await defined(ctx.handler)(
@@ -1363,36 +1615,52 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
     function withMethods(fields: Record<string, unknown>) {
       const doc = cimdDoc(['https://app.example.com/callback']);
-      return { ...doc, body: JSON.stringify({ ...JSON.parse(doc.body), ...fields }) };
+      return {
+        ...doc,
+        body: JSON.stringify({ ...JSON.parse(doc.body), ...fields }),
+      };
     }
 
     it.each([
       [
         'only methods QAuth does not support',
-        { token_endpoint_auth_methods_supported: ['client_secret_basic', 'tls_client_auth'] },
+        {
+          token_endpoint_auth_methods_supported: [
+            'client_secret_basic',
+            'tls_client_auth',
+          ],
+        },
       ],
       [
         'private_key_jwt without jwks or jwks_uri',
         { token_endpoint_auth_method: 'private_key_jwt' },
       ],
-    ])('answers invalid_client, not a redirect, for a document with %s', async (_label, fields) => {
-      egressGet.mockReset();
-      egressGet.mockResolvedValue(withMethods(fields));
-      const { fastify, ctx } = makeCimdFastify();
+    ])(
+      'answers invalid_client, not a redirect, for a document with %s',
+      async (_label, fields) => {
+        egressGet.mockReset();
+        egressGet.mockResolvedValue(withMethods(fields));
+        const { fastify, ctx } = makeCimdFastify();
 
-      const { refusal, state } = await authorize(fastify, ctx);
+        const { refusal, state } = await authorize(fastify, ctx);
 
-      expect(refusal).toBeInstanceOf(CimdClientRefusedError);
-      expect(refusal).toMatchObject({ statusCode: 400, message: 'invalid_client' });
-      expect(state.redirected).toBeUndefined();
-      expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
-      expect(emitUserEventMock).toHaveBeenCalledWith(
-        expect.anything(),
-        'urn:qauth:event:authorization.failed:v1-rc.0',
-        { error: 'invalid_client', reason: 'cimd_client_refused' },
-        { realmId: expect.any(String), actor: 'client' }
-      );
-    });
+        expect(refusal).toBeInstanceOf(CimdClientRefusedError);
+        expect(refusal).toMatchObject({
+          statusCode: 400,
+          message: 'invalid_client',
+        });
+        expect(state.redirected).toBeUndefined();
+        expect(
+          fastify.repositories.oauthClients.upsertCimdClient
+        ).not.toHaveBeenCalled();
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorization.failed:v1-rc.0',
+          { error: 'invalid_client', reason: 'cimd_client_refused' },
+          { realmId: expect.any(String), actor: 'client' }
+        );
+      }
+    );
 
     it.each([
       ['a timeout', () => Promise.reject(failedEgress('timed out'))],
@@ -1407,12 +1675,18 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
         const { refusal, state } = await authorize(fastify, ctx);
 
         expect(refusal).toBeInstanceOf(TemporarilyUnavailableError);
-        expect(refusal).toMatchObject({ statusCode: 503, retryAfterSeconds: 10 });
+        expect(refusal).toMatchObject({
+          statusCode: 503,
+          retryAfterSeconds: 10,
+        });
         expect(state.redirected).toBeUndefined();
         expect(emitUserEventMock).toHaveBeenCalledWith(
           expect.anything(),
           'urn:qauth:event:authorization.failed:v1-rc.0',
-          { error: 'temporarily_unavailable', reason: 'cimd_document_unavailable' },
+          {
+            error: 'temporarily_unavailable',
+            reason: 'cimd_document_unavailable',
+          },
           { realmId: expect.any(String), actor: 'client' }
         );
       }
@@ -1420,12 +1694,12 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
     it('answers 503 on the issuer even in a realm that names its error page: the person can retry (#708)', async () => {
       egressGet.mockReset();
-      egressGet.mockImplementation(() => Promise.reject(failedEgress('timed out')));
-      const { fastify, ctx } = makeCimdFastify();
-      (fastify as unknown as { policyStore: unknown }).policyStore = testPolicyStore(
-        {},
-        { ceremonyApp: { errorPage: '/ui/error' } }
+      egressGet.mockImplementation(() =>
+        Promise.reject(failedEgress('timed out'))
       );
+      const { fastify, ctx } = makeCimdFastify();
+      (fastify as unknown as { policyStore: unknown }).policyStore =
+        testPolicyStore({}, { ceremonyApp: { errorPage: '/ui/error' } });
 
       const { refusal, state } = await authorize(fastify, ctx);
 
@@ -1444,17 +1718,23 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
             headers: { location: 'https://app.example.com/callback' },
           }),
       ],
-      ['a malformed document', () => Promise.resolve({ status: 200, body: '{', headers: {} })],
-    ])('answers invalid_client, not a redirect, after %s', async (_label, fetch) => {
-      egressGet.mockReset();
-      egressGet.mockImplementation(fetch);
-      const { fastify, ctx } = makeCimdFastify();
+      [
+        'a malformed document',
+        () => Promise.resolve({ status: 200, body: '{', headers: {} }),
+      ],
+    ])(
+      'answers invalid_client, not a redirect, after %s',
+      async (_label, fetch) => {
+        egressGet.mockReset();
+        egressGet.mockImplementation(fetch);
+        const { fastify, ctx } = makeCimdFastify();
 
-      const { refusal, state } = await authorize(fastify, ctx);
+        const { refusal, state } = await authorize(fastify, ctx);
 
-      expect(refusal).toBeInstanceOf(CimdClientRefusedError);
-      expect(state.redirected).toBeUndefined();
-    });
+        expect(refusal).toBeInstanceOf(CimdClientRefusedError);
+        expect(state.redirected).toBeUndefined();
+      }
+    );
 
     it('answers a host with a private address as one that does not resolve', async () => {
       const answers = [];
@@ -1481,7 +1761,9 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
     const { fastify, ctx } = makeCimdFastify();
     await authorizeRoute(fastify);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
 
     const { reply, state } = createReply();
     await defined(ctx.handler)(
@@ -1503,7 +1785,9 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 
     // The redirect_uri matched the document → resolution + materialisation
     // succeeded, and with no session the flow proceeds to login.
-    expect(fastify.repositories.oauthClients.upsertCimdClient).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.oauthClients.upsertCimdClient
+    ).toHaveBeenCalledOnce();
     expectSignIn(state);
   });
 
@@ -1511,11 +1795,15 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
     // Anyone who can host a document names a CIMD client's redirect URI; the
     // AS has no reason to trust it as an automatic redirect target.
     egressGet.mockReset();
-    egressGet.mockResolvedValue(cimdDoc(['https://login-qauth.attacker.example/sign-in']));
+    egressGet.mockResolvedValue(
+      cimdDoc(['https://login-qauth.attacker.example/sign-in'])
+    );
 
     const { fastify, ctx } = makeCimdFastify();
     await authorizeRoute(fastify);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
 
     const { reply, state } = createReply();
     await defined(ctx.handler)(
@@ -1554,18 +1842,26 @@ describe('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', () => {
 // follow it, whatever the request does next (here: prompt=none, no session,
 // an operator-provisioned client that would otherwise get the 302).
 describe('GET /oauth/authorize — redirect URI scheme gate', () => {
-  it.each(['javascript:alert(document.domain)//', 'data:text/html,hi', 'myapp:/callback'])(
+  it.each([
+    'javascript:alert(document.domain)//',
+    'data:text/html,hi',
+    'myapp:/callback',
+  ])(
     'refuses a registered %s before any redirect, in every environment',
     async (uri) => {
       for (const environment of ['development', 'staging', 'production']) {
         const { fastify, ctx } = makeFastify();
         await authorizeRoute(fastify);
-        (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+        (
+          fastify.repositories.oauthClients.findByClientId as unknown as Mock
+        ).mockResolvedValue({
           ...CLIENT,
           environment,
           redirectUris: [uri],
         });
-        (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+        (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+          null
+        );
 
         const { reply, state } = createReply();
         await expect(
@@ -1583,8 +1879,14 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
         expect(emitUserEventMock).toHaveBeenCalledWith(
           expect.anything(),
           'urn:qauth:event:authorization.failed:v1-rc.0',
-          { error: 'invalid_request', reason: 'redirect_uri_scheme_not_allowed' },
-          expect.objectContaining({ clientId: CLIENT.clientId, actor: 'client' })
+          {
+            error: 'invalid_request',
+            reason: 'redirect_uri_scheme_not_allowed',
+          },
+          expect.objectContaining({
+            clientId: CLIENT.clientId,
+            actor: 'client',
+          })
         );
       }
     }
@@ -1593,16 +1895,23 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
   it('still serves a private-use native redirect (RFC 8252 §7.1)', async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue({
       ...CLIENT,
       redirectUris: ['com.example.app:/oauth2redirect'],
     });
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
 
     const { reply, state } = createReply();
     await defined(ctx.handler)(
       {
-        query: { ...BASE_QUERY, redirect_uri: 'com.example.app:/oauth2redirect' },
+        query: {
+          ...BASE_QUERY,
+          redirect_uri: 'com.example.app:/oauth2redirect',
+        },
         url: '/oauth/authorize?response_type=code&client_id=app-123',
         headers: {},
         ip: '127.0.0.1',
@@ -1622,12 +1931,16 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
     async function authorizeWith(uri: string, environment: string) {
       const { fastify, ctx } = makeFastify();
       await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      (
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue({
         ...CLIENT,
         environment,
         redirectUris: [uri],
       });
-      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+        null
+      );
       const { reply, state } = createReply();
       const run = () =>
         defined(ctx.handler)(
@@ -1665,7 +1978,10 @@ describe('GET /oauth/authorize — redirect URI scheme gate', () => {
 
     it('still refuses a registered bare scheme that is not listed', async () => {
       env.REDIRECT_URI_CUSTOM_SCHEMES = ['cursor'];
-      const { run, state } = await authorizeWith('myapp:/callback', 'production');
+      const { run, state } = await authorizeWith(
+        'myapp:/callback',
+        'production'
+      );
       await expect(run()).rejects.toBeInstanceOf(InvalidRequestError);
       expect(state.redirected).toBeUndefined();
       expect(emitUserEventMock).toHaveBeenCalledWith(
@@ -1683,7 +1999,9 @@ describe('GET /oauth/authorize — plain-http redirect gate', () => {
     for (const environment of ['development', 'staging', 'production']) {
       const { fastify, ctx } = makeFastify();
       await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      (
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue({
         ...CLIENT,
         environment,
         redirectUris: ['http://app.example.com/callback'],
@@ -1693,7 +2011,10 @@ describe('GET /oauth/authorize — plain-http redirect gate', () => {
       await expect(
         defined(ctx.handler)(
           {
-            query: { ...BASE_QUERY, redirect_uri: 'http://app.example.com/callback' },
+            query: {
+              ...BASE_QUERY,
+              redirect_uri: 'http://app.example.com/callback',
+            },
             url: '/oauth/authorize?response_type=code&client_id=app-123',
             headers: {},
             ip: '127.0.0.1',
@@ -1713,8 +2034,16 @@ describe('GET /oauth/authorize — plain-http redirect gate', () => {
 });
 
 describe('GET /oauth/authorize — several accounts on one browser (#548)', () => {
-  const ALICE = { sid: 'sid-alice', userId: 'user-alice', identifier: 'alice@example.com' };
-  const BOB = { sid: 'sid-bob', userId: 'user-bob', identifier: 'bob@example.com' };
+  const ALICE = {
+    sid: 'sid-alice',
+    userId: 'user-alice',
+    identifier: 'alice@example.com',
+  };
+  const BOB = {
+    sid: 'sid-bob',
+    userId: 'user-bob',
+    identifier: 'bob@example.com',
+  };
 
   /**
    * A browser signed in to `accounts` of the realm, the first active, each
@@ -1726,9 +2055,15 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
   ) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       revokedAt: null,
     });
@@ -1767,7 +2102,8 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
 
   /** The user and session the one code the request issued is for. */
   function codeFor(fastify: FastifyInstance) {
-    const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
+    const create = fastify.repositories.authorizationCodes
+      .create as unknown as Mock;
     expect(create).toHaveBeenCalledOnce();
     const [code] = defined(create.mock.calls[0]);
     return { userId: code.userId, sessionId: code.sessionId };
@@ -1786,13 +2122,20 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
   }
 
   it('answers account_selection_required to prompt=none with two accounts and no hint, with iss and state', async () => {
-    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], { prompt: 'none' });
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+    });
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     const answered = redirectedError(state);
-    expect(answered).toMatchObject({ error: 'account_selection_required', state: 'xyz' });
+    expect(answered).toMatchObject({
+      error: 'account_selection_required',
+      state: 'xyz',
+    });
     expect(answered.iss).toBeTruthy();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
@@ -1814,7 +2157,10 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     await call();
 
     expect(state.redirected).toContain('code=');
-    expect(codeFor(fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
+    expect(codeFor(fastify)).toEqual({
+      userId: BOB.userId,
+      sessionId: BOB.sid,
+    });
   });
 
   it('answers login_required to prompt=none when the login_hint names no signed-in account', async () => {
@@ -1825,7 +2171,9 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(redirectedError(state).error).toBe('login_required');
   });
 
@@ -1839,25 +2187,39 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
       aud: [CLIENT.clientId],
       expired: true,
     });
-    (picked.fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = verify;
+    (picked.fastify.jwtUtils as unknown as Record<string, unknown>)[
+      'verifyIdTokenHint'
+    ] = verify;
 
     await picked.call();
 
-    expect(verify).toHaveBeenCalledWith(expect.objectContaining({ id: REALM.id }), 'hint.for.bob');
-    expect(codeFor(picked.fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
+    expect(verify).toHaveBeenCalledWith(
+      expect.objectContaining({ id: REALM.id }),
+      'hint.for.bob'
+    );
+    expect(codeFor(picked.fastify)).toEqual({
+      userId: BOB.userId,
+      sessionId: BOB.sid,
+    });
 
     const ignored = await authorizeWithAccounts([ALICE, BOB], {
       prompt: 'none',
       id_token_hint: 'hint.for.another.client',
     });
-    (ignored.fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = vi
-      .fn()
-      .mockResolvedValue({ sub: BOB.userId, aud: ['another-client'], expired: false });
+    (ignored.fastify.jwtUtils as unknown as Record<string, unknown>)[
+      'verifyIdTokenHint'
+    ] = vi.fn().mockResolvedValue({
+      sub: BOB.userId,
+      aud: ['another-client'],
+      expired: false,
+    });
 
     await ignored.call();
 
     // It names no signed-in account: not answered for another one (OIDC Core §3.1.2.1).
-    expect(ignored.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      ignored.fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(redirectedError(ignored.state).error).toBe('login_required');
   });
 
@@ -1866,13 +2228,15 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
       prompt: 'none',
       id_token_hint: 'not.a.token',
     });
-    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = vi
-      .fn()
-      .mockRejectedValue(new JWTInvalidError('bad signature'));
+    (fastify.jwtUtils as unknown as Record<string, unknown>)[
+      'verifyIdTokenHint'
+    ] = vi.fn().mockRejectedValue(new JWTInvalidError('bad signature'));
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(redirectedError(state).error).toBe('login_required');
   });
 
@@ -1882,7 +2246,8 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
       login_hint: BOB.identifier,
     });
     (
-      needsConsent.fastify.repositories.oauthConsents.findActive as unknown as Mock
+      needsConsent.fastify.repositories.oauthConsents
+        .findActive as unknown as Mock
     ).mockResolvedValue(null);
     const notHeld = await authorizeWithAccounts([ALICE, BOB], {
       prompt: 'none',
@@ -1892,7 +2257,9 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     await needsConsent.call();
     await notHeld.call();
 
-    expect(needsConsent.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      needsConsent.fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(redirectedError(needsConsent.state).error).toBe('login_required');
     // The same answer, word for word: a guess tells the client nothing.
     expect(needsConsent.state.redirected).toBe(notHeld.state.redirected);
@@ -1908,7 +2275,9 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
       scope: 'email agent:exec',
     });
     // Consented: the scope's refusal is the only one in play.
-    (refused.fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      refused.fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email', 'agent:exec'],
       revokedAt: null,
     });
@@ -1921,58 +2290,84 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
     await refused.call();
     await notHeld.call();
 
-    expect(refused.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      refused.fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(redirectedError(refused.state).error).toBe('invalid_scope');
     expect(refused.state.redirected).toBe(notHeld.state.redirected);
   });
 
   it.each([
-    ['an agent scope above the cap', { scope: 'email agent:exec' }, 'invalid_scope'],
+    [
+      'an agent scope above the cap',
+      { scope: 'email agent:exec' },
+      'invalid_scope',
+    ],
     [
       'an audience the client does not list',
       { resource: ['urn:qauth:aud:admin:v1-rc.0'] },
       'invalid_target',
     ],
-  ])('refuses %s alike whichever accounts the browser holds', async (_label, asked, error) => {
-    const requests: readonly (readonly [Parameters<typeof authorizeWithAccounts>[0], object])[] = [
-      [[ALICE, BOB], { login_hint: BOB.identifier }],
-      [[ALICE], { login_hint: BOB.identifier }],
-      [[ALICE], {}],
-      [[], {}],
-      [[ALICE, BOB], { prompt: 'select_account' }],
-    ];
-    const answers = new Set<string>();
-    for (const [accounts, hint] of requests) {
-      const { state, call } = await authorizeWithAccounts(accounts, { ...hint, ...asked });
-      await call();
-      answers.add(String(state.redirected));
-    }
+  ])(
+    'refuses %s alike whichever accounts the browser holds',
+    async (_label, asked, error) => {
+      const requests: readonly (readonly [
+        Parameters<typeof authorizeWithAccounts>[0],
+        object,
+      ])[] = [
+        [[ALICE, BOB], { login_hint: BOB.identifier }],
+        [[ALICE], { login_hint: BOB.identifier }],
+        [[ALICE], {}],
+        [[], {}],
+        [[ALICE, BOB], { prompt: 'select_account' }],
+      ];
+      const answers = new Set<string>();
+      for (const [accounts, hint] of requests) {
+        const { state, call } = await authorizeWithAccounts(accounts, {
+          ...hint,
+          ...asked,
+        });
+        await call();
+        answers.add(String(state.redirected));
+      }
 
-    expect([...answers]).toEqual([expect.stringContaining(`error=${error}`)]);
-    expect(startInteraction).not.toHaveBeenCalled();
-  });
+      expect([...answers]).toEqual([expect.stringContaining(`error=${error}`)]);
+      expect(startInteraction).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['a browser with no account', [], {}],
     ['a browser with another account', [ALICE], {}],
     ['the account chooser', [ALICE, BOB], { prompt: 'select_account' }],
-  ] as const)('holds the account an id_token_hint names, for %s', async (_label, held, asked) => {
-    const { fastify, call } = await authorizeWithAccounts(held, {
-      ...asked,
-      id_token_hint: 'hint.for.bob',
-    });
-    const verify = vi.fn().mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId] });
-    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = verify;
+  ] as const)(
+    'holds the account an id_token_hint names, for %s',
+    async (_label, held, asked) => {
+      const { fastify, call } = await authorizeWithAccounts(held, {
+        ...asked,
+        id_token_hint: 'hint.for.bob',
+      });
+      const verify = vi
+        .fn()
+        .mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId] });
+      (fastify.jwtUtils as unknown as Record<string, unknown>)[
+        'verifyIdTokenHint'
+      ] = verify;
 
-    await call();
+      await call();
 
-    const started = startInteraction.mock.calls[0]?.[2] as StartInteractionInput;
-    expect(started.request).toMatchObject({ hinted_sub: BOB.userId });
-    expect(started.request).not.toHaveProperty('id_token_hint');
-  });
+      const started = startInteraction.mock
+        .calls[0]?.[2] as StartInteractionInput;
+      expect(started.request).toMatchObject({ hinted_sub: BOB.userId });
+      expect(started.request).not.toHaveProperty('id_token_hint');
+    }
+  );
 
   it('takes no hinted_sub from the request itself', () => {
-    const parsed = authorizeQuerySchema.parse({ ...BASE_QUERY, hinted_sub: BOB.userId });
+    const parsed = authorizeQuerySchema.parse({
+      ...BASE_QUERY,
+      hinted_sub: BOB.userId,
+    });
     expect(parsed).not.toHaveProperty('hinted_sub');
   });
 
@@ -1981,17 +2376,28 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
       login_hint: BOB.identifier,
       id_token_hint: 'hint.for.bob',
     });
-    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = vi
-      .fn()
-      .mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId], expired: false });
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(null);
+    (fastify.jwtUtils as unknown as Record<string, unknown>)[
+      'verifyIdTokenHint'
+    ] = vi.fn().mockResolvedValue({
+      sub: BOB.userId,
+      aud: [CLIENT.clientId],
+      expired: false,
+    });
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(null);
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expectConsent(state);
     // The interaction carries Bob's session; the browser still acts as Alice.
-    expect(startedInteraction().transaction).toMatchObject({ userId: BOB.userId, sid: BOB.sid });
+    expect(startedInteraction().transaction).toMatchObject({
+      userId: BOB.userId,
+      sid: BOB.sid,
+    });
     expect(startedInteraction().request).not.toHaveProperty('id_token_hint');
     expect(state.headers['Set-Cookie']).toBeUndefined();
   });
@@ -2028,8 +2434,12 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    expectChooser(state, [{ sid: ALICE.sid, identifier: ALICE.identifier, current: true }]);
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
+    expectChooser(state, [
+      { sid: ALICE.sid, identifier: ALICE.identifier, current: true },
+    ]);
   });
 
   it('lists every account for prompt=select_account, the one the browser acts as first, and changes no cookie', async () => {
@@ -2039,7 +2449,9 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expectChooser(state, [
       { sid: ALICE.sid, identifier: ALICE.identifier, current: true },
       { sid: BOB.sid, identifier: BOB.identifier, current: false },
@@ -2049,14 +2461,20 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
   });
 
   it('starts prompt=select_account at the sign-in when the browser holds no account', async () => {
-    const { fastify, state, call } = await authorizeWithAccounts([], { prompt: 'select_account' });
+    const { fastify, state, call } = await authorizeWithAccounts([], {
+      prompt: 'select_account',
+    });
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expectSignIn(state);
     expect(startedInteraction()).not.toHaveProperty('accountChoices');
-    expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
+    expect(startedInteraction().request).toMatchObject({
+      prompt: 'select_account',
+    });
   });
 
   it('goes on with the active account without a prompt, and with the one a hint names, which becomes active', async () => {
@@ -2064,18 +2482,30 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
 
     await active.call();
 
-    expect(codeFor(active.fastify)).toEqual({ userId: ALICE.userId, sessionId: ALICE.sid });
+    expect(codeFor(active.fastify)).toEqual({
+      userId: ALICE.userId,
+      sessionId: ALICE.sid,
+    });
     expect(active.state.headers['Set-Cookie']).toBeUndefined();
 
-    const hinted = await authorizeWithAccounts([ALICE, BOB], { login_hint: BOB.userId });
+    const hinted = await authorizeWithAccounts([ALICE, BOB], {
+      login_hint: BOB.userId,
+    });
 
     await hinted.call();
 
-    expect(codeFor(hinted.fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
+    expect(codeFor(hinted.fastify)).toEqual({
+      userId: BOB.userId,
+      sessionId: BOB.sid,
+    });
     const cookie = defined(hinted.state.headers['Set-Cookie']);
     expect(cookie).toMatch(/^__Host-qauth_session=/);
-    const value = defined(cookie.split(';')[0]).slice('__Host-qauth_session='.length);
-    await expect(readSessionCookie(hinted.fastify, REALM.id, value)).resolves.toEqual({
+    const value = defined(cookie.split(';')[0]).slice(
+      '__Host-qauth_session='.length
+    );
+    await expect(
+      readSessionCookie(hinted.fastify, REALM.id, value)
+    ).resolves.toEqual({
       sessionIds: [BOB.sid, ALICE.sid],
       activeSessionId: BOB.sid,
     });
@@ -2088,10 +2518,14 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expectSignIn(state);
     // The session in the browser is not shown.
-    expect(startedInteraction().personal).toEqual({ login_hint: 'carol@example.com' });
+    expect(startedInteraction().personal).toEqual({
+      login_hint: 'carol@example.com',
+    });
     expect(startedInteraction()).not.toHaveProperty('carriedSession');
   });
 
@@ -2103,7 +2537,9 @@ describe('GET /oauth/authorize — several accounts on one browser (#548)', () =
 
     await call();
 
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expectSignIn(state);
     // Neither session ended.
     expect(fastify.sessionService.revoke).not.toHaveBeenCalled();
@@ -2122,24 +2558,42 @@ describe('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)', ()
     maxAgentMode: 'readonly' as const,
   };
 
-  async function runAuthorize(client: typeof CLIENT, scope: string, sid: string) {
+  async function runAuthorize(
+    client: typeof CLIENT,
+    scope: string,
+    sid: string
+  ) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(client);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
     // Existing consent covers the requested scopes, so the cap check is the
     // only refusal in play. An agent never skips the consent screen (ADR-015
     // Decision 11, #845), so a request within the cap goes to it; the consent
     // step's answer mints the code (helpers/authorization-interaction.test.ts).
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['agent:readonly', 'agent:exec', 'email'],
       revokedAt: null,
     });
-    const { cookie } = await sessions.signIn({ sid, realmId: REALM.id, userId: 'user-1' });
+    const { cookie } = await sessions.signIn({
+      sid,
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
     const { reply, state } = createReply();
     await defined(ctx.handler)(
       {
-        query: { ...BASE_QUERY, client_id: (client as { clientId: string }).clientId, scope },
+        query: {
+          ...BASE_QUERY,
+          client_id: (client as { clientId: string }).clientId,
+          scope,
+        },
         url: `/oauth/authorize?response_type=code&client_id=${(client as { clientId: string }).clientId}&scope=${encodeURIComponent(scope)}`,
         headers: { cookie },
         ip: '127.0.0.1',
@@ -2150,42 +2604,73 @@ describe('GET /oauth/authorize — agent scope-mode cap (ADR-007 §2, #184)', ()
   }
 
   it('rejects an over-cap scope with invalid_scope and issues NO code', async () => {
-    const { fastify, state } = await runAuthorize(READONLY_AGENT, 'agent:exec', 'sid-ro-1');
+    const { fastify, state } = await runAuthorize(
+      READONLY_AGENT,
+      'agent:exec',
+      'sid-ro-1'
+    );
     expect(state.redirected).toContain('error=invalid_scope');
     expect(state.redirected).toContain('state=xyz');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
       { error: 'invalid_scope', reason: 'agent_scope_mode_exceeded' },
-      expect.objectContaining({ clientId: READONLY_AGENT.clientId, actor: 'client' })
+      expect.objectContaining({
+        clientId: READONLY_AGENT.clientId,
+        actor: 'client',
+      })
     );
   });
 
   it('lets an in-cap scope through to the consent screen', async () => {
-    const { fastify, state } = await runAuthorize(READONLY_AGENT, 'agent:readonly', 'sid-ro-2');
+    const { fastify, state } = await runAuthorize(
+      READONLY_AGENT,
+      'agent:readonly',
+      'sid-ro-2'
+    );
     expectConsent(state);
     // #628: the consent step lists the scope; the URL carries none.
     expect(startedInteraction().step.params).toMatchObject({
       scopes: [{ scope: 'agent:readonly', sensitive: false, dangerous: false }],
     });
     expect(state.redirected).not.toContain('error=');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('rejects ANY agent scope for a non-agent client even if allowlisted (untrusted is_agent)', async () => {
     // is_agent omitted ⇒ not an agent ⇒ agent:readonly denied despite the cap.
-    const nonAgent = { ...READONLY_AGENT, clientId: 'not-agent', isAgent: false };
-    const { fastify, state } = await runAuthorize(nonAgent, 'agent:readonly', 'sid-ro-3');
+    const nonAgent = {
+      ...READONLY_AGENT,
+      clientId: 'not-agent',
+      isAgent: false,
+    };
+    const { fastify, state } = await runAuthorize(
+      nonAgent,
+      'agent:readonly',
+      'sid-ro-3'
+    );
     expect(state.redirected).toContain('error=invalid_scope');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('rejects an agent scope when the cap is null (default-deny)', async () => {
     const noCap = { ...READONLY_AGENT, clientId: 'no-cap', maxAgentMode: null };
-    const { fastify, state } = await runAuthorize(noCap, 'agent:readonly', 'sid-ro-4');
+    const { fastify, state } = await runAuthorize(
+      noCap,
+      'agent:readonly',
+      'sid-ro-4'
+    );
     expect(state.redirected).toContain('error=invalid_scope');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -2214,9 +2699,15 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     const client = opts.client ?? DANGEROUS_CLIENT;
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(client);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(
       opts.priorConsent === null || opts.priorConsent === undefined
         ? undefined
         : { scopes: opts.priorConsent, revokedAt: null }
@@ -2264,7 +2755,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       sid: 'sid-su-1',
     });
     expectSignIn(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:step_up.required:v1-rc.0',
@@ -2287,12 +2780,22 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         stepUp: { freshSignInSeconds: null },
       },
     } as unknown as typeof CLIENT;
-    const live = { scope: 'email', priorConsent: ['email'], authTime: Date.now() - 1000 };
+    const live = {
+      scope: 'email',
+      priorConsent: ['email'],
+      authTime: Date.now() - 1000,
+    };
 
     it('sends a session without MFA to a sign-in, though it is live and the consent is given', async () => {
-      const { fastify, state } = await run({ ...live, client: STRICT, sid: 'sid-mfa-1' });
+      const { fastify, state } = await run({
+        ...live,
+        client: STRICT,
+        sid: 'sid-mfa-1',
+      });
       expectSignIn(state);
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:step_up.required:v1-rc.0',
@@ -2309,7 +2812,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-mfa-2',
       });
       expect(state.redirected).toContain('error=login_required');
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
     });
 
     it('issues the code to a session that proved MFA', async () => {
@@ -2320,7 +2825,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-mfa-3',
       });
       expect(state.redirected).toContain('code=');
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).toHaveBeenCalledOnce();
     });
 
     it('sends a session of a method the client does not take to a sign-in', async () => {
@@ -2333,7 +2840,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
           stepUp: { freshSignInSeconds: null },
         },
       } as unknown as typeof CLIENT;
-      expectSignIn((await run({ ...live, client: passkeyOnly, sid: 'sid-pk-1' })).state);
+      expectSignIn(
+        (await run({ ...live, client: passkeyOnly, sid: 'sid-pk-1' })).state
+      );
       const { state } = await run({
         ...live,
         client: passkeyOnly,
@@ -2356,7 +2865,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     });
     // read:foo is a NEW (elevated) scope → must re-consent, not skip.
     expectConsent(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('skips step-up when the request is fully within the prior grant and not dangerous', async () => {
@@ -2368,7 +2879,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       sid: 'sid-su-3',
     });
     // No elevation, no danger, no prompt → code issued directly.
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
     expect(state.redirected).toContain('code=');
   });
 
@@ -2382,7 +2895,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     // Fresh auth satisfies the login requirement; the elevation still needs
     // consent (no prior grant), so we land on the consent screen — not login.
     expectConsent(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('prompt=login forces fresh auth even for a covered, non-dangerous scope', async () => {
@@ -2395,7 +2910,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       sid: 'sid-su-5',
     });
     expectSignIn(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('max_age=0 forces fresh auth when the session is a second or more old', async () => {
@@ -2408,7 +2925,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       sid: 'sid-su-6',
     });
     expectSignIn(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   // BLOCKER #1 regression: the authorize → login → authorize round-trip for
@@ -2427,7 +2946,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     });
     expect(startInteraction).not.toHaveBeenCalled();
     expect(state.redirected).toContain('code=');
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
   });
 
   // Should-fix #2: a dangerous scope already covered by a remembered prior
@@ -2441,7 +2962,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       sid: 'sid-su-7',
     });
     expectSignIn(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   // OIDC Core §3.1.2.1: prompt=none must NOT show UI; an interaction need is
@@ -2457,7 +2980,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     expect(state.redirected).toContain('https://example.com/cb');
     expect(state.redirected).toContain('error=login_required');
     expect(startInteraction).not.toHaveBeenCalled();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('prompt=none returns consent_required (no UI) for a non-dangerous elevation', async () => {
@@ -2471,7 +2996,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     });
     expect(state.redirected).toContain('error=consent_required');
     expect(startInteraction).not.toHaveBeenCalled();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('prompt=none proceeds (mints a code) when no interaction is required', async () => {
@@ -2484,7 +3011,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       sid: 'sid-su-10',
     });
     expect(state.redirected).toContain('code=');
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
   });
 
   // Step-up compares requested scopes against a prior grant, so an EMPTY scope
@@ -2504,7 +3033,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     expect(state.redirected).toContain('https://example.com/cb');
     expect(state.redirected).toContain('error=consent_required');
     expect(startInteraction).not.toHaveBeenCalled();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('prompt=none returns consent_required for a dynamic client still in its badge window', async () => {
@@ -2531,7 +3062,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     expect(state.redirected).toBeUndefined();
     expect(state.statusCode).toBe(400);
     expect(state.body as string).toContain('<code>consent_required</code>');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('prompt=none still mints when a stored grant covers an empty scope set', async () => {
@@ -2544,14 +3077,20 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       sid: 'sid-su-13',
     });
     expect(state.redirected).toContain('code=');
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
   });
 
   // ADR-015 Decision 11 (#845): an agent client always sees the consent
   // screen, which names it as an agent; a stored consent never skips it, and
   // prompt=none, which may show no screen, answers consent_required.
   describe('an agent client (ADR-015 Decision 11, #845)', () => {
-    const AGENT = { ...CLIENT, clientId: 'app-agent', isAgent: true } as unknown as typeof CLIENT;
+    const AGENT = {
+      ...CLIENT,
+      clientId: 'app-agent',
+      isAgent: true,
+    } as unknown as typeof CLIENT;
 
     it('sends an agent to the consent screen even when a stored consent covers the request', async () => {
       const { fastify, state } = await run({
@@ -2562,7 +3101,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-agent-1',
       });
       expectConsent(state);
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
     });
 
     it('answers prompt=none from an agent with consent_required and issues no code', async () => {
@@ -2576,11 +3117,15 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
           sid: `sid-agent-none-${priorConsent === null ? 'none' : 'covering'}`,
         });
         const location = new URL(state.redirected as string);
-        expect(`${location.origin}${location.pathname}`).toBe('https://example.com/cb');
+        expect(`${location.origin}${location.pathname}`).toBe(
+          'https://example.com/cb'
+        );
         expect(location.searchParams.get('error')).toBe('consent_required');
         expect(location.searchParams.get('code')).toBeNull();
         expect(location.searchParams.get('state')).toBe(BASE_QUERY.state);
-        expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+        expect(
+          fastify.repositories.authorizationCodes.create
+        ).not.toHaveBeenCalled();
       }
     });
 
@@ -2594,7 +3139,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-agent-control',
       });
       expect(state.redirected).toContain('code=');
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).toHaveBeenCalledOnce();
     });
   });
 
@@ -2616,7 +3163,11 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       clientId: 'notes-backend',
       grantTypes: ['authorization_code', 'refresh_token'],
       firstPartyProfile: 'native_backend',
-      firstPartyPolicy: { flows: ['login'], email_code_after_password: false, pkce_required: true },
+      firstPartyPolicy: {
+        flows: ['login'],
+        email_code_after_password: false,
+        pkce_required: true,
+      },
     } as unknown as typeof CLIENT;
 
     function administrativeEvents() {
@@ -2634,9 +3185,12 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-fp-1',
       });
       expect(state.redirected).toContain('https://example.com/cb?code=');
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).toHaveBeenCalledOnce();
       const [code, tx] = defined(
-        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+          .calls[0]
       );
       // #958: the code records that the administrative consent let it through,
       // which the token endpoint reads to decide on a refresh family.
@@ -2645,8 +3199,17 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         [
           expect.anything(),
           'urn:qauth:event:consent.administrative:v1-rc.0',
-          { basis: 'web_redirect', scopes: ['read:foo', 'email'], path: '/oauth/authorize' },
-          expect.objectContaining({ userId: 'user-1', clientId: 'portal', actor: 'user', tx }),
+          {
+            basis: 'web_redirect',
+            scopes: ['read:foo', 'email'],
+            path: '/oauth/authorize',
+          },
+          expect.objectContaining({
+            userId: 'user-1',
+            clientId: 'portal',
+            actor: 'user',
+            tx,
+          }),
         ],
       ]);
       // The waiver needs no session freshness and no step-up event.
@@ -2661,12 +3224,12 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
     it('records the resource indicators the waiver covered', async () => {
       const { fastify, ctx, sessions } = makeFastify();
       await authorizeRoute(fastify);
-      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-        PORTAL
-      );
-      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
-        undefined
-      );
+      (
+        fastify.repositories.oauthClients.findByClientId as unknown as Mock
+      ).mockResolvedValue(PORTAL);
+      (
+        fastify.repositories.oauthConsents.findActive as unknown as Mock
+      ).mockResolvedValue(undefined);
       const { cookie } = await sessions.signIn({
         sid: 'sid-fp-res',
         realmId: REALM.id,
@@ -2675,7 +3238,11 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
       const { reply, state } = createReply();
       await defined(ctx.handler)(
         {
-          query: { ...BASE_QUERY, client_id: 'portal', resource: ['https://rs.example/'] },
+          query: {
+            ...BASE_QUERY,
+            client_id: 'portal',
+            resource: ['https://rs.example/'],
+          },
           url: '/oauth/authorize?client_id=portal&resource=https%3A%2F%2Frs.example%2F',
           headers: { cookie },
           ip: '127.0.0.1',
@@ -2709,7 +3276,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
           sid: `sid-fp-danger-${priorConsent === null ? 'none' : 'covering'}`,
         });
         expectConsent(state);
-        expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+        expect(
+          fastify.repositories.authorizationCodes.create
+        ).not.toHaveBeenCalled();
         expect(administrativeEvents()).toEqual([]);
         emitUserEventMock.mockClear();
       }
@@ -2725,7 +3294,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-fp-consent',
       });
       expectConsent(state);
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
       expect(administrativeEvents()).toEqual([]);
     });
 
@@ -2739,7 +3310,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-fp-none',
       });
       expect(state.redirected).toContain('code=');
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).toHaveBeenCalledOnce();
       expect(administrativeEvents()).toHaveLength(1);
     });
 
@@ -2752,13 +3325,16 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         prompt: 'none',
         sid: 'sid-fp-none-danger',
       });
-      expect(new URL(state.redirected as string).searchParams.get('error')).toBe(
-        'consent_required'
-      );
+      expect(
+        new URL(state.redirected as string).searchParams.get('error')
+      ).toBe('consent_required');
     });
 
     it('grants no waiver to a row the profile resolver refuses: the stored-consent rule applies', async () => {
-      const refused = { ...PORTAL, developerId: 'dev-1' } as unknown as typeof CLIENT;
+      const refused = {
+        ...PORTAL,
+        developerId: 'dev-1',
+      } as unknown as typeof CLIENT;
       const { fastify, state } = await run({
         client: refused,
         scope: 'email',
@@ -2767,7 +3343,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-fp-refused',
       });
       expectConsent(state);
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
     });
 
     it('sends a native_backend client with a live session and no prompt to the login page', async () => {
@@ -2779,11 +3357,17 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-native-1',
       });
       expectSignIn(state);
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:step_up.required:v1-rc.0',
-        { reason: 'native_profile_login_required', elevatedScopes: [], dangerousScopes: [] },
+        {
+          reason: 'native_profile_login_required',
+          elevatedScopes: [],
+          dangerousScopes: [],
+        },
         expect.objectContaining({ actor: 'user', clientId: 'notes-backend' })
       );
     });
@@ -2813,10 +3397,14 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
           sid: `sid-native-none-${authTime}`,
         });
         const location = new URL(state.redirected as string);
-        expect(`${location.origin}${location.pathname}`).toBe('https://example.com/cb');
+        expect(`${location.origin}${location.pathname}`).toBe(
+          'https://example.com/cb'
+        );
         expect(location.searchParams.get('error')).toBe('login_required');
         expect(location.searchParams.get('code')).toBeNull();
-        expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+        expect(
+          fastify.repositories.authorizationCodes.create
+        ).not.toHaveBeenCalled();
         expect(emitUserEventMock).toHaveBeenCalledWith(
           expect.anything(),
           'urn:qauth:event:step_up.required:v1-rc.0',
@@ -2842,7 +3430,9 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-native-consent-fresh',
       });
       expectConsent(state);
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
       expect(administrativeEvents()).toEqual([]);
     });
 
@@ -2855,12 +3445,18 @@ describe('GET /oauth/authorize — step-up authentication (ADR-007 §2, #185)', 
         sid: 'sid-native-fresh',
       });
       expect(state.redirected).toContain('code=');
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).toHaveBeenCalledOnce();
       expect(administrativeEvents()).toEqual([
         [
           expect.anything(),
           'urn:qauth:event:consent.administrative:v1-rc.0',
-          { basis: 'native_backend', scopes: ['email'], path: '/oauth/authorize' },
+          {
+            basis: 'native_backend',
+            scopes: ['email'],
+            path: '/oauth/authorize',
+          },
           expect.anything(),
         ],
       ]);
@@ -2875,12 +3471,18 @@ describe('GET /oauth/authorize — the retired Bearer path (#524)', () => {
   async function runWithOnlyABearerToken(query: Record<string, unknown> = {}) {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['openid', 'email'],
       revokedAt: null,
     });
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('bearer.token');
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      'bearer.token'
+    );
     (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
       sub: BEARER_USER,
       clientId: 'system',
@@ -2904,16 +3506,22 @@ describe('GET /oauth/authorize — the retired Bearer path (#524)', () => {
 
     expectSignIn(state);
     expect(fastify.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('answers prompt=none with only a Bearer token with login_required, as without a session', async () => {
-    const { fastify, state } = await runWithOnlyABearerToken({ prompt: 'none' });
+    const { fastify, state } = await runWithOnlyABearerToken({
+      prompt: 'none',
+    });
 
     const location = new URL(state.redirected as string);
     expect(location.searchParams.get('error')).toBe('login_required');
     expect(fastify.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -2923,17 +3531,27 @@ describe('GET /oauth/authorize — disabled user', () => {
   it('sends a session whose user has been disabled back to sign in', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       id: 'consent-1',
       scopes: ['email'],
     });
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
     (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
       id: 'user-1',
       enabled: false,
     });
-    const { cookie } = await sessions.signIn({ sid: 'sid-1', realmId: REALM.id, userId: 'user-1' });
+    const { cookie } = await sessions.signIn({
+      sid: 'sid-1',
+      realmId: REALM.id,
+      userId: 'user-1',
+    });
 
     const handler = ctx.handler;
     if (!handler) throw new Error('Handler missing');
@@ -2958,7 +3576,9 @@ describe('GET /oauth/authorize — disabled user', () => {
     });
     expect(sessions.service.sessions.has('sid-1')).toBe(false);
     expect(state.headers['Set-Cookie']).toContain('Max-Age=0');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -2976,11 +3596,15 @@ describe('GET /oauth/authorize — environment localhost redirect gate (ADR-008 
   async function run(realmEnv: string, clientEnv: string) {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue({
       ...LOCALHOST_CLIENT,
       environment: clientEnv,
     });
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
 
     const { reply, state } = createReply();
     return {
@@ -2995,7 +3619,8 @@ describe('GET /oauth/authorize — environment localhost redirect gate (ADR-008 
             ip: '127.0.0.1',
             realm: testRealm({
               id: 'realm-1',
-              maxEnvironmentLaxity: realmEnv as RealmRow['maxEnvironmentLaxity'],
+              maxEnvironmentLaxity:
+                realmEnv as RealmRow['maxEnvironmentLaxity'],
             }),
           },
           reply
@@ -3049,12 +3674,18 @@ describe('GET /oauth/authorize — loopback redirect on any port (RFC 8252 §7.3
   async function authorize(registered: string[], redirectUri: string) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue({
       ...CLIENT,
       redirectUris: registered,
     });
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email'],
       revokedAt: null,
     });
@@ -3089,13 +3720,17 @@ describe('GET /oauth/authorize — loopback redirect on any port (RFC 8252 §7.3
       const { fastify, state, call } = await authorize([registered], requested);
       await call();
 
-      expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledWith(
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).toHaveBeenCalledWith(
         expect.objectContaining({ redirectUri: requested }),
         // The transaction the consent was re-read and locked in.
         expect.anything()
       );
       expect(state.redirected?.startsWith(`${requested}?`)).toBe(true);
-      expect(new URL(defined(state.redirected)).searchParams.get('code')).toBeTruthy();
+      expect(
+        new URL(defined(state.redirected)).searchParams.get('code')
+      ).toBeTruthy();
     }
   );
 
@@ -3106,34 +3741,51 @@ describe('GET /oauth/authorize — loopback redirect on any port (RFC 8252 §7.3
     ['a different scheme', 'https://127.0.0.1:53817/callback'],
     ['an added query', 'http://127.0.0.1:53817/callback?x=1'],
     ['userinfo host confusion', 'http://127.0.0.1:53817@evil.example/callback'],
-  ])('rejects %s on a registered loopback redirect', async (_label, requested) => {
-    const { fastify, state, call } = await authorize(['http://127.0.0.1/callback'], requested);
-    await expect(call()).rejects.toBeInstanceOf(InvalidRequestError);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    expect(state.redirected).toBeUndefined();
-    expect(emitUserEventMock).toHaveBeenCalledWith(
-      expect.anything(),
-      'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'invalid_request', reason: 'redirect_uri_not_registered' },
-      expect.anything()
-    );
-  });
+  ])(
+    'rejects %s on a registered loopback redirect',
+    async (_label, requested) => {
+      const { fastify, state, call } = await authorize(
+        ['http://127.0.0.1/callback'],
+        requested
+      );
+      await expect(call()).rejects.toBeInstanceOf(InvalidRequestError);
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
+      expect(state.redirected).toBeUndefined();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorization.failed:v1-rc.0',
+        { error: 'invalid_request', reason: 'redirect_uri_not_registered' },
+        expect.anything()
+      );
+    }
+  );
 
   it.each([
     ['https', 'https://app.example.com/cb', 'https://app.example.com:8443/cb'],
     ['https loopback', 'https://127.0.0.1/cb', 'https://127.0.0.1:8443/cb'],
-    ['a custom scheme', 'com.example.app://localhost/cb', 'com.example.app://localhost:1234/cb'],
-  ])('keeps exact matching, port included, for %s', async (_label, registered, requested) => {
-    const { fastify, call } = await authorize([registered], requested);
-    await expect(call()).rejects.toBeInstanceOf(InvalidRequestError);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    expect(emitUserEventMock).toHaveBeenCalledWith(
-      expect.anything(),
-      'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'invalid_request', reason: 'redirect_uri_not_registered' },
-      expect.anything()
-    );
-  });
+    [
+      'a custom scheme',
+      'com.example.app://localhost/cb',
+      'com.example.app://localhost:1234/cb',
+    ],
+  ])(
+    'keeps exact matching, port included, for %s',
+    async (_label, registered, requested) => {
+      const { fastify, call } = await authorize([registered], requested);
+      await expect(call()).rejects.toBeInstanceOf(InvalidRequestError);
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorization.failed:v1-rc.0',
+        { error: 'invalid_request', reason: 'redirect_uri_not_registered' },
+        expect.anything()
+      );
+    }
+  );
 });
 
 describe("GET /oauth/authorize — the realm's error page for a refusal it cannot redirect (#708)", () => {
@@ -3151,19 +3803,23 @@ describe("GET /oauth/authorize — the realm's error page for a refusal it canno
       algorithms: ['ES256'],
       verifyRequest: vi.fn(),
     };
-    (fastify as unknown as { policyStore: unknown }).policyStore = testPolicyStore(
-      {},
-      {
-        ceremonyApp: {
-          errorPage: options.errorPage === undefined ? ERROR_PAGE : options.errorPage,
-        },
-      }
-    );
+    (fastify as unknown as { policyStore: unknown }).policyStore =
+      testPolicyStore(
+        {},
+        {
+          ceremonyApp: {
+            errorPage:
+              options.errorPage === undefined ? ERROR_PAGE : options.errorPage,
+          },
+        }
+      );
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-      options.client
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(options.client);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
     );
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
     const { reply, state } = createReply();
     const query = { ...BASE_QUERY, ...options.query };
     const outcome = await defined(ctx.handler)(
@@ -3180,7 +3836,9 @@ describe("GET /oauth/authorize — the realm's error page for a refusal it canno
   }
 
   /** The error page's query the route sent the browser to: never the client. */
-  function errorPageQuery(state: ReturnType<typeof createReply>['state']): [string, string][] {
+  function errorPageQuery(
+    state: ReturnType<typeof createReply>['state']
+  ): [string, string][] {
     expect(state.statusCode).toBe(303);
     expect(state.headers['Cache-Control']).toBe('no-store');
     const location = new URL(String(state.redirected));
@@ -3197,43 +3855,65 @@ describe("GET /oauth/authorize — the realm's error page for a refusal it canno
       'a client not registered for the code grant',
       { ...CLIENT, grantTypes: ['client_credentials'] },
     ],
-    ['a client not registered for response_type=code', { ...CLIENT, responseTypes: [] }],
-  ])("sends %s to it as the client's fault, and never to the client", async (_label, client) => {
-    const { fastify, state } = await run({ client });
+    [
+      'a client not registered for response_type=code',
+      { ...CLIENT, responseTypes: [] },
+    ],
+  ])(
+    "sends %s to it as the client's fault, and never to the client",
+    async (_label, client) => {
+      const { fastify, state } = await run({ client });
 
-    expect(errorPageQuery(state)).toEqual([
-      ['code', 'authorization_refused'],
-      ['trace_id', 'req-708'],
-      ['reason', 'client'],
-    ]);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-  });
+      expect(errorPageQuery(state)).toEqual([
+        ['code', 'authorization_refused'],
+        ['trace_id', 'req-708'],
+        ['reason', 'client'],
+      ]);
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['a redirect_uri the client did not register', 'https://evil.example/cb'],
     ['a redirect_uri with an added query', 'https://example.com/cb?x=1'],
-  ])("sends %s to it as the request's fault, naming no URI", async (_label, redirectUri) => {
-    const { state } = await run({ client: CLIENT, query: { redirect_uri: redirectUri } });
+  ])(
+    "sends %s to it as the request's fault, naming no URI",
+    async (_label, redirectUri) => {
+      const { state } = await run({
+        client: CLIENT,
+        query: { redirect_uri: redirectUri },
+      });
 
-    expect(errorPageQuery(state)).toEqual([
-      ['code', 'authorization_refused'],
-      ['trace_id', 'req-708'],
-      ['reason', 'request'],
-    ]);
-    expect(String(state.redirected)).not.toContain('evil.example');
-    expect(String(state.redirected)).not.toContain('xyz');
-  });
+      expect(errorPageQuery(state)).toEqual([
+        ['code', 'authorization_refused'],
+        ['trace_id', 'req-708'],
+        ['reason', 'request'],
+      ]);
+      expect(String(state.redirected)).not.toContain('evil.example');
+      expect(String(state.redirected)).not.toContain('xyz');
+    }
+  );
 
   it('answers in place, as before, in a realm that names no error page', async () => {
-    const { state, outcome } = await run({ client: undefined, errorPage: null });
+    const { state, outcome } = await run({
+      client: undefined,
+      errorPage: null,
+    });
 
-    expect((outcome as { thrown: unknown }).thrown).toBeInstanceOf(InvalidRequestError);
+    expect((outcome as { thrown: unknown }).thrown).toBeInstanceOf(
+      InvalidRequestError
+    );
     expect(state.redirected).toBeUndefined();
   });
 
   it('still sends an error it may redirect back to the client', async () => {
     // A malformed `dpop_jkt` is refused by the same checks, after the client and its redirect URI.
-    const { state } = await run({ client: CLIENT, query: { dpop_jkt: 'not a thumbprint' } });
+    const { state } = await run({
+      client: CLIENT,
+      query: { dpop_jkt: 'not a thumbprint' },
+    });
 
     expect(state.redirected?.startsWith('https://example.com/cb?')).toBe(true);
     expect(state.redirected).toContain('error=invalid_request');
@@ -3252,7 +3932,9 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
    * test must break if either side starts shaping the issuer differently.
    */
   function discoveryIssuer(raw: string): string {
-    return buildAuthorizationServerMetadata({ issuer: raw })['issuer'] as string;
+    return buildAuthorizationServerMetadata({ issuer: raw })[
+      'issuer'
+    ] as string;
   }
 
   /** The `iss` a redirect actually carried, percent-decoded as a client reads it. */
@@ -3278,11 +3960,15 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
   async function run(opts: RunOptions = {}) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-      opts.client ?? CLIENT
-    );
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
-      opts.consent === undefined ? { scopes: ['email', 'read:foo'], revokedAt: null } : opts.consent
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(opts.client ?? CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(
+      opts.consent === undefined
+        ? { scopes: ['email', 'read:foo'], revokedAt: null }
+        : opts.consent
     );
 
     const headers: Record<string, string> = {};
@@ -3314,7 +4000,9 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
 
   it('success response carries `iss` alongside the code (RFC 9207 §2)', async () => {
     const { fastify, state } = await run();
-    expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).toHaveBeenCalledOnce();
     expect(state.redirected).toContain('code=');
     expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
   });
@@ -3329,22 +4017,25 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
     ['client suspended by the operator', { enabled: true, suspended: true }],
     ['grant type not allowed', { grantTypes: ['client_credentials'] }],
     ['response type not allowed', { responseTypes: [] }],
-  ])('unauthorized_client (%s) is a 400, never a redirect', async (_label, override) => {
-    for (const client of [
-      { ...CLIENT, ...override },
-      {
-        ...CLIENT,
-        ...override,
-        provisionedByOperator: false,
-        dynamicRegisteredAt: Date.now() - 400 * 24 * 60 * 60 * 1000,
-      },
-    ]) {
-      await expect(run({ client })).rejects.toMatchObject({
-        message: 'unauthorized_client',
-        statusCode: 400,
-      });
+  ])(
+    'unauthorized_client (%s) is a 400, never a redirect',
+    async (_label, override) => {
+      for (const client of [
+        { ...CLIENT, ...override },
+        {
+          ...CLIENT,
+          ...override,
+          provisionedByOperator: false,
+          dynamicRegisteredAt: Date.now() - 400 * 24 * 60 * 60 * 1000,
+        },
+      ]) {
+        await expect(run({ client })).rejects.toMatchObject({
+          message: 'unauthorized_client',
+          statusCode: 400,
+        });
+      }
     }
-  });
+  );
 
   it('invalid_scope (agent scope-mode cap exceeded) carries `iss`', async () => {
     const { state } = await run({
@@ -3356,7 +4047,10 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
         maxAgentMode: 'readonly',
       },
       query: { client_id: 'agent-ro', scope: 'agent:exec' },
-      consent: { scopes: ['agent:readonly', 'agent:exec', 'email'], revokedAt: null },
+      consent: {
+        scopes: ['agent:readonly', 'agent:exec', 'email'],
+        revokedAt: null,
+      },
     });
     expect(state.redirected).toContain('error=invalid_scope');
     expect(issOf(state.redirected)).toBe(discoveryIssuer(RAW_ISSUER));
@@ -3367,7 +4061,11 @@ describe('GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization res
     // prompt=none converts that into a bare error redirect, which is still an
     // authorization response and so still needs the mix-up defence.
     const { state } = await run({
-      client: { ...CLIENT, clientId: 'app-danger', scopes: ['read:foo', 'write:foo', 'email'] },
+      client: {
+        ...CLIENT,
+        clientId: 'app-danger',
+        scopes: ['read:foo', 'write:foo', 'email'],
+      },
       query: { client_id: 'app-danger', scope: 'write:foo', prompt: 'none' },
       session: { authTime: Date.now() - 1_200_000 },
       consent: { scopes: ['read:foo', 'write:foo', 'email'], revokedAt: null },
@@ -3444,15 +4142,24 @@ describe('GET /oauth/authorize — error responses for clients no operator provi
 
   async function run(
     client: Record<string, unknown>,
-    opts: { prompt?: string; session?: boolean; scope?: string; consent?: unknown } = {}
+    opts: {
+      prompt?: string;
+      session?: boolean;
+      scope?: string;
+      consent?: unknown;
+    } = {}
   ) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
-      opts.consent
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(client);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
     );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(opts.consent);
     const headers: Record<string, string> = {};
     if (opts.session) {
       const { cookie } = await sessions.signIn({
@@ -3471,7 +4178,12 @@ describe('GET /oauth/authorize — error responses for clients no operator provi
     };
     const { reply, state } = createReply();
     await defined(ctx.handler)(
-      { query, url: '/oauth/authorize?response_type=code', headers, ip: '127.0.0.1' },
+      {
+        query,
+        url: '/oauth/authorize?response_type=code',
+        headers,
+        ip: '127.0.0.1',
+      },
       reply
     );
     return { fastify, state };
@@ -3499,7 +4211,10 @@ describe('GET /oauth/authorize — error responses for clients no operator provi
   });
 
   it('prompt=none with a session but no consent: a developer-created client gets consent_required on the issuer', async () => {
-    const { state } = await run(DEVELOPER_CLIENT, { prompt: 'none', session: true });
+    const { state } = await run(DEVELOPER_CLIENT, {
+      prompt: 'none',
+      session: true,
+    });
     expectShownNotRedirected(state, 'consent_required');
   });
 
@@ -3537,7 +4252,9 @@ describe('GET /oauth/authorize — error responses for clients no operator provi
       { session: true, scope: 'agent:exec' }
     );
     expectShownNotRedirected(state, 'invalid_scope');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('the interactive path is unchanged: no session goes to the login page', async () => {
@@ -3588,9 +4305,15 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
   async function mintWith(query: Record<string, unknown>) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email', 'read:foo'],
       revokedAt: null,
     });
@@ -3636,11 +4359,17 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
   it('site 1: authorizeQuerySchema still rejects state/nonce over the DoS bound', () => {
     // The 2048 cap is a DoS guard, not a spec limit — it must stay enforced.
     const tooLong = 'x'.repeat(OAUTH_OPAQUE_PARAM_MAX_LENGTH + 1);
-    expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, state: tooLong }).success).toBe(false);
-    expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, nonce: tooLong }).success).toBe(false);
+    expect(
+      authorizeQuerySchema.safeParse({ ...BASE_QUERY, state: tooLong }).success
+    ).toBe(false);
+    expect(
+      authorizeQuerySchema.safeParse({ ...BASE_QUERY, nonce: tooLong }).success
+    ).toBe(false);
     // And exactly at the bound it is still accepted (off-by-one guard).
     const atBound = 'x'.repeat(OAUTH_OPAQUE_PARAM_MAX_LENGTH);
-    expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, state: atBound }).success).toBe(true);
+    expect(
+      authorizeQuerySchema.safeParse({ ...BASE_QUERY, state: atBound }).success
+    ).toBe(true);
   });
 
   it('persists the full state/nonce onto the code and round-trips state VERBATIM', async () => {
@@ -3655,7 +4384,8 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     // (The varchar(255) DDL that used to reject them lives in infra-db and is
     // asserted against real Postgres in repositories.integration.test.ts.)
     const createArg = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(createArg.state).toBe(LONG_STATE);
     expect(createArg.nonce).toBe(LONG_NONCE);
@@ -3672,9 +4402,15 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     // it. The interaction must hold the state whole for that hop to work.
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(undefined);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(undefined);
     const { cookie } = await sessions.signIn({
       sid: 'sid-316c',
       realmId: REALM.id,
@@ -3684,7 +4420,12 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     const { reply, state } = createReply();
     await defined(ctx.handler)(
       {
-        query: { ...BASE_QUERY, state: LONG_STATE, nonce: LONG_NONCE, scope: 'email' },
+        query: {
+          ...BASE_QUERY,
+          state: LONG_STATE,
+          nonce: LONG_NONCE,
+          scope: 'email',
+        },
         url: `/oauth/authorize?response_type=code&client_id=app-123&scope=email&state=${encodeURIComponent(
           LONG_STATE
         )}&nonce=${LONG_NONCE}`,
@@ -3695,9 +4436,14 @@ describe('GET /oauth/authorize — long opaque state/nonce (#316)', () => {
     );
 
     expectConsent(state);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     // #628: the interaction holds them whole; the ceremony path carries none.
-    expect(startedInteraction().request).toMatchObject({ state: LONG_STATE, nonce: LONG_NONCE });
+    expect(startedInteraction().request).toMatchObject({
+      state: LONG_STATE,
+      nonce: LONG_NONCE,
+    });
   });
 });
 
@@ -3711,9 +4457,15 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
       ? { algorithms: ['ES256'], verifyRequest: vi.fn() }
       : null;
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       scopes: ['email', 'read:foo'],
       revokedAt: null,
     });
@@ -3738,7 +4490,8 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
   it('stores the thumbprint on the code while DPoP is on', async () => {
     const { fastify, state } = await issueCode(true, JKT);
     const [created] = defined(
-      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+        .calls[0]
     );
     expect(created.dpopJkt).toBe(JKT);
     expect(state.redirected).toContain('code=');
@@ -3746,7 +4499,9 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
 
   it('refuses a dpop_jkt that is not a SHA-256 thumbprint, before any code is minted', async () => {
     const { fastify, state } = await issueCode(true, 'not-a-thumbprint');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(state.redirected).toContain('error=invalid_request');
     expect(state.redirected).toContain('state=xyz');
     expect(emitUserEventMock).toHaveBeenCalledWith(
@@ -3760,10 +4515,16 @@ describe('GET /oauth/authorize — dpop_jkt binds the code to a DPoP key (RFC 94
   it('reads no dpop_jkt while DPoP is off: the code is unbound, whatever the value', async () => {
     // Before DPoP the schema stripped the parameter, so a repeated one or one
     // of any length went through; with DPoP off it still does.
-    for (const value of [JKT, 'not-a-thumbprint', [JKT, JKT], 'x'.repeat(5000)]) {
+    for (const value of [
+      JKT,
+      'not-a-thumbprint',
+      [JKT, JKT],
+      'x'.repeat(5000),
+    ]) {
       const { fastify, state } = await issueCode(false, value);
       const [created] = defined(
-        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock.calls[0]
+        (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+          .calls[0]
       );
       expect(created.dpopJkt).toBeNull();
       expect(state.redirected).toContain('code=');
@@ -3778,13 +4539,19 @@ describe('GET /oauth/authorize — resources that take different access-token al
   type Client = Omit<typeof CLIENT, 'audience'> & { audience: string[] | null };
 
   /** A client that lists both resources in its `audience`, as the operator set it. */
-  const LISTING_CLIENT: Client = { ...CLIENT, audience: [RSA_RESOURCE, OTHER_RESOURCE] };
+  const LISTING_CLIENT: Client = {
+    ...CLIENT,
+    audience: [RSA_RESOURCE, OTHER_RESOURCE],
+  };
 
   /**
    * An unauthenticated request for `resource`, in a realm whose RSA_RESOURCE
    * asks for RS256, from `client`, one that lists it unless named.
    */
-  async function authorizeFor(resource: string[], client: Client = LISTING_CLIENT) {
+  async function authorizeFor(
+    resource: string[],
+    client: Client = LISTING_CLIENT
+  ) {
     const { fastify, ctx } = makeFastify();
     const listForRequest = vi.fn(async () => [
       {
@@ -3795,10 +4562,16 @@ describe('GET /oauth/authorize — resources that take different access-token al
         accessTokenSigningAlg: 'RS256',
       },
     ]);
-    Object.assign(fastify.repositories, { protectedResources: { listForRequest } });
+    Object.assign(fastify.repositories, {
+      protectedResources: { listForRequest },
+    });
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
-    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(client);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(
+      null
+    );
     const { reply, state } = createReply();
     await defined(ctx.handler)(
       {
@@ -3813,14 +4586,21 @@ describe('GET /oauth/authorize — resources that take different access-token al
   }
 
   it('refuses them with invalid_target at the redirect URI, before anyone signs in', async () => {
-    const { fastify, state } = await authorizeFor([RSA_RESOURCE, OTHER_RESOURCE]);
+    const { fastify, state } = await authorizeFor([
+      RSA_RESOURCE,
+      OTHER_RESOURCE,
+    ]);
     const refused = new URL(state.redirected as string);
     expect(`${refused.origin}${refused.pathname}`).toBe(CLIENT.redirectUris[0]);
     expect(refused.searchParams.get('error')).toBe('invalid_target');
-    expect(refused.searchParams.get('error_description')).toContain('different algorithms');
+    expect(refused.searchParams.get('error_description')).toContain(
+      'different algorithms'
+    );
     expect(refused.searchParams.get('state')).toBe('xyz');
     expect(startInteraction).not.toHaveBeenCalled();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
@@ -3830,7 +4610,10 @@ describe('GET /oauth/authorize — resources that take different access-token al
   });
 
   it('lets the resource alone, or resources of one algorithm, go on to sign-in', async () => {
-    for (const resource of [[RSA_RESOURCE], [OTHER_RESOURCE, 'https://api3.example.com/v1']]) {
+    for (const resource of [
+      [RSA_RESOURCE],
+      [OTHER_RESOURCE, 'https://api3.example.com/v1'],
+    ]) {
       const { state } = await authorizeFor(resource);
       expectSignIn(state);
     }
@@ -3846,7 +4629,9 @@ describe('GET /oauth/authorize — resources that take different access-token al
         'requested resource is outside the client audience allowlist'
       );
       expect(startInteraction).not.toHaveBeenCalled();
-      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.authorizationCodes.create
+      ).not.toHaveBeenCalled();
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorization.failed:v1-rc.0',
@@ -3859,10 +4644,13 @@ describe('GET /oauth/authorize — resources that take different access-token al
   });
 
   it('reads no registration for QAuth API audiences alone', async () => {
-    const { listForRequest } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.1'], {
-      ...CLIENT,
-      audience: ['urn:qauth:aud:developer:v1-rc.1'],
-    });
+    const { listForRequest } = await authorizeFor(
+      ['urn:qauth:aud:developer:v1-rc.1'],
+      {
+        ...CLIENT,
+        audience: ['urn:qauth:aud:developer:v1-rc.1'],
+      }
+    );
     expect(listForRequest).not.toHaveBeenCalled();
     startInteraction.mockClear();
   });
@@ -3881,11 +4669,15 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
   ) {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue({
       ...CLIENT,
       scopes: options.scopes ?? CLIENT.scopes,
     });
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(undefined);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(undefined);
     const headers: Record<string, string> = {};
     let authTime: number | undefined;
     if (options.signedIn === true) {
@@ -3893,14 +4685,23 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
         sid: 'sid-628',
         realmId: REALM.id,
         userId: 'user-1',
-        ...(options.identifier === undefined ? {} : { side: { identifier: options.identifier } }),
+        ...(options.identifier === undefined
+          ? {}
+          : { side: { identifier: options.identifier } }),
       });
       headers['cookie'] = signedIn.cookie;
-      authTime = (await sessions.service.get({ realmId: REALM.id, sid: 'sid-628' }))?.authTime;
+      authTime = (
+        await sessions.service.get({ realmId: REALM.id, sid: 'sid-628' })
+      )?.authTime;
     }
     const { reply, state } = createReply();
     await defined(ctx.handler)(
-      { query: { ...BASE_QUERY, ...query }, url: '/oauth/authorize', headers, ip: '127.0.0.1' },
+      {
+        query: { ...BASE_QUERY, ...query },
+        url: '/oauth/authorize',
+        headers,
+        ip: '127.0.0.1',
+      },
       reply
     );
     return { fastify, state, authTime };
@@ -3908,12 +4709,17 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
 
   it('redirects to the ceremony path with the id only, whatever the request carries', async () => {
     const state2048 = 's'.repeat(OAUTH_OPAQUE_PARAM_MAX_LENGTH);
-    const { state, fastify } = await authorize({ state: state2048, nonce: 'n'.repeat(300) });
+    const { state, fastify } = await authorize({
+      state: state2048,
+      nonce: 'n'.repeat(300),
+    });
 
     expectSignIn(state);
     expect(state.redirected).toBe(`/ui/interaction/${INTERACTION_ID}`);
     expect(startedInteraction().request).toMatchObject({ state: state2048 });
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('pre-fills the identifier with login_hint, in the personal data and never in the params', async () => {
@@ -3921,7 +4727,11 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
 
     expectSignIn(state);
     const input = startedInteraction();
-    expect(input.step).toEqual({ name: stepUrn('identifier'), params: {}, alternatives: [] });
+    expect(input.step).toEqual({
+      name: stepUrn('identifier'),
+      params: {},
+      alternatives: [],
+    });
     expect(input.personal).toEqual({ login_hint: 'alice@example.com' });
   });
 
@@ -3935,7 +4745,11 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
   it('starts the consent for the signed-in user, with the requested scopes and resources', async () => {
     const { state, authTime } = await authorize(
       { scope: 'email write:foo', resource: ['https://api.example.com/v1'] },
-      { scopes: ['email', 'write:foo'], signedIn: true, identifier: 'alice@example.com' }
+      {
+        scopes: ['email', 'write:foo'],
+        signedIn: true,
+        identifier: 'alice@example.com',
+      }
     );
 
     expectConsent(state);
@@ -3945,7 +4759,12 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
       params: {
         scopes: [
           // QAuth's own text for a scope it defines; none for the client's own (#629).
-          { scope: 'email', text: 'View your email address', sensitive: false, dangerous: false },
+          {
+            scope: 'email',
+            text: 'View your email address',
+            sensitive: false,
+            dangerous: false,
+          },
           { scope: 'write:foo', sensitive: false, dangerous: true },
         ],
         resources: ['https://api.example.com/v1'],
@@ -3953,7 +4772,12 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
       },
       alternatives: [],
     });
-    expect(input.transaction).toEqual({ userId: 'user-1', sid: 'sid-628', authTime, amr: [] });
+    expect(input.transaction).toEqual({
+      userId: 'user-1',
+      sid: 'sid-628',
+      authTime,
+      amr: [],
+    });
     // Who the client is, from the server's own records, kept with the
     // interaction (#593): an operator-provisioned client with no verified
     // domain is unverified, and the screen shows where the code goes.
@@ -3987,7 +4811,9 @@ describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
     expect(state.statusCode).toBe(400);
     expect(String(state.body)).toContain('invalid_scope');
     expect(String(state.body)).not.toContain('was not set up by the operator');
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledWith(
       expect.anything(),
       'urn:qauth:event:authorization.failed:v1-rc.0',
@@ -4028,20 +4854,33 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
   async function route(query: Record<string, unknown>, row: unknown) {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(undefined);
-    const find = fastify.repositories.realmUpstreamProviders.find as unknown as Mock;
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(undefined);
+    const find = fastify.repositories.realmUpstreamProviders
+      .find as unknown as Mock;
     find.mockResolvedValue(row);
     const { reply, state } = createReply();
     await defined(ctx.handler)(
-      { query: { ...BASE_QUERY, ...query }, url: '/oauth/authorize', headers: {}, ip: '127.0.0.1' },
+      {
+        query: { ...BASE_QUERY, ...query },
+        url: '/oauth/authorize',
+        headers: {},
+        ip: '127.0.0.1',
+      },
       reply
     );
     return { state, find };
   }
 
   it('starts a hidden provider the realm has on', async () => {
-    const { state, find } = await route({ qauth_upstream: 'oidc_corp' }, PROVIDER_ROW);
+    const { state, find } = await route(
+      { qauth_upstream: 'oidc_corp' },
+      PROVIDER_ROW
+    );
 
     expect(find).toHaveBeenCalledWith(REALM.id, 'oidc_corp');
     expect(state.redirected).toBe(
@@ -4057,14 +4896,23 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
   it("lists the realm's listed providers beside the first step, never a hidden one", async () => {
     const { fastify, ctx } = makeFastify();
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
-    (fastify.repositories.realmUpstreamProviders.listByRealm as unknown as Mock).mockResolvedValue([
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(CLIENT);
+    (
+      fastify.repositories.realmUpstreamProviders.listByRealm as unknown as Mock
+    ).mockResolvedValue([
       { ...PROVIDER_ROW, hidden: false },
       { ...PROVIDER_ROW, type: 'oidc_hidden', displayName: 'Hidden Corp' },
     ]);
     const { reply } = createReply();
     await defined(ctx.handler)(
-      { query: BASE_QUERY, url: '/oauth/authorize', headers: {}, ip: '127.0.0.1' },
+      {
+        query: BASE_QUERY,
+        url: '/oauth/authorize',
+        headers: {},
+        ip: '127.0.0.1',
+      },
       reply
     );
 
@@ -4073,7 +4921,9 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
       params: {},
       alternatives: [stepUrn('upstream')],
       alternativeParams: {
-        [stepUrn('upstream')]: { providers: [{ provider: 'oidc_corp', name: 'Example Corp' }] },
+        [stepUrn('upstream')]: {
+          providers: [{ provider: 'oidc_corp', name: 'Example Corp' }],
+        },
       },
     });
   });
@@ -4083,7 +4933,9 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
       const { state } = await route({ qauth_upstream: 'oidc_corp' }, row);
 
       expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
-      expect(takeStartedInteraction().request).not.toHaveProperty('qauth_upstream');
+      expect(takeStartedInteraction().request).not.toHaveProperty(
+        'qauth_upstream'
+      );
     }
   });
 
@@ -4099,19 +4951,27 @@ describe('GET /oauth/authorize — the routing parameter qauth_upstream (#639)',
 
   it('takes a value of at most 64 characters', () => {
     expect(
-      authorizeQuerySchema.safeParse({ ...BASE_QUERY, qauth_upstream: 'oidc_' + 'a'.repeat(59) })
-        .success
+      authorizeQuerySchema.safeParse({
+        ...BASE_QUERY,
+        qauth_upstream: 'oidc_' + 'a'.repeat(59),
+      }).success
     ).toBe(true);
     expect(
-      authorizeQuerySchema.safeParse({ ...BASE_QUERY, qauth_upstream: 'oidc_' + 'a'.repeat(60) })
-        .success
+      authorizeQuerySchema.safeParse({
+        ...BASE_QUERY,
+        qauth_upstream: 'oidc_' + 'a'.repeat(60),
+      }).success
     ).toBe(false);
   });
 });
 
 describe('GET /oauth/authorize — prompt=create (#640)', () => {
   /** A client whose operator-set flow list names `register`. */
-  const REGISTERING_CLIENT = { ...CLIENT, scopes: ['openid', 'email'], hostedFlows: ['register'] };
+  const REGISTERING_CLIENT = {
+    ...CLIENT,
+    scopes: ['openid', 'email'],
+    hostedFlows: ['register'],
+  };
   const CREATE_QUERY = { prompt: 'create', scope: 'openid email' };
 
   /**
@@ -4138,10 +4998,12 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
       { accounts: { allowSignUp: options.signUp ?? true } }
     ) as unknown as typeof fastify.policyStore;
     await authorizeRoute(fastify);
-    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
-      options.client ?? REGISTERING_CLIENT
-    );
-    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+    (
+      fastify.repositories.oauthClients.findByClientId as unknown as Mock
+    ).mockResolvedValue(options.client ?? REGISTERING_CLIENT);
+    (
+      fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue({
       // A consent that would let a sign-in skip the screen: a registration
       // still starts, and no code is minted.
       scopes: ['openid', 'email'],
@@ -4179,7 +5041,9 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
   ): void {
     expect(state.statusCode).toBe(302);
     const location = new URL(state.redirected as string);
-    expect(`${location.origin}${location.pathname}`).toBe(BASE_QUERY.redirect_uri);
+    expect(`${location.origin}${location.pathname}`).toBe(
+      BASE_QUERY.redirect_uri
+    );
     expect(location.searchParams.get('error')).toBe(error);
     expect(location.searchParams.get('state')).toBe(BASE_QUERY.state);
     expect(location.searchParams.get('iss')).not.toBeNull();
@@ -4205,11 +5069,18 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
     });
     expect(input.personal).toEqual({ login_hint: 'new@example.com' });
     // The held request asks for `create`: the engine's rounds register.
-    expect(input.request).toMatchObject({ prompt: 'create', client_id: BASE_QUERY.client_id });
+    expect(input.request).toMatchObject({
+      prompt: 'create',
+      client_id: BASE_QUERY.client_id,
+    });
     expect(input.transaction).toBeUndefined();
     expect(input.carriedSession).toBeUndefined();
-    expect(fastify.repositories.realmUpstreamProviders.listByRealm).not.toHaveBeenCalled();
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.realmUpstreamProviders.listByRealm
+    ).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('starts a registration at the engine’s first round while passkey sign-in is on (#655)', async () => {
@@ -4224,7 +5095,10 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
     };
     passkeyStart.mockResolvedValueOnce(first);
 
-    const { state, fastify } = await create({ qauth_upstream: 'oidc_corp' }, { passkeys: true });
+    const { state, fastify } = await create(
+      { qauth_upstream: 'oidc_corp' },
+      { passkeys: true }
+    );
 
     expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
     expect(passkeyStart).toHaveBeenCalledOnce();
@@ -4232,13 +5106,18 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
     expect(realm).toBe(REALM);
     // The round sees the request the interaction holds: a registration's,
     // without the routing parameter.
-    expect(held).toMatchObject({ prompt: 'create', client_id: BASE_QUERY.client_id });
+    expect(held).toMatchObject({
+      prompt: 'create',
+      client_id: BASE_QUERY.client_id,
+    });
     expect(held).not.toHaveProperty('qauth_upstream');
     const input = takeStartedInteraction();
     expect(input.step).toEqual(first.step);
     expect(input.personal).toEqual({});
     expect(input.signInTransaction).toEqual(first.signInTransaction);
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('starts a registration at the identifier step when the first round offers none (#655)', async () => {
@@ -4261,8 +5140,13 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
     const { state, fastify } = await create({}, { signedIn: true });
 
     expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
-    expect(takeStartedInteraction().carriedSession).toEqual({ userId: 'user-1', sid: 'sid-640' });
-    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(takeStartedInteraction().carriedSession).toEqual({
+      userId: 'user-1',
+      sid: 'sid-640',
+    });
+    expect(
+      fastify.repositories.authorizationCodes.create
+    ).not.toHaveBeenCalled();
   });
 
   it('holds the request without the routing parameter: an upstream provider never registers', async () => {
@@ -4294,8 +5178,15 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
     ['a flow list without register', ['reset']],
   ] as const) {
     it(`refuses prompt=create for a client with ${name} with unauthorized_client`, async () => {
-      const { state } = await create({}, { client: { ...REGISTERING_CLIENT, hostedFlows } });
-      expectRefused(state, 'unauthorized_client', 'registration_not_allowed_for_client');
+      const { state } = await create(
+        {},
+        { client: { ...REGISTERING_CLIENT, hostedFlows } }
+      );
+      expectRefused(
+        state,
+        'unauthorized_client',
+        'registration_not_allowed_for_client'
+      );
     });
   }
 
@@ -4308,16 +5199,22 @@ describe('GET /oauth/authorize — prompt=create (#640)', () => {
 describe('authorizeQuerySchema — login_hint (#628)', () => {
   it('takes a login_hint of up to 254 bytes in UTF-8, and refuses a longer one', () => {
     // 127 two-byte characters: 254 bytes.
-    for (const hint of ['alice@example.com', 'a'.repeat(254), 'é'.repeat(127)]) {
-      expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, login_hint: hint }).success).toBe(
-        true
-      );
+    for (const hint of [
+      'alice@example.com',
+      'a'.repeat(254),
+      'é'.repeat(127),
+    ]) {
+      expect(
+        authorizeQuerySchema.safeParse({ ...BASE_QUERY, login_hint: hint })
+          .success
+      ).toBe(true);
     }
     // 255 characters, or 128 characters that are 256 bytes.
     for (const hint of ['a'.repeat(255), 'é'.repeat(128)]) {
-      expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, login_hint: hint }).success).toBe(
-        false
-      );
+      expect(
+        authorizeQuerySchema.safeParse({ ...BASE_QUERY, login_hint: hint })
+          .success
+      ).toBe(false);
     }
   });
 });
@@ -4325,20 +5222,25 @@ describe('authorizeQuerySchema — login_hint (#628)', () => {
 describe('authorizeQuerySchema — the account parameters (#548)', () => {
   it('takes prompt=select_account', () => {
     expect(
-      authorizeQuerySchema.safeParse({ ...BASE_QUERY, prompt: 'select_account' }).success
+      authorizeQuerySchema.safeParse({
+        ...BASE_QUERY,
+        prompt: 'select_account',
+      }).success
     ).toBe(true);
   });
 
   it('takes an id_token_hint of up to 8192 characters, and refuses an empty or longer one', () => {
     for (const hint of ['a.b.c', 'a'.repeat(8192)]) {
-      expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, id_token_hint: hint }).success).toBe(
-        true
-      );
+      expect(
+        authorizeQuerySchema.safeParse({ ...BASE_QUERY, id_token_hint: hint })
+          .success
+      ).toBe(true);
     }
     for (const hint of ['', 'a'.repeat(8193)]) {
-      expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, id_token_hint: hint }).success).toBe(
-        false
-      );
+      expect(
+        authorizeQuerySchema.safeParse({ ...BASE_QUERY, id_token_hint: hint })
+          .success
+      ).toBe(false);
     }
   });
 });

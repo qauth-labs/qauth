@@ -9,7 +9,10 @@ import { readableRealms } from './readable-realms';
  * grants let it read, as the authority stage would admit it to each.
  */
 
-const OPERATOR = { id: '00000000-0000-4000-8000-00000000000a', isOperator: true };
+const OPERATOR = {
+  id: '00000000-0000-4000-8000-00000000000a',
+  isOperator: true,
+};
 const TENANT = '00000000-0000-4000-8000-00000000000b';
 const OTHER = '00000000-0000-4000-8000-00000000000c';
 const READ = 'qauth:admin:read';
@@ -45,13 +48,19 @@ const readable = (live: LiveAdminGrant[], scopes: string = READ) =>
 describe('readableRealms (#694)', () => {
   it('reads every realm through a grant on every realm that gives realms.read', () => {
     expect(
-      readable([grant(OPERATOR.id, { builtIn: 'viewer' }), grant(null, { builtIn: 'viewer' })])
+      readable([
+        grant(OPERATOR.id, { builtIn: 'viewer' }),
+        grant(null, { builtIn: 'viewer' }),
+      ])
     ).toBe('every');
   });
 
   it('reads only the realms its grants name otherwise', () => {
     expect(
-      readable([grant(OPERATOR.id, { builtIn: 'viewer' }), grant(TENANT, { builtIn: 'editor' })])
+      readable([
+        grant(OPERATOR.id, { builtIn: 'viewer' }),
+        grant(TENANT, { builtIn: 'editor' }),
+      ])
     ).toEqual([OPERATOR.id, TENANT]);
   });
 
@@ -69,6 +78,8 @@ describe('readableRealms (#694)', () => {
   });
 
   it('reads nothing when the token carries no admin scope', () => {
-    expect(readable([grant(null, { builtIn: 'viewer' })], 'openid')).toEqual([]);
+    expect(readable([grant(null, { builtIn: 'viewer' })], 'openid')).toEqual(
+      []
+    );
   });
 });

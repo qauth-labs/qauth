@@ -12,7 +12,9 @@ import {
 } from './unshowable-redirect-uris';
 
 type UnshowableRedirectUriScan = Awaited<
-  ReturnType<FastifyInstance['repositories']['oauthClients']['findUnshowableRedirectUris']>
+  ReturnType<
+    FastifyInstance['repositories']['oauthClients']['findUnshowableRedirectUris']
+  >
 >;
 
 function entry(index: number) {
@@ -22,7 +24,9 @@ function entry(index: number) {
     realmName: 'master',
     clientId: `client-${index}`,
     source: 'dynamic' as const,
-    redirectUris: [{ uri: `https://bad_${index}.example.com/cb`, reason: 'host' as const }],
+    redirectUris: [
+      { uri: `https://bad_${index}.example.com/cb`, reason: 'host' as const },
+    ],
   };
 }
 
@@ -43,7 +47,10 @@ function run(result: UnshowableRedirectUriScan | Error) {
 describe('logUnshowableRedirectUris (#914)', () => {
   it('names each client with a redirect URI the consent screen cannot show, and the command', async () => {
     const { done, warn, findUnshowableRedirectUris } = run({
-      clients: [entry(1), { ...entry(2), realmName: 'acme', realmId: 'r2', source: 'cimd' }],
+      clients: [
+        entry(1),
+        { ...entry(2), realmName: 'acme', realmId: 'r2', source: 'cimd' },
+      ],
       scanned: 9,
       complete: true,
     });
@@ -60,7 +67,9 @@ describe('logUnshowableRedirectUris (#914)', () => {
           realmId: 'r1',
           clientId: 'client-1',
           registration: 'dynamic',
-          redirectUris: [{ uri: 'https://bad_1.example.com/cb', reason: 'host' }],
+          redirectUris: [
+            { uri: 'https://bad_1.example.com/cb', reason: 'host' },
+          ],
         },
         unshowableRedirectUriWarning('master', 'client-1'),
       ],
@@ -70,7 +79,9 @@ describe('logUnshowableRedirectUris (#914)', () => {
           realmId: 'r2',
           clientId: 'client-2',
           registration: 'cimd',
-          redirectUris: [{ uri: 'https://bad_2.example.com/cb', reason: 'host' }],
+          redirectUris: [
+            { uri: 'https://bad_2.example.com/cb', reason: 'host' },
+          ],
         },
         unshowableRedirectUriWarning('acme', 'client-2'),
       ],
@@ -84,17 +95,27 @@ describe('logUnshowableRedirectUris (#914)', () => {
     const carrier = {
       ...entry(3),
       redirectUris: [
-        { uri: 'https://app.example.com/cb?code=1', reason: 'response_parameter' as const },
+        {
+          uri: 'https://app.example.com/cb?code=1',
+          reason: 'response_parameter' as const,
+        },
       ],
     };
     const mixed = {
       ...entry(4),
       redirectUris: [
-        { uri: 'https://app.example.com/cb?state=a', reason: 'response_parameter' as const },
+        {
+          uri: 'https://app.example.com/cb?state=a',
+          reason: 'response_parameter' as const,
+        },
         { uri: 'https://bad_4.example.com/cb', reason: 'host' as const },
       ],
     };
-    const { done, warn } = run({ clients: [carrier, mixed], scanned: 2, complete: true });
+    const { done, warn } = run({
+      clients: [carrier, mixed],
+      scanned: 2,
+      complete: true,
+    });
     await done;
 
     expect(warn.mock.calls.map(([, message]) => message)).toEqual([
@@ -105,9 +126,9 @@ describe('logUnshowableRedirectUris (#914)', () => {
     expect(responseParameterRedirectUriWarning('master', 'client-3')).toBe(
       `the client "client-3" of the realm "master" has a redirect URI whose query carries an authorization response parameter, which registration refuses and a CIMD client's next document fetch fails on (#929); \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists every such client and how to replace its URIs`
     );
-    expect(responseParameterRedirectUriWarning('ma\nster', 'evil\u001b[2J')).not.toContain(
-      '\u001b'
-    );
+    expect(
+      responseParameterRedirectUriWarning('ma\nster', 'evil\u001b[2J')
+    ).not.toContain('\u001b');
   });
 
   it('says nothing when every client’s redirect URIs can be shown', async () => {
@@ -125,7 +146,9 @@ describe('logUnshowableRedirectUris (#914)', () => {
     });
     await done;
 
-    expect(warn).toHaveBeenCalledTimes(UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED + 1);
+    expect(warn).toHaveBeenCalledTimes(
+      UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED + 1
+    );
     expect(warn.mock.calls.at(-1)).toEqual([
       { clients: total, named: UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED },
       `3 more clients have such a redirect URI; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists them all`,
@@ -133,7 +156,11 @@ describe('logUnshowableRedirectUris (#914)', () => {
   });
 
   it('says the check is incomplete when the deadline stopped it', async () => {
-    const { done, warn } = run({ clients: [entry(1)], scanned: 1500, complete: false });
+    const { done, warn } = run({
+      clients: [entry(1)],
+      scanned: 1500,
+      complete: false,
+    });
     await done;
 
     expect(warn).toHaveBeenCalledTimes(2);
@@ -166,7 +193,9 @@ describe('logUnshowableRedirectUris when a page of clients waits (#914 review)',
     try {
       const warn = vi.fn();
       // A page that never answers, as one queued behind a migration's lock.
-      const findUnshowableRedirectUris = vi.fn(() => new Promise<never>(() => undefined));
+      const findUnshowableRedirectUris = vi.fn(
+        () => new Promise<never>(() => undefined)
+      );
       const done = logUnshowableRedirectUris({
         clients: { findUnshowableRedirectUris },
         log: { warn },

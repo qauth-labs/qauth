@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -40,7 +46,11 @@ const GUARD_RULES = ['id-denylist', 'no-restricted-properties'];
 interface OxlintConfig {
   plugins?: string[];
   rules?: Record<string, unknown>;
-  overrides?: Array<{ files: string[]; excludeFiles?: string[]; rules?: Record<string, unknown> }>;
+  overrides?: Array<{
+    files: string[];
+    excludeFiles?: string[];
+    rules?: Record<string, unknown>;
+  }>;
 }
 
 interface Diagnostic {
@@ -53,7 +63,10 @@ interface Diagnostic {
 /** `.oxlintrc.json`, which has comments, read the way TypeScript reads a tsconfig. */
 function workspaceConfig(): OxlintConfig {
   const path = join(WORKSPACE_ROOT, '.oxlintrc.json');
-  const { config, error } = compiler.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
+  const { config, error } = compiler.parseConfigFileTextToJson(
+    path,
+    readFileSync(path, 'utf8')
+  );
   if (error) throw new Error(flattenDiagnosticMessage(error, '\n'));
   return config as OxlintConfig;
 }
@@ -128,7 +141,9 @@ const SAMPLES: readonly Sample[] = [
 
 /** The path a sample is linted as: a numbered sibling, or the boot file itself. */
 function samplePath(path: string, index: number): string {
-  return BOOT.includes(path) ? path : path.replace(/sample(\.test)?\.ts$/, `sample-${index}$1.ts`);
+  return BOOT.includes(path)
+    ? path
+    : path.replace(/sample(\.test)?\.ts$/, `sample-${index}$1.ts`);
 }
 
 let sandbox: string;
@@ -146,7 +161,9 @@ beforeAll(() => {
   const sandboxConfig: OxlintConfig & { categories: Record<string, string> } = {
     plugins: config.plugins,
     categories: { correctness: 'off' },
-    overrides: (config.overrides ?? []).filter((override) => configures(override.rules)),
+    overrides: (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    ),
   };
   sandbox = mkdtempSync(join(tmpdir(), 'qauth-default-realm-guard-'));
 
@@ -189,11 +206,20 @@ afterAll(() => {
 });
 
 /** `[path, what, key]` rows for `it.each`, for the samples of `kind` linted at `paths`. */
-function cases(paths: readonly string[], kind: Sample['kind']): [string, string, string][] {
+function cases(
+  paths: readonly string[],
+  kind: Sample['kind']
+): [string, string, string][] {
   return paths.flatMap((path) =>
     SAMPLES.flatMap((sample, index) =>
       sample.kind === kind
-        ? [[path, sample.what, `${index}|${samplePath(path, index)}`] as [string, string, string]]
+        ? [
+            [path, sample.what, `${index}|${samplePath(path, index)}`] as [
+              string,
+              string,
+              string,
+            ],
+          ]
         : []
     )
   );
@@ -202,7 +228,9 @@ function cases(paths: readonly string[], kind: Sample['kind']): [string, string,
 describe('realm-by-host lint guard (#487)', () => {
   it('is two blocks of the workspace configuration, and nothing else sets its rules', () => {
     const config = workspaceConfig();
-    const blocks = (config.overrides ?? []).filter((override) => configures(override.rules));
+    const blocks = (config.overrides ?? []).filter((override) =>
+      configures(override.rules)
+    );
 
     expect(configures(config.rules)).toBe(false);
     expect(blocks.map((block) => Object.keys(block.rules ?? {}))).toEqual([
@@ -217,25 +245,38 @@ describe('realm-by-host lint guard (#487)', () => {
     expect([...reportedRules].sort()).toEqual(GUARD_RULES);
   });
 
-  it.each(cases([...ANYWHERE, ...BOOT], 'helper'))('fails lint in %s for %s', (_p, _w, key) => {
-    const found = messages.get(key) ?? [];
+  it.each(cases([...ANYWHERE, ...BOOT], 'helper'))(
+    'fails lint in %s for %s',
+    (_p, _w, key) => {
+      const found = messages.get(key) ?? [];
 
-    expect(found.length).toBeGreaterThan(0);
-    expect(found.every((message) => message.includes("'getOrCreateDefaultRealm'"))).toBe(true);
-  });
+      expect(found.length).toBeGreaterThan(0);
+      expect(
+        found.every((message) => message.includes("'getOrCreateDefaultRealm'"))
+      ).toBe(true);
+    }
+  );
 
-  it.each(cases(ANYWHERE, 'setting'))('fails lint in %s for %s', (_p, _w, key) => {
-    const found = messages.get(key);
+  it.each(cases(ANYWHERE, 'setting'))(
+    'fails lint in %s for %s',
+    (_p, _w, key) => {
+      const found = messages.get(key);
 
-    expect(found).toHaveLength(1);
-    expect(found?.[0]).toContain('DEFAULT_REALM_NAME only names the default realm at boot');
-  });
+      expect(found).toHaveLength(1);
+      expect(found?.[0]).toContain(
+        'DEFAULT_REALM_NAME only names the default realm at boot'
+      );
+    }
+  );
 
   it.each(cases(BOOT, 'setting'))('lets %s make %s', (_p, _w, key) => {
     expect(messages.get(key)).toEqual([]);
   });
 
-  it.each(cases([...ANYWHERE, ...BOOT], 'allowed'))('lets %s use %s', (_p, _w, key) => {
-    expect(messages.get(key)).toEqual([]);
-  });
+  it.each(cases([...ANYWHERE, ...BOOT], 'allowed'))(
+    'lets %s use %s',
+    (_p, _w, key) => {
+      expect(messages.get(key)).toEqual([]);
+    }
+  );
 });

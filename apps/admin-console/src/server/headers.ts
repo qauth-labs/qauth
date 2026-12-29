@@ -29,7 +29,10 @@ export function newNonce(): string {
  * `/oauth/authorize`, and the sign-out's post to its end-session endpoint, so
  * with `'self'` alone both would stop at the console.
  */
-export function contentSecurityPolicy(nonce: string, formTargets: readonly string[] = []): string {
+export function contentSecurityPolicy(
+  nonce: string,
+  formTargets: readonly string[] = []
+): string {
   return [
     "default-src 'none'",
     `script-src 'self' 'nonce-${nonce}'`,
@@ -73,11 +76,13 @@ export function withHeaders(
   headers: Readonly<Record<string, string>>
 ): Response {
   try {
-    for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+    for (const [name, value] of Object.entries(headers))
+      response.headers.set(name, value);
     return response;
   } catch {
     const copied = new Headers(response.headers);
-    for (const [name, value] of Object.entries(headers)) copied.set(name, value);
+    for (const [name, value] of Object.entries(headers))
+      copied.set(name, value);
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,

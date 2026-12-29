@@ -10,7 +10,11 @@ import {
 import { addMappedClaims } from '@qauth-labs/shared-claim-mappers';
 import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 
-import type { JWTPayload, SignAccessTokenPayload, SignIdTokenPayload } from '../types/jwt-service';
+import type {
+  JWTPayload,
+  SignAccessTokenPayload,
+  SignIdTokenPayload,
+} from '../types/jwt-service';
 import type { KeyLike } from '../types/key-management';
 import { accessTokenClaimsSchema } from './access-token-claims';
 import { decodeProtectedHeaderUnsafe } from './jose-utils';
@@ -311,7 +315,10 @@ export function buildIdTokenClaims(payload: SignIdTokenPayload): {
  * this to a smaller union (or `never`) and stops the callers compiling, instead
  * of leaving a name behind that nothing can sign.
  */
-export type IdTokenSigningAlgorithm = Extract<JwsAlgorithm, 'EdDSA' | 'ES384' | 'RS256'>;
+export type IdTokenSigningAlgorithm = Extract<
+  JwsAlgorithm,
+  'EdDSA' | 'ES384' | 'RS256'
+>;
 
 /**
  * Every algorithm an ID token of this server may be signed with (#1241): the
@@ -327,13 +334,18 @@ export type IdTokenAlgorithm = IdTokenSigningAlgorithm | MlDsaAlgorithm;
  * them; the key it verifies with decides which one a token may use, as jose
  * refuses an `alg` that does not fit the key's type.
  */
-export const ACCESS_TOKEN_ALGORITHMS = Object.freeze(['EdDSA', 'ES384'] as const);
+export const ACCESS_TOKEN_ALGORITHMS = Object.freeze([
+  'EdDSA',
+  'ES384',
+] as const);
 
 /** One of {@link ACCESS_TOKEN_ALGORITHMS}. */
 export type AccessTokenAlgorithm = (typeof ACCESS_TOKEN_ALGORITHMS)[number];
 
 /** Whether `alg` is one of {@link ACCESS_TOKEN_ALGORITHMS}. */
-export function isAccessTokenAlgorithm(alg: unknown): alg is AccessTokenAlgorithm {
+export function isAccessTokenAlgorithm(
+  alg: unknown
+): alg is AccessTokenAlgorithm {
   return ACCESS_TOKEN_ALGORITHMS.some((candidate) => candidate === alg);
 }
 
@@ -431,10 +443,15 @@ export async function signIdToken(
  * @throws JWTInvalidError when the `typ` is wrong, non-string, or (under
  *   `requireTyp`) missing.
  */
-export function assertAccessTokenTyp(signedTyp: unknown, requireTyp: boolean): void {
+export function assertAccessTokenTyp(
+  signedTyp: unknown,
+  requireTyp: boolean
+): void {
   if (signedTyp === undefined) {
     if (requireTyp) {
-      throw new JWTInvalidError('Invalid JWT token: missing typ header (expected at+jwt)');
+      throw new JWTInvalidError(
+        'Invalid JWT token: missing typ header (expected at+jwt)'
+      );
     }
     return;
   }
@@ -443,7 +460,9 @@ export function assertAccessTokenTyp(signedTyp: unknown, requireTyp: boolean): v
   // wrong-typed token can look like for no benefit. Exact match, no
   // case-folding.
   if (signedTyp !== ACCESS_TOKEN_TYP) {
-    throw new JWTInvalidError('Invalid JWT token: not an access token (typ is not at+jwt)');
+    throw new JWTInvalidError(
+      'Invalid JWT token: not an access token (typ is not at+jwt)'
+    );
   }
 }
 
@@ -465,20 +484,26 @@ export async function verifyAccessToken(
   let payload: Record<string, unknown>;
   let protectedHeader: Record<string, unknown>;
   try {
-    ({ claims: payload, protectedHeader } = await verifyTokenWithKey(token, publicKey, {
-      algorithms: [...ACCESS_TOKEN_ALGORITHMS],
-      ...(options.enabledSignatureAlgorithms !== undefined
-        ? { enabledSignatureAlgorithms: options.enabledSignatureAlgorithms }
-        : {}),
-      // RFC 9700 / mix-up defence: when the caller supplies the expected
-      // issuer, the abstraction asserts the `iss` claim matches and rejects
-      // otherwise. The alg stays pinned to EdDSA and ES384 (#1245) so
-      // `none`/alg-confusion is impossible; jose refuses either one with a
-      // key of the other's type. An ML-DSA key pins its own parameter set
-      // (#1241).
-      ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
-      ...(options.audience !== undefined ? { audience: options.audience } : {}),
-    }));
+    ({ claims: payload, protectedHeader } = await verifyTokenWithKey(
+      token,
+      publicKey,
+      {
+        algorithms: [...ACCESS_TOKEN_ALGORITHMS],
+        ...(options.enabledSignatureAlgorithms !== undefined
+          ? { enabledSignatureAlgorithms: options.enabledSignatureAlgorithms }
+          : {}),
+        // RFC 9700 / mix-up defence: when the caller supplies the expected
+        // issuer, the abstraction asserts the `iss` claim matches and rejects
+        // otherwise. The alg stays pinned to EdDSA and ES384 (#1245) so
+        // `none`/alg-confusion is impossible; jose refuses either one with a
+        // key of the other's type. An ML-DSA key pins its own parameter set
+        // (#1241).
+        ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
+        ...(options.audience !== undefined
+          ? { audience: options.audience }
+          : {}),
+      }
+    ));
   } catch (error) {
     // The crypto abstraction normalizes the backend (jose) failure shape into a
     // backend-neutral `CryptoVerificationError`. Mapping that onto QAuth's JWT
@@ -535,7 +560,9 @@ export async function verifyAccessToken(
     email_verified: claims.email_verified,
     clientId: claims.client_id as string,
     // The name the client declared (#1148): display text, never verified.
-    ...(claims.client_name === undefined ? {} : { clientName: claims.client_name }),
+    ...(claims.client_name === undefined
+      ? {}
+      : { clientName: claims.client_name }),
     scope: claims.scope,
     aud: claims.aud,
     // RFC 8693 §4.1: surface any existing `act` chain so a subject token already
@@ -555,7 +582,9 @@ export async function verifyAccessToken(
     // RFC 9068 §2.2.1 (#662): how and when the user signed in, for an
     // operation that asks for a fresh sign-in. `auth_time` back to epoch MS,
     // the unit `SignAccessTokenPayload.authTime` holds.
-    ...(claims.auth_time === undefined ? {} : { authTime: claims.auth_time * 1000 }),
+    ...(claims.auth_time === undefined
+      ? {}
+      : { authTime: claims.auth_time * 1000 }),
     ...(claims.amr === undefined ? {} : { amr: claims.amr }),
     // The browser session behind an account API token (#663).
     ...(claims.sid === undefined ? {} : { sid: claims.sid }),

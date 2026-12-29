@@ -63,7 +63,9 @@ async function arrange(
   if (given['redemption'] === 'waiting') await world.lockOut('recovery_code');
   if (given['redemption'] === 'lost') codes.store.loseNextRace = true;
   if (given['fresh'] === false) {
-    beforeNext(passkeys, 'verifyRegistration', () => world.clock.advance(6 * MINUTE));
+    beforeNext(passkeys, 'verifyRegistration', () =>
+      world.clock.advance(6 * MINUTE)
+    );
   }
   const hosted = given['hostedPages'] !== false;
   world.context = {
@@ -104,7 +106,8 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
         },
         CODE: () =>
           answer('recovery_code', {
-            recovery_code: given['lookup'] === 'nothing' ? 'aaaa-bbbb-cccc-dddd' : code,
+            recovery_code:
+              given['lookup'] === 'nothing' ? 'aaaa-bbbb-cccc-dddd' : code,
           }),
         OTHER: () => answer('identifier', { login_hint: IDENTIFIER }),
         ASSERTION: (at) => assertion(at, NEW_PASSKEY),
@@ -113,7 +116,10 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
           return null;
         },
         PASSKEYS_TURNED_OFF: (at) => {
-          const late = currentStep(at) === 'webauthn_create' ? creation(at, NEW_PASSKEY) : null;
+          const late =
+            currentStep(at) === 'webauthn_create'
+              ? creation(at, NEW_PASSKEY)
+              : null;
           turnPasskeysOff(at);
           return late;
         },
@@ -123,12 +129,16 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
         changed,
         meanwhile: row.meanwhile,
       });
-      if (row.reason !== undefined) expect(world.records.at(-1)?.reason).toBe(row.reason);
+      if (row.reason !== undefined)
+        expect(world.records.at(-1)?.reason).toBe(row.reason);
       row.check?.(world);
       if (row.ends === 'switchedToSignIn') {
         expect(world.held()).toMatchObject({ verified: [] });
         expect(world.held()?.flow).toBeUndefined();
-        return { kind: 'continue', body: { transaction: 'a sign-in, nothing verified' } };
+        return {
+          kind: 'continue',
+          body: { transaction: 'a sign-in, nothing verified' },
+        };
       }
       if (row.ends === 'signInElsewhere') {
         expect(currentStep(world)).toBe('password');
@@ -154,7 +164,10 @@ const step =
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the first offer of a registration`, () => {
   walks({
-    'is the passkey, on a round with no answer too': { events: ['ROUND'], ends: 'offeringPasskey' },
+    'is the passkey, on a round with no answer too': {
+      events: ['ROUND'],
+      ends: 'offeringPasskey',
+    },
     'is the address alone where the pages are not the hosted ones': {
       given: { hostedPages: false },
       events: [],
@@ -172,7 +185,10 @@ describe(`${id}, the first offer of a registration`, () => {
       ends: 'addressOnly',
       check: step('email_code'),
     },
-    'may lead back to a sign-in': { events: ['SIGN_IN'], ends: 'switchedToSignIn' },
+    'may lead back to a sign-in': {
+      events: ['SIGN_IN'],
+      ends: 'switchedToSignIn',
+    },
     'is the address once the realm turned passkeys off': {
       events: ['PASSKEYS_TURNED_OFF'],
       ends: 'addressOnly',
@@ -188,7 +204,8 @@ describe(`${id}, the passkey of a new account`, () => {
     'creates it, and the codes are saved': {
       events: [...SHOWN, 'CONFIRM'],
       ends: 'registered',
-      check: ({ registrations }) => expect(registrations.createdWithPasskey).toHaveLength(1),
+      check: ({ registrations }) =>
+        expect(registrations.createdWithPasskey).toHaveLength(1),
     },
     'is held back by a limiter': {
       given: { limits: 'closed' },
@@ -233,7 +250,8 @@ describe(`${id}, the passkey of a new account`, () => {
     'creates nothing while the database is down': {
       events: ['PASSKEY', 'DONE', 'DONE', 'FAIL.store'],
       ends: 'unavailable',
-      meanwhile: ({ registrations }) => failNext(registrations, 'createWithPasskey'),
+      meanwhile: ({ registrations }) =>
+        failNext(registrations, 'createWithPasskey'),
       check: nobodyCreated,
     },
   });
@@ -338,9 +356,14 @@ describe(`${id}, the new passkey after a code`, () => {
   const LOST = { entry: 'recover' } as const;
   const TAKEN = ['CODE', 'DONE', 'DONE'] as const;
   const BOUND = [...TAKEN, 'PASSKEY', 'DONE', 'DONE'] as const;
-  const notBound = ({ passkeys }: FlowWorld) => expect(passkeys.bindings).toEqual([]);
+  const notBound = ({ passkeys }: FlowWorld) =>
+    expect(passkeys.bindings).toEqual([]);
   walks({
-    'is bound, and signs in': { given: LOST, events: [...BOUND, 'ASSERTION'], ends: 'signedIn' },
+    'is bound, and signs in': {
+      given: LOST,
+      events: [...BOUND, 'ASSERTION'],
+      ends: 'signedIn',
+    },
     'is asked for again on a round with no answer': {
       given: LOST,
       events: [...TAKEN, 'ROUND'],

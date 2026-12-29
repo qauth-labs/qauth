@@ -1,6 +1,9 @@
 import type { FastifyRequest } from 'fastify';
 
-import type { AdminOperationDefinition, ClassifyInput } from '../../helpers/admin-operations';
+import type {
+  AdminOperationDefinition,
+  ClassifyInput,
+} from '../../helpers/admin-operations';
 import { readClientState, refuseDocumentClient } from './operations';
 
 /**
@@ -61,15 +64,24 @@ async function loadLogoState(
   const { clientId } = input.params as { clientId?: unknown };
   const realmId = caller.targetRealm.id;
   const tx = request.adminPipeline?.transaction;
-  const client = await readClientState(request.server, realmId, String(clientId), tx);
+  const client = await readClientState(
+    request.server,
+    realmId,
+    String(clientId),
+    tx
+  );
   refuseDocumentClient(client);
-  const logo = await request.server.repositories.oauthClientLogos.find(realmId, client.id, tx);
+  const logo = await request.server.repositories.oauthClientLogos.find(
+    realmId,
+    client.id,
+    tx
+  );
   return { version: logo?.sha256 ?? NO_CLIENT_LOGO_VERSION };
 }
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const CLIENT_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze(
-  [
+export const CLIENT_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
     {
       id: CLIENT_LOGO_OPERATION_IDS.get,
       class: 'read',
@@ -95,5 +107,4 @@ export const CLIENT_LOGO_OPERATION_DEFINITIONS: readonly AdminOperationDefinitio
       permissions: ['clients.write'],
       description: "Delete a client's logo.",
     },
-  ]
-);
+  ]);

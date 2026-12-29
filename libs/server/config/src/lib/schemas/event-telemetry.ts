@@ -28,7 +28,8 @@ import { z } from 'zod';
 /** Blank is unset, as the OpenTelemetry SDK reads a variable. */
 function unsetWhenBlank<T extends z.ZodType>(schema: T) {
   return z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     schema.optional()
   );
 }
@@ -119,7 +120,10 @@ export type OtlpExporterEnv = Partial<
  */
 const OTLP_TLS_FILES = [
   ['OTEL_EXPORTER_OTLP_LOGS_CERTIFICATE', 'OTEL_EXPORTER_OTLP_CERTIFICATE'],
-  ['OTEL_EXPORTER_OTLP_LOGS_CLIENT_CERTIFICATE', 'OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE'],
+  [
+    'OTEL_EXPORTER_OTLP_LOGS_CLIENT_CERTIFICATE',
+    'OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE',
+  ],
   ['OTEL_EXPORTER_OTLP_LOGS_CLIENT_KEY', 'OTEL_EXPORTER_OTLP_CLIENT_KEY'],
 ] as const;
 
@@ -160,8 +164,14 @@ function isHeaderList(value: string): boolean {
       if (separator <= 0 || entry.includes(';')) return false;
       try {
         const name = decodeURIComponent(entry.slice(0, separator).trim());
-        const headerValue = decodeURIComponent(entry.slice(separator + 1).trim());
-        return HEADER_NAME.test(name) && headerValue !== '' && !/[\r\n\0]/.test(headerValue);
+        const headerValue = decodeURIComponent(
+          entry.slice(separator + 1).trim()
+        );
+        return (
+          HEADER_NAME.test(name) &&
+          headerValue !== '' &&
+          !/[\r\n\0]/.test(headerValue)
+        );
       } catch {
         return false;
       }
@@ -182,7 +192,9 @@ function timeoutMillis(value: string | undefined): number | undefined {
  * one that is set is well formed. A header list often holds the collector's
  * API key, so a problem names the rule and never the value.
  */
-export function otlpExporterProblems(env: OtlpExporterEnv): OtlpExporterProblem[] {
+export function otlpExporterProblems(
+  env: OtlpExporterEnv
+): OtlpExporterProblem[] {
   const problems: OtlpExporterProblem[] = [];
   const check = (
     variable: keyof OtlpExporterEnv,
@@ -198,13 +210,21 @@ export function otlpExporterProblems(env: OtlpExporterEnv): OtlpExporterProblem[
     'OTEL_EXPORTER_OTLP_ENDPOINT',
     'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
   ] as const) {
-    check(variable, (value) => httpUrl.safeParse(value).success, 'an http or https URL');
+    check(
+      variable,
+      (value) => httpUrl.safeParse(value).success,
+      'an http or https URL'
+    );
   }
   for (const variable of [
     'OTEL_EXPORTER_OTLP_HEADERS',
     'OTEL_EXPORTER_OTLP_LOGS_HEADERS',
   ] as const) {
-    check(variable, isHeaderList, 'name=value pairs, comma-separated and URL-encoded');
+    check(
+      variable,
+      isHeaderList,
+      'name=value pairs, comma-separated and URL-encoded'
+    );
   }
   for (const variable of [
     'OTEL_EXPORTER_OTLP_TIMEOUT',
@@ -220,7 +240,11 @@ export function otlpExporterProblems(env: OtlpExporterEnv): OtlpExporterProblem[
     'OTEL_EXPORTER_OTLP_COMPRESSION',
     'OTEL_EXPORTER_OTLP_LOGS_COMPRESSION',
   ] as const) {
-    check(variable, (value) => value === 'gzip' || value === 'none', 'gzip or none');
+    check(
+      variable,
+      (value) => value === 'gzip' || value === 'none',
+      'gzip or none'
+    );
   }
   // The exporter reads a TLS file it cannot open as unset, with a diagnostic
   // nothing prints. A CA file left unmounted would then make it trust the
@@ -230,7 +254,8 @@ export function otlpExporterProblems(env: OtlpExporterEnv): OtlpExporterProblem[
     pair.find((variable) => env[variable] !== undefined);
   for (const pair of OTLP_TLS_FILES) {
     const variable = effective(pair);
-    if (variable !== undefined) check(variable, isReadableFile, 'a file this process can read');
+    if (variable !== undefined)
+      check(variable, isReadableFile, 'a file this process can read');
   }
   const certificate = effective(OTLP_TLS_FILES[1]);
   const key = effective(OTLP_TLS_FILES[2]);
@@ -252,7 +277,9 @@ export function otlpExporterProblems(env: OtlpExporterEnv): OtlpExporterProblem[
  * it is well formed, else the general one, else `undefined` (the
  * OpenTelemetry default applies).
  */
-export function otlpLogsTimeoutMillis(env: OtlpExporterEnv): number | undefined {
+export function otlpLogsTimeoutMillis(
+  env: OtlpExporterEnv
+): number | undefined {
   return (
     timeoutMillis(env.OTEL_EXPORTER_OTLP_LOGS_TIMEOUT) ??
     timeoutMillis(env.OTEL_EXPORTER_OTLP_TIMEOUT)

@@ -28,7 +28,9 @@ export class ResourceServerInputError extends Error {}
  *
  * @throws ResourceServerInputError naming the first line it cannot read
  */
-export function scopesOfLines(text: string): CreateResourceServerInput['scopes'] {
+export function scopesOfLines(
+  text: string
+): CreateResourceServerInput['scopes'] {
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -69,20 +71,25 @@ export function scopesOfLines(text: string): CreateResourceServerInput['scopes']
  *
  * @throws ResourceServerInputError for a field the form refuses
  */
-export function resourceServerInputOf(data: unknown): CreateResourceServerInput {
+export function resourceServerInputOf(
+  data: unknown
+): CreateResourceServerInput {
   if (typeof data !== 'object' || data === null) {
     throw new ResourceServerInputError('Fill in the form.');
   }
   const fields = data as Record<string, unknown>;
-  const resource = typeof fields['resource'] === 'string' ? fields['resource'].trim() : '';
+  const resource =
+    typeof fields['resource'] === 'string' ? fields['resource'].trim() : '';
   const name = typeof fields['name'] === 'string' ? fields['name'].trim() : '';
-  if (resource.length === 0) throw new ResourceServerInputError('Give the server’s URL.');
+  if (resource.length === 0)
+    throw new ResourceServerInputError('Give the server’s URL.');
   if (resource.length > RESOURCE_MAX_LENGTH) {
     throw new ResourceServerInputError(
       `The server’s URL is at most ${RESOURCE_MAX_LENGTH} characters.`
     );
   }
-  if (name.length === 0) throw new ResourceServerInputError('Give the server a name.');
+  if (name.length === 0)
+    throw new ResourceServerInputError('Give the server a name.');
   if (name.length > RESOURCE_SERVER_NAME_MAX_LENGTH) {
     throw new ResourceServerInputError(
       `A name is at most ${RESOURCE_SERVER_NAME_MAX_LENGTH} characters.`
@@ -90,25 +97,34 @@ export function resourceServerInputOf(data: unknown): CreateResourceServerInput 
   }
   const scopes = Array.isArray(fields['scopes'])
     ? fields['scopes']
-    : scopesOfLines(typeof fields['scopeLines'] === 'string' ? fields['scopeLines'] : '');
+    : scopesOfLines(
+        typeof fields['scopeLines'] === 'string' ? fields['scopeLines'] : ''
+      );
   return { resource, name, scopes: scopes.map(scopeOf) };
 }
 
 /** One scope of already-split input, checked as {@link scopesOfLines} checks a line. */
 function scopeOf(value: unknown): CreateResourceServerInput['scopes'][number] {
-  const entry = (typeof value === 'object' && value !== null ? value : {}) as Record<
-    string,
-    unknown
-  >;
+  const entry = (
+    typeof value === 'object' && value !== null ? value : {}
+  ) as Record<string, unknown>;
   const text = entry['text'];
   const english =
-    typeof text === 'object' && text !== null ? (text as Record<string, unknown>)['en'] : undefined;
+    typeof text === 'object' && text !== null
+      ? (text as Record<string, unknown>)['en']
+      : undefined;
   if (typeof entry['scope'] !== 'string' || typeof english !== 'string') {
-    throw new ResourceServerInputError('Each scope needs a value and what a user is asked.');
+    throw new ResourceServerInputError(
+      'Each scope needs a value and what a user is asked.'
+    );
   }
   const [checked] = scopesOfLines(`${entry['scope']} ${english}`);
   if (checked === undefined) {
-    throw new ResourceServerInputError('Each scope needs a value and what a user is asked.');
+    throw new ResourceServerInputError(
+      'Each scope needs a value and what a user is asked.'
+    );
   }
-  return entry['sensitive'] === true ? { ...checked, sensitive: true } : checked;
+  return entry['sensitive'] === true
+    ? { ...checked, sensitive: true }
+    : checked;
 }

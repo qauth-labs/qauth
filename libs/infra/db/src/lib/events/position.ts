@@ -35,7 +35,8 @@ export class EventPositionError extends Error {
 
 /** The layout of the encoded text. A later layout gets a new prefix. */
 const LAYOUT = 'p1';
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DECODED_PATTERN = new RegExp(
   `^${LAYOUT}:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(0|[1-9][0-9]{0,19}):(0|[1-9][0-9]{0,18})$`
 );
@@ -47,9 +48,16 @@ const ENCODED_MAX_LENGTH = 128;
 
 function checkParts(parts: EventPositionParts): void {
   if (!UUID_PATTERN.test(parts.realmId)) {
-    throw new EventPositionError('event position: the realm id is not a lower-case UUID');
+    throw new EventPositionError(
+      'event position: the realm id is not a lower-case UUID'
+    );
   }
-  if (parts.xid < 0n || parts.xid > XID_MAX || parts.seq < 0n || parts.seq > SEQ_MAX) {
+  if (
+    parts.xid < 0n ||
+    parts.xid > XID_MAX ||
+    parts.seq < 0n ||
+    parts.seq > SEQ_MAX
+  ) {
     throw new EventPositionError('event position: xid or seq is out of range');
   }
 }
@@ -82,7 +90,8 @@ export function decodeEventPosition(position: string): EventPositionParts {
     throw new EventPositionError('event position: not a position');
   }
   const [, realmId, xid, seq] =
-    DECODED_PATTERN.exec(Buffer.from(position, 'base64url').toString('utf8')) ?? [];
+    DECODED_PATTERN.exec(Buffer.from(position, 'base64url').toString('utf8')) ??
+    [];
   if (realmId === undefined || xid === undefined || seq === undefined) {
     throw new EventPositionError('event position: not a position');
   }
@@ -105,9 +114,14 @@ export function eventStreamStart(realmId: string): EventPosition {
 }
 
 /** Order two positions of one realm: negative when `a` comes first. */
-export function compareEventPositions(a: EventPositionParts, b: EventPositionParts): number {
+export function compareEventPositions(
+  a: EventPositionParts,
+  b: EventPositionParts
+): number {
   if (a.realmId !== b.realmId) {
-    throw new EventPositionError('event position: positions of two realms have no order');
+    throw new EventPositionError(
+      'event position: positions of two realms have no order'
+    );
   }
   if (a.xid !== b.xid) return a.xid < b.xid ? -1 : 1;
   if (a.seq !== b.seq) return a.seq < b.seq ? -1 : 1;

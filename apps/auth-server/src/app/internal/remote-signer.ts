@@ -88,12 +88,19 @@ const FAILURE_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 /** Write what the remote signer reports to `log`: never a value of a request. */
-export function logRemoteSignerEvent(log: FastifyBaseLogger, event: RemoteSignerEvent): void {
+export function logRemoteSignerEvent(
+  log: FastifyBaseLogger,
+  event: RemoteSignerEvent
+): void {
   switch (event.type) {
     case 'circuit_opened':
       if (event.realmId !== undefined) {
         log.error(
-          { failures: event.failures, openMs: event.openMs, realmId: event.realmId },
+          {
+            failures: event.failures,
+            openMs: event.openMs,
+            realmId: event.realmId,
+          },
           "The signer service answered none of a realm's calls in time: that realm's calls answer 503 at once until one gets through"
         );
         return;
@@ -118,10 +125,16 @@ export function logRemoteSignerEvent(log: FastifyBaseLogger, event: RemoteSigner
       };
       // One line per call while the circuit is open would flood the log.
       if (event.reason === 'circuit_open') {
-        log.debug(fields, 'A signer call answered 503 at once: the circuit is open');
+        log.debug(
+          fields,
+          'A signer call answered 503 at once: the circuit is open'
+        );
         return;
       }
-      log.warn(fields, FAILURE_MESSAGES[event.reason] ?? 'A call to the signer service failed');
+      log.warn(
+        fields,
+        FAILURE_MESSAGES[event.reason] ?? 'A call to the signer service failed'
+      );
       return;
     }
   }
@@ -151,7 +164,9 @@ export function createAppRemoteSigner(
     expectedServerSan: settings.serverSan,
     // The remote signer aborts each attempt at its own deadline; the
     // client's is the same, so neither waits past it.
-    timeoutMs: settings.limits?.attemptTimeoutMs ?? DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
+    timeoutMs:
+      settings.limits?.attemptTimeoutMs ??
+      DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
     maxResponseBytes: SIGNER_MAX_ANSWER_BYTES,
     // A connection for each call the remote signer lets run, so none waits
     // for one inside its deadline.

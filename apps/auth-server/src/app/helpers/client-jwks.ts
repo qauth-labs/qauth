@@ -41,7 +41,10 @@ const CLIENT_JWKS_CACHE_TTL_SECONDS = 300;
  * `clientJwkSetSchema` in `@qauth-labs/shared-validation` (#604), the one bar
  * the CIMD validator applies too.
  */
-export { type ClientJwkSet, clientJwkSetSchema } from '@qauth-labs/shared-validation';
+export {
+  type ClientJwkSet,
+  clientJwkSetSchema,
+} from '@qauth-labs/shared-validation';
 
 /**
  * Validate an untrusted value as a client JWK Set usable for signature
@@ -56,7 +59,10 @@ export { type ClientJwkSet, clientJwkSetSchema } from '@qauth-labs/shared-valida
  * operator reading the log of a refused `jwks_uri` document knows to have the
  * client rotate an exposed key (#935).
  */
-export function parseClientJwkSet(value: unknown, source: string): JSONWebKeySet {
+export function parseClientJwkSet(
+  value: unknown,
+  source: string
+): JSONWebKeySet {
   const parsed = clientJwkSetSchema.safeParse(value);
   if (!parsed.success) {
     throw new InvalidClientError(
@@ -89,7 +95,11 @@ function refusalReasons(error: z.ZodError): string {
  * Fail-closed: a record carrying both is ambiguous about which key set is
  * authoritative, so it authenticates nothing at all.
  */
-export function assertJwksMutuallyExclusive(jwks: unknown, jwksUri: unknown, source: string): void {
+export function assertJwksMutuallyExclusive(
+  jwks: unknown,
+  jwksUri: unknown,
+  source: string
+): void {
   if (jwks != null && jwksUri != null) {
     throw new InvalidClientError(
       `${source}: jwks and jwks_uri are mutually exclusive (RFC 7591 §2)`
@@ -138,13 +148,17 @@ export async function fetchClientJwkSet(
     });
   } catch (err) {
     if (isEgressError(err) && err.outcome === 'blocked') {
-      throw new InvalidClientError(`client jwks_uri fetch blocked: ${err.message}`);
+      throw new InvalidClientError(
+        `client jwks_uri fetch blocked: ${err.message}`
+      );
     }
     throw new InvalidClientError('client jwks_uri fetch failed');
   }
 
   if (result.status !== 200) {
-    throw new InvalidClientError(`client jwks_uri fetch returned ${result.status}`);
+    throw new InvalidClientError(
+      `client jwks_uri fetch returned ${result.status}`
+    );
   }
 
   let json: unknown;
@@ -157,7 +171,12 @@ export async function fetchClientJwkSet(
   const keySet = parseClientJwkSet(json, 'client jwks_uri document');
 
   try {
-    await fastify.redis.set(cacheKey, JSON.stringify(keySet), 'EX', CLIENT_JWKS_CACHE_TTL_SECONDS);
+    await fastify.redis.set(
+      cacheKey,
+      JSON.stringify(keySet),
+      'EX',
+      CLIENT_JWKS_CACHE_TTL_SECONDS
+    );
   } catch {
     // Best-effort cache; a write failure must not fail the request.
   }

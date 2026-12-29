@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
@@ -13,8 +16,9 @@ describe('the logo route of a client (#1511)', () => {
   const CLIENT = '018f0000-0000-7000-8000-000000000002';
   const STORED = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
   const DIGEST = 'ab'.repeat(32);
-  const findImage = vi.fn(async (_realmId: string, clientId: string, sha256: string) =>
-    clientId === CLIENT && sha256 === DIGEST ? STORED : undefined
+  const findImage = vi.fn(
+    async (_realmId: string, clientId: string, sha256: string) =>
+      clientId === CLIENT && sha256 === DIGEST ? STORED : undefined
   );
   let app: FastifyInstance;
 
@@ -49,7 +53,8 @@ describe('the logo route of a client (#1511)', () => {
       'content-type': 'image/png',
       'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+      'content-security-policy':
+        "default-src 'none'; frame-ancestors 'none'; sandbox",
     });
     expect(findImage.mock.calls).toEqual([[REALM.id, CLIENT, DIGEST]]);
   });
@@ -61,10 +66,15 @@ describe('the logo route of a client (#1511)', () => {
     ]) {
       const response = await app.inject(path);
       expect(response.statusCode, path).toBe(404);
-      expect(response.headers['cache-control'] ?? '', path).not.toMatch(/public|immutable/);
+      expect(response.headers['cache-control'] ?? '', path).not.toMatch(
+        /public|immutable/
+      );
     }
     findImage.mockClear();
-    for (const path of [clientLogoPath(CLIENT, 'not-a-digest'), clientLogoPath('portal', DIGEST)]) {
+    for (const path of [
+      clientLogoPath(CLIENT, 'not-a-digest'),
+      clientLogoPath('portal', DIGEST),
+    ]) {
       expect((await app.inject(path)).statusCode, path).toBe(400);
     }
     expect(findImage).not.toHaveBeenCalled();

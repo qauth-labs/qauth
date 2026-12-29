@@ -88,7 +88,8 @@ function parseArgs(argv) {
     const arg = argv[i];
     const value = () => {
       const next = argv[++i];
-      if (next === undefined) throw new PolicyInputError(`${arg} needs a value\n${USAGE}`);
+      if (next === undefined)
+        throw new PolicyInputError(`${arg} needs a value\n${USAGE}`);
       return next;
     };
     switch (arg) {
@@ -120,7 +121,12 @@ function parseArgs(argv) {
 
 function createGit(root) {
   const run = (args, input) =>
-    spawnSync('git', args, { cwd: root, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
+    spawnSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      input,
+      maxBuffer: 64 * 1024 * 1024,
+    });
   const verified = new Set();
   const verify = (ref) => {
     if (verified.has(ref)) return;
@@ -164,7 +170,8 @@ function createGit(root) {
       const files = new Map();
       for (const entry of list(ref, `${MIGRATIONS_DIR}/`)) {
         const name = entry.path.slice(MIGRATIONS_DIR.length + 1);
-        if (entry.type === 'blob' && MIGRATION_FILE.test(name)) files.set(name, entry.object);
+        if (entry.type === 'blob' && MIGRATION_FILE.test(name))
+          files.set(name, entry.object);
       }
       return files;
     },
@@ -172,19 +179,27 @@ function createGit(root) {
     show(ref, path) {
       const [entry] = list(ref, path);
       if (entry === undefined) return null;
-      if (entry.type !== 'blob') throw new PolicyInputError(`${ref}:${path} is not a file`);
+      if (entry.type !== 'blob')
+        throw new PolicyInputError(`${ref}:${path} is not a file`);
       const result = run(['show', `${ref}:${path}`]);
       if (result.status !== 0) {
-        throw new PolicyInputError(`git show ${ref}:${path} failed: ${result.stderr.trim()}`);
+        throw new PolicyInputError(
+          `git show ${ref}:${path} failed: ${result.stderr.trim()}`
+        );
       }
       return result.stdout;
     },
     /** The git blob ids the working copy's files would have: path → id. */
     hashFiles(paths) {
       if (paths.length === 0) return [];
-      const result = run(['hash-object', '--stdin-paths'], `${paths.join('\n')}\n`);
+      const result = run(
+        ['hash-object', '--stdin-paths'],
+        `${paths.join('\n')}\n`
+      );
       if (result.status !== 0) {
-        throw new PolicyInputError(`git hash-object failed: ${result.stderr.trim()}`);
+        throw new PolicyInputError(
+          `git hash-object failed: ${result.stderr.trim()}`
+        );
       }
       return result.stdout.split('\n').filter(Boolean);
     },
@@ -211,14 +226,22 @@ function run(opts) {
 
   // The working copy.
   const dir = join(opts.root, MIGRATIONS_DIR);
-  if (!existsSync(dir)) throw new PolicyInputError(`${MIGRATIONS_DIR} does not exist`);
+  if (!existsSync(dir))
+    throw new PolicyInputError(`${MIGRATIONS_DIR} does not exist`);
   const present = readdirSync(dir)
     .filter((name) => MIGRATION_FILE.test(name))
     .sort();
-  const blobs = git.hashFiles(present.map((name) => `${MIGRATIONS_DIR}/${name}`));
+  const blobs = git.hashFiles(
+    present.map((name) => `${MIGRATIONS_DIR}/${name}`)
+  );
   const currentFiles = new Map(present.map((name, i) => [name, blobs[i]]));
-  const journal = parseJournal(readWorkingFile(opts.root, JOURNAL_PATH), JOURNAL_PATH);
-  const exceptions = parseExceptions(readWorkingFile(opts.root, EXCEPTIONS_PATH));
+  const journal = parseJournal(
+    readWorkingFile(opts.root, JOURNAL_PATH),
+    JOURNAL_PATH
+  );
+  const exceptions = parseExceptions(
+    readWorkingFile(opts.root, EXCEPTIONS_PATH)
+  );
 
   // The baseline and the reference.
   const baselineFiles = git.migrationBlobs(baseline);
@@ -226,7 +249,10 @@ function run(opts) {
   if (baselineJournalText === null) {
     throw new PolicyInputError(`${baseline} has no ${JOURNAL_PATH}`);
   }
-  const baselineJournal = parseJournal(baselineJournalText, `${baseline}:${JOURNAL_PATH}`);
+  const baselineJournal = parseJournal(
+    baselineJournalText,
+    `${baseline}:${JOURNAL_PATH}`
+  );
   const reference = parseExceptions(
     git.show(freezeRef, EXCEPTIONS_PATH),
     `${freezeRef}:${EXCEPTIONS_PATH}`
@@ -244,19 +270,33 @@ function run(opts) {
   errors.push(...checkJournal(baselineJournal, journal, baseline));
   errors.push(...checkFreeze(exceptions, reference, freezeRef));
   if (exceptions.frozen) {
-    const referenceFiles = freezeRef === baseline ? baselineFiles : git.migrationBlobs(freezeRef);
-    errors.push(...checkFrozenMigrations(exceptions, referenceFiles, currentFiles, freezeRef));
+    const referenceFiles =
+      freezeRef === baseline ? baselineFiles : git.migrationBlobs(freezeRef);
+    errors.push(
+      ...checkFrozenMigrations(
+        exceptions,
+        referenceFiles,
+        currentFiles,
+        freezeRef
+      )
+    );
   }
 
   const checked = present.filter((name) => !baselineFiles.has(name));
   const findings = [];
   const reviews = [];
   for (const name of checked) {
-    const result = scanMigration(name, readWorkingFile(opts.root, `${MIGRATIONS_DIR}/${name}`));
+    const result = scanMigration(
+      name,
+      readWorkingFile(opts.root, `${MIGRATIONS_DIR}/${name}`)
+    );
     findings.push(...result.findings);
     reviews.push(...result.reviews);
   }
-  const applied = applyExceptions(findings, exceptions.exceptions, { checked, present });
+  const applied = applyExceptions(findings, exceptions.exceptions, {
+    checked,
+    present,
+  });
   errors.push(...applied.errors);
 
   return {
@@ -287,7 +327,9 @@ function main() {
   const summary = renderSummary(report);
   console.log(summary);
   if (opts.summary) appendFileSync(opts.summary, `${summary}\n`);
-  return report.errors.length > 0 || report.refused.length > 0 ? EXIT_POLICY : EXIT_OK;
+  return report.errors.length > 0 || report.refused.length > 0
+    ? EXIT_POLICY
+    : EXIT_OK;
 }
 
 process.exitCode = main();

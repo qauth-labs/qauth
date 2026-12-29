@@ -40,7 +40,10 @@ export interface DeploymentNode {
 }
 
 /** What a node registers: the list sets its times. */
-export type NewDeploymentNode = Omit<DeploymentNode, 'startedAt' | 'lastSeenAt'>;
+export type NewDeploymentNode = Omit<
+  DeploymentNode,
+  'startedAt' | 'lastSeenAt'
+>;
 
 /**
  * What a heartbeat found: the node's row (`seen`); none, so it wrote it again
@@ -75,7 +78,10 @@ export interface DeploymentNodesRepository {
    * registration time. The function takes the list's lock, as a
    * registration does, waited for 5 seconds at most.
    */
-  heartbeat(node: DeploymentNode, tx?: DbClient): Promise<DeploymentNodeHeartbeat>;
+  heartbeat(
+    node: DeploymentNode,
+    tx?: DbClient
+  ): Promise<DeploymentNodeHeartbeat>;
   /** Remove the node's row; nothing when it has none, or another database user registered it. */
   remove(nodeId: string, tx?: DbClient): Promise<void>;
 }
@@ -106,7 +112,9 @@ function nodeOf(row: NodeRow): DeploymentNode {
 /** The window of the list, checked: a positive whole number of ms. */
 function windowOf(windowMs: number): number {
   if (!Number.isSafeInteger(windowMs) || windowMs <= 0) {
-    throw new RangeError('The window of the node list is a positive whole number of ms');
+    throw new RangeError(
+      'The window of the node list is a positive whole number of ms'
+    );
   }
   return windowMs;
 }
@@ -122,8 +130,13 @@ function nodeArguments(node: NewDeploymentNode) {
  *
  * @param defaultDb - The database a call without a transaction runs on.
  */
-export function createDeploymentNodesRepository(defaultDb: DbClient): DeploymentNodesRepository {
-  async function listLive(windowMs: number, tx?: DbClient): Promise<DeploymentNode[]> {
+export function createDeploymentNodesRepository(
+  defaultDb: DbClient
+): DeploymentNodesRepository {
+  async function listLive(
+    windowMs: number,
+    tx?: DbClient
+  ): Promise<DeploymentNode[]> {
     const { rows } = await (tx ?? defaultDb).execute<NodeRow>(
       sql`select * from "deployment_nodes_live"(${windowOf(windowMs)}::bigint)`
     );
@@ -155,7 +168,8 @@ export function createDeploymentNodesRepository(defaultDb: DbClient): Deployment
           sql`select * from "deployment_nodes_register"(${nodeArguments(node)}, ${window}::bigint)`
         );
         const [stored] = rows;
-        if (stored === undefined) throw new Error('The node list stored no row for the node');
+        if (stored === undefined)
+          throw new Error('The node list stored no row for the node');
         return nodeOf(stored);
       });
     },
@@ -164,8 +178,12 @@ export function createDeploymentNodesRepository(defaultDb: DbClient): Deployment
       // The function waits for the list's lock: a registration that stalls
       // holding it fails this beat after 5 seconds, and the next one tries
       // again.
-      const beat = async (client: DbClient): Promise<DeploymentNodeHeartbeat> => {
-        await client.execute(sql`select set_config('lock_timeout', '5s', true)`);
+      const beat = async (
+        client: DbClient
+      ): Promise<DeploymentNodeHeartbeat> => {
+        await client.execute(
+          sql`select set_config('lock_timeout', '5s', true)`
+        );
         const { rows } = await client.execute<{ seen: string | null }>(
           sql`select "deployment_nodes_heartbeat"(${nodeArguments(node)}, ${node.startedAt}::bigint) as "seen"`
         );
@@ -176,7 +194,9 @@ export function createDeploymentNodesRepository(defaultDb: DbClient): Deployment
     },
 
     async remove(nodeId, tx) {
-      await (tx ?? defaultDb).execute(sql`select "deployment_nodes_remove"(${nodeId}::uuid)`);
+      await (tx ?? defaultDb).execute(
+        sql`select "deployment_nodes_remove"(${nodeId}::uuid)`
+      );
     },
   };
 }

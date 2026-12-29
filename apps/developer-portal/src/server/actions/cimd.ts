@@ -15,7 +15,8 @@ export const validateCimdFn = createServerFn({ method: 'GET' })
       typeof data === 'object' && data !== null
         ? cimdUrlOf((data as { url?: unknown }).url)
         : undefined;
-    if (url === undefined) throw new Error('Invalid input: expected { url: string }');
+    if (url === undefined)
+      throw new Error('Invalid input: expected { url: string }');
     return { url };
   })
   .handler(validateCimdHandler);

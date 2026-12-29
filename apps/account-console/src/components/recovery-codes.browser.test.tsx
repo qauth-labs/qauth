@@ -26,7 +26,9 @@ const DONE: ActionResult = {
   data: PREVIEW_RECOVERY_CODES,
 };
 
-beforeEach(() => window.history.replaceState(null, '', '/security/recovery-codes'));
+beforeEach(() =>
+  window.history.replaceState(null, '', '/security/recovery-codes')
+);
 
 /** The action route answering each post with the next of `results`, and what it was sent. */
 function answering(...results: ActionResult[]) {
@@ -53,16 +55,25 @@ async function renderPage(codes: ConsoleRecoveryCodes = CODES) {
   );
 }
 
-const open = page.getByRole('button', { name: en.t('account.recovery-codes.regenerate.button') });
+const open = page.getByRole('button', {
+  name: en.t('account.recovery-codes.regenerate.button'),
+});
 const dialog = page.getByRole('alertdialog');
 const confirm = dialog.getByRole('button', {
   name: en.t('account.recovery-codes.regenerate.confirm'),
 });
-const done = page.getByRole('button', { name: en.t('account.recovery-codes.sheet.done') });
-const savedBox = page.getByRole('checkbox', { name: en.t('account.recovery-codes.sheet.confirm') });
+const done = page.getByRole('button', {
+  name: en.t('account.recovery-codes.sheet.done'),
+});
+const savedBox = page.getByRole('checkbox', {
+  name: en.t('account.recovery-codes.sheet.confirm'),
+});
 const shownCodes = () =>
-  [...document.querySelectorAll('[data-codes] li')].map((item) => item.textContent);
-const sheetHeading = () => document.querySelector('[data-recovery-code-sheet] h2');
+  [...document.querySelectorAll('[data-codes] li')].map(
+    (item) => item.textContent
+  );
+const sheetHeading = () =>
+  document.querySelector('[data-recovery-code-sheet] h2');
 
 /** Make a new set through the dialog. */
 async function regenerate() {
@@ -86,7 +97,9 @@ describe('the recovery codes page', () => {
     const bodies = answering(DONE);
     await renderPage();
     await userEvent.click(open);
-    await expect.element(dialog).toMatchTextContent(en.t('account.recovery-codes.regenerate.body'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.recovery-codes.regenerate.body'));
     await userEvent.click(confirm);
     await expect.element(dialog).not.toBeInTheDocument();
     expect(bodies.map((body) => [body['name'], body['input']])).toEqual([
@@ -109,13 +122,17 @@ describe('the recovery codes page', () => {
     await expect.poll(shownCodes).toHaveLength(10);
     await userEvent.click(done);
     await expect
-      .poll(() => document.querySelector('#recovery-codes-saved-error')?.textContent)
+      .poll(
+        () => document.querySelector('#recovery-codes-saved-error')?.textContent
+      )
       .toBe(en.t('account.recovery-codes.sheet.confirm-needed'));
     expect(shownCodes()).toHaveLength(10);
     await userEvent.click(savedBox);
     await userEvent.click(done);
     await expect.poll(() => document.querySelector('[data-codes]')).toBeNull();
-    expect(document.body.innerHTML).not.toContain(PREVIEW_RECOVERY_CODES.codes[0]);
+    expect(document.body.innerHTML).not.toContain(
+      PREVIEW_RECOVERY_CODES.codes[0]
+    );
     const saved = document.querySelector('[data-recovery-codes-saved]');
     expect(saved?.textContent).toBe(en.t('account.recovery-codes.saved'));
     await expect.poll(() => document.activeElement).toBe(saved);
@@ -124,9 +141,15 @@ describe('the recovery codes page', () => {
   it('shows a second set as a sheet of its own: its box unticked, its heading focused', async () => {
     const second = {
       ...PREVIEW_RECOVERY_CODES,
-      codes: PREVIEW_RECOVERY_CODES.codes.map((code) => code.split('').reverse().join('')),
+      codes: PREVIEW_RECOVERY_CODES.codes.map((code) =>
+        code.split('').reverse().join('')
+      ),
     };
-    answering(DONE, { kind: 'done', name: 'recoveryCodes.regenerate', data: second });
+    answering(DONE, {
+      kind: 'done',
+      name: 'recoveryCodes.regenerate',
+      data: second,
+    });
     await renderPage();
     await regenerate();
     await expect.poll(shownCodes).toHaveLength(10);
@@ -168,27 +191,42 @@ describe('the recovery codes page', () => {
     await regenerate();
     await expect.poll(shownCodes).toHaveLength(10);
     await userEvent.click(
-      page.getByRole('button', { name: en.t('account.recovery-codes.sheet.download') })
+      page.getByRole('button', {
+        name: en.t('account.recovery-codes.sheet.download'),
+      })
     );
     await expect.poll(() => clicked).toHaveLength(1);
-    expect(clicked.map((link) => [link.download, link.getAttribute('href')])).toEqual([
-      [RECOVERY_CODES_FILE_NAME, 'blob:check'],
-    ]);
-    expect(await made[0]?.text()).toBe(`${PREVIEW_RECOVERY_CODES.codes.join('\n')}\n`);
+    expect(
+      clicked.map((link) => [link.download, link.getAttribute('href')])
+    ).toEqual([[RECOVERY_CODES_FILE_NAME, 'blob:check']]);
+    expect(await made[0]?.text()).toBe(
+      `${PREVIEW_RECOVERY_CODES.codes.join('\n')}\n`
+    );
     // The link is gone from the page once used.
     expect(document.querySelector('a[download]')).toBeNull();
   });
 
   it('says a refusal in the dialog', async () => {
-    answering({ kind: 'refused', status: 409, code: 'conflict', name: 'recoveryCodes.regenerate' });
+    answering({
+      kind: 'refused',
+      status: 409,
+      code: 'conflict',
+      name: 'recoveryCodes.regenerate',
+    });
     await renderPage();
     await regenerate();
-    await expect.element(dialog).toMatchTextContent(en.t('account.recovery-codes.conflict'));
+    await expect
+      .element(dialog)
+      .toMatchTextContent(en.t('account.recovery-codes.conflict'));
     expect(document.querySelector('[data-codes]')).toBeNull();
   });
 
   it('shows the set a new sign-in made, on the page it came back to', async () => {
-    window.history.replaceState(null, '', '/security/recovery-codes?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    window.history.replaceState(
+      null,
+      '',
+      '/security/recovery-codes?resume=AAAAAAAAAAAAAAAAAAAAAA'
+    );
     const post = vi.fn<ActionPost>(async () => DONE);
     await render(
       <I18nProvider locale="en">
@@ -203,7 +241,9 @@ describe('the recovery codes page', () => {
 
   it('says the first set comes with a first passkey or app, for an account with neither', async () => {
     await renderPage({ remaining: 0, issuedAt: null, secondFactor: false });
-    expect(document.body.textContent).toContain(en.t('account.recovery-codes.none'));
+    expect(document.body.textContent).toContain(
+      en.t('account.recovery-codes.none')
+    );
     expect(document.querySelector('[data-regenerate]')).toBeNull();
   });
 });

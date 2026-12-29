@@ -7,7 +7,11 @@ import { CryptoVerificationError } from './errors';
 import type { PqcBackendSelection } from './hybrid-signing';
 import { ML_DSA_LENGTHS, type MlDsaKey } from './keys';
 import type { SignatureBackend } from './primitives';
-import { toCryptoVerificationError, type VerifiedToken, type VerifyOptions } from './signing';
+import {
+  toCryptoVerificationError,
+  type VerifiedToken,
+  type VerifyOptions,
+} from './signing';
 
 /**
  * A plain ML-DSA JWS (RFC 9964, fully specified under RFC 9864; #1241): a
@@ -68,7 +72,10 @@ export function signMlDsaJws(
   header: MlDsaJwsHeader,
   selection: PqcBackendSelection
 ): string {
-  const backend = getSignatureBackend(privateKey.alg, selection.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(
+    privateKey.alg,
+    selection.enabledSignatureAlgorithms
+  );
   return signMlDsaJwsWith(backend, claims, privateKey, header);
 }
 
@@ -89,7 +96,10 @@ export function signMlDsaJwsWith(
     );
   }
   const signingInput = `${encodeJson({ alg: privateKey.alg, kid: header.kid, typ: header.typ })}.${encodeJson(claims)}`;
-  const signature = backend.sign(privateKey, new Uint8Array(Buffer.from(signingInput, 'ascii')));
+  const signature = backend.sign(
+    privateKey,
+    new Uint8Array(Buffer.from(signingInput, 'ascii'))
+  );
   return `${signingInput}.${Buffer.from(signature).toString('base64url')}`;
 }
 
@@ -113,15 +123,20 @@ export function importPublicMlDsaJwk(
   alg: MlDsaAlgorithm,
   selection: PqcBackendSelection
 ): MlDsaKey {
-  const backend = getSignatureBackend(alg, selection.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(
+    alg,
+    selection.enabledSignatureAlgorithms
+  );
   const refuse = (detail: string): never => {
     throw new CryptoVerificationError('invalid', { detail });
   };
   if (jwk['kty'] !== 'AKP') refuse(`an ${alg} key is an AKP JWK`);
   if (jwk['alg'] !== alg) refuse(`the JWK is not an ${alg} key`);
-  if (jwk['use'] !== undefined && jwk['use'] !== 'sig') refuse('the JWK is not a signing key');
+  if (jwk['use'] !== undefined && jwk['use'] !== 'sig')
+    refuse('the JWK is not a signing key');
   for (const member of ['priv', 'd', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k']) {
-    if (jwk[member] !== undefined) refuse(`a public JWK carries no '${member}'`);
+    if (jwk[member] !== undefined)
+      refuse(`a public JWK carries no '${member}'`);
   }
   const pub = jwk['pub'];
   if (typeof pub !== 'string') return refuse("the JWK has no 'pub'");
@@ -165,23 +180,39 @@ export async function verifyMlDsaJwsWithHeader(
   const backend = getSignatureBackend(alg, options.enabledSignatureAlgorithms);
 
   if (typeof token !== 'string') {
-    throw new CryptoVerificationError('invalid', { detail: 'the token is not a string' });
+    throw new CryptoVerificationError('invalid', {
+      detail: 'the token is not a string',
+    });
   }
   const parts = token.split('.');
   const [encodedHeader, encodedPayload, encodedSignature] = parts;
-  if (parts.length !== 3 || !encodedHeader || !encodedPayload || !encodedSignature) {
-    throw new CryptoVerificationError('invalid', { detail: 'not a compact JWS' });
+  if (
+    parts.length !== 3 ||
+    !encodedHeader ||
+    !encodedPayload ||
+    !encodedSignature
+  ) {
+    throw new CryptoVerificationError('invalid', {
+      detail: 'not a compact JWS',
+    });
   }
 
   let header: unknown;
   try {
-    header = JSON.parse(decodeCanonicalBase64url(encodedHeader, 'the header').toString('utf8'));
+    header = JSON.parse(
+      decodeCanonicalBase64url(encodedHeader, 'the header').toString('utf8')
+    );
   } catch (cause) {
     if (cause instanceof CryptoVerificationError) throw cause;
-    throw new CryptoVerificationError('invalid', { detail: 'the header is not JSON', cause });
+    throw new CryptoVerificationError('invalid', {
+      detail: 'the header is not JSON',
+      cause,
+    });
   }
   if (typeof header !== 'object' || header === null || Array.isArray(header)) {
-    throw new CryptoVerificationError('invalid', { detail: 'the header is not a JSON object' });
+    throw new CryptoVerificationError('invalid', {
+      detail: 'the header is not a JSON object',
+    });
   }
   const protectedHeader = header as Record<string, unknown>;
   if (protectedHeader['alg'] !== alg) {
@@ -203,7 +234,9 @@ export async function verifyMlDsaJwsWithHeader(
       detail: `an ${alg} signature is ${ML_DSA_LENGTHS[alg].signature} bytes`,
     });
   }
-  const signingInput = new Uint8Array(Buffer.from(`${encodedHeader}.${encodedPayload}`, 'ascii'));
+  const signingInput = new Uint8Array(
+    Buffer.from(`${encodedHeader}.${encodedPayload}`, 'ascii')
+  );
   try {
     // Awaited, so a registered backend that rejects refuses the token too.
     await backend.verify(publicKey, signingInput, new Uint8Array(signature));
@@ -225,9 +258,15 @@ export async function verifyMlDsaJwsWithHeader(
       `${encodeJson({ alg: 'none' })}.${encodedPayload}.`,
       {
         ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
-        ...(options.audience !== undefined ? { audience: options.audience } : {}),
-        ...(options.clockTolerance !== undefined ? { clockTolerance: options.clockTolerance } : {}),
-        ...(options.currentDate !== undefined ? { currentDate: options.currentDate } : {}),
+        ...(options.audience !== undefined
+          ? { audience: options.audience }
+          : {}),
+        ...(options.clockTolerance !== undefined
+          ? { clockTolerance: options.clockTolerance }
+          : {}),
+        ...(options.currentDate !== undefined
+          ? { currentDate: options.currentDate }
+          : {}),
       }
     ));
   } catch (error) {

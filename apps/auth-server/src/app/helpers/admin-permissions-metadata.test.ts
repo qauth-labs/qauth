@@ -12,7 +12,11 @@ import {
   adminPermissionsMetadata,
   adminPermissionsMetadataText,
 } from './admin-permissions-metadata';
-import { BUILT_IN_ROLE_NAMES, BUILT_IN_ROLES, builtInRolesOf } from './admin-roles';
+import {
+  BUILT_IN_ROLE_NAMES,
+  BUILT_IN_ROLES,
+  builtInRolesOf,
+} from './admin-roles';
 
 /**
  * The admin console's copy of the permission catalog (#679) is generated from
@@ -41,7 +45,10 @@ describe('the admin permission catalog of the admin console (#679)', () => {
         retiredIn: 'v0.3.0',
       }),
     ]);
-    const metadata = adminPermissionsMetadata(registry, builtInRolesOf(registry));
+    const metadata = adminPermissionsMetadata(
+      registry,
+      builtInRolesOf(registry)
+    );
     expect(metadata.permissions.map((permission) => permission.id)).toEqual(
       registry.all.map((permission) => permission.id)
     );
@@ -61,8 +68,13 @@ describe('the admin permission catalog of the admin console (#679)', () => {
   });
 
   it('lists the built-in roles in their order, each with the permissions it holds', () => {
-    const metadata = adminPermissionsMetadata(PERMISSION_REGISTRY, BUILT_IN_ROLES);
-    expect(metadata.builtInRoles.map((role) => role.name)).toEqual([...BUILT_IN_ROLE_NAMES]);
+    const metadata = adminPermissionsMetadata(
+      PERMISSION_REGISTRY,
+      BUILT_IN_ROLES
+    );
+    expect(metadata.builtInRoles.map((role) => role.name)).toEqual([
+      ...BUILT_IN_ROLE_NAMES,
+    ]);
     for (const role of metadata.builtInRoles) {
       const builtIn = BUILT_IN_ROLES[role.name as keyof typeof BUILT_IN_ROLES];
       expect(role.permissionIds).toEqual([...builtIn.permissionIds]);

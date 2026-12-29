@@ -26,10 +26,16 @@ export interface ReceivedRequest {
 }
 
 /** A handler of the fake server: the answer to one request. */
-export type Handler = (request: ReceivedRequest) => Response | Promise<Response>;
+export type Handler = (
+  request: ReceivedRequest
+) => Response | Promise<Response>;
 
 /** A JSON answer. */
-export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+export const json = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {}
+) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', ...headers },
@@ -37,10 +43,13 @@ export const json = (status: number, body: unknown, headers: Record<string, stri
 
 /** A problem document answer. */
 export const problem = (status: number, code: string, detail: string) =>
-  new Response(JSON.stringify({ status, code, detail, title: code, trace_id: 'req-test' }), {
-    status,
-    headers: { 'content-type': 'application/problem+json' },
-  });
+  new Response(
+    JSON.stringify({ status, code, detail, title: code, trace_id: 'req-test' }),
+    {
+      status,
+      headers: { 'content-type': 'application/problem+json' },
+    }
+  );
 
 /** A fake server: `routes` by `METHOD path`, the operator realm's discovery and token endpoint built in. */
 export function fakeServer(routes: Record<string, Handler>) {
@@ -49,21 +58,27 @@ export function fakeServer(routes: Record<string, Handler>) {
     [`GET ${ISSUER}/.well-known/openid-configuration`]: () =>
       json(200, { issuer: ISSUER, token_endpoint: `${ISSUER}/oauth/token` }),
     [`POST ${ISSUER}/oauth/token`]: () =>
-      json(200, { access_token: 'admin-token', token_type: 'DPoP', expires_in: 900 }),
+      json(200, {
+        access_token: 'admin-token',
+        token_type: 'DPoP',
+        expires_in: 900,
+      }),
     ...Object.fromEntries(
       Object.entries(routes).map(([route, handler]) => {
         const [method, path = ''] = route.split(' ');
-        return [`${method} ${path.startsWith('/') ? `${ADMIN_URL}${path}` : path}`, handler];
+        return [
+          `${method} ${path.startsWith('/') ? `${ADMIN_URL}${path}` : path}`,
+          handler,
+        ];
       })
     ),
   };
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     const headers = Object.fromEntries(
-      Object.entries((init?.headers ?? {}) as Record<string, string>).map(([name, value]) => [
-        name.toLowerCase(),
-        value,
-      ])
+      Object.entries((init?.headers ?? {}) as Record<string, string>).map(
+        ([name, value]) => [name.toLowerCase(), value]
+      )
     );
     const request: ReceivedRequest = {
       method: init?.method ?? 'GET',
@@ -113,13 +128,23 @@ export function testRuntime(
 
 /** A service account key file: an ES256 private JWK, mode 0600, and its public half. */
 export function serviceAccountKeyFile(kid = 'ci-2026') {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const { privateKey, publicKey } = generateKeyPairSync('ec', {
+    namedCurve: 'P-256',
+  });
   const dir = mkdtempSync(join(tmpdir(), 'qauth-cli-'));
   const path = join(dir, 'key.json');
-  writeFileSync(path, JSON.stringify({ ...privateKey.export({ format: 'jwk' }), kid }), {
-    mode: 0o600,
-  });
-  return { path, dir, publicJwk: { ...publicKey.export({ format: 'jwk' }), kid } };
+  writeFileSync(
+    path,
+    JSON.stringify({ ...privateKey.export({ format: 'jwk' }), kid }),
+    {
+      mode: 0o600,
+    }
+  );
+  return {
+    path,
+    dir,
+    publicJwk: { ...publicKey.export({ format: 'jwk' }), kid },
+  };
 }
 
 /** The header and payload of a compact JWS, after checking its signature with `jwk`. */
@@ -129,22 +154,35 @@ export function verifiedJws(
   options: { dsaEncoding?: 'ieee-p1363'; digest?: string | null } = {}
 ) {
   const [header = '', payload = '', signature = ''] = token.split('.');
-  const key = createPublicKey({ key: jwk, format: 'jwk' } as Parameters<typeof createPublicKey>[0]);
+  const key = createPublicKey({ key: jwk, format: 'jwk' } as Parameters<
+    typeof createPublicKey
+  >[0]);
   const ok = verify(
     options.digest === undefined ? 'sha256' : options.digest,
     Buffer.from(`${header}.${payload}`),
-    options.dsaEncoding === undefined ? key : { key, dsaEncoding: options.dsaEncoding },
+    options.dsaEncoding === undefined
+      ? key
+      : { key, dsaEncoding: options.dsaEncoding },
     Buffer.from(signature, 'base64url')
   );
   if (!ok) throw new Error('the signature does not verify');
   return {
-    header: JSON.parse(Buffer.from(header, 'base64url').toString()) as Record<string, unknown>,
-    payload: JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<string, unknown>,
+    header: JSON.parse(Buffer.from(header, 'base64url').toString()) as Record<
+      string,
+      unknown
+    >,
+    payload: JSON.parse(Buffer.from(payload, 'base64url').toString()) as Record<
+      string,
+      unknown
+    >,
   };
 }
 
 /** A realm file on disk, with what it holds. */
-export function realmFileOnDisk(file: Record<string, unknown>, dir?: string): string {
+export function realmFileOnDisk(
+  file: Record<string, unknown>,
+  dir?: string
+): string {
   const folder = dir ?? mkdtempSync(join(tmpdir(), 'qauth-cli-'));
   const path = join(folder, 'realm.json');
   writeFileSync(path, JSON.stringify(file));

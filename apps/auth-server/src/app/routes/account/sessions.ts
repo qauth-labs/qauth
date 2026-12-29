@@ -4,7 +4,11 @@ import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
-import { type PageQuery, pageQuerySchema, pageSchema } from '../../api-conventions/paging';
+import {
+  type PageQuery,
+  pageQuerySchema,
+  pageSchema,
+} from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { accountOperation } from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
@@ -53,19 +57,22 @@ const REGION_MAX_LENGTH = 64;
 
 /** A session, as the contract's `Session` states it. */
 const sessionSchema = z.object({
-  id: z.uuid().meta({ description: 'The session’s id: its record’s, never the cookie value.' }),
-  current: z.boolean().meta({
-    description: 'Whether the token in this request was issued through this session (its `sid`).',
+  id: z.uuid().meta({
+    description: 'The session’s id: its record’s, never the cookie value.',
   }),
-  createdAt: z.iso.datetime().meta({ description: 'When the session started.' }),
+  current: z.boolean().meta({
+    description:
+      'Whether the token in this request was issued through this session (its `sid`).',
+  }),
+  createdAt: z.iso
+    .datetime()
+    .meta({ description: 'When the session started.' }),
   lastSeenAt: z.iso.datetime().meta({ description: 'When it was last used.' }),
   device: z
     .object({
-      label: z
-        .string()
-        .min(1)
-        .max(DEVICE_LABEL_MAX_LENGTH)
-        .meta({ description: 'A label from the user agent, such as `Firefox on Linux`.' }),
+      label: z.string().min(1).max(DEVICE_LABEL_MAX_LENGTH).meta({
+        description: 'A label from the user agent, such as `Firefox on Linux`.',
+      }),
     })
     .meta({ description: 'The device the session came from.' }),
   location: z
@@ -96,7 +103,8 @@ const sessionSchema = z.object({
 const endAllSessionsRequestSchema = z
   .strictObject({
     keepCurrent: z.boolean().default(false).meta({
-      description: 'Keep the session this request’s token was issued through. Default: end it too.',
+      description:
+        'Keep the session this request’s token was issued through. Default: end it too.',
     }),
   })
   .meta({ description: '"Sign out everywhere".' });
@@ -107,7 +115,10 @@ const sessionParamsSchema = z.object({ sessionId: z.uuid() });
 type SessionParams = z.infer<typeof sessionParamsSchema>;
 
 /** The end-all body as the handler sees it: none arrives as `null`. */
-type EndAllSessionsBody = z.input<typeof endAllSessionsRequestSchema> | null | undefined;
+type EndAllSessionsBody =
+  | z.input<typeof endAllSessionsRequestSchema>
+  | null
+  | undefined;
 
 /** The token's user, and the client and act chain the call came through. */
 function ownerOf(request: FastifyRequest): AccountSessionOwner {
@@ -131,7 +142,9 @@ function sessionLocator(request: FastifyRequest): Promise<DeviceLocator> {
       ...(env.DEVICE_LOCATION_DB_PATH === undefined
         ? {}
         : { location: env.DEVICE_LOCATION_DB_PATH }),
-      ...(env.DEVICE_NETWORK_DB_PATH === undefined ? {} : { network: env.DEVICE_NETWORK_DB_PATH }),
+      ...(env.DEVICE_NETWORK_DB_PATH === undefined
+        ? {}
+        : { network: env.DEVICE_NETWORK_DB_PATH }),
     },
     request.log
   );
@@ -183,7 +196,9 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
         { realmId: requestRealm(request).id, userId: tokenUserIdOf(request) },
         {
           limit: request.query.limit,
-          ...(request.query.cursor === undefined ? {} : { cursor: request.query.cursor }),
+          ...(request.query.cursor === undefined
+            ? {}
+            : { cursor: request.query.cursor }),
           ...(currentSid === undefined ? {} : { currentSid }),
         }
       );
@@ -222,8 +237,14 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
     handler: async (request, reply) => {
       // The id as the list sends it, lowercase, whatever case the path took.
       const sessionId = request.params.sessionId.toLowerCase();
-      const result = await endAccountSession(fastify, request, ownerOf(request), sessionId);
-      if (result.kind === 'not_found') throw new NotFoundError('Session', sessionId);
+      const result = await endAccountSession(
+        fastify,
+        request,
+        ownerOf(request),
+        sessionId
+      );
+      if (result.kind === 'not_found')
+        throw new NotFoundError('Session', sessionId);
       reply.code(204);
       return reply.send(null);
     },
@@ -244,7 +265,10 @@ export function registerAccountSessionRoutes(fastify: FastifyInstance): void {
     },
     config: ACCOUNT_ROUTE_CONFIG,
     handler: async (request, reply) => {
-      const keepSid = request.body?.keepCurrent === true ? tokenSessionIdOf(request) : undefined;
+      const keepSid =
+        request.body?.keepCurrent === true
+          ? tokenSessionIdOf(request)
+          : undefined;
       await endAllAccountSessions(
         fastify,
         request,

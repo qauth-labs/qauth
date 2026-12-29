@@ -104,7 +104,9 @@ export function filterRequestedScopes(
   requestedRaw: string | undefined,
   client: OAuthClientLike
 ): string[] {
-  const requested = (requestedRaw ?? '').split(/\s+/).filter((s) => s.length > 0);
+  const requested = (requestedRaw ?? '')
+    .split(/\s+/)
+    .filter((s) => s.length > 0);
   const allow = new Set(client.scopes);
   const out: string[] = [];
   const seen = new Set<string>();
@@ -178,7 +180,8 @@ export function administrativeConsentFor(
   const profile = resolveFirstPartyProfile(client);
   if (profile === null) return null;
   if (requestedScopes.some(isDangerousScope)) return null;
-  if (requestedScopes.some((scope) => userConsentOnly.includes(scope))) return null;
+  if (requestedScopes.some((scope) => userConsentOnly.includes(scope)))
+    return null;
   return { basis: profile.profile, scopes: [...requestedScopes] };
 }
 
@@ -217,7 +220,9 @@ export function administrativeConsentStands(
 ): boolean {
   if (isAgentClient(client)) return false;
   if (resolveFirstPartyProfile(client) === null) return false;
-  return !scopes.some((scope) => isDangerousScope(scope) || isReservedAdminScope(scope));
+  return !scopes.some(
+    (scope) => isDangerousScope(scope) || isReservedAdminScope(scope)
+  );
 }
 
 /**
@@ -239,7 +244,10 @@ export function forcesLoginPrompt(client: FirstPartyClientFields): boolean {
  * no `https` one on a web host, which would at least deliver the code to that
  * host alone (draft-ietf-oauth-v2-1@17 §7.3.1).
  */
-function nothingAssuresClient(client: OAuthClientLike, redirectUri: string): boolean {
+function nothingAssuresClient(
+  client: OAuthClientLike,
+  redirectUri: string
+): boolean {
   if (client.tokenEndpointAuthMethod !== 'none') return false;
   return (
     !redirectUri.toLowerCase().startsWith('https:') ||
@@ -304,10 +312,16 @@ export function canSkipConsent(
   if (isAgentClient(client)) return false;
   if (client.managementApiAccess === true) return false;
   if (nothingAssuresClient(client, redirectUri)) return false;
-  if (resolveFirstPartyProfile(client) !== null && requestedScopes.some(isDangerousScope)) {
+  if (
+    resolveFirstPartyProfile(client) !== null &&
+    requestedScopes.some(isDangerousScope)
+  ) {
     return false;
   }
-  if (administrativeConsentFor(client, requestedScopes, userConsentOnly) !== null) return true;
+  if (
+    administrativeConsentFor(client, requestedScopes, userConsentOnly) !== null
+  )
+    return true;
   if (!consent) return false;
   if (consent.revokedAt !== null) return false;
   if (isDynamicClientWithinBadgeWindow(client)) return false;

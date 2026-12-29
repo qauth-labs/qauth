@@ -28,7 +28,11 @@ import {
 import type { FetchLike, ValidatedToken } from '../types.js';
 import { checkedActors, DEFAULT_DELEGATION_POLICY } from './act-chain.js';
 import { InvalidTokenError } from './errors.js';
-import { DeniedKidError, JwksCache, resolveJwksCacheTiming } from './jwks-cache.js';
+import {
+  DeniedKidError,
+  JwksCache,
+  resolveJwksCacheTiming,
+} from './jwks-cache.js';
 import { KidDenylist } from './kid-denylist.js';
 import {
   isPlainMlDsaAlgorithm,
@@ -47,7 +51,10 @@ import { refuseNonBearerToken } from './sender-constraint.js';
  * ML-DSA access tokens (#1241) the set it registered, such as
  * `['ML-DSA-87']`: the default takes none.
  */
-export const DEFAULT_TOKEN_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'ES384']);
+export const DEFAULT_TOKEN_ALGORITHMS: readonly string[] = Object.freeze([
+  'EdDSA',
+  'ES384',
+]);
 
 export interface JwtValidatorOptions {
   /** JWKS document URL. */
@@ -123,7 +130,10 @@ function toTokenClaims(payload: JoseJWTPayload): TokenClaims {
   const audience = aud == null ? [] : Array.isArray(aud) ? aud : [aud];
   return {
     sub: payload.sub,
-    clientId: typeof payload['client_id'] === 'string' ? payload['client_id'] : undefined,
+    clientId:
+      typeof payload['client_id'] === 'string'
+        ? payload['client_id']
+        : undefined,
     scopes: parseScopes(payload['scope'] as string | undefined),
     audience,
     issuer: payload.iss,
@@ -153,7 +163,13 @@ export interface VerifiedAccessToken {
 }
 
 /** Members a plain ML-DSA token's header never carries: it is no hybrid carrier, and nothing is critical. */
-const PLAIN_ML_DSA_REFUSED_MEMBERS = ['crit', 'b64', 'pqc_ver', 'pqc_alg', 'pqc_kid'] as const;
+const PLAIN_ML_DSA_REFUSED_MEMBERS = [
+  'crit',
+  'b64',
+  'pqc_ver',
+  'pqc_alg',
+  'pqc_kid',
+] as const;
 
 /** Unpadded base64url (RFC 4648 §5), the alphabet only. */
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
@@ -163,7 +179,10 @@ const BASE64URL = /^[A-Za-z0-9_-]+$/;
  * bytes, or `undefined`: a value one decoder would read the same as another
  * form of it (a set unused bit) is refused, so a token has one form.
  */
-function decodeCanonical(value: unknown, maxBytes: number): Uint8Array | undefined {
+function decodeCanonical(
+  value: unknown,
+  maxBytes: number
+): Uint8Array | undefined {
   if (
     typeof value !== 'string' ||
     value.length > Math.ceil((maxBytes * 4) / 3) ||
@@ -207,7 +226,9 @@ export class AccessTokenVerifier {
   constructor(options: JwtValidatorOptions) {
     this.issuer = options.issuer;
     this.audience = options.audience;
-    this.algorithms = options.allowedAlgorithms ?? [...DEFAULT_TOKEN_ALGORITHMS];
+    this.algorithms = options.allowedAlgorithms ?? [
+      ...DEFAULT_TOKEN_ALGORITHMS,
+    ];
     this.requireAccessTokenTyp = options.requireAccessTokenTyp === true;
     this.denylist = options.denylist ?? new KidDenylist();
     this.jwks = new JwksCache({
@@ -216,7 +237,8 @@ export class AccessTokenVerifier {
         {
           cacheTtlMs: options.cacheTtlMs,
           unknownKidCooldownMs: options.unknownKidCooldownMs,
-          allowCacheAboveRule: options.dangerouslyAllowJwksCacheAboveFiveMinutes,
+          allowCacheAboveRule:
+            options.dangerouslyAllowJwksCacheAboveFiveMinutes,
         },
         {
           cacheTtlMs: 'cacheTtlMs',
@@ -298,7 +320,11 @@ export class AccessTokenVerifier {
     // attacker rewrites at will. Outside the try/catch above so this rejection
     // is not laundered into a generic jose-error string.
     this.assertAccessTokenTyp(protectedHeader['typ']);
-    return { token: toTokenClaims(payload), protectedHeader, plainMlDsa: false };
+    return {
+      token: toTokenClaims(payload),
+      protectedHeader,
+      plainMlDsa: false,
+    };
   }
 
   /**
@@ -308,14 +334,18 @@ export class AccessTokenVerifier {
    * header is decoded unverified only to pick the path:
    * {@link verifyPlainMlDsa} verifies the signature over it.
    */
-  private plainMlDsaAlgorithmOf(token: string): PlainMlDsaAlgorithm | undefined {
+  private plainMlDsaAlgorithmOf(
+    token: string
+  ): PlainMlDsaAlgorithm | undefined {
     let alg: unknown;
     try {
       ({ alg } = decodeProtectedHeader(token));
     } catch {
       return undefined;
     }
-    return isPlainMlDsaAlgorithm(alg) && this.algorithms.includes(alg) ? alg : undefined;
+    return isPlainMlDsaAlgorithm(alg) && this.algorithms.includes(alg)
+      ? alg
+      : undefined;
   }
 
   /**
@@ -336,7 +366,11 @@ export class AccessTokenVerifier {
     };
     const parts = token.split('.');
     if (parts.length !== 3 || parts.some((part) => part.length === 0)) refuse();
-    const [encodedHeader, encodedPayload, encodedSignature] = parts as [string, string, string];
+    const [encodedHeader, encodedPayload, encodedSignature] = parts as [
+      string,
+      string,
+      string,
+    ];
 
     let protectedHeader: Record<string, unknown> = {};
     const headerBytes = decodeCanonical(encodedHeader, 8192);
@@ -345,20 +379,32 @@ export class AccessTokenVerifier {
       const parsed: unknown = JSON.parse(
         new TextDecoder('utf-8', { fatal: true }).decode(headerBytes)
       );
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) refuse();
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        Array.isArray(parsed)
+      )
+        refuse();
       protectedHeader = parsed as Record<string, unknown>;
     } catch (error) {
       if (error instanceof InvalidTokenError) throw error;
       refuse();
     }
     if (protectedHeader['alg'] !== alg) refuse();
-    if (PLAIN_ML_DSA_REFUSED_MEMBERS.some((member) => Object.hasOwn(protectedHeader, member))) {
+    if (
+      PLAIN_ML_DSA_REFUSED_MEMBERS.some((member) =>
+        Object.hasOwn(protectedHeader, member)
+      )
+    ) {
       refuse();
     }
     const kid = protectedHeader['kid'];
-    if (kid !== undefined && typeof kid !== 'string') refuse('no matching signing key');
+    if (kid !== undefined && typeof kid !== 'string')
+      refuse('no matching signing key');
 
-    const set = PLAIN_ML_DSA_PARAMETER_SETS[alg] as (typeof PLAIN_ML_DSA_PARAMETER_SETS)[string];
+    const set = PLAIN_ML_DSA_PARAMETER_SETS[
+      alg
+    ] as (typeof PLAIN_ML_DSA_PARAMETER_SETS)[string];
     let pub: unknown;
     try {
       ({ pub } = await this.jwks.resolveAkpKey(alg, kid as string | undefined));
@@ -378,7 +424,9 @@ export class AccessTokenVerifier {
       refuse('no matching signing key');
     }
     const signature = decodeCanonical(encodedSignature, set.signatureBytes);
-    const signingInput = new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`);
+    const signingInput = new TextEncoder().encode(
+      `${encodedHeader}.${encodedPayload}`
+    );
     if (
       signature === undefined ||
       !verifyMlDsa(alg, publicKey as Uint8Array, signingInput, signature)
@@ -423,12 +471,16 @@ export class AccessTokenVerifier {
   private assertAccessTokenTyp(signedTyp: unknown): void {
     if (signedTyp === undefined) {
       if (this.requireAccessTokenTyp) {
-        throw new InvalidTokenError('token is missing the required at+jwt type');
+        throw new InvalidTokenError(
+          'token is missing the required at+jwt type'
+        );
       }
       return;
     }
     if (signedTyp !== ACCESS_TOKEN_TYP) {
-      throw new InvalidTokenError('token is not an access token (typ is not at+jwt)');
+      throw new InvalidTokenError(
+        'token is not an access token (typ is not at+jwt)'
+      );
     }
   }
 }
@@ -472,7 +524,10 @@ export class JwtValidator {
     // possession, which this validator does not check, so it is refused
     // rather than accepted as a plain bearer. Read from the verified payload.
     refuseNonBearerToken(claims.raw['cnf']);
-    return { ...claims, actors: checkedActors(claims.raw['act'], DEFAULT_DELEGATION_POLICY) };
+    return {
+      ...claims,
+      actors: checkedActors(claims.raw['act'], DEFAULT_DELEGATION_POLICY),
+    };
   }
 }
 
@@ -486,7 +541,10 @@ export function isJwksUnavailable(error: unknown): boolean {
   if (error instanceof DeniedKidError) {
     return false;
   }
-  if (error instanceof joseErrors.JWKSTimeout || error instanceof joseErrors.JWKSInvalid) {
+  if (
+    error instanceof joseErrors.JWKSTimeout ||
+    error instanceof joseErrors.JWKSInvalid
+  ) {
     return true;
   }
   if (error instanceof joseErrors.JOSEError) {

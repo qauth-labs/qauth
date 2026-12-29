@@ -74,7 +74,12 @@ export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
  *   refresh family its code starts under the administrative consent (#958),
  *   which lives no longer than it.
  */
-export const SESSION_KINDS = ['browser', 'registration', 'reset', 'app_sign_in'] as const;
+export const SESSION_KINDS = [
+  'browser',
+  'registration',
+  'reset',
+  'app_sign_in',
+] as const;
 
 export type SessionKind = (typeof SESSION_KINDS)[number];
 
@@ -179,12 +184,16 @@ export const sessions = pgTable(
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     revokedAt: bigint('revoked_at', { mode: 'number' }),
     revokedReason: text('revoked_reason').$type<SessionRevokedReason>(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /**
      * When the session was last used, in epoch milliseconds. Writes are
      * throttled, so it may lag the last use by up to the throttle interval.
      */
-    lastSeenAt: bigint('last_seen_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    lastSeenAt: bigint('last_seen_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /**
      * What the row is ({@link SESSION_KINDS}, #1144): `browser` for a
      * browser's sign-in, and for every row an older release wrote. Any other
@@ -252,7 +261,10 @@ export const sessions = pgTable(
     ),
     // Both directions: a revoked session always says why, and only a revoked
     // session carries a reason.
-    check('sessions_revoked_pair', sql`(${t.revokedAt} IS NULL) = (${t.revokedReason} IS NULL)`),
+    check(
+      'sessions_revoked_pair',
+      sql`(${t.revokedAt} IS NULL) = (${t.revokedReason} IS NULL)`
+    ),
     check(
       'sessions_kind_valid',
       sql`${t.kind} IN (${sql.raw(SESSION_KINDS.map((kind) => `'${kind}'`).join(', '))})`
@@ -279,10 +291,15 @@ export const sessionClients = pgTable(
     oauthClientId: uuid('oauth_client_id')
       .notNull()
       .references(() => oauthClients.id, { onDelete: 'cascade' }),
-    firstSeenAt: bigint('first_seen_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    firstSeenAt: bigint('first_seen_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    primaryKey({ columns: [t.sessionId, t.oauthClientId], name: 'session_clients_pk' }),
+    primaryKey({
+      columns: [t.sessionId, t.oauthClientId],
+      name: 'session_clients_pk',
+    }),
     index('idx_session_clients_oauth_client_id').on(t.oauthClientId),
   ]
 );
@@ -318,7 +335,10 @@ export const sessionRefreshFamilies = pgTable(
     familyId: uuid('family_id').notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.sessionId, t.familyId], name: 'session_refresh_families_pk' }),
+    primaryKey({
+      columns: [t.sessionId, t.familyId],
+      name: 'session_refresh_families_pk',
+    }),
     index('idx_session_refresh_families_family_id').on(t.familyId),
   ]
 );
@@ -330,7 +350,10 @@ export const sessionsRelations = relations(sessions, ({ one, many }) => ({
 }));
 
 export const sessionClientsRelations = relations(sessionClients, ({ one }) => ({
-  session: one(sessions, { fields: [sessionClients.sessionId], references: [sessions.id] }),
+  session: one(sessions, {
+    fields: [sessionClients.sessionId],
+    references: [sessions.id],
+  }),
   oauthClient: one(oauthClients, {
     fields: [sessionClients.oauthClientId],
     references: [oauthClients.id],

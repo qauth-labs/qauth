@@ -20,7 +20,11 @@ export interface NewDeviceEmailProps {
  * the device from a fixed list of browsers and systems, never the words the
  * browser sent, and carries no secret.
  */
-export function NewDeviceEmail({ brand, baseUrl, device }: NewDeviceEmailProps) {
+export function NewDeviceEmail({
+  brand,
+  baseUrl,
+  device,
+}: NewDeviceEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -29,14 +33,16 @@ export function NewDeviceEmail({ brand, baseUrl, device }: NewDeviceEmailProps) 
       title={NEW_DEVICE_SUBJECT}
     >
       <Paragraph brand={brand}>
-        The account that uses this email address was just signed in to from a browser it had not
-        been used in before{device === undefined ? '' : `: ${device}`}. Clearing a browser’s cookies
-        or using a private window does this too.
+        The account that uses this email address was just signed in to from a
+        browser it had not been used in before
+        {device === undefined ? '' : `: ${device}`}. Clearing a browser’s
+        cookies or using a private window does this too.
       </Paragraph>
       <Paragraph brand={brand}>
-        If this was you, there is nothing else to do. If it was not, someone else can sign in to
-        your account: choose &quot;Forgot password&quot; on the sign-in page to set a new password,
-        and tell the administrator of this service.
+        If this was you, there is nothing else to do. If it was not, someone
+        else can sign in to your account: choose &quot;Forgot password&quot; on
+        the sign-in page to set a new password, and tell the administrator of
+        this service.
       </Paragraph>
     </EngineMailLayout>
   );

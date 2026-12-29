@@ -19,12 +19,17 @@ export const recoveryCodeSetSchema = z.strictObject({
         .meta({ description: 'One code. It works once.' })
     )
     .length(RECOVERY_CODE_COUNT)
-    .meta({ description: 'The ten codes. Shown once: the server keeps only their hashes.' }),
+    .meta({
+      description:
+        'The ten codes. Shown once: the server keeps only their hashes.',
+    }),
   issuedAt: z.iso.datetime().meta({ description: 'When the set was issued.' }),
 });
 
 /** A set, as the API answers it once. */
-export function toRecoveryCodeSet(set: IssuedRecoveryCodes): z.infer<typeof recoveryCodeSetSchema> {
+export function toRecoveryCodeSet(
+  set: IssuedRecoveryCodes
+): z.infer<typeof recoveryCodeSetSchema> {
   return {
     codes: set.codes.map((code) => code.toUpperCase()),
     issuedAt: rfc3339(set.issuedAt),

@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { type RealmFileGroup, realmFileGroupSchema, roleKeyOf } from '@qauth-labs/realm-file';
+import {
+  type RealmFileGroup,
+  realmFileGroupSchema,
+  roleKeyOf,
+} from '@qauth-labs/realm-file';
 
 import type { ChangeDirection } from '../change-preview';
 import { roleKeysAfter } from './roles-section';
@@ -42,7 +46,8 @@ import {
  */
 
 /** Strings in UTF-16 code unit order. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byCodeUnit = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
 
 /** A role a group carries, as the plan compares it. */
 export interface StoredGroupRole {
@@ -77,7 +82,9 @@ export function storedGroupOf(entry: RealmFileGroup): StoredGroup {
     group: entry.group,
     description: entry.description ?? null,
     default: entry.default ?? false,
-    attributes: Object.fromEntries(Object.entries(attributes).sort(([a], [b]) => byCodeUnit(a, b))),
+    attributes: Object.fromEntries(
+      Object.entries(attributes).sort(([a], [b]) => byCodeUnit(a, b))
+    ),
     roles: [...(entry.roles ?? [])]
       .map((role) => ({
         role: role.role,
@@ -89,7 +96,9 @@ export function storedGroupOf(entry: RealmFileGroup): StoredGroup {
 
 /** The keys of the roles of a group's `roles`. */
 export const groupRoleKeys = (roles: unknown): string[] =>
-  Array.isArray(roles) ? (roles as StoredGroupRole[]).map((role) => roleKeyOf(role)) : [];
+  Array.isArray(roles)
+    ? (roles as StoredGroupRole[]).map((role) => roleKeyOf(role))
+    : [];
 
 /** Which way a change of a group's member moves. */
 function memberDirection(
@@ -106,7 +115,9 @@ function memberDirection(
     case 'roles': {
       const had = new Set(groupRoleKeys(before.roles));
       // A role added is one more every member holds.
-      return groupRoleKeys(after.roles).some((key) => !had.has(key)) ? 'loosening' : 'tightening';
+      return groupRoleKeys(after.roles).some((key) => !had.has(key))
+        ? 'loosening'
+        : 'tightening';
     }
     case 'attributes':
       // A mapper may carry an attribute into the members' tokens: what a
@@ -152,7 +163,11 @@ export function groupUpdateDrafts(
   ).map((member) => memberChange(key, member, before, after));
 }
 
-function diffGroupSection({ state, file, prune }: ImportSectionContext): ImportSectionDiff {
+function diffGroupSection({
+  state,
+  file,
+  prune,
+}: ImportSectionContext): ImportSectionDiff {
   if (file.groups === undefined) return { changes: [] };
   const roles = roleKeysAfter(state, file, prune);
   const issues: ImportPlanIssue[] = [];
@@ -168,9 +183,15 @@ function diffGroupSection({ state, file, prune }: ImportSectionContext): ImportS
   });
   if (issues.length > 0) throw new ImportPlanError(issues);
 
-  const current = new Map(state.groups.map((entry) => [entry.group, storedGroupOf(entry)]));
-  const wanted = new Map(file.groups.map((entry) => [entry.group, storedGroupOf(entry)]));
-  const keys = [...new Set([...wanted.keys(), ...(prune ? current.keys() : [])])].sort(byCodeUnit);
+  const current = new Map(
+    state.groups.map((entry) => [entry.group, storedGroupOf(entry)])
+  );
+  const wanted = new Map(
+    file.groups.map((entry) => [entry.group, storedGroupOf(entry)])
+  );
+  const keys = [
+    ...new Set([...wanted.keys(), ...(prune ? current.keys() : [])]),
+  ].sort(byCodeUnit);
   const changes: ImportChangeDraft[] = [];
   for (const key of keys) {
     const before = current.get(key);

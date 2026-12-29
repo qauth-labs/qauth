@@ -12,7 +12,14 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,7 +93,9 @@ function surface(overrides: Doc = {}): Doc {
 
 describe('the registry (stable-surface/surfaces.json)', () => {
   it("accepts the repository's own registry, whose first entry is the OpenAPI document", () => {
-    const surfaces = parseRegistry(readJson(join(REPO_ROOT, 'stable-surface', 'surfaces.json')));
+    const surfaces = parseRegistry(
+      readJson(join(REPO_ROOT, 'stable-surface', 'surfaces.json'))
+    );
     expect(surfaces[0]).toMatchObject({
       name: 'openapi',
       format: 'openapi',
@@ -103,7 +112,11 @@ describe('the registry (stable-surface/surfaces.json)', () => {
   });
 
   it.each([
-    ['an unknown key', [surface({ stabilty: 'stable' })], 'unknown key "stabilty"'],
+    [
+      'an unknown key',
+      [surface({ stabilty: 'stable' })],
+      'unknown key "stabilty"',
+    ],
     [
       'a formerExperimental entry that is not an operation',
       [surface({ formerExperimental: ['/oid4vp/response'] })],
@@ -111,16 +124,46 @@ describe('the registry (stable-surface/surfaces.json)', () => {
     ],
     [
       'formerExperimental on a json-schema surface',
-      [surface({ format: 'json-schema', role: 'output', formerExperimental: ['GET /a'] })],
+      [
+        surface({
+          format: 'json-schema',
+          role: 'output',
+          formerExperimental: ['GET /a'],
+        }),
+      ],
       'openapi surfaces only',
     ],
-    ['a duplicate name', [surface(), surface({ path: 'b.json' })], 'used twice'],
-    ['a duplicate path', [surface(), surface({ name: 'other' })], 'registered by both'],
-    ['a path outside the repository', [surface({ path: '../x.json' })], 'repository-relative'],
-    ['an absolute path', [surface({ path: '/etc/x.json' })], 'repository-relative'],
+    [
+      'a duplicate name',
+      [surface(), surface({ path: 'b.json' })],
+      'used twice',
+    ],
+    [
+      'a duplicate path',
+      [surface(), surface({ name: 'other' })],
+      'registered by both',
+    ],
+    [
+      'a path outside the repository',
+      [surface({ path: '../x.json' })],
+      'repository-relative',
+    ],
+    [
+      'an absolute path',
+      [surface({ path: '/etc/x.json' })],
+      'repository-relative',
+    ],
     ['a bad stability', [surface({ stability: 'beta' })], '"stability"'],
-    ['a json-schema surface without a role', [surface({ format: 'json-schema' })], '"role"'],
-    ['a role on an openapi surface', [surface({ role: 'output' })], 'json-schema surfaces only'],
+    [
+      'a json-schema surface without a role',
+      [surface({ format: 'json-schema' })],
+      '"role"',
+    ],
+    [
+      'a role on an openapi surface',
+      [surface({ role: 'output' })],
+      'json-schema surfaces only',
+    ],
     [
       'a maximal export of itself',
       [surface({ maximalOf: 'openapi', stability: 'experimental' })],
@@ -128,7 +171,10 @@ describe('the registry (stable-surface/surfaces.json)', () => {
     ],
     [
       'a stable maximal export',
-      [surface(), surface({ name: 'max', path: 'm.json', maximalOf: 'openapi' })],
+      [
+        surface(),
+        surface({ name: 'max', path: 'm.json', maximalOf: 'openapi' }),
+      ],
       'must be "experimental"',
     ],
     ['an empty generator', [surface({ generator: ' ' })], '"generator"'],
@@ -153,7 +199,9 @@ describe('x-qauth-stability on every operation', () => {
   const registry = [surface()];
 
   it('fails an operation without x-qauth-stability', () => {
-    const docs = new Map([['openapi', api({ '/a': { get: op('stable'), post: op() } })]]);
+    const docs = new Map([
+      ['openapi', api({ '/a': { get: op('stable'), post: op() } })],
+    ]);
     const { problems } = checkStabilityTags(registry, docs);
     expect(problems).toEqual([
       {
@@ -173,7 +221,10 @@ describe('x-qauth-stability on every operation', () => {
 
   it('counts the tagged operations', () => {
     const docs = new Map([
-      ['openapi', api({ '/a': { get: op('stable'), post: op('experimental') } })],
+      [
+        'openapi',
+        api({ '/a': { get: op('stable'), post: op('experimental') } }),
+      ],
     ]);
     const { problems, counts } = checkStabilityTags(registry, docs);
     expect(problems).toEqual([]);
@@ -183,16 +234,29 @@ describe('x-qauth-stability on every operation', () => {
   describe('in a maximal export', () => {
     const withMaximal = [
       surface(),
-      surface({ name: 'max', path: 'max.json', stability: 'experimental', maximalOf: 'openapi' }),
+      surface({
+        name: 'max',
+        path: 'max.json',
+        stability: 'experimental',
+        maximalOf: 'openapi',
+      }),
     ];
     const defaults = api({ '/a': { get: op('stable') } });
 
     it('requires an operation only a switch registers to be experimental', () => {
       const docs = new Map([
         ['openapi', defaults],
-        ['max', api({ '/a': { get: op('stable') }, '/wallet': { post: op('stable') } })],
+        [
+          'max',
+          api({
+            '/a': { get: op('stable') },
+            '/wallet': { post: op('stable') },
+          }),
+        ],
       ]);
-      expect(checkStabilityTags(withMaximal, docs).problems.map((p) => p.message)).toEqual([
+      expect(
+        checkStabilityTags(withMaximal, docs).problems.map((p) => p.message)
+      ).toEqual([
         'POST /wallet is registered only behind a switch (it is not in openapi), so it must be x-qauth-stability: experimental',
       ]);
     });
@@ -200,7 +264,13 @@ describe('x-qauth-stability on every operation', () => {
     it('accepts it when it is experimental', () => {
       const docs = new Map([
         ['openapi', defaults],
-        ['max', api({ '/a': { get: op('stable') }, '/wallet': { post: op('experimental') } })],
+        [
+          'max',
+          api({
+            '/a': { get: op('stable') },
+            '/wallet': { post: op('experimental') },
+          }),
+        ],
       ]);
       expect(checkStabilityTags(withMaximal, docs).problems).toEqual([]);
     });
@@ -208,8 +278,20 @@ describe('x-qauth-stability on every operation', () => {
     // #477: the default export carries no experimental operation.
     it('fails an experimental operation in the default export', () => {
       const docs = new Map([
-        ['openapi', api({ '/a': { get: op('stable') }, '/wallet': { post: op('experimental') } })],
-        ['max', api({ '/a': { get: op('stable') }, '/wallet': { post: op('experimental') } })],
+        [
+          'openapi',
+          api({
+            '/a': { get: op('stable') },
+            '/wallet': { post: op('experimental') },
+          }),
+        ],
+        [
+          'max',
+          api({
+            '/a': { get: op('stable') },
+            '/wallet': { post: op('experimental') },
+          }),
+        ],
       ]);
       expect(checkStabilityTags(withMaximal, docs).problems).toEqual([
         {
@@ -222,7 +304,9 @@ describe('x-qauth-stability on every operation', () => {
     });
 
     it('accepts an experimental operation in an OpenAPI surface no maximal export names', () => {
-      const docs = new Map([['openapi', api({ '/wallet': { post: op('experimental') } })]]);
+      const docs = new Map([
+        ['openapi', api({ '/wallet': { post: op('experimental') } })],
+      ]);
       expect(checkStabilityTags([surface()], docs).problems).toEqual([]);
     });
 
@@ -238,8 +322,12 @@ describe('x-qauth-stability on every operation', () => {
   });
 
   it('passes on both committed exports of the auth server', () => {
-    const surfaces = parseRegistry(readJson(join(REPO_ROOT, 'stable-surface', 'surfaces.json')));
-    const docs = new Map(surfaces.map((s) => [s.name, readJson(join(REPO_ROOT, s.path))]));
+    const surfaces = parseRegistry(
+      readJson(join(REPO_ROOT, 'stable-surface', 'surfaces.json'))
+    );
+    const docs = new Map(
+      surfaces.map((s) => [s.name, readJson(join(REPO_ROOT, s.path))])
+    );
     const { problems, counts } = checkStabilityTags(surfaces, docs);
     expect(problems).toEqual([]);
     expect(counts.get('openapi')?.stable).toBeGreaterThan(0);
@@ -252,9 +340,9 @@ describe('x-qauth-stability on every operation', () => {
 
 describe('the documents the break check compares', () => {
   it('lists operations as METHOD /path', () => {
-    const keys = listOperations(api({ '/a': { get: op(), post: op(), parameters: [] } })).map(
-      (o) => o.key
-    );
+    const keys = listOperations(
+      api({ '/a': { get: op(), post: op(), parameters: [] } })
+    ).map((o) => o.key);
     expect(keys).toEqual(['GET /a', 'POST /a']);
   });
 
@@ -267,8 +355,14 @@ describe('the documents the break check compares', () => {
   });
 
   it('leaves experimental operations out of both sides', () => {
-    const doc = api({ '/a': { get: op('stable') }, '/x': { post: op('experimental') } });
-    const { base, revision } = prepareOpenApiPair({ baseline: doc, current: doc });
+    const doc = api({
+      '/a': { get: op('stable') },
+      '/x': { post: op('experimental') },
+    });
+    const { base, revision } = prepareOpenApiPair({
+      baseline: doc,
+      current: doc,
+    });
     expect(Object.keys(base.paths)).toEqual(['/a']);
     expect(Object.keys(revision.paths)).toEqual(['/a']);
   });
@@ -284,7 +378,11 @@ describe('the documents the break check compares', () => {
 
   it('treats an untagged baseline operation as stable unless formerExperimental names it', () => {
     const { base } = prepareOpenApiPair({
-      baseline: api({ '/a': { get: op() }, '/wallet': { post: op() }, '/gone': { get: op() } }),
+      baseline: api({
+        '/a': { get: op() },
+        '/wallet': { post: op() },
+        '/gone': { get: op() },
+      }),
       current: api({ '/a': { get: op('stable') } }),
       formerExperimental: ['POST /wallet'],
     });
@@ -314,8 +412,13 @@ describe('a JSON Schema surface, wrapped for oasdiff', () => {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: 'https://example.test/s.json',
     type: 'object',
-    properties: { subject: { $ref: '#/$defs/Subject' }, legacy: { $ref: '#/definitions/Old' } },
-    $defs: { Subject: { type: 'object', properties: { id: { type: 'string' } } } },
+    properties: {
+      subject: { $ref: '#/$defs/Subject' },
+      legacy: { $ref: '#/definitions/Old' },
+    },
+    $defs: {
+      Subject: { type: 'object', properties: { id: { type: 'string' } } },
+    },
     definitions: { Old: { type: 'string' } },
   };
 
@@ -323,7 +426,10 @@ describe('a JSON Schema surface, wrapped for oasdiff', () => {
     const doc = wrapJsonSchema(schema, { name: 'events', role: 'output' });
     const operation = doc.paths['/events'].post;
     expect(operation.requestBody).toBeUndefined();
-    expect(operation.responses[200].content['application/json'].schema.properties.subject).toEqual({
+    expect(
+      operation.responses[200].content['application/json'].schema.properties
+        .subject
+    ).toEqual({
       $ref: '#/components/schemas/Subject',
     });
     expect(doc.components.schemas).toEqual({
@@ -333,20 +439,23 @@ describe('a JSON Schema surface, wrapped for oasdiff', () => {
   });
 
   it('is the request body of an input schema', () => {
-    const operation = wrapJsonSchema(schema, { name: 'realm', role: 'input' }).paths['/realm'].post;
+    const operation = wrapJsonSchema(schema, { name: 'realm', role: 'input' })
+      .paths['/realm'].post;
     expect(operation.requestBody.required).toBe(true);
     expect(operation.responses).toEqual({ 204: { description: 'Accepted' } });
   });
 
   it('is both for a schema that is both', () => {
-    const operation = wrapJsonSchema(schema, { name: 'step', role: 'both' }).paths['/step'].post;
+    const operation = wrapJsonSchema(schema, { name: 'step', role: 'both' })
+      .paths['/step'].post;
     expect(operation.requestBody).toBeDefined();
     expect(operation.responses[200]).toBeDefined();
   });
 
   it('drops $id and $schema from the root', () => {
-    const body = wrapJsonSchema(schema, { name: 'e', role: 'output' }).paths['/e'].post
-      .responses[200].content['application/json'].schema;
+    const body = wrapJsonSchema(schema, { name: 'e', role: 'output' }).paths[
+      '/e'
+    ].post.responses[200].content['application/json'].schema;
     expect(body.$id).toBeUndefined();
     expect(body.$schema).toBeUndefined();
   });
@@ -355,19 +464,27 @@ describe('a JSON Schema surface, wrapped for oasdiff', () => {
     'refuses the reference %s',
     (ref) => {
       expect(() =>
-        wrapJsonSchema({ properties: { a: { $ref: ref } } }, { name: 'e', role: 'output' })
+        wrapJsonSchema(
+          { properties: { a: { $ref: ref } } },
+          { name: 'e', role: 'output' }
+        )
       ).toThrow('is not supported');
     }
   );
 
   it('refuses a file that is not one schema object', () => {
-    expect(() => wrapJsonSchema([], { name: 'e', role: 'output' })).toThrow(InputError);
+    expect(() => wrapJsonSchema([], { name: 'e', role: 'output' })).toThrow(
+      InputError
+    );
   });
 
   it('refuses a name defined in both $defs and definitions', () => {
     expect(() =>
       wrapJsonSchema(
-        { $defs: { X: { type: 'string' } }, definitions: { X: { type: 'integer' } } },
+        {
+          $defs: { X: { type: 'string' } },
+          definitions: { X: { type: 'integer' } },
+        },
         { name: 'e', role: 'output' }
       )
     ).toThrow('X is defined in both $defs and definitions');
@@ -397,23 +514,33 @@ describe('release tags and the baseline', () => {
     ['v2.0.0', 'v1.9.9', 1],
     ['v1.0.0', 'v1.0.0', 0],
   ])('orders %s against %s', (a, b, expected) => {
-    expect(compareReleases(parseReleaseTag(a), parseReleaseTag(b))).toBe(expected);
+    expect(compareReleases(parseReleaseTag(a), parseReleaseTag(b))).toBe(
+      expected
+    );
   });
 
   it('uses the latest release, never a release candidate, before 1.0', () => {
-    expect(selectBaselineTag(['v0.1.0-rc.0', 'v0.1.0', 'v0.1.0-rc.3', 'nightly'])).toBe('v0.1.0');
+    expect(
+      selectBaselineTag(['v0.1.0-rc.0', 'v0.1.0', 'v0.1.0-rc.3', 'nightly'])
+    ).toBe('v0.1.0');
     // A release candidate newer than the latest release is skipped: a break it
     // shipped stays measured against the release until its own release is tagged.
-    expect(selectBaselineTag(['v0.1.2', 'v0.1.3', 'v0.1.4-rc.0'])).toBe('v0.1.3');
+    expect(selectBaselineTag(['v0.1.2', 'v0.1.3', 'v0.1.4-rc.0'])).toBe(
+      'v0.1.3'
+    );
     expect(selectBaselineTag(['v0.1.0', 'v1.0.0-rc.1'])).toBe('v0.1.0');
   });
 
   it('falls back to the latest release candidate only when no release exists', () => {
-    expect(selectBaselineTag(['v0.1.0-rc.0', 'v0.1.0-rc.2', 'v0.1.0-rc.1'])).toBe('v0.1.0-rc.2');
+    expect(
+      selectBaselineTag(['v0.1.0-rc.0', 'v0.1.0-rc.2', 'v0.1.0-rc.1'])
+    ).toBe('v0.1.0-rc.2');
   });
 
   it('uses the latest 1.0-or-later release once one exists, ignoring later pre-releases', () => {
-    expect(selectBaselineTag(['v0.9.0', 'v1.0.0', 'v1.1.0', 'v2.0.0-rc.1'])).toBe('v1.1.0');
+    expect(
+      selectBaselineTag(['v0.9.0', 'v1.0.0', 'v1.1.0', 'v2.0.0-rc.1'])
+    ).toBe('v1.1.0');
   });
 
   it('has no baseline without a release tag', () => {
@@ -426,11 +553,20 @@ describe('approved breaks (stable-surface/approved-breaks.json)', () => {
   const surfaces = parseRegistry({
     surfaces: [
       surface(),
-      surface({ name: 'max', path: 'max.json', stability: 'experimental', maximalOf: 'openapi' }),
+      surface({
+        name: 'max',
+        path: 'max.json',
+        stability: 'experimental',
+        maximalOf: 'openapi',
+      }),
     ],
   });
   const tagged = new Set(['v0.1.0', 'v0.2.0']);
-  const context = { surfaces, tagExists: (tag: string) => tagged.has(tag), baselineTag: 'v0.2.0' };
+  const context = {
+    surfaces,
+    tagExists: (tag: string) => tagged.has(tag),
+    baselineTag: 'v0.2.0',
+  };
   const entry = (overrides: Doc = {}) => ({
     surface: 'openapi',
     change: {
@@ -445,7 +581,10 @@ describe('approved breaks (stable-surface/approved-breaks.json)', () => {
   });
 
   it('accepts an entry for a release that is not tagged yet', () => {
-    const { approvals, problems } = validateApprovals({ approvals: [entry()] }, context);
+    const { approvals, problems } = validateApprovals(
+      { approvals: [entry()] },
+      context
+    );
     expect(problems).toEqual([]);
     expect(approvals).toHaveLength(1);
   });
@@ -460,42 +599,69 @@ describe('approved breaks (stable-surface/approved-breaks.json)', () => {
   });
 
   it('refuses an untagged release that is not later than the baseline', () => {
-    const { problems } = validateApprovals({ approvals: [entry({ release: 'v0.1.5' })] }, context);
+    const { problems } = validateApprovals(
+      { approvals: [entry({ release: 'v0.1.5' })] },
+      context
+    );
     expect(problems[0].message).toContain('not later than the baseline v0.2.0');
   });
 
   it.each([
     ['an unknown surface', { surface: 'nope' }, 'must name a stable surface'],
-    ['an experimental surface', { surface: 'max' }, 'must name a stable surface'],
-    ['a ref that is neither an issue nor an ADR', { ref: 'see the chat' }, '"ref"'],
+    [
+      'an experimental surface',
+      { surface: 'max' },
+      'must name a stable surface',
+    ],
+    [
+      'a ref that is neither an issue nor an ADR',
+      { ref: 'see the chat' },
+      '"ref"',
+    ],
     ['a release that is not a tag', { release: '0.3' }, '"release"'],
     [
       'a fingerprint of the wrong shape',
-      { change: { rule: 'r', operation: 'GET /a', fingerprint: 'xyz', text: 't' } },
+      {
+        change: {
+          rule: 'r',
+          operation: 'GET /a',
+          fingerprint: 'xyz',
+          text: 't',
+        },
+      },
       'fingerprint',
     ],
     [
       'a change without its text',
-      { change: { rule: 'r', operation: 'GET /a', fingerprint: '0123456789ab' } },
+      {
+        change: { rule: 'r', operation: 'GET /a', fingerprint: '0123456789ab' },
+      },
       '"change.text"',
     ],
     ['an unknown key', { reason: 'because' }, 'unknown key "reason"'],
   ])('refuses %s', (_label, overrides, message) => {
     expect(
-      validateApprovals({ approvals: [entry(overrides)] }, context).problems[0].message
+      validateApprovals({ approvals: [entry(overrides)] }, context).problems[0]
+        .message
     ).toContain(message);
   });
 
   it('accepts an ADR reference', () => {
     expect(
-      validateApprovals({ approvals: [entry({ ref: 'ADR-018 §5' })] }, context).problems
+      validateApprovals({ approvals: [entry({ ref: 'ADR-018 §5' })] }, context)
+        .problems
     ).toEqual([]);
   });
 
   it('accepts an entry for a surface that was stable at the baseline and is gone now', () => {
     const { problems } = validateApprovals(
       { approvals: [entry({ surface: 'events' })] },
-      { ...context, baselineSurfaces: [{ name: 'events', path: 'e.json', stability: 'stable' }] }
+      {
+        ...context,
+        baselineSurfaces: [
+          { name: 'events', path: 'e.json', stability: 'stable' },
+        ],
+      }
     );
     expect(problems).toEqual([]);
   });
@@ -522,7 +688,9 @@ describe('approved breaks (stable-surface/approved-breaks.json)', () => {
       [finding('0123456789ab'), finding('ba9876543210')],
       approvals
     );
-    expect(approved.map((a) => a.finding.fingerprint)).toEqual(['0123456789ab']);
+    expect(approved.map((a) => a.finding.fingerprint)).toEqual([
+      '0123456789ab',
+    ]);
     expect(unapproved.map((f) => f.fingerprint)).toEqual(['ba9876543210']);
   });
 
@@ -534,21 +702,38 @@ describe('approved breaks (stable-surface/approved-breaks.json)', () => {
     const once = matchApprovals('openapi', twins, approvals);
     expect([once.approved.length, once.unapproved.length]).toEqual([1, 1]);
 
-    const both = validateApprovals({ approvals: [entry(), entry()] }, context).approvals;
+    const both = validateApprovals(
+      { approvals: [entry(), entry()] },
+      context
+    ).approvals;
     expect(matchApprovals('openapi', twins, both).unapproved).toEqual([]);
   });
 
   it('does not approve a change on another surface, rule, operation or text', () => {
     const { approvals } = validateApprovals({ approvals: [entry()] }, context);
-    expect(matchApprovals('other', [finding('0123456789ab')], approvals).approved).toEqual([]);
     expect(
-      matchApprovals('openapi', [finding('0123456789ab', { text: 'other' })], approvals).approved
+      matchApprovals('other', [finding('0123456789ab')], approvals).approved
     ).toEqual([]);
     expect(
-      matchApprovals('openapi', [finding('0123456789ab', { id: 'x' })], approvals).approved
+      matchApprovals(
+        'openapi',
+        [finding('0123456789ab', { text: 'other' })],
+        approvals
+      ).approved
     ).toEqual([]);
     expect(
-      matchApprovals('openapi', [finding('0123456789ab', { path: '/b' })], approvals).approved
+      matchApprovals(
+        'openapi',
+        [finding('0123456789ab', { id: 'x' })],
+        approvals
+      ).approved
+    ).toEqual([]);
+    expect(
+      matchApprovals(
+        'openapi',
+        [finding('0123456789ab', { path: '/b' })],
+        approvals
+      ).approved
     ).toEqual([]);
   });
 
@@ -612,13 +797,20 @@ describe('an added security alternative (#525)', () => {
   });
 
   it('stays a break on an operation that had no requirement, or an empty list', () => {
-    expect(rate(operationWith(), operationWith([{ bearerAuth: [] }])).level).toBe(LEVEL.ERR);
-    expect(rate(operationWith([]), operationWith([{ bearerAuth: [] }])).level).toBe(LEVEL.ERR);
+    expect(
+      rate(operationWith(), operationWith([{ bearerAuth: [] }])).level
+    ).toBe(LEVEL.ERR);
+    expect(
+      rate(operationWith([]), operationWith([{ bearerAuth: [] }])).level
+    ).toBe(LEVEL.ERR);
   });
 
   it('stays a break when the added alternative is the empty requirement, which lets anyone in', () => {
     expect(
-      rate(operationWith([{ bearerAuth: [] }]), operationWith([{ bearerAuth: [] }, {}])).level
+      rate(
+        operationWith([{ bearerAuth: [] }]),
+        operationWith([{ bearerAuth: [] }, {}])
+      ).level
     ).toBe(LEVEL.ERR);
     expect(
       rate(
@@ -630,19 +822,24 @@ describe('an added security alternative (#525)', () => {
 
   it('stays a break when a kept requirement gained a scheme or a scope', () => {
     expect(
-      rate(operationWith([{ bearerAuth: [] }]), operationWith([{ bearerAuth: [], dpopAuth: [] }]))
-        .level
+      rate(
+        operationWith([{ bearerAuth: [] }]),
+        operationWith([{ bearerAuth: [], dpopAuth: [] }])
+      ).level
     ).toBe(LEVEL.ERR);
     expect(
-      rate(operationWith([{ oauth: ['a'] }]), operationWith([{ oauth: ['a', 'b'] }])).level
+      rate(
+        operationWith([{ oauth: ['a'] }]),
+        operationWith([{ oauth: ['a', 'b'] }])
+      ).level
     ).toBe(LEVEL.ERR);
   });
 
   it('reads the document-level security of an operation that names none', () => {
     const base = { ...operationWith(), security: [{ bearerAuth: [] }] };
-    expect(rate(base, operationWith([{ bearerAuth: [] }, { dpopAuth: [] }])).level).toBe(
-      LEVEL.INFO
-    );
+    expect(
+      rate(base, operationWith([{ bearerAuth: [] }, { dpopAuth: [] }])).level
+    ).toBe(LEVEL.INFO);
     const global = {
       ...added,
       id: 'api-global-security-added',
@@ -652,7 +849,10 @@ describe('an added security alternative (#525)', () => {
     expect(
       rate(
         { ...operationWith(), security: [{ bearerAuth: [] }] },
-        { ...operationWith(), security: [{ bearerAuth: [] }, { dpopAuth: [] }] },
+        {
+          ...operationWith(),
+          security: [{ bearerAuth: [] }, { dpopAuth: [] }],
+        },
         global as typeof added
       ).level
     ).toBe(LEVEL.INFO);
@@ -666,13 +866,18 @@ describe('an added security alternative (#525)', () => {
   });
 
   it('stays a break for an operation the documents do not hold, and leaves other rules alone', () => {
-    expect(rate(operationWith([{ bearerAuth: [] }]), { openapi: '3.1.0', paths: {} }).level).toBe(
-      LEVEL.ERR
-    );
+    expect(
+      rate(operationWith([{ bearerAuth: [] }]), { openapi: '3.1.0', paths: {} })
+        .level
+    ).toBe(LEVEL.ERR);
     const other = { ...added, id: 'api-removed-without-deprecation' };
-    expect(rate(operationWith([{ a: [] }]), operationWith([{ a: [] }, { b: [] }]), other)).toBe(
-      other
-    );
+    expect(
+      rate(
+        operationWith([{ a: [] }]),
+        operationWith([{ a: [] }, { b: [] }]),
+        other
+      )
+    ).toBe(other);
   });
 });
 
@@ -737,15 +942,15 @@ describe('the break-rule fixtures the self-test runs through oasdiff', () => {
   });
 
   it('refuses a patch whose path does not resolve', () => {
-    expect(() => applyJsonPatch({ a: {} }, [{ op: 'remove', path: '/a/b' }])).toThrow(
-      'does not resolve'
-    );
-    expect(() => applyJsonPatch({ a: [] }, [{ op: 'replace', path: '/a/0', value: 1 }])).toThrow(
-      'does not resolve'
-    );
-    expect(() => applyJsonPatch({ a: 1 }, [{ op: 'move', path: '/a' }])).toThrow(
-      'unsupported patch op'
-    );
+    expect(() =>
+      applyJsonPatch({ a: {} }, [{ op: 'remove', path: '/a/b' }])
+    ).toThrow('does not resolve');
+    expect(() =>
+      applyJsonPatch({ a: [] }, [{ op: 'replace', path: '/a/0', value: 1 }])
+    ).toThrow('does not resolve');
+    expect(() =>
+      applyJsonPatch({ a: 1 }, [{ op: 'move', path: '/a' }])
+    ).toThrow('unsupported patch op');
   });
 });
 
@@ -777,7 +982,10 @@ async function structuralDiffer(base: Doc, revision: Doc) {
       continue;
     }
     const properties = (o: Doc) =>
-      Object.keys(o.responses?.[200]?.content?.['application/json']?.schema?.properties ?? {});
+      Object.keys(
+        o.responses?.[200]?.content?.['application/json']?.schema?.properties ??
+          {}
+      );
     for (const name of properties(operation)) {
       if (properties(revised).includes(name)) continue;
       const id = 'response-optional-property-removed';
@@ -822,8 +1030,15 @@ function setup(root: string, { tags = ['v1.0.0'] }: { tags?: string[] } = {}) {
   };
   const runCommand = (command: string) => {
     generated.push(command);
-    const result = spawnSync(command, { cwd: root, shell: true, encoding: 'utf8' });
-    return { status: result.status ?? 1, output: `${result.stdout}${result.stderr}` };
+    const result = spawnSync(command, {
+      cwd: root,
+      shell: true,
+      encoding: 'utf8',
+    });
+    return {
+      status: result.status ?? 1,
+      output: `${result.stdout}${result.stderr}`,
+    };
   };
   const differ = async (base: Doc, revision: Doc) => {
     differCalls.push(revision);
@@ -833,7 +1048,16 @@ function setup(root: string, { tags = ['v1.0.0'] }: { tags?: string[] } = {}) {
     steps: Doc = { drift: true, tags: true, breaks: true },
     baselineRef?: string,
     requireBaseline = false
-  ) => runChecks({ root, steps, baselineRef, requireBaseline, git, runCommand, differ });
+  ) =>
+    runChecks({
+      root,
+      steps,
+      baselineRef,
+      requireBaseline,
+      git,
+      runCommand,
+      differ,
+    });
   return { run, generated, differCalls };
 }
 
@@ -845,7 +1069,10 @@ const editJson = (path: string, edit: (doc: Doc) => void) => {
 
 /** Remove `occurred_at` from the event schema, in the source and in the committed file. */
 function removeEventField(root: string) {
-  for (const file of ['source/events.schema.json', 'stable-surface/events.schema.json']) {
+  for (const file of [
+    'source/events.schema.json',
+    'stable-surface/events.schema.json',
+  ]) {
     editJson(join(root, file), (doc) => delete doc.properties.occurred_at);
   }
 }
@@ -859,13 +1086,22 @@ describe('a second surface needs only its registry entry', () => {
     expect(exitCodeOf(report)).toBe(0);
     expect(generated).toEqual(['node generate.mjs']);
     expect(
-      report.surfaces.map((s: Doc) => [s.surface.name, s.drift.status, s.breaks.status])
+      report.surfaces.map((s: Doc) => [
+        s.surface.name,
+        s.drift.status,
+        s.breaks.status,
+      ])
     ).toEqual([
       ['openapi', 'ok', 'ok'],
       ['events', 'ok', 'ok'],
     ]);
-    expect(differCalls.map((doc) => Object.keys(doc.paths))).toEqual([['/things'], ['/events']]);
-    expect(report.surfaces[1].breaks.source).toBe('v1.0.0:stable-surface/events.schema.json');
+    expect(differCalls.map((doc) => Object.keys(doc.paths))).toEqual([
+      ['/things'],
+      ['/events'],
+    ]);
+    expect(report.surfaces[1].breaks.source).toBe(
+      'v1.0.0:stable-surface/events.schema.json'
+    );
   });
 
   it('fails when the committed schema is not what the generator writes', async () => {
@@ -874,9 +1110,14 @@ describe('a second surface needs only its registry entry', () => {
       doc.properties.trace_id = { type: 'string' };
     });
     const report = await setup(root).run({ drift: true });
-    expect(report.surfaces.map((s: Doc) => s.drift.status)).toEqual(['ok', 'drift']);
+    expect(report.surfaces.map((s: Doc) => s.drift.status)).toEqual([
+      'ok',
+      'drift',
+    ]);
     expect(exitCodeOf(report)).toBe(1);
-    expect(renderSummary(report)).toContain('### Drift: `stable-surface/events.schema.json`');
+    expect(renderSummary(report)).toContain(
+      '### Drift: `stable-surface/events.schema.json`'
+    );
   });
 
   it('fails on a removed event field, and prints the entry that would approve it', async () => {
@@ -891,17 +1132,23 @@ describe('a second surface needs only its registry entry', () => {
       'removed the optional property `occurred_at` from the response',
     ]);
     const summary = renderSummary(report);
-    expect(summary).toContain('| ❌ break | `response-optional-property-removed` | POST /events |');
+    expect(summary).toContain(
+      '| ❌ break | `response-optional-property-removed` | POST /events |'
+    );
     expect(summary).toContain('"surface": "events"');
     expect(annotations(report)).toContainEqual(
-      expect.objectContaining({ level: 'error', file: 'stable-surface/events.schema.json' })
+      expect.objectContaining({
+        level: 'error',
+        file: 'stable-surface/events.schema.json',
+      })
     );
   });
 
   it('passes that exact break once approved, and lists the approval in the summary', async () => {
     const root = fixtureRepo();
     removeEventField(root);
-    const { fingerprint } = (await setup(root).run()).surfaces[1].breaks.unapproved[0];
+    const { fingerprint } = (await setup(root).run()).surfaces[1].breaks
+      .unapproved[0];
     editJson(join(root, 'stable-surface', 'approved-breaks.json'), (doc) => {
       doc.approvals.push({
         surface: 'events',
@@ -928,7 +1175,8 @@ describe('a second surface needs only its registry entry', () => {
   it('refuses the same approval for a release that is already tagged', async () => {
     const root = fixtureRepo();
     removeEventField(root);
-    const { fingerprint } = (await setup(root).run()).surfaces[1].breaks.unapproved[0];
+    const { fingerprint } = (await setup(root).run()).surfaces[1].breaks
+      .unapproved[0];
     editJson(join(root, 'stable-surface', 'approved-breaks.json'), (doc) => {
       doc.approvals.push({
         surface: 'events',
@@ -942,11 +1190,16 @@ describe('a second surface needs only its registry entry', () => {
         release: 'v1.1.0',
       });
     });
-    const report = await setup(root, { tags: ['v1.0.0', 'v1.1.0'] }).run(undefined, 'v1.0.0');
+    const report = await setup(root, { tags: ['v1.0.0', 'v1.1.0'] }).run(
+      undefined,
+      'v1.0.0'
+    );
 
     expect(exitCodeOf(report)).toBe(1);
     expect(report.surfaces[1].breaks.status).toBe('breaks');
-    expect(report.approvalProblems[0]).toContain('release v1.1.0 is already tagged');
+    expect(report.approvalProblems[0]).toContain(
+      'release v1.1.0 is already tagged'
+    );
     expect(renderSummary(report)).toContain('### Refused approvals');
   });
 
@@ -967,7 +1220,9 @@ describe('a second surface needs only its registry entry', () => {
     });
     const report = await setup(root).run();
     expect(exitCodeOf(report)).toBe(1);
-    expect(report.approvalProblems[0]).toContain('found no such break; remove the entry');
+    expect(report.approvalProblems[0]).toContain(
+      'found no such break; remove the entry'
+    );
   });
 
   it('fails an OpenAPI operation that lost its stability tag', async () => {
@@ -977,14 +1232,17 @@ describe('a second surface needs only its registry entry', () => {
     });
     const report = await setup(root).run({ tags: true });
     expect(exitCodeOf(report)).toBe(1);
-    expect(report.tagProblems[0].message).toBe('GET /things has no x-qauth-stability');
+    expect(report.tagProblems[0].message).toBe(
+      'GET /things has no x-qauth-stability'
+    );
   });
 
   it('has nothing to compare before the first release tag, or before the file was released', async () => {
     const root = fixtureRepo();
-    expect((await setup(root, { tags: [] }).run({ breaks: true })).surfaces[0].breaks.status).toBe(
-      'no-baseline'
-    );
+    expect(
+      (await setup(root, { tags: [] }).run({ breaks: true })).surfaces[0].breaks
+        .status
+    ).toBe('no-baseline');
 
     rmSync(join(root, 'baseline', 'stable-surface', 'events.schema.json'));
     const report = await setup(root).run({ breaks: true });
@@ -1012,7 +1270,11 @@ describe('a second surface needs only its registry entry', () => {
 
   it('cannot run without a release tag when a baseline is required', async () => {
     const root = fixtureRepo();
-    const report = await setup(root, { tags: [] }).run({ breaks: true }, undefined, true);
+    const report = await setup(root, { tags: [] }).run(
+      { breaks: true },
+      undefined,
+      true
+    );
     expect(exitCodeOf(report)).toBe(2);
     expect(report.errors[0]).toContain('no release tag is reachable from HEAD');
   });
@@ -1026,28 +1288,41 @@ describe('a second surface needs only its registry entry', () => {
   }
 
   it.each([
-    ['dropped from the registry', (doc: Doc) => doc.surfaces.splice(1, 1), 'no longer registered'],
+    [
+      'dropped from the registry',
+      (doc: Doc) => doc.surfaces.splice(1, 1),
+      'no longer registered',
+    ],
     [
       'turned experimental',
       (doc: Doc) => (doc.surfaces[1].stability = 'experimental'),
       'experimental now',
     ],
-  ])('fails a surface that was stable at the baseline and is %s', async (_label, edit, text) => {
-    const root = fixtureRepo();
-    releaseRegistry(root);
-    editJson(join(root, 'stable-surface', 'surfaces.json'), edit);
-    const report = await setup(root).run({ breaks: true });
+  ])(
+    'fails a surface that was stable at the baseline and is %s',
+    async (_label, edit, text) => {
+      const root = fixtureRepo();
+      releaseRegistry(root);
+      editJson(join(root, 'stable-surface', 'surfaces.json'), edit);
+      const report = await setup(root).run({ breaks: true });
 
-    expect(exitCodeOf(report)).toBe(1);
-    expect(report.withdrawn).toEqual([expect.objectContaining({ name: 'events', approval: null })]);
-    expect(report.withdrawn[0].finding.text).toContain(text);
-    expect(renderSummary(report)).toContain('### Surfaces stable at `v1.0.0` and not stable now');
-  });
+      expect(exitCodeOf(report)).toBe(1);
+      expect(report.withdrawn).toEqual([
+        expect.objectContaining({ name: 'events', approval: null }),
+      ]);
+      expect(report.withdrawn[0].finding.text).toContain(text);
+      expect(renderSummary(report)).toContain(
+        '### Surfaces stable at `v1.0.0` and not stable now'
+      );
+    }
+  );
 
   it('passes a withdrawn surface once approved', async () => {
     const root = fixtureRepo();
     releaseRegistry(root);
-    editJson(join(root, 'stable-surface', 'surfaces.json'), (doc) => doc.surfaces.splice(1, 1));
+    editJson(join(root, 'stable-surface', 'surfaces.json'), (doc) =>
+      doc.surfaces.splice(1, 1)
+    );
     const { finding } = (await setup(root).run({ breaks: true })).withdrawn[0];
     editJson(join(root, 'stable-surface', 'approved-breaks.json'), (doc) => {
       doc.approvals.push({
@@ -1073,7 +1348,9 @@ describe('a second surface needs only its registry entry', () => {
       join(root, 'schemas', 'events.json')
     );
     const report = await setup(root).run({ breaks: true });
-    expect(report.surfaces[1].breaks.source).toBe('v1.0.0:stable-surface/events.schema.json');
+    expect(report.surfaces[1].breaks.source).toBe(
+      'v1.0.0:stable-surface/events.schema.json'
+    );
   });
 
   it('cannot run when a surface the baseline registered is missing from it', async () => {
@@ -1090,7 +1367,9 @@ describe('a second surface needs only its registry entry', () => {
     rmSync(join(root, 'source', 'openapi.json'));
     const report = await setup(root).run({ drift: true });
     expect(exitCodeOf(report)).toBe(2);
-    expect(report.errors[0]).toContain('generator failed (exit 1): node generate.mjs');
+    expect(report.errors[0]).toContain(
+      'generator failed (exit 1): node generate.mjs'
+    );
   });
 });
 

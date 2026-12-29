@@ -34,7 +34,10 @@ function read(step: string, extra: Record<string, unknown> = {}) {
 }
 
 /** The email-code step's read with `params`. */
-function codeRead(params: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+function codeRead(
+  params: Record<string, unknown>,
+  extra: Record<string, unknown> = {}
+) {
   return read('email_code', {
     params: {
       [urn('email_code')]: {
@@ -50,17 +53,28 @@ function codeRead(params: Record<string, unknown>, extra: Record<string, unknown
 }
 
 /** The new-password step's read with `params`. */
-function newPasswordRead(params: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+function newPasswordRead(
+  params: Record<string, unknown>,
+  extra: Record<string, unknown> = {}
+) {
   return read('new_password', {
     params: {
-      [urn('new_password')]: { purpose: 'register', min_length: 15, max_length: 64, ...params },
+      [urn('new_password')]: {
+        purpose: 'register',
+        min_length: 15,
+        max_length: 64,
+        ...params,
+      },
     },
     ...extra,
   });
 }
 
 /** The bot challenge's read with `params`. */
-function challengeRead(params: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+function challengeRead(
+  params: Record<string, unknown>,
+  extra: Record<string, unknown> = {}
+) {
   return read('captcha', { params: { [urn('captcha')]: params }, ...extra });
 }
 
@@ -80,7 +94,8 @@ function formsAnswering(html: string, step: string): string[] {
 
 /** The one element of `html` that `pattern` matches. */
 function only(html: string, pattern: RegExp): string {
-  const found = html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
+  const found =
+    html.match(new RegExp(pattern.source, `${pattern.flags}g`)) ?? [];
   expect(found).toHaveLength(1);
   return found[0] as string;
 }
@@ -125,7 +140,11 @@ describe('the sign-up start', () => {
   });
 
   it('has no terms line when the realm names no terms, or a link that is not http', async () => {
-    for (const links of [undefined, { terms: 'javascript:alert(1)' }, { privacy: TERMS }]) {
+    for (const links of [
+      undefined,
+      { terms: 'javascript:alert(1)' },
+      { privacy: TERMS },
+    ]) {
       const html = await page(
         read('identifier', { alternatives: [urn('sign_in')], brand: { links } })
       );
@@ -134,7 +153,9 @@ describe('the sign-up start', () => {
   });
 
   it('is never the sign-in: the sign-in has no terms line and no sign-up title', async () => {
-    const html = await page(read('identifier', { brand: { links: { terms: TERMS } } }));
+    const html = await page(
+      read('identifier', { brand: { links: { terms: TERMS } } })
+    );
     expect(title(html)).toBe('Sign in');
     expect(html).not.toContain('Before you create an account');
   });
@@ -165,7 +186,10 @@ describe('the sign-up start', () => {
         params: {
           [urn('webauthn_create')]: {
             optional: false,
-            options: { challenge: 'Y3JlYXRpb24', rp: { id: 'id.example.com', name: 'Example' } },
+            options: {
+              challenge: 'Y3JlYXRpb24',
+              rp: { id: 'id.example.com', name: 'Example' },
+            },
           },
         },
       })
@@ -178,7 +202,9 @@ describe('the sign-up start', () => {
     expect(formsAnswering(html, 'identifier')).toEqual([]);
     expect(html).not.toContain('>or<');
     expect(html).not.toContain('Continue with your email address');
-    expect(html).toContain('Turn JavaScript on or open this page in another browser.');
+    expect(html).toContain(
+      'Turn JavaScript on or open this page in another browser.'
+    );
     expect(html).toContain(`href="${TERMS}"`);
   });
 
@@ -199,7 +225,9 @@ describe('the email-code screen', () => {
     const html = await page(codeRead({}));
     expect(title(html)).toBe('Create account');
     expect(html).toContain('>Check your email</h1>');
-    expect(html).toContain('It shows that the address is yours before your account is created.');
+    expect(html).toContain(
+      'It shows that the address is yours before your account is created.'
+    );
     const [code, resend, ...others] = formsAnswering(html, 'email_code');
     expect(others).toEqual([]);
     expect(code).toContain(`action="${ANSWER}"`);
@@ -221,7 +249,10 @@ describe('the email-code screen', () => {
     // The resend answers the same step with no code, which asks for a new one.
     expect(resend).not.toContain('name="otp"');
     expect(resend).toContain('data-answer=""');
-    const button = only(resend as string, /<button[^>]*>Send a new code<\/button>/);
+    const button = only(
+      resend as string,
+      /<button[^>]*>Send a new code<\/button>/
+    );
     expect(button).toContain('data-resend-after="60"');
     expect(button).toContain('aria-describedby="resend-wait"');
     expect(button).not.toContain('disabled=""');
@@ -229,7 +260,9 @@ describe('the email-code screen', () => {
   });
 
   it("asks an unverified account's six digits to verify it, after the password", async () => {
-    const html = await page(codeRead({ length: 6, expires_in: 900, resend_after: 0 }));
+    const html = await page(
+      codeRead({ length: 6, expires_in: 900, resend_after: 0 })
+    );
     expect(title(html)).toBe('Sign in');
     expect(html).toContain('Your account is not verified yet.');
     const [code, resend] = formsAnswering(html, 'email_code');
@@ -241,10 +274,14 @@ describe('the email-code screen', () => {
   });
 
   it('says why the code was sent by its purpose, and minutes for a long wait', async () => {
-    const recovery = await page(codeRead({ purpose: 'recovery', resend_after: 120 }));
+    const recovery = await page(
+      codeRead({ purpose: 'recovery', resend_after: 120 })
+    );
     expect(recovery).toContain('to set a new password');
     expect(recovery).toContain('You can ask for a new code in 2 minutes.');
-    const confirm = await page(codeRead({ purpose: 'confirm_sign_in', length: 6 }));
+    const confirm = await page(
+      codeRead({ purpose: 'confirm_sign_in', length: 6 })
+    );
     expect(confirm).toContain('to finish signing in.');
   });
 
@@ -256,7 +293,9 @@ describe('the email-code screen', () => {
   });
 
   it('says a wrong code and an expired one apart, with the trace id', async () => {
-    const wrong = await page(codeRead({}, { error: 'invalid_credentials', trace_id: 'trace-1' }));
+    const wrong = await page(
+      codeRead({}, { error: 'invalid_credentials', trace_id: 'trace-1' })
+    );
     expect(wrong).toContain('That code is not right. Check it and try again.');
     expect(wrong).toContain('trace-1');
     const [code] = formsAnswering(wrong, 'email_code');
@@ -264,20 +303,29 @@ describe('the email-code screen', () => {
     expect(field).toContain('aria-invalid="true"');
     expect(field).toContain('aria-describedby="otp-hint code-error"');
 
-    const expired = await page(codeRead({ resend_after: 0 }, { error: 'code_expired' }));
+    const expired = await page(
+      codeRead({ resend_after: 0 }, { error: 'code_expired' })
+    );
     expect(expired).toContain('That code has expired.');
   });
 
   it('offers "Use another account" beside "Not you?" on a sign-in asked for again (#658)', async () => {
     const html = await page(
-      codeRead({ length: 6 }, { alternatives: [urn('identifier'), urn('add_account')] })
+      codeRead(
+        { length: 6 },
+        { alternatives: [urn('identifier'), urn('add_account')] }
+      )
     );
     expect(formsAnswering(html, 'identifier')).toHaveLength(1);
-    expect(formsAnswering(html, 'add_account')[0]).toContain('Use another account');
+    expect(formsAnswering(html, 'add_account')[0]).toContain(
+      'Use another account'
+    );
   });
 
   it('offers "Not you?" while the read offers the address step', async () => {
-    const html = await page(codeRead({ length: 6 }, { alternatives: [urn('identifier')] }));
+    const html = await page(
+      codeRead({ length: 6 }, { alternatives: [urn('identifier')] })
+    );
     const [notYou] = formsAnswering(html, 'identifier');
     expect(notYou).toContain('Not you? Sign out');
     expect(formsAnswering(await page(codeRead({})), 'identifier')).toEqual([]);
@@ -304,7 +352,10 @@ describe('the new-password screen', () => {
     // The engine says what is too short: the field does not.
     expect(field).not.toMatch(/minLength/i);
     expect(field).toContain('aria-describedby="new-password-rule"');
-    const username = only(form as string, /<input[^>]*autoComplete="username"[^>]*>/i);
+    const username = only(
+      form as string,
+      /<input[^>]*autoComplete="username"[^>]*>/i
+    );
     expect(username).not.toContain('name=');
     expect(username).toContain('hidden=""');
     expect(username).toContain('data-personal="identifier"');
@@ -316,13 +367,26 @@ describe('the new-password screen', () => {
   it("lists the engine's reasons for a refused password, each in words", async () => {
     const html = await page(
       newPasswordRead(
-        { reasons: ['too_short', 'too_long', 'blocklisted', 'too_weak', 'unheard_of'] },
+        {
+          reasons: [
+            'too_short',
+            'too_long',
+            'blocklisted',
+            'too_weak',
+            'unheard_of',
+          ],
+        },
         { error: 'password_rejected', trace_id: 'trace-2' }
       )
     );
-    const alert = only(html, /<div role="alert"[^>]*id="new-password-error"[^>]*>.*?<\/div>/s);
+    const alert = only(
+      html,
+      /<div role="alert"[^>]*id="new-password-error"[^>]*>.*?<\/div>/s
+    );
     expect(alert).toContain('Choose another password');
-    const items = [...alert.matchAll(/<li>([^<]*)<\/li>/g)].map(([, text]) => text);
+    const items = [...alert.matchAll(/<li>([^<]*)<\/li>/g)].map(
+      ([, text]) => text
+    );
     expect(items).toEqual([
       'It is shorter than 15 characters.',
       'It is longer than 64 characters.',
@@ -333,12 +397,17 @@ describe('the new-password screen', () => {
     const [form] = formsAnswering(html, 'new_password');
     const field = only(form as string, /<input[^>]*name="new_password"[^>]*>/);
     expect(field).toContain('aria-invalid="true"');
-    expect(field).toContain('aria-describedby="new-password-rule new-password-error"');
+    expect(field).toContain(
+      'aria-describedby="new-password-rule new-password-error"'
+    );
   });
 
   it('lists only the reasons the engine named', async () => {
     const html = await page(
-      newPasswordRead({ reasons: ['blocklisted'] }, { error: 'password_rejected' })
+      newPasswordRead(
+        { reasons: ['blocklisted'] },
+        { error: 'password_rejected' }
+      )
     );
     expect(html).toContain('It is the password you have now, a common one');
     expect(html).not.toContain('It is shorter');
@@ -367,13 +436,19 @@ describe('the bot challenge', () => {
     expect(form).toContain(`action="${ANSWER}"`);
     expect(form).toContain('data-pow="puzzle-1"');
     expect(form).toContain('data-difficulty="18"');
-    expect(form).toMatch(/<input type="hidden" name="captcha_token" value=""\/>/);
-    expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain('disabled=""');
-    // Without JavaScript the page says the check needs it.
-    expect(html).toMatch(/<noscript>.*This check needs JavaScript.*<\/noscript>/s);
-    expect(only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)).toContain(
-      'hidden=""'
+    expect(form).toMatch(
+      /<input type="hidden" name="captcha_token" value=""\/>/
     );
+    expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain(
+      'disabled=""'
+    );
+    // Without JavaScript the page says the check needs it.
+    expect(html).toMatch(
+      /<noscript>.*This check needs JavaScript.*<\/noscript>/s
+    );
+    expect(
+      only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)
+    ).toContain('hidden=""');
     expect(scripts(html)).toEqual(['/ui/assets/challenge-Ch4LL3ng.js']);
   });
 
@@ -390,41 +465,66 @@ describe('the bot challenge', () => {
 
   it('shows the error state for a hosted provider, which it cannot run', async () => {
     const html = await page(
-      challengeRead({ provider: 'hosted', name: 'example', site_key: 'site-key' })
+      challengeRead({
+        provider: 'hosted',
+        name: 'example',
+        site_key: 'site-key',
+      })
     );
-    const broken = only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/);
+    const broken = only(
+      html,
+      /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/
+    );
     expect(broken).not.toContain('hidden');
     const [form] = formsAnswering(html, 'captcha');
     expect(form).not.toContain('data-pow');
-    expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain('disabled=""');
+    expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain(
+      'disabled=""'
+    );
   });
 
   it('frames a hosted provider’s challenge from the challenge host, sandboxed (#1021)', async () => {
     vi.stubEnv('CEREMONY_CHALLENGE_ORIGIN', 'https://challenge.example');
     for (const name of ['turnstile', 'hcaptcha']) {
-      const html = await page(challengeRead({ provider: 'hosted', name, site_key: 'site-key.1' }));
+      const html = await page(
+        challengeRead({ provider: 'hosted', name, site_key: 'site-key.1' })
+      );
       expect(html).toContain('Complete the check below.');
       const frame = only(html, /<iframe[^>]*>/);
       expect(frame).toContain('src="https://challenge.example/ui/challenge/"');
-      expect(frame).toContain('sandbox="allow-scripts allow-same-origin allow-popups"');
+      expect(frame).toContain(
+        'sandbox="allow-scripts allow-same-origin allow-popups"'
+      );
       expect(frame).toContain(`data-provider="${name}"`);
       expect(frame).toContain('data-site-key="site-key.1"');
-      expect(frame).toContain('title="Check that you are not an automated program"');
+      expect(frame).toContain(
+        'title="Check that you are not an automated program"'
+      );
       const [form, ...others] = formsAnswering(html, 'captcha');
       expect(others).toEqual([]);
       expect(form).toContain('data-hosted-challenge=""');
       expect(form).not.toContain('data-pow');
-      expect(form).toMatch(/<input type="hidden" name="captcha_token" value=""\/>/);
-      expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain('disabled=""');
-      expect(html).toMatch(/<noscript>.*This check needs JavaScript.*<\/noscript>/s);
-      expect(only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)).toContain(
-        'hidden=""'
+      expect(form).toMatch(
+        /<input type="hidden" name="captcha_token" value=""\/>/
       );
-      expect(scripts(html)).toEqual(['/ui/assets/hosted-challenge-H0st3dCh.js']);
+      expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain(
+        'disabled=""'
+      );
+      expect(html).toMatch(
+        /<noscript>.*This check needs JavaScript.*<\/noscript>/s
+      );
+      expect(
+        only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)
+      ).toContain('hidden=""');
+      expect(scripts(html)).toEqual([
+        '/ui/assets/hosted-challenge-H0st3dCh.js',
+      ]);
       // The page names no host but the challenge host's: the provider's script runs in the frame
       // alone, and its hosts are the frame's (`enhance/challenge-frame.js`).
       const hosts = new Set(
-        [...html.matchAll(/https?:\/\/([^/"'\s<>]+)/g)].map(([, host]) => host as string)
+        [...html.matchAll(/https?:\/\/([^/"'\s<>]+)/g)].map(
+          ([, host]) => host as string
+        )
       );
       hosts.delete('www.w3.org');
       expect([...hosts]).toEqual(['challenge.example']);
@@ -439,7 +539,9 @@ describe('the bot challenge', () => {
         { error: 'captcha_failed' }
       )
     );
-    expect(html).toContain('The check did not pass. Complete it again, then press Continue.');
+    expect(html).toContain(
+      'The check did not pass. Complete it again, then press Continue.'
+    );
   });
 
   it('shows the error state for a provider the frame cannot render, or with no challenge host of its own', async () => {
@@ -450,11 +552,13 @@ describe('the bot challenge', () => {
       ['https://realm.example', 'turnstile'],
     ] as const) {
       vi.stubEnv('CEREMONY_CHALLENGE_ORIGIN', origin);
-      const html = await page(challengeRead({ provider: 'hosted', name, site_key: 'site-key' }));
-      expect(html, name).not.toContain('<iframe');
-      expect(only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)).not.toContain(
-        'hidden'
+      const html = await page(
+        challengeRead({ provider: 'hosted', name, site_key: 'site-key' })
       );
+      expect(html, name).not.toContain('<iframe');
+      expect(
+        only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)
+      ).not.toContain('hidden');
       expect(html).not.toContain('<noscript>');
       expect(scripts(html)).toEqual(['/ui/assets/challenge-Ch4LL3ng.js']);
     }

@@ -25,7 +25,10 @@ export type EgressSource = (typeof EGRESS_SOURCES)[number];
  * The sources an allowlist entry may apply to. A destination that a client,
  * an end user or a remote document supplies never uses the allowlist.
  */
-const ALLOWLIST_SOURCES: ReadonlySet<EgressSource> = new Set<EgressSource>(['operator', 'admin']);
+const ALLOWLIST_SOURCES: ReadonlySet<EgressSource> = new Set<EgressSource>([
+  'operator',
+  'admin',
+]);
 
 /** Whether the allowlist may apply to a destination of `source`. */
 export function allowlistApplies(source: EgressSource): boolean {
@@ -34,8 +37,13 @@ export function allowlistApplies(source: EgressSource): boolean {
 
 /** `source`, when it is one of {@link EGRESS_SOURCES}; a `TypeError` otherwise. */
 export function checkSource(source: unknown): EgressSource {
-  if (typeof source !== 'string' || !(EGRESS_SOURCES as readonly string[]).includes(source)) {
-    throw new TypeError(`egress source must be one of ${EGRESS_SOURCES.join(', ')}`);
+  if (
+    typeof source !== 'string' ||
+    !(EGRESS_SOURCES as readonly string[]).includes(source)
+  ) {
+    throw new TypeError(
+      `egress source must be one of ${EGRESS_SOURCES.join(', ')}`
+    );
   }
   return source as EgressSource;
 }

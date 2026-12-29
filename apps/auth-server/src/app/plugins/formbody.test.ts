@@ -25,7 +25,10 @@ import { describe, expect, it } from 'vitest';
  * The route answers a constant rather than the body, so nothing a client sent
  * is reflected.
  */
-async function parsedFormBody(contentType: string, payload: string): Promise<unknown> {
+async function parsedFormBody(
+  contentType: string,
+  payload: string
+): Promise<unknown> {
   const app = Fastify();
   await app.register(formbody);
   let parsed: unknown;

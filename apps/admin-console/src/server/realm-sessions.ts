@@ -1,7 +1,16 @@
 import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
 
-import { failureOf, type ListFailure, type SecurityMap, securityOf } from './administration';
-import { loadConsoleView, type RealmSummary, requireSignedIn } from './console-data';
+import {
+  failureOf,
+  type ListFailure,
+  type SecurityMap,
+  securityOf,
+} from './administration';
+import {
+  loadConsoleView,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
 import { revocationIdOf } from './realm-keys';
 import { currentRequest } from './request-context';
 
@@ -25,7 +34,10 @@ export type SessionState = AdminSchemas.AdminRealmSession['state'];
 
 /** A sign-out of the realm, as the page read it. */
 export type RealmSignOutView =
-  | { readonly kind: 'shown'; readonly signOut: AdminSchemas.AdminRealmSessionRevocation }
+  | {
+      readonly kind: 'shown';
+      readonly signOut: AdminSchemas.AdminRealmSessionRevocation;
+    }
   /** The realm holds no such sign-out: unknown, or another realm's. */
   | { readonly kind: 'not-found' }
   | ListFailure;
@@ -48,7 +60,9 @@ export type RealmSessionsView =
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(params: URLSearchParams | undefined): string | undefined {
   const cursor = params?.get('cursor');
-  return cursor !== null && cursor !== undefined && /^[\x21-\x7e]{1,512}$/.test(cursor)
+  return cursor !== null &&
+    cursor !== undefined &&
+    /^[\x21-\x7e]{1,512}$/.test(cursor)
     ? cursor
     : undefined;
 }
@@ -62,10 +76,13 @@ async function signOutOf(
   revocationId: string
 ): Promise<RealmSignOutView> {
   try {
-    const answer = await admin.realms.sessionRevocations.get({ path: { realmId, revocationId } });
+    const answer = await admin.realms.sessionRevocations.get({
+      path: { realmId, revocationId },
+    });
     return { kind: 'shown', signOut: answer.data };
   } catch (error) {
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the realm’s sign-out');
   }
 }
@@ -76,15 +93,23 @@ export async function loadRealmSessions(): Promise<RealmSessionsView> {
   const { admin } = await requireSignedIn();
   const params = currentRequest().url?.searchParams;
   const realmId = view.selected.id;
-  const state: SessionState = params?.get('state') === 'ended' ? 'ended' : 'live';
+  const state: SessionState =
+    params?.get('state') === 'ended' ? 'ended' : 'live';
   const cursor = cursorOf(params);
   const revocationId = revocationIdOf(params);
   try {
     // The sign-out first: the list then shows what is left at or after that moment.
-    const signOut = revocationId === null ? null : await signOutOf(admin, realmId, revocationId);
+    const signOut =
+      revocationId === null
+        ? null
+        : await signOutOf(admin, realmId, revocationId);
     const page = await admin.realms.sessions.list({
       path: { realmId },
-      query: { limit: SESSIONS_PAGE, state, ...(cursor === undefined ? {} : { cursor }) },
+      query: {
+        limit: SESSIONS_PAGE,
+        state,
+        ...(cursor === undefined ? {} : { cursor }),
+      },
     });
     return {
       kind: 'shown',

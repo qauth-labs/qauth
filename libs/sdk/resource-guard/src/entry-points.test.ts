@@ -31,7 +31,9 @@ function importedModules(file: string, text: string): string[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const { expression } = node;
-      const callee = ts.isPropertyAccessExpression(expression) ? expression.name : expression;
+      const callee = ts.isPropertyAccessExpression(expression)
+        ? expression.name
+        : expression;
       const loads =
         callee.kind === ts.SyntaxKind.ImportKeyword ||
         (ts.isIdentifier(callee) && callee.text === 'require');
@@ -39,13 +41,17 @@ function importedModules(file: string, text: string): string[] {
     }
     node.forEachChild(visit);
   };
-  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(addStrings);
+  [...sourceFile.imports, ...sourceFile.moduleAugmentations].forEach(
+    addStrings
+  );
   visit(sourceFile);
   return [...named];
 }
 
 /** Every bare import of the modules reachable from `entry`, with the file that makes it. */
-function bareImports(entry: string): Array<{ file: string; specifier: string }> {
+function bareImports(
+  entry: string
+): Array<{ file: string; specifier: string }> {
   const found: Array<{ file: string; specifier: string }> = [];
   const seen = new Set<string>();
   const queue = [entry];
@@ -63,7 +69,8 @@ function bareImports(entry: string): Array<{ file: string; specifier: string }> 
       const next = [`${base}.ts`, join(base, 'index.ts')].find((candidate) =>
         existsSync(candidate)
       );
-      if (next === undefined) throw new Error(`${file} imports ${specifier}, which is not a file`);
+      if (next === undefined)
+        throw new Error(`${file} imports ${specifier}, which is not a file`);
       queue.push(next);
     }
   }
@@ -75,7 +82,9 @@ describe('the root entry', () => {
     const imports = bareImports(join(LIBRARY_ROOT, 'src/index.ts'));
 
     expect(imports.length).toBeGreaterThan(0);
-    expect(imports.filter(({ specifier }) => specifier.startsWith('fastify'))).toEqual([]);
+    expect(
+      imports.filter(({ specifier }) => specifier.startsWith('fastify'))
+    ).toEqual([]);
   });
 
   it('imports and constructs the core while fastify cannot be loaded', async () => {
@@ -110,7 +119,9 @@ describe('the /fastify entry', () => {
 });
 
 describe('the package manifest', () => {
-  const manifest = JSON.parse(readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')) as {
+  const manifest = JSON.parse(
+    readFileSync(join(LIBRARY_ROOT, 'package.json'), 'utf8')
+  ) as {
     exports?: Record<string, string>;
     dependencies?: Record<string, string>;
     peerDependencies?: Record<string, string>;
@@ -118,7 +129,9 @@ describe('the package manifest', () => {
   };
 
   it('has the root and /fastify entry points', () => {
-    expect(Object.keys(manifest.exports ?? {})).toEqual(expect.arrayContaining(['.', './fastify']));
+    expect(Object.keys(manifest.exports ?? {})).toEqual(
+      expect.arrayContaining(['.', './fastify'])
+    );
   });
 
   it('makes fastify an optional peer dependency, and nothing else', () => {

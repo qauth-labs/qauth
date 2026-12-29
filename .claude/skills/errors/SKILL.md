@@ -15,7 +15,10 @@ Throw domain-specific errors from `@qauth-labs/shared-errors`:
 
 ```typescript
 // ✅ GOOD: Domain error with statusCode
-import { NotFoundError, InvalidCredentialsError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  InvalidCredentialsError,
+} from '@qauth-labs/shared-errors';
 
 if (!user) {
   throw new NotFoundError('User', userId);

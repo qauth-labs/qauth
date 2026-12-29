@@ -14,7 +14,15 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { UserCredentialsRepository } from '../../types';
 import { realms, users, userSessionEpochs } from '../schema';
@@ -57,9 +65,15 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
   }
 
   async function seedUser(name: string) {
-    const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [realm] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(realm);
-    const [user] = await db().insert(users).values({ realmId: realm.id }).returning();
+    const [user] = await db()
+      .insert(users)
+      .values({ realmId: realm.id })
+      .returning();
     assert.isDefined(user);
     return { realmId: realm.id, userId: user.id };
   }
@@ -69,22 +83,31 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
       const { realmId, userId } = await seedUser('realm-first');
       await expect(epochs.find(realmId, userId)).resolves.toBeUndefined();
 
-      await expect(epochs.advance({ realmId, userId, at: 1_000 })).resolves.toEqual({
+      await expect(
+        epochs.advance({ realmId, userId, at: 1_000 })
+      ).resolves.toEqual({
         epoch: 1,
         advancedAt: 1_000,
       });
-      await expect(epochs.find(realmId, userId)).resolves.toEqual({ epoch: 1, advancedAt: 1_000 });
+      await expect(epochs.find(realmId, userId)).resolves.toEqual({
+        epoch: 1,
+        advancedAt: 1_000,
+      });
     });
 
     it('counts every advance, and never moves the time back', async () => {
       const { realmId, userId } = await seedUser('realm-count');
       await epochs.advance({ realmId, userId, at: 5_000 });
-      await expect(epochs.advance({ realmId, userId, at: 9_000 })).resolves.toEqual({
+      await expect(
+        epochs.advance({ realmId, userId, at: 9_000 })
+      ).resolves.toEqual({
         epoch: 2,
         advancedAt: 9_000,
       });
       // A node whose clock is behind keeps the later time.
-      await expect(epochs.advance({ realmId, userId, at: 7_000 })).resolves.toEqual({
+      await expect(
+        epochs.advance({ realmId, userId, at: 7_000 })
+      ).resolves.toEqual({
         epoch: 3,
         advancedAt: 9_000,
       });
@@ -99,7 +122,10 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
         epochs.advance({ realmId: other.realmId, userId, at: 2_000 })
       ).rejects.toBeInstanceOf(NotFoundError);
       await expect(epochs.find(other.realmId, userId)).resolves.toBeUndefined();
-      await expect(epochs.find(realmId, userId)).resolves.toEqual({ epoch: 1, advancedAt: 1_000 });
+      await expect(epochs.find(realmId, userId)).resolves.toEqual({
+        epoch: 1,
+        advancedAt: 1_000,
+      });
     });
 
     it('works inside a transaction, and a rollback takes the advance with it', async () => {
@@ -223,7 +249,9 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
           { expectedPasswordHash: '$argon2id$replaced' }
         )
       ).resolves.toBeUndefined();
-      expect((await credentials.findById(realmId, password.id))?.credentialData).toMatchObject({
+      expect(
+        (await credentials.findById(realmId, password.id))?.credentialData
+      ).toMatchObject({
         password_hash: '$argon2id$old',
       });
 
@@ -234,7 +262,9 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
         undefined,
         { expectedPasswordHash: '$argon2id$old' }
       );
-      expect(updated?.credentialData).toMatchObject({ password_hash: '$argon2id$new' });
+      expect(updated?.credentialData).toMatchObject({
+        password_hash: '$argon2id$new',
+      });
     });
 
     it('marks only the password that was tried, and the mark starts with its owner not told', async () => {
@@ -248,21 +278,30 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
 
       // Another password by now: it stays usable.
       await expect(mark(1_000, '$argon2id$replaced')).resolves.toBeUndefined();
-      expect((await credentials.findById(realmId, password.id))?.disabledAt).toBeNull();
+      expect(
+        (await credentials.findById(realmId, password.id))?.disabledAt
+      ).toBeNull();
 
       const marked = await mark(1_000, '$argon2id$old');
-      expect(marked).toMatchObject({ disabledAt: 1_000, disabledNoticeAt: null });
+      expect(marked).toMatchObject({
+        disabledAt: 1_000,
+        disabledNoticeAt: null,
+      });
       await expect(
         credentials.recordDisabledNotice(realmId, password.id, 1_000, 1_500)
       ).resolves.toBe(true);
 
       // A second mark is another one: a late record of the first leaves it.
       await credentials.clearDisabledAt(realmId, 'password', sub);
-      expect(await mark(2_000, '$argon2id$old')).toMatchObject({ disabledNoticeAt: null });
+      expect(await mark(2_000, '$argon2id$old')).toMatchObject({
+        disabledNoticeAt: null,
+      });
       await expect(
         credentials.recordDisabledNotice(realmId, password.id, 1_000, 2_500)
       ).resolves.toBe(false);
-      expect((await credentials.findById(realmId, password.id))?.disabledNoticeAt).toBeNull();
+      expect(
+        (await credentials.findById(realmId, password.id))?.disabledNoticeAt
+      ).toBeNull();
     });
 
     it("answers another realm's credential as none, and writes nothing", async () => {
@@ -276,7 +315,9 @@ describe('session epochs and the password update (real Postgres, #642)', () => {
         })
       ).resolves.toBeUndefined();
       const after = await credentials.findById(password.realmId, password.id);
-      expect(after?.credentialData).toMatchObject({ password_hash: '$argon2id$old' });
+      expect(after?.credentialData).toMatchObject({
+        password_hash: '$argon2id$old',
+      });
     });
   });
 });

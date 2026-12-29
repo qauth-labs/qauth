@@ -2,7 +2,15 @@ import { FLOW_COOKIE_NAME } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   answerPasswordSignIn,
@@ -22,7 +30,10 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { SIGNER_LISTENER } from '../testing/service-role-env';
-import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
+import {
+  SESSION_COOKIE,
+  sessionCookieParts,
+} from '../testing/session-cookie-value';
 
 /**
  * THE BROWSER COOKIES ARE SIGNED WITH THE REALM'S COOKIE KEY, AGAINST A REAL
@@ -53,7 +64,8 @@ const SECRET_TWO = 'the-second-session-cookie-secret-of-this-deployment';
 function setCookieFor(headers: Record<string, unknown>, name: string): string {
   const all = [headers['set-cookie'] ?? []].flat() as string[];
   const found = all.find((value) => value.startsWith(`${name}=`));
-  if (found === undefined) throw new Error(`no Set-Cookie for ${name}: ${JSON.stringify(all)}`);
+  if (found === undefined)
+    throw new Error(`no Set-Cookie for ${name}: ${JSON.stringify(all)}`);
   return found;
 }
 
@@ -97,14 +109,18 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
    * The base environment with `overrides`; an `undefined` override leaves the
    * variable out, so the server boots without it.
    */
-  function environment(overrides: Record<string, string | undefined> = {}): Record<string, string> {
+  function environment(
+    overrides: Record<string, string | undefined> = {}
+  ): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
     const merged: Record<string, string | undefined> = {
       ...baseEnvironment(infra, jwt),
       ...overrides,
     };
     return Object.fromEntries(
-      Object.entries(merged).filter((entry): entry is [string, string] => entry[1] !== undefined)
+      Object.entries(merged).filter(
+        (entry): entry is [string, string] => entry[1] !== undefined
+      )
     );
   }
 
@@ -128,7 +144,9 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
   }
 
   /** The default realm's cookie keys, by status, as the key store holds them. */
-  async function cookieKeys(app: FastifyInstance): Promise<{ kid: string; status: string }[]> {
+  async function cookieKeys(
+    app: FastifyInstance
+  ): Promise<{ kid: string; status: string }[]> {
     const { rows } = await app.dbPool.query<{ kid: string; status: string }>(
       `SELECT k.kid, k.status FROM realm_keys k JOIN realms r ON r.id = k.realm_id
        WHERE r.name = $1 AND k.purpose = 'cookie_hmac' ORDER BY k.created_at, k.kid`,
@@ -138,7 +156,9 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
   }
 
   async function activeCookieKid(app: FastifyInstance): Promise<string> {
-    const active = (await cookieKeys(app)).filter((key) => key.status === 'active');
+    const active = (await cookieKeys(app)).filter(
+      (key) => key.status === 'active'
+    );
     expect(active).toHaveLength(1);
     return defined(active[0]).kid;
   }
@@ -159,7 +179,10 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
   }
 
   /** Whether `app` takes the browser's cookie for a live session. */
-  async function signedIn(app: FastifyInstance, jar: CookieJar): Promise<boolean> {
+  async function signedIn(
+    app: FastifyInstance,
+    jar: CookieJar
+  ): Promise<boolean> {
     return (await probeBrowserSession(app, jar)).signedIn;
   }
 
@@ -185,10 +208,14 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
 
   it("sets Max-Age to the time left until the session's absolute end", async () => {
     // The realm's maximum lifespan ends sessions sooner than SESSION_COOKIE_TTL.
-    const app = await bootFresh({ SESSION_COOKIE_TTL: '7200', SESSION_COOKIE_SECURE: 'false' });
-    await app.dbPool.query('UPDATE realms SET sso_max_lifespan = 5400 WHERE name = $1', [
-      E2E_REALM_NAME,
-    ]);
+    const app = await bootFresh({
+      SESSION_COOKIE_TTL: '7200',
+      SESSION_COOKIE_SECURE: 'false',
+    });
+    await app.dbPool.query(
+      'UPDATE realms SET sso_max_lifespan = 5400 WHERE name = $1',
+      [E2E_REALM_NAME]
+    );
     app.realmHostCache.clear();
 
     const { signedIn } = await signInByHand(app);
@@ -208,8 +235,12 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     expect(maxAge).toBeLessThanOrEqual(5400);
     expect(maxAge).toBeGreaterThan(5400 - 30);
     // And the cookie ends with it: never after, at most a moment before.
-    expect(maxAge).toBeLessThanOrEqual(Math.ceil((expiresAt - answeredAt) / 1000) + 1);
-    expect(maxAge).toBeGreaterThanOrEqual(Math.floor((expiresAt - answeredAt) / 1000) - 2);
+    expect(maxAge).toBeLessThanOrEqual(
+      Math.ceil((expiresAt - answeredAt) / 1000) + 1
+    );
+    expect(maxAge).toBeGreaterThanOrEqual(
+      Math.floor((expiresAt - answeredAt) / 1000) - 2
+    );
   }, 90_000);
 
   it("signs the cookie with the realm's active cookie key, which it names", async () => {
@@ -218,7 +249,8 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     const jar = await signInWithPassword(app, EMAIL);
 
     const value = jar.get(SESSION_COOKIE);
-    if (value === undefined) throw new Error('the sign-in set no session cookie');
+    if (value === undefined)
+      throw new Error('the sign-in set no session cookie');
     expect(sessionCookieParts(value).kid).toBe(await activeCookieKid(app));
     expect(await signedIn(app, jar)).toBe(true);
   }, 90_000);
@@ -228,7 +260,9 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     const first = await bootFresh({ SESSION_COOKIE_SECRET: SECRET_ONE });
     const firstKid = await activeCookieKid(first);
     const before = await signInWithPassword(first, EMAIL);
-    expect(sessionCookieParts(before.get(SESSION_COOKIE) as string).kid).toBe(firstKid);
+    expect(sessionCookieParts(before.get(SESSION_COOKIE) as string).kid).toBe(
+      firstKid
+    );
 
     // A node that boots with another secret rotates the cookie key: the old
     // key is retired, and stays the previous key.
@@ -241,17 +275,23 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
 
     expect(await signedIn(second, before)).toBe(true);
     const after = await signInWithPassword(second, EMAIL);
-    expect(sessionCookieParts(after.get(SESSION_COOKIE) as string).kid).toBe(secondKid);
+    expect(sessionCookieParts(after.get(SESSION_COOKIE) as string).kid).toBe(
+      secondKid
+    );
     // The first node is still running and read the keys before the rotation:
     // the new kid makes it read the store again, and the cookie verifies.
     const atFirst = await probeBrowserSession(first, after);
     expect(atFirst.signedIn).toBe(true);
-    expect(String(atFirst.response.headers['set-cookie'])).not.toContain(SESSION_COOKIE);
+    expect(String(atFirst.response.headers['set-cookie'])).not.toContain(
+      SESSION_COOKIE
+    );
 
     // The end of the old key's retention: the store no longer holds it, as
     // the retention purge (#542) leaves it. A node that reads the keys after
     // that refuses the cookie it signed, and clears it.
-    await second.dbPool.query('DELETE FROM realm_keys WHERE kid = $1', [firstKid]);
+    await second.dbPool.query('DELETE FROM realm_keys WHERE kid = $1', [
+      firstKid,
+    ]);
     const third = await bootOn({ SESSION_COOKIE_SECRET: SECRET_TWO });
 
     const refused = await probeBrowserSession(third, before);
@@ -279,7 +319,8 @@ describe('the browser cookies on the realm cookie key (#493, real containers)', 
     const jar = await signInWithPassword(web, EMAIL);
 
     const value = jar.get(SESSION_COOKIE);
-    if (value === undefined) throw new Error('the sign-in set no session cookie');
+    if (value === undefined)
+      throw new Error('the sign-in set no session cookie');
     expect(sessionCookieParts(value).kid).toBe(generatedKid);
     expect(await signedIn(web, jar)).toBe(true);
   }, 180_000);

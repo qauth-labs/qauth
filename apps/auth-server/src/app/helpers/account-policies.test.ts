@@ -48,12 +48,20 @@ describe('accountPoliciesOf (#528)', () => {
       testRealm({ id: 'b', policiesVersion: 1 })
     );
 
-    expect(strict).toMatchObject({ requireVerifiedAccount: true, passwordMinScore: 4 });
-    expect(lax).toMatchObject({ requireVerifiedAccount: false, passwordMinScore: 2 });
+    expect(strict).toMatchObject({
+      requireVerifiedAccount: true,
+      passwordMinScore: 4,
+    });
+    expect(lax).toMatchObject({
+      requireVerifiedAccount: false,
+      passwordMinScore: 2,
+    });
   });
 
   it("gives a realm seeded with no key the server's defaults: verified accounts, score 2, the password policy's 15 characters (#634) and sign-in address changes allowed (#690)", () => {
-    expect(accountPoliciesOf(sources(), testRealm({ id: 'r', policiesVersion: 1 }))).toEqual({
+    expect(
+      accountPoliciesOf(sources(), testRealm({ id: 'r', policiesVersion: 1 }))
+    ).toEqual({
       requireVerifiedAccount: true,
       allowSignUp: false,
       allowsRegistrationMethod: true,
@@ -86,7 +94,12 @@ describe('accountPoliciesOf (#528)', () => {
         {
           policyStore: {
             ofRealm: () =>
-              ({ policies: { ...policies, signIn: { ...policies.signIn, methods } } }) as never,
+              ({
+                policies: {
+                  ...policies,
+                  signIn: { ...policies.signIn, methods },
+                },
+              }) as never,
           },
           ...(passkeySignIn === undefined ? {} : { passkeySignIn }),
         },
@@ -101,7 +114,10 @@ describe('accountPoliciesOf (#528)', () => {
   });
 
   it('hands out frozen objects', () => {
-    const policies = accountPoliciesOf(sources(), testRealm({ id: 'r', policiesVersion: 2 }));
+    const policies = accountPoliciesOf(
+      sources(),
+      testRealm({ id: 'r', policiesVersion: 2 })
+    );
 
     expect(Object.isFrozen(policies)).toBe(true);
   });
@@ -112,8 +128,8 @@ describe('accountPoliciesOf (#528)', () => {
       throw new Error('The stored policies are not valid');
     });
 
-    expect(() => accountPoliciesOf(from, testRealm({ id: 'r', policiesVersion: 2 }))).toThrow(
-      'The stored policies are not valid'
-    );
+    expect(() =>
+      accountPoliciesOf(from, testRealm({ id: 'r', policiesVersion: 2 }))
+    ).toThrow('The stored policies are not valid');
   });
 });

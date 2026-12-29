@@ -24,7 +24,10 @@ describe('the realm policies page (#514)', () => {
   // `pnpm nx test docs-checks -- -u` rewrites the page, and without `-u` the
   // test fails until the committed page matches.
   it('is what the schema renders (regenerate with `pnpm nx test docs-checks -- -u`)', async () => {
-    const page = formatAs(PAGE_PATH, renderRealmPoliciesPage(REALM_POLICY_REGISTRY));
+    const page = formatAs(
+      PAGE_PATH,
+      renderRealmPoliciesPage(REALM_POLICY_REGISTRY)
+    );
     await expect(page).toMatchFileSnapshot(PAGE_PATH);
   });
 });
@@ -34,8 +37,14 @@ describe('every realm policy field', () => {
     const generated = renderRealmPoliciesPage(REALM_POLICY_REGISTRY);
     for (const { path, field } of REALM_POLICY_REGISTRY.fields()) {
       const [, page, anchor] =
-        /^https:\/\/docs\.qauth\.dev\/([^#]*?)\/?(?:#(.+))?$/.exec(field.doc.link) ?? [];
-      const base = join(REPO_ROOT, 'apps/docs-site/src/content/docs', page ?? '');
+        /^https:\/\/docs\.qauth\.dev\/([^#]*?)\/?(?:#(.+))?$/.exec(
+          field.doc.link
+        ) ?? [];
+      const base = join(
+        REPO_ROOT,
+        'apps/docs-site/src/content/docs',
+        page ?? ''
+      );
       const file = [
         `${base}.md`,
         `${base}.mdx`,
@@ -44,13 +53,17 @@ describe('every realm policy field', () => {
       ].find(existsSync);
       expect(file, `${path}: ${field.doc.link}`).toBeDefined();
       if (anchor === undefined || file === undefined) continue;
-      const body = page === 'reference/realm-policies' ? generated : readFileSync(file, 'utf8');
-      const anchors = [...body.matchAll(/^#{2,6} (.+)$/gm)].map(([, heading = '']) =>
-        heading
-          .replace(/`/g, '')
-          .toLowerCase()
-          .replace(/[^a-z0-9 _-]/g, '')
-          .replace(/ /g, '-')
+      const body =
+        page === 'reference/realm-policies'
+          ? generated
+          : readFileSync(file, 'utf8');
+      const anchors = [...body.matchAll(/^#{2,6} (.+)$/gm)].map(
+        ([, heading = '']) =>
+          heading
+            .replace(/`/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9 _-]/g, '')
+            .replace(/ /g, '-')
       );
       expect(anchors, `${path}: #${anchor}`).toContain(anchor);
     }

@@ -12,7 +12,10 @@ import {
   generateWalletFlowSecret,
   type WalletLoginFlow,
 } from './wallet-login-flow';
-import { buildWalletLoginInvocation, type WalletLoginCapability } from './wallet-login-request';
+import {
+  buildWalletLoginInvocation,
+  type WalletLoginCapability,
+} from './wallet-login-request';
 
 /** What a presentation is started for: a sign-in, or a link to a signed-in user's account. */
 export type WalletFlowStart = {
@@ -84,7 +87,11 @@ export async function startWalletFlow(
 ): Promise<StartedWalletFlow> {
   const realm = requestRealm(request);
   const sameDevice = start.mode === 'link' ? true : start.sameDevice;
-  const invocation = await buildWalletLoginInvocation(fastify, capability, realm);
+  const invocation = await buildWalletLoginInvocation(
+    fastify,
+    capability,
+    realm
+  );
 
   await fastify.repositories.oid4vpRequestStates.create({
     realmId: realm.id,
@@ -101,8 +108,10 @@ export async function startWalletFlow(
       ? {}
       : {
           responseEncryptionKid: invocation.responseEncryption.kid,
-          responseEncryptionPrivateJwk: invocation.responseEncryption.privateJwk,
-          responseEncryptionSealingKid: invocation.responseEncryption.sealingKid,
+          responseEncryptionPrivateJwk:
+            invocation.responseEncryption.privateJwk,
+          responseEncryptionSealingKid:
+            invocation.responseEncryption.sealingKid,
         }),
   });
 

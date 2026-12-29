@@ -129,7 +129,11 @@ the transaction of the change it records, so the change and its event commit tog
 [
   { "path": "/displayName", "before": "Notes", "after": "Team notes" },
   { "path": "/smtp/password", "before": "***", "after": "***" },
-  { "path": "/allowedScopes", "before": ["openid"], "after": ["openid", "profile"] }
+  {
+    "path": "/allowedScopes",
+    "before": ["openid"],
+    "after": ["openid", "profile"]
+  }
 ]
 ```
 

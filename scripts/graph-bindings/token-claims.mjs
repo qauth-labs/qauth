@@ -22,7 +22,9 @@ const KINDS = ['code', 'userinfo', 'client'];
 
 /** The claims of a JWT, unverified. */
 function claimsOf(token) {
-  const claims = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
+  const claims = JSON.parse(
+    Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')
+  );
   // One audience may be a text or a list of one: it is a list here
   return { ...claims, aud: [claims.aud].flat() };
 }
@@ -30,25 +32,31 @@ function claimsOf(token) {
 /** The line for an answer: its status, and the claims asked for. */
 export function lineOf(status, claims, names) {
   const said = names.map((name) =>
-    Object.hasOwn(claims, name) ? `${name}=${JSON.stringify(claims[name])}` : `${name}=absent`
+    Object.hasOwn(claims, name)
+      ? `${name}=${JSON.stringify(claims[name])}`
+      : `${name}=absent`
   );
   return [status, ...said].join(' ');
 }
 
-const send = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+const send = (url, init) =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
 
 function basic(of) {
   const [clientId, variable] = of.split(':');
   const secret = process.env[variable];
   if (!secret) throw new Error(`${variable} is not set in the environment`);
-  const pair = [clientId, secret].map((part) => encodeURIComponent(part)).join(':');
+  const pair = [clientId, secret]
+    .map((part) => encodeURIComponent(part))
+    .join(':');
   return `Basic ${Buffer.from(pair).toString('base64')}`;
 }
 
 async function answer(kind, issuer, names, options) {
   const granted = await send(new URL('/oauth/token', issuer), {
     method: 'POST',
-    headers: kind === 'client' ? { Authorization: basic(options['secret-of']) } : {},
+    headers:
+      kind === 'client' ? { Authorization: basic(options['secret-of']) } : {},
     body: new URLSearchParams(
       kind === 'client'
         ? { grant_type: 'client_credentials', scope: options.scope }
@@ -63,12 +71,15 @@ async function answer(kind, issuer, names, options) {
   });
   const body = await granted.json();
   if (!granted.ok) return `${granted.status} ${body.error}`;
-  if (kind !== 'userinfo') return lineOf(granted.status, claimsOf(body.access_token), names);
+  if (kind !== 'userinfo')
+    return lineOf(granted.status, claimsOf(body.access_token), names);
   const told = await send(new URL('/oauth/userinfo', issuer), {
     headers: { Authorization: `Bearer ${body.access_token}` },
   });
   const claims = await told.json();
-  return told.ok ? lineOf(told.status, claims, names) : `${told.status} ${claims.error}`;
+  return told.ok
+    ? lineOf(told.status, claims, names)
+    : `${told.status} ${claims.error}`;
 }
 
 async function main(args) {
@@ -87,7 +98,9 @@ async function main(args) {
   });
   const [kind, issuer, ...names] = positionals;
   if (!KINDS.includes(kind) || names.length === 0) {
-    throw new Error(`${KINDS.join('|')} <issuer> <claim>… (its options: see the file)`);
+    throw new Error(
+      `${KINDS.join('|')} <issuer> <claim>… (its options: see the file)`
+    );
   }
   process.stdout.write(`${await answer(kind, issuer, names, values)}\n`);
 }

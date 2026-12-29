@@ -33,7 +33,7 @@ request-scoped logger as `reqId`), and `routerOptions.ignoreTrailingSlash`.
 What is **not** in that options object is the point — see
 [HTTP/1.1 only](#security-invariant-1--http11-only) below.
 
-### 2. The global Zod validator and serializer compilers (`apps/auth-server/src/main.ts:61`)
+### 2. The global Zod validator and serializer compilers (`apps/auth-server/src/main.ts:65`)
 
 `setValidatorCompiler(validatorCompiler)` and `setSerializerCompiler(serializerCompiler)` from
 `fastify-type-provider-zod`, applied to the root instance so they are inherited by every route
@@ -41,10 +41,10 @@ in every plugin below. This is what makes `schema: { body: someZodSchema }` work
 a security control — see
 [the global Zod compiler](#security-invariant-2--the-global-zod-validator-compiler) below.
 
-### 3. OpenAPI, before the app (`apps/auth-server/src/main.ts:103`)
+### 3. OpenAPI, before the app (`apps/auth-server/src/main.ts:107`)
 
 `@fastify/swagger` is registered **before** `server.register(app)` at
-`apps/auth-server/src/main.ts:112`, and the comment there says why: routes must be added after
+`apps/auth-server/src/main.ts:116`, and the comment there says why: routes must be added after
 swagger so they are collected into the generated spec. The Swagger **UI** at `/docs` is gated on
 `ENABLE_SWAGGER`, which defaults to `true` outside production and `false` in production
 (resolved at the bottom of `apps/auth-server/src/config/env.ts`). The spec itself is registered
@@ -65,20 +65,20 @@ Every line below is `await`ed except where noted, so the order in the file is th
 
 | #   | Registration                                                        | What it contributes                                   |
 | --- | ------------------------------------------------------------------- | ----------------------------------------------------- |
-| 1   | `databasePlugin`, `apps/auth-server/src/app/app.ts:660`             | Postgres pool + the `repositories` decorator          |
-| 2   | `cachePlugin`, `apps/auth-server/src/app/app.ts:824`                | Redis (`lazyConnect: true`) as `fastify.redis`        |
-| 3   | `passwordPlugin`, `apps/auth-server/src/app/app.ts:872`             | argon2id hasher + strength scoring                    |
-| 4   | `pkcePlugin`, `apps/auth-server/src/app/app.ts:888`                 | PKCE challenge verification helpers                   |
-| 5   | `assertTrustedIssuersUsable`, `apps/auth-server/src/app/app.ts:312` | **Boot check** — not a plugin                         |
-| 6   | `federationPlugin`, `apps/auth-server/src/app/app.ts:436`           | The ADR-003 `providerRegistry` decorator              |
-| 7   | `emailPlugin`, `apps/auth-server/src/app/app.ts:490`                | Resend / SMTP / mock provider                         |
-| 8   | `jwtPlugin`, `apps/auth-server/src/app/app.ts:539`                  | Signing keys, JWKS, revocation callback               |
-| 9   | `rateLimitPlugin`, `apps/auth-server/src/app/app.ts:931`            | `@fastify/rate-limit` wiring                          |
-| 10  | `securityHeadersPlugin`, `apps/auth-server/src/app/app.ts:947`      | Helmet: CSP, HSTS, frame options                      |
-| 11  | `requestIdPlugin`, `apps/auth-server/src/app/app.ts:809`            | Echoes the request id back on the response            |
-| 12  | `metricsPlugin`, `apps/auth-server/src/app/app.ts:954`              | Prometheus registry                                   |
-| 13  | `corsPlugin`, `apps/auth-server/src/app/app.ts:1141`                | Fail-closed in production when `CORS_ORIGIN` is unset |
-| 14  | `formbody`, `apps/auth-server/src/app/app.ts:1162`                  | Form-encoded body parsing                             |
+| 1   | `databasePlugin`, `apps/auth-server/src/app/app.ts:718`             | Postgres pool + the `repositories` decorator          |
+| 2   | `cachePlugin`, `apps/auth-server/src/app/app.ts:895`                | Redis (`lazyConnect: true`) as `fastify.redis`        |
+| 3   | `passwordPlugin`, `apps/auth-server/src/app/app.ts:945`             | argon2id hasher + strength scoring                    |
+| 4   | `pkcePlugin`, `apps/auth-server/src/app/app.ts:961`                 | PKCE challenge verification helpers                   |
+| 5   | `assertTrustedIssuersUsable`, `apps/auth-server/src/app/app.ts:346` | **Boot check** — not a plugin                         |
+| 6   | `federationPlugin`, `apps/auth-server/src/app/app.ts:472`           | The ADR-003 `providerRegistry` decorator              |
+| 7   | `emailPlugin`, `apps/auth-server/src/app/app.ts:526`                | Resend / SMTP / mock provider                         |
+| 8   | `jwtPlugin`, `apps/auth-server/src/app/app.ts:575`                  | Signing keys, JWKS, revocation callback               |
+| 9   | `rateLimitPlugin`, `apps/auth-server/src/app/app.ts:1007`           | `@fastify/rate-limit` wiring                          |
+| 10  | `securityHeadersPlugin`, `apps/auth-server/src/app/app.ts:1023`     | Helmet: CSP, HSTS, frame options                      |
+| 11  | `requestIdPlugin`, `apps/auth-server/src/app/app.ts:877`            | Echoes the request id back on the response            |
+| 12  | `metricsPlugin`, `apps/auth-server/src/app/app.ts:1030`             | Prometheus registry                                   |
+| 13  | `corsPlugin`, `apps/auth-server/src/app/app.ts:1219`                | Fail-closed in production when `CORS_ORIGIN` is unset |
+| 14  | `formbody`, `apps/auth-server/src/app/app.ts:1250`                  | Form-encoded body parsing                             |
 
 Then three registrations whose **relative** order is the subject of the rest of this page, so this
 table deliberately does not pin them to line numbers:
@@ -114,7 +114,7 @@ the missing plugin.
 
 ### `formbody` must precede routes — verified
 
-`@fastify/formbody` at `apps/auth-server/src/app/app.ts:1162`, with its own comment:
+`@fastify/formbody` at `apps/auth-server/src/app/app.ts:1250`, with its own comment:
 
 > RFC 6749 §3.2 (token endpoint) and RFC 7662 §2.1 (introspection) both mandate
 > `application/x-www-form-urlencoded` for request bodies. Fastify ships with a JSON parser by
@@ -163,7 +163,7 @@ Nothing in `app.ts` flags this one, so it is the easiest to break by tidying.
 `@fastify/rate-limit` reads each route's `config.rateLimit` through an **`onRoute` hook**, and
 `onRoute` is the one Fastify hook that is not retroactive: it fires as routes are added, so a
 route registered before the hook exists is never seen. Routes across the app set per-route limits
-this way — `apps/auth-server/src/app/routes/oauth/token.ts:327` is one that matters — and
+this way — `apps/auth-server/src/app/routes/oauth/token.ts:361` is one that matters — and
 `/health` and `/ready` (`apps/auth-server/src/app/routes/health.ts`, `routes/ready.ts`) opt out
 with `config: { rateLimit: false }`, counting in the process's memory instead.
 
@@ -174,13 +174,13 @@ so.
 
 ### Security headers, request-id, metrics, CORS — the comments overstate this
 
-`securityHeadersPlugin` at `apps/auth-server/src/app/app.ts:947` carries a comment saying to
+`securityHeadersPlugin` at `apps/auth-server/src/app/app.ts:1023` carries a comment saying to
 register before routes
 
 > so every response — including the server-rendered login/consent pages and error responses —
 > carries the CSP, HSTS, frame-options and related hardening headers.
 
-and `apps/auth-server/src/app/app.ts:949` says request-id propagation and the metrics registry
+and `apps/auth-server/src/app/app.ts:1025` says request-id propagation and the metrics registry
 "must be available before routes are loaded".
 
 **Fastify does not require this.** `onRequest` / `onSend` hooks are collected at `preReady`, after
@@ -219,7 +219,10 @@ for (const entry of routeModulesFor(roles)) {
       route.config = { ...route.config, serviceRoles: entry.roles };
     });
     const { default: plugin } = await entry.load();
-    await scope.register(plugin, entry.prefix === undefined ? {} : { prefix: entry.prefix });
+    await scope.register(
+      plugin,
+      entry.prefix === undefined ? {} : { prefix: entry.prefix }
+    );
   });
 }
 ```
@@ -338,7 +341,7 @@ time. They are not symmetrical, and the difference is worth getting right.
 ### `assertTrustedIssuersUsable` — refuses the boot, ungated
 
 `assertTrustedIssuersUsable(env.OID4VP_TRUSTED_ISSUERS)` at
-`apps/auth-server/src/app/app.ts:312`, implemented at
+`apps/auth-server/src/app/app.ts:346`, implemented at
 `libs/server/federation/src/trust/assert-trusted-issuers.ts:63`, throws
 `InvalidConfigurationError` on an `OID4VP_TRUSTED_ISSUERS` map the runtime could not use.
 
@@ -376,15 +379,15 @@ gate #5 below consults.
 
 ### `createConfiguredProviders` — refuses the boot, but only when the flag is on
 
-`createConfiguredProviders`, `apps/auth-server/src/app/app.ts:437`, implemented at
-`libs/fastify/plugins/federation/src/lib/configured-providers.ts:302`, is a **pure function of
+`createConfiguredProviders`, `apps/auth-server/src/app/app.ts:473`, implemented at
+`libs/fastify/plugins/federation/src/lib/configured-providers.ts:319`, is a **pure function of
 config** — no I/O, no Fastify, no database — that returns the provider list the registry is seeded
 with. `PasswordProvider` is unconditional
-(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:305`). Everything else is gated.
+(`libs/fastify/plugins/federation/src/lib/configured-providers.ts:325`). Everything else is gated.
 
 With `WALLET_FEDERATION_ENABLED` at its default of `false`, this function **cannot throw** — the
 entire gate sits inside `if (options.walletFederationEnabled === true)` at
-`libs/fastify/plugins/federation/src/lib/configured-providers.ts:317`. (Strict `=== true`, not
+`libs/fastify/plugins/federation/src/lib/configured-providers.ts:340`. (Strict `=== true`, not
 truthiness, because the string `'false'` — what an unparsed `process.env` value would hand it — is
 truthy in JavaScript.) When the flag _is_ on, five questions must all be answered before a wallet
 provider may exist:
@@ -479,7 +482,7 @@ process serves.
 
 ## Security invariant 2 — the global Zod validator compiler
 
-`apps/auth-server/src/main.ts:48`, immediately above the two `set*Compiler` calls:
+`apps/auth-server/src/main.ts:52`, immediately above the two `set*Compiler` calls:
 
 > **SECURITY INVARIANT — this global Zod validator compiler is load-bearing beyond typing.** It
 > replaces Fastify's default `ajv` compiler for _every_ route, and `ajv` is what pulls `fast-uri`,
@@ -513,7 +516,7 @@ The upper bound is deliberate: a bare `>=3.1.8` resolves to 4.x, turning a secur
 unreviewed major bump. Treat the floor as defence in depth, not as permission to remove the
 compiler.
 
-`apps/auth-server/src/main.ts:58` names **the second leg of the same invariant**, and it lives
+`apps/auth-server/src/main.ts:62` names **the second leg of the same invariant**, and it lives
 somewhere a contributor would not think to look: `redirect_uri` matching is an exact string
 comparison (`client.redirectUris.includes(...)`, per RFC 9700) with **no URI parser in the
 security decision** — see `apps/auth-server/src/app/helpers/oauth-redirect.ts`. Introducing a

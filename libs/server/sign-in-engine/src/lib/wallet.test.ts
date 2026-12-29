@@ -14,10 +14,18 @@ import {
   recordingAudit,
   signInPolicy,
 } from '../testing/fakes';
-import { createMemoryPasskeys, fakeAssertion } from '../testing/memory-passkeys';
+import {
+  createMemoryPasskeys,
+  fakeAssertion,
+} from '../testing/memory-passkeys';
 import { createMemoryRecoveryCodes } from '../testing/memory-recovery-codes';
 import { createSignInEngine, type SignInEngineDependencies } from './engine';
-import type { RoundAnswer, RoundContext, RoundResult, WalletProof } from './round';
+import type {
+  RoundAnswer,
+  RoundContext,
+  RoundResult,
+  WalletProof,
+} from './round';
 import { readSignInTransaction, type SignInTransaction } from './transaction';
 
 /**
@@ -51,7 +59,10 @@ function build(
     policy: reader,
     identifierDigest: fakeIdentifierDigest,
     requireVerifiedAccount: true,
-    emailCodes: { digest: fakeEmailCodeDigest, addresses: new FakeAddresses(directory) },
+    emailCodes: {
+      digest: fakeEmailCodeDigest,
+      addresses: new FakeAddresses(directory),
+    },
     clock: {
       now: () => now,
       sleep: async (ms) => {
@@ -78,7 +89,10 @@ const held = (result: RoundResult): SignInTransaction => {
 };
 const stepOf = (result: RoundResult): string =>
   result.kind === 'step' ? result.offer.current.step : result.kind;
-const answer = (step: StepName, fields: Record<string, unknown>): RoundAnswer => ({
+const answer = (
+  step: StepName,
+  fields: Record<string, unknown>
+): RoundAnswer => ({
   step: STEP_URNS[step],
   fields,
   encoding: 'json',
@@ -91,7 +105,9 @@ const passkeyAccount = (): FakeAccount => ({
 describe('a sign-in a wallet proved', () => {
   it('completes at once while no second factor is asked for, whatever the account holds', async () => {
     const built = build(passkeyAccount(), signInPolicy(), {
-      passkeys: createMemoryPasskeys([{ id: 'c1', userId: USER, disabled: false }]),
+      passkeys: createMemoryPasskeys([
+        { id: 'c1', userId: USER, disabled: false },
+      ]),
     });
     const done = await built.engine.completeWallet(PROOF, built.context);
     expect(done).toMatchObject({
@@ -99,28 +115,45 @@ describe('a sign-in a wallet proved', () => {
       signIn: {
         subject: USER,
         amr: [],
-        wallet: { verifierProfile: 'oid4vp-1.0-base', assuranceLevel: 'substantial' },
+        wallet: {
+          verifierProfile: 'oid4vp-1.0-base',
+          assuranceLevel: 'substantial',
+        },
       },
     });
   });
 
   it.each([
     ['its passkey', 'webauthn_get', passkeyAccount()],
-    ['its password when it holds nothing stronger', 'password', passwordAccount(USER, 'x')],
+    [
+      'its password when it holds nothing stronger',
+      'password',
+      passwordAccount(USER, 'x'),
+    ],
   ])(
     'asks for %s where the sign-in must prove the strongest factor',
     async (_label, step, held) => {
       const built = build(held, signInPolicy(), {
-        passkeys: createMemoryPasskeys([{ id: 'c1', userId: USER, disabled: false }]),
+        passkeys: createMemoryPasskeys([
+          { id: 'c1', userId: USER, disabled: false },
+        ]),
       });
-      const context: RoundContext = { ...built.context, freshSignIn: true, strongestFactor: true };
-      expect(stepOf(await built.engine.completeWallet(PROOF, context))).toBe(step);
+      const context: RoundContext = {
+        ...built.context,
+        freshSignIn: true,
+        strongestFactor: true,
+      };
+      expect(stepOf(await built.engine.completeWallet(PROOF, context))).toBe(
+        step
+      );
     }
   );
 
   it('completes once the strongest factor is proved', async () => {
     const built = build(passkeyAccount(), signInPolicy(), {
-      passkeys: createMemoryPasskeys([{ id: 'c1', userId: USER, disabled: false }]),
+      passkeys: createMemoryPasskeys([
+        { id: 'c1', userId: USER, disabled: false },
+      ]),
     });
     const context: RoundContext = { ...built.context, strongestFactor: true };
     const next = await built.engine.completeWallet(PROOF, context);
@@ -145,7 +178,12 @@ describe('a sign-in a wallet proved', () => {
       ...passwordAccount(USER, 'correct horse'),
       others: [
         { type: 'passkey', disabled: false, credentialId: 'settled' },
-        { type: 'passkey', disabled: false, credentialId: 'new', newUntil: T0 + 86_400_000 },
+        {
+          type: 'passkey',
+          disabled: false,
+          credentialId: 'new',
+          newUntil: T0 + 86_400_000,
+        },
       ],
     };
     const built = build(account, signInPolicy(), { passkeys });
@@ -154,7 +192,9 @@ describe('a sign-in a wallet proved', () => {
       if (at.kind !== 'step') throw new Error(`a ${at.kind}, not a step`);
       return built.engine.advance(
         held(at),
-        answer('webauthn_get', { webauthn_response: fakeAssertion(id, at.offer.current.params) }),
+        answer('webauthn_get', {
+          webauthn_response: fakeAssertion(id, at.offer.current.params),
+        }),
         context
       );
     };
@@ -184,16 +224,22 @@ describe('a sign-in a wallet proved', () => {
     const set = await codes.replace({ realmId: REALM, userId: USER });
     await codes.confirm({ realmId: REALM, userId: USER, setId: set.setId });
     const built = build(passkeyAccount(), signInPolicy({ mfa: 'required' }), {
-      passkeys: createMemoryPasskeys([{ id: 'c1', userId: USER, disabled: false }]),
+      passkeys: createMemoryPasskeys([
+        { id: 'c1', userId: USER, disabled: false },
+      ]),
       recoveryCodes: codes,
     });
     const next = await built.engine.completeWallet(PROOF, built.context);
     if (next.kind !== 'step') throw new Error(`a ${next.kind}, not a step`);
     expect(next.offer.current.step).toBe('webauthn_get');
     // A password beside the wallet is no second factor, so it is not offered.
-    expect(next.offer.alternatives.map((step) => step.step)).not.toContain('password');
+    expect(next.offer.alternatives.map((step) => step.step)).not.toContain(
+      'password'
+    );
     // What the transport stores is read back whole.
-    const stored = readSignInTransaction(JSON.parse(JSON.stringify(held(next))));
+    const stored = readSignInTransaction(
+      JSON.parse(JSON.stringify(held(next)))
+    );
     expect(stored).toEqual(held(next));
     const done = await built.engine.advance(
       stored,
@@ -209,8 +255,13 @@ describe('a sign-in a wallet proved', () => {
   });
 
   it('asks a password-only account for its password before any set-up', async () => {
-    const built = build(passwordAccount(USER, 'correct horse'), signInPolicy({ mfa: 'required' }));
-    expect(stepOf(await built.engine.completeWallet(PROOF, built.context))).toBe('password');
+    const built = build(
+      passwordAccount(USER, 'correct horse'),
+      signInPolicy({ mfa: 'required' })
+    );
+    expect(
+      stepOf(await built.engine.completeWallet(PROOF, built.context))
+    ).toBe('password');
   });
 
   it('asks an admin, and nobody else, under required_for_admins of the realm or the client', async () => {
@@ -218,10 +269,17 @@ describe('a sign-in a wallet proved', () => {
       signInPolicy({ mfa: 'required_for_admins' }),
       signInPolicy({}, 'required_for_admins'),
     ]) {
-      const admin = build({ ...passwordAccount(USER, 'correct horse'), admin: true }, policy);
-      expect(stepOf(await admin.engine.completeWallet(PROOF, admin.context))).toBe('password');
+      const admin = build(
+        { ...passwordAccount(USER, 'correct horse'), admin: true },
+        policy
+      );
+      expect(
+        stepOf(await admin.engine.completeWallet(PROOF, admin.context))
+      ).toBe('password');
       const person = build(passwordAccount(USER, 'correct horse'), policy);
-      expect(stepOf(await person.engine.completeWallet(PROOF, person.context))).toBe('complete');
+      expect(
+        stepOf(await person.engine.completeWallet(PROOF, person.context))
+      ).toBe('complete');
     }
   });
 
@@ -236,25 +294,37 @@ describe('a sign-in a wallet proved', () => {
       now += 5_000;
       return read(realmId, userId);
     };
-    const { engine, context } = build(passwordAccount(USER, 'correct horse'), signInPolicy(), {
-      accounts: directory,
-      clock: { now: () => now, sleep: async () => undefined },
-    });
+    const { engine, context } = build(
+      passwordAccount(USER, 'correct horse'),
+      signInPolicy(),
+      {
+        accounts: directory,
+        clock: { now: () => now, sleep: async () => undefined },
+      }
+    );
     const done = await engine.completeWallet(PROOF, context);
     expect(done).toMatchObject({ kind: 'complete', signIn: { authTime: T0 } });
   });
 
   it('proves a factor the account holds before a set-up an admin required', async () => {
     for (const action of ['setup_mfa', 'setup_passkey'] as const) {
-      const built = build({ ...passwordAccount(USER, 'correct horse'), requiredActions: [action] });
+      const built = build({
+        ...passwordAccount(USER, 'correct horse'),
+        requiredActions: [action],
+      });
       const next = await built.engine.completeWallet(PROOF, built.context);
       expect(stepOf(next)).toBe('password');
     }
   });
 
   it('refuses a disabled account, and a wallet the realm or the client does not take', async () => {
-    const disabled = build({ ...passwordAccount(USER, 'correct horse'), enabled: false });
-    expect(await disabled.engine.completeWallet(PROOF, disabled.context)).toMatchObject({
+    const disabled = build({
+      ...passwordAccount(USER, 'correct horse'),
+      enabled: false,
+    });
+    expect(
+      await disabled.engine.completeWallet(PROOF, disabled.context)
+    ).toMatchObject({
       kind: 'refused',
       reason: 'transaction_ended',
       cause: 'account_disabled',
@@ -270,10 +340,18 @@ describe('a sign-in a wallet proved', () => {
   });
 
   it('ends a sign-in under way once the realm takes no wallet', async () => {
-    const built = build(passwordAccount(USER, 'correct horse'), signInPolicy({ mfa: 'required' }));
+    const built = build(
+      passwordAccount(USER, 'correct horse'),
+      signInPolicy({ mfa: 'required' })
+    );
     const next = await built.engine.completeWallet(PROOF, built.context);
-    built.reader.policy = signInPolicy({ mfa: 'required', methods: ['password'] });
-    expect(await built.engine.advance(held(next), null, built.context)).toMatchObject({
+    built.reader.policy = signInPolicy({
+      mfa: 'required',
+      methods: ['password'],
+    });
+    expect(
+      await built.engine.advance(held(next), null, built.context)
+    ).toMatchObject({
       kind: 'refused',
       cause: 'method_not_allowed',
     });
@@ -292,7 +370,15 @@ describe('a sign-in a wallet proved', () => {
     };
     expect(readSignInTransaction(base)).toMatchObject({ wallet: base.wallet });
     expect(readSignInTransaction({ ...base, flow: 'reset' })).toBeNull();
-    expect(readSignInTransaction({ ...base, upstream: { provider: 'oidc_corp' } })).toBeNull();
-    expect(readSignInTransaction({ ...base, subject: undefined, authTime: undefined })).toBeNull();
+    expect(
+      readSignInTransaction({ ...base, upstream: { provider: 'oidc_corp' } })
+    ).toBeNull();
+    expect(
+      readSignInTransaction({
+        ...base,
+        subject: undefined,
+        authTime: undefined,
+      })
+    ).toBeNull();
   });
 });

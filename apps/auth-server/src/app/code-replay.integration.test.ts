@@ -53,7 +53,8 @@ const AGENT_ID = 'replay-agent';
 const AGENT_SECRET = 'replay-agent-secret-of-sufficient-length';
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const RESOURCE_SERVER_ID = 'replay-resource-server';
-const RESOURCE_SERVER_SECRET = 'replay-resource-server-secret-of-sufficient-length';
+const RESOURCE_SERVER_SECRET =
+  'replay-resource-server-secret-of-sufficient-length';
 
 /** The two places a code is minted: `/oauth/authorize` skipping consent, and the consent step. */
 type MintPath = 'consent skip' | 'consent step';
@@ -74,7 +75,9 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     dockerUp = await requireDockerOrSkip();
     if (!dockerUp) return;
     infra = await startE2eInfrastructure();
-    booted = await bootAuthServer(baseEnvironment(infra, await generateJwtPem()));
+    booted = await bootAuthServer(
+      baseEnvironment(infra, await generateJwtPem())
+    );
   }, 240_000);
 
   afterAll(async () => {
@@ -116,7 +119,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
    *
    * @returns the browser session's cookie
    */
-  async function signedInUser(app: FastifyInstance, path: MintPath): Promise<string> {
+  async function signedInUser(
+    app: FastifyInstance,
+    path: MintPath
+  ): Promise<string> {
     const userId = await registerPasswordAccount(app, EMAIL);
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('default realm missing');
@@ -133,14 +139,21 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       requirePkce: true,
     });
     if (path === 'consent skip') {
-      await app.repositories.oauthConsents.upsertGrant(realm.id, userId, client.id, SCOPES);
+      await app.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        SCOPES
+      );
     }
     // A confidential resource server for the client's tokens, which
     // introspects them (a public client cannot authenticate there).
     await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: RESOURCE_SERVER_ID,
-      clientSecretHash: await app.passwordHasher.hashPassword(RESOURCE_SERVER_SECRET),
+      clientSecretHash: await app.passwordHasher.hashPassword(
+        RESOURCE_SERVER_SECRET
+      ),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Replay resource server',
       redirectUris: [],
@@ -205,7 +218,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
   }
 
   /** Use `refreshToken` as the public client. */
-  function refresh(app: FastifyInstance, refreshToken: string): Promise<LightMyRequestResponse> {
+  function refresh(
+    app: FastifyInstance,
+    refreshToken: string
+  ): Promise<LightMyRequestResponse> {
     return tokenRequest(app, {
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
@@ -214,7 +230,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
   }
 
   /** Every token of the refresh family `code` started, oldest first; empty when it started none. */
-  async function familyOf(app: FastifyInstance, code: string): Promise<RefreshRow[]> {
+  async function familyOf(
+    app: FastifyInstance,
+    code: string
+  ): Promise<RefreshRow[]> {
     const { rows } = await app.dbPool.query<RefreshRow>(
       `SELECT t.revoked, t.revoked_reason, t.authorization_code_id
        FROM refresh_tokens t
@@ -229,7 +248,9 @@ describe('authorization code replay revokes its refresh family (#627, real conta
   }
 
   /** The `data` of every `token.request_failed` event, in the order they were recorded. */
-  async function tokenFailures(app: FastifyInstance): Promise<Record<string, unknown>[]> {
+  async function tokenFailures(
+    app: FastifyInstance
+  ): Promise<Record<string, unknown>[]> {
     const { rows } = await app.dbPool.query<{ data: Record<string, unknown> }>(
       `SELECT data FROM events WHERE type = 'urn:qauth:event:token.request_failed:v1-rc.0' ORDER BY seq`
     );
@@ -240,7 +261,9 @@ describe('authorization code replay revokes its refresh family (#627, real conta
    * The `data` of every `token.family_revoked` event (#540), in the order they
    * were recorded.
    */
-  async function familyRevocations(app: FastifyInstance): Promise<Record<string, unknown>[]> {
+  async function familyRevocations(
+    app: FastifyInstance
+  ): Promise<Record<string, unknown>[]> {
     const { rows } = await app.dbPool.query<{ data: Record<string, unknown> }>(
       `SELECT data FROM events WHERE type = 'urn:qauth:event:token.family_revoked:v1-rc.0' ORDER BY seq`
     );
@@ -284,7 +307,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
   }
 
   /** The id of the refresh family `code` started. */
-  async function familyIdOf(app: FastifyInstance, code: string): Promise<string> {
+  async function familyIdOf(
+    app: FastifyInstance,
+    code: string
+  ): Promise<string> {
     const { rows } = await app.dbPool.query<{ family_id: string }>(
       `SELECT f.family_id FROM refresh_tokens f
        JOIN authorization_codes c ON c.id = f.authorization_code_id
@@ -304,16 +330,20 @@ describe('authorization code replay revokes its refresh family (#627, real conta
 
       const first = await exchange(app, code, verifier);
       expect(first.statusCode).toBe(200);
-      const issued = first.json() as { access_token: string; refresh_token?: string };
+      const issued = first.json() as {
+        access_token: string;
+        refresh_token?: string;
+      };
       if (issued.refresh_token === undefined)
         throw new Error('the exchange issued no refresh token');
       // One rotation, so the family has a token the code row does not name.
       const rotated = await refresh(app, issued.refresh_token);
       expect(rotated.statusCode).toBe(200);
-      const { access_token: rotatedAccessToken, refresh_token: latest } = rotated.json() as {
-        access_token: string;
-        refresh_token: string;
-      };
+      const { access_token: rotatedAccessToken, refresh_token: latest } =
+        rotated.json() as {
+          access_token: string;
+          refresh_token: string;
+        };
       expect(await accessTokenWorks(app, issued.access_token)).toEqual({
         userinfo: 200,
         active: true,
@@ -334,7 +364,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       // The exchange's token names the code; its rotation was already
       // revoked as `rotated` and keeps that reason. The live child is revoked
       // by the replay.
-      expect(family[0]).toMatchObject({ revoked: true, revoked_reason: 'rotated' });
+      expect(family[0]).toMatchObject({
+        revoked: true,
+        revoked_reason: 'rotated',
+      });
       expect(defined(family[0]).authorization_code_id).not.toBeNull();
       expect(family[1]).toMatchObject({
         revoked: true,
@@ -352,7 +385,11 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       ]);
       // The security event of the revocation, sent to SSF streams (#540).
       expect(await familyRevocations(app)).toEqual([
-        { reason: 'code_replay', refreshFamilyId: familyId, revokedRefreshCount: 1 },
+        {
+          reason: 'code_replay',
+          refreshFamilyId: familyId,
+          revokedRefreshCount: 1,
+        },
       ]);
 
       // Every access token issued from the code is revoked (OAuth 2.1 §4.1.3
@@ -384,7 +421,9 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       exchange(app, code, verifier),
     ]);
 
-    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 400]);
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([
+      200, 400,
+    ]);
     const winner = responses.find((response) => response.statusCode === 200);
     const loser = responses.find((response) => response.statusCode === 400);
     if (winner === undefined || loser === undefined)
@@ -396,13 +435,17 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       expect.objectContaining({ revoked: true, revoked_reason: 'code_replay' }),
     ]);
     expect(await tokenFailureReasons(app)).toEqual(['code_replay']);
-    const { access_token: accessToken, refresh_token: refreshToken } = winner.json() as {
-      access_token: string;
-      refresh_token: string;
-    };
+    const { access_token: accessToken, refresh_token: refreshToken } =
+      winner.json() as {
+        access_token: string;
+        refresh_token: string;
+      };
     expect((await refresh(app, refreshToken)).statusCode).toBe(400);
     // The loser found the access token the winner recorded before it committed.
-    expect(await accessTokenWorks(app, accessToken)).toEqual({ userinfo: 401, active: false });
+    expect(await accessTokenWorks(app, accessToken)).toEqual({
+      userinfo: 401,
+      active: false,
+    });
   }, 60_000);
 
   it('a replayed refresh token revokes every access token issued in its family (RFC 9700 §4.14.2)', async () => {
@@ -415,7 +458,9 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     };
     const rotated = await refresh(app, first.refresh_token);
     expect(rotated.statusCode).toBe(200);
-    const { access_token: rotatedAccessToken } = rotated.json() as { access_token: string };
+    const { access_token: rotatedAccessToken } = rotated.json() as {
+      access_token: string;
+    };
     const familyId = await familyIdOf(app, code);
 
     // The rotated-away refresh token again: a copy someone else holds.
@@ -433,7 +478,11 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       },
     ]);
     expect(await familyRevocations(app)).toEqual([
-      { reason: 'refresh_replay', refreshFamilyId: familyId, revokedRefreshCount: 1 },
+      {
+        reason: 'refresh_replay',
+        refreshFamilyId: familyId,
+        revokedRefreshCount: 1,
+      },
     ]);
     expect(await accessTokenWorks(app, first.access_token)).toEqual({
       userinfo: 401,
@@ -487,7 +536,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       const delegated = await delegate(issued.access_token);
       const chained = await delegate(delegated);
       for (const token of [delegated, chained]) {
-        expect(await accessTokenWorks(app, token)).toEqual({ userinfo: 200, active: true });
+        expect(await accessTokenWorks(app, token)).toEqual({
+          userinfo: 200,
+          active: true,
+        });
       }
 
       if (replayed === 'the refresh token') {
@@ -500,7 +552,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
       expect(replay.json()).toMatchObject({ error: 'invalid_grant' });
 
       for (const token of [delegated, chained]) {
-        expect(await accessTokenWorks(app, token)).toEqual({ userinfo: 401, active: false });
+        expect(await accessTokenWorks(app, token)).toEqual({
+          userinfo: 401,
+          active: false,
+        });
       }
     },
     60_000
@@ -527,7 +582,10 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     const jar = new CookieJar();
     jar.absorb(cookie.split('; '));
     jar.absorb(authorizeResponse.headers['set-cookie']);
-    const interactionId = interactionIdOf(authorizeResponse, 'the authorization request');
+    const interactionId = interactionIdOf(
+      authorizeResponse,
+      'the authorization request'
+    );
 
     const decision = await answerInteractionStep(
       app,
@@ -542,9 +600,16 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     // The Interaction API is not an OAuth protocol endpoint: its refusal is a
     // problem document (ADR-019 Decision 7, #513).
     expect(decision.statusCode).toBe(400);
-    expect(decision.headers['content-type']).toMatch(/^application\/problem\+json/);
-    expect(decision.json()).toMatchObject({ status: 400, code: 'invalid_answer' });
-    const { rows } = await app.dbPool.query('SELECT id FROM authorization_codes');
+    expect(decision.headers['content-type']).toMatch(
+      /^application\/problem\+json/
+    );
+    expect(decision.json()).toMatchObject({
+      status: 400,
+      code: 'invalid_answer',
+    });
+    const { rows } = await app.dbPool.query(
+      'SELECT id FROM authorization_codes'
+    );
     expect(rows).toEqual([]);
   }, 60_000);
 
@@ -554,13 +619,16 @@ describe('authorization code replay revokes its refresh family (#627, real conta
     const { code, verifier } = await authorize(app, cookie, 'consent skip');
     const first = await exchange(app, code, verifier);
     expect(first.statusCode).toBe(200);
-    const refreshToken = (first.json() as { refresh_token: string }).refresh_token;
+    const refreshToken = (first.json() as { refresh_token: string })
+      .refresh_token;
 
     const replay = await exchange(app, code, pkcePair().verifier);
 
     expect(replay.statusCode).toBe(400);
     expect(replay.json()).toMatchObject({ error: 'invalid_grant' });
-    expect((await familyOf(app, code)).map((row) => row.revoked)).toEqual([false]);
+    expect((await familyOf(app, code)).map((row) => row.revoked)).toEqual([
+      false,
+    ]);
     expect(await tokenFailureReasons(app)).toEqual(['pkce_mismatch']);
     expect(await familyRevocations(app)).toEqual([]);
     expect((await refresh(app, refreshToken)).statusCode).toBe(200);

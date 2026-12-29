@@ -129,8 +129,13 @@ function realmTokensKey(realmId: string | SQL): SQL {
  * once each issue in flight has committed, and an issue that starts later
  * waits for the revocation to commit.
  */
-async function lockRealmTokens(invoker: DbClient, realmId: string): Promise<void> {
-  await invoker.execute(sql`select pg_advisory_xact_lock(${realmTokensKey(realmId)})`);
+async function lockRealmTokens(
+  invoker: DbClient,
+  realmId: string
+): Promise<void> {
+  await invoker.execute(
+    sql`select pg_advisory_xact_lock(${realmTokensKey(realmId)})`
+  );
 }
 
 /**
@@ -139,7 +144,11 @@ async function lockRealmTokens(invoker: DbClient, realmId: string): Promise<void
  * read joins it and filters on its realm. A token of another realm is then no
  * row at all, from the same single query an unknown hash gets.
  */
-function selectRealmTokens(invoker: DbClient, realmId: string, where: SQL | undefined) {
+function selectRealmTokens(
+  invoker: DbClient,
+  realmId: string,
+  where: SQL | undefined
+) {
   return invoker
     .select(getTableColumns(refreshTokens))
     .from(refreshTokens)
@@ -153,7 +162,9 @@ function selectRealmTokens(invoker: DbClient, realmId: string, where: SQL | unde
  * @param defaultDb - Database client to use for queries
  * @returns Repository object with token methods
  */
-export function createRefreshTokensRepository(defaultDb: DbClient): RefreshTokensRepository {
+export function createRefreshTokensRepository(
+  defaultDb: DbClient
+): RefreshTokensRepository {
   return {
     /**
      * Create a new refresh token
@@ -183,7 +194,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         // consent started (#958) is linked to its session whatever the kind:
         // the refresh grant reads the link to end the family once that
         // session has ended (`findFamilySession`).
-        if (data.authorizationCodeId !== undefined && data.authorizationCodeId !== null) {
+        if (
+          data.authorizationCodeId !== undefined &&
+          data.authorizationCodeId !== null
+        ) {
           const anyKind = data.consentBasis === 'administrative';
           await invoker.execute(
             sql`insert into ${sessionRefreshFamilies} (${sql.identifier('session_id')}, ${sql.identifier('family_id')})
@@ -282,7 +296,12 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         })
         .from(sessionRefreshFamilies)
         .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
-        .where(and(eq(sessionRefreshFamilies.familyId, familyId), eq(sessions.realmId, realmId)))
+        .where(
+          and(
+            eq(sessionRefreshFamilies.familyId, familyId),
+            eq(sessions.realmId, realmId)
+          )
+        )
         .limit(1);
       return row;
     },
@@ -308,7 +327,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
               invoker
                 .select({ one: sql`1` })
                 .from(linked)
-                .innerJoin(refreshTokens, eq(refreshTokens.familyId, linked.familyId))
+                .innerJoin(
+                  refreshTokens,
+                  eq(refreshTokens.familyId, linked.familyId)
+                )
                 .where(
                   and(
                     eq(linked.sessionId, sessions.id),
@@ -357,7 +379,11 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
      * @returns Updated token
      * @throws NotFoundError if token is not found
      */
-    async revoke(id: string, reason?: string, tx?: DbClient): Promise<RefreshToken> {
+    async revoke(
+      id: string,
+      reason?: string,
+      tx?: DbClient
+    ): Promise<RefreshToken> {
       const invoker = tx ?? defaultDb;
       const now = Date.now();
 
@@ -435,7 +461,11 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
      * @param tx - Optional transaction client
      * @returns Count of rows whose state was changed.
      */
-    async revokeFamily(familyId: string, reason?: string, tx?: DbClient): Promise<number> {
+    async revokeFamily(
+      familyId: string,
+      reason?: string,
+      tx?: DbClient
+    ): Promise<number> {
       const now = Date.now();
 
       // The revocation lock must be held across the UPDATE, so a caller
@@ -454,7 +484,12 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
             revokedAt: now,
             revokedReason: reason ?? null,
           })
-          .where(and(eq(refreshTokens.familyId, familyId), eq(refreshTokens.revoked, false)))
+          .where(
+            and(
+              eq(refreshTokens.familyId, familyId),
+              eq(refreshTokens.revoked, false)
+            )
+          )
           .returning({ id: refreshTokens.id });
 
         return updated.length;
@@ -488,7 +523,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
     ): Promise<RefreshFamilyRevocation> {
       const now = Date.now();
 
-      const run = async (invoker: DbClient): Promise<RefreshFamilyRevocation> => {
+      const run = async (
+        invoker: DbClient
+      ): Promise<RefreshFamilyRevocation> => {
         await lockUserTokens(
           invoker,
           'revoke',
@@ -517,14 +554,19 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
                 invoker
                   .select({ familyId: refreshTokens.familyId })
                   .from(refreshTokens)
-                  .where(eq(refreshTokens.authorizationCodeId, authorizationCodeId))
+                  .where(
+                    eq(refreshTokens.authorizationCodeId, authorizationCodeId)
+                  )
               ),
               eq(refreshTokens.revoked, false)
             )
           )
           .returning({ id: refreshTokens.id });
 
-        return { familyId: first?.familyId ?? null, revokedCount: updated.length };
+        return {
+          familyId: first?.familyId ?? null,
+          revokedCount: updated.length,
+        };
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
@@ -538,7 +580,11 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
      * @param reason - Optional reason for revocation
      * @param tx - Optional transaction client
      */
-    async revokeAllForUser(userId: string, reason?: string, tx?: DbClient): Promise<void> {
+    async revokeAllForUser(
+      userId: string,
+      reason?: string,
+      tx?: DbClient
+    ): Promise<void> {
       const now = Date.now();
 
       const run = async (invoker: DbClient): Promise<void> => {
@@ -553,7 +599,12 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
           })
           // An expired token too: a refresh that read it just before it expired
           // must still lose its compare-and-set.
-          .where(and(eq(refreshTokens.userId, userId), eq(refreshTokens.revoked, false)));
+          .where(
+            and(
+              eq(refreshTokens.userId, userId),
+              eq(refreshTokens.revoked, false)
+            )
+          );
       };
 
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
@@ -755,7 +806,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
           .update(refreshTokens)
           .set({ revoked: true, revokedAt: Date.now(), revokedReason: reason })
           .where(
-            and(eq(refreshTokens.oauthClientId, oauthClientId), eq(refreshTokens.revoked, false))
+            and(
+              eq(refreshTokens.oauthClientId, oauthClientId),
+              eq(refreshTokens.revoked, false)
+            )
           )
           .returning({ id: refreshTokens.id });
         return updated.length;
@@ -791,17 +845,23 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
               )
             );
       const rows = await invoker
-        .selectDistinctOn([refreshTokens.familyCreatedAt, refreshTokens.familyId], {
-          familyId: refreshTokens.familyId,
-          userId: refreshTokens.userId,
-          scopes: refreshTokens.scopes,
-          createdAt: refreshTokens.familyCreatedAt,
-          issuedAt: refreshTokens.createdAt,
-          rotated: sql<boolean>`(${refreshTokens.previousTokenHash} IS NOT NULL)`,
-          expiresAt: refreshTokens.expiresAt,
-        })
+        .selectDistinctOn(
+          [refreshTokens.familyCreatedAt, refreshTokens.familyId],
+          {
+            familyId: refreshTokens.familyId,
+            userId: refreshTokens.userId,
+            scopes: refreshTokens.scopes,
+            createdAt: refreshTokens.familyCreatedAt,
+            issuedAt: refreshTokens.createdAt,
+            rotated: sql<boolean>`(${refreshTokens.previousTokenHash} IS NOT NULL)`,
+            expiresAt: refreshTokens.expiresAt,
+          }
+        )
         .from(refreshTokens)
-        .innerJoin(oauthClients, eq(refreshTokens.oauthClientId, oauthClients.id))
+        .innerJoin(
+          oauthClients,
+          eq(refreshTokens.oauthClientId, oauthClients.id)
+        )
         .where(
           and(
             eq(oauthClients.realmId, realmId),
@@ -851,7 +911,12 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
             invoker
               .select({ id: oauthClients.id })
               .from(oauthClients)
-              .where(and(eq(oauthClients.id, oauthClientId), eq(oauthClients.realmId, realmId)))
+              .where(
+                and(
+                  eq(oauthClients.id, oauthClientId),
+                  eq(oauthClients.realmId, realmId)
+                )
+              )
           )
         );
         await lockUserTokens(
@@ -865,7 +930,11 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
           // Live tokens only, as the list shows them: an expired family is
           // over already and answers as one the client does not hold.
           .where(
-            and(ofClient, eq(refreshTokens.revoked, false), gt(refreshTokens.expiresAt, Date.now()))
+            and(
+              ofClient,
+              eq(refreshTokens.revoked, false),
+              gt(refreshTokens.expiresAt, Date.now())
+            )
           )
           .returning({ id: refreshTokens.id });
         return updated.length;
@@ -934,7 +1003,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       reason: string,
       tx?: DbClient
     ): Promise<RealmFamiliesRevocation> {
-      const run = async (invoker: DbClient): Promise<RealmFamiliesRevocation> => {
+      const run = async (
+        invoker: DbClient
+      ): Promise<RealmFamiliesRevocation> => {
         await allowLongStatement(invoker);
         // The realm's token lock, exclusive: every issue and rotation of the
         // realm's clients holds it shared, so the UPDATE below takes its
@@ -953,7 +1024,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
               inArray(refreshTokens.oauthClientId, realmClients),
               since === null
                 ? undefined
-                : or(gte(refreshTokens.createdAt, since), gte(refreshTokens.lastUsedAt, since))
+                : or(
+                    gte(refreshTokens.createdAt, since),
+                    gte(refreshTokens.lastUsedAt, since)
+                  )
             )
           );
         const revoked = await invoker
@@ -986,7 +1060,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         invoker
           .select({ value: countDistinct(refreshTokens.familyId) })
           .from(refreshTokens)
-          .innerJoin(oauthClients, eq(oauthClients.id, refreshTokens.oauthClientId))
+          .innerJoin(
+            oauthClients,
+            eq(oauthClients.id, refreshTokens.oauthClientId)
+          )
           .where(
             and(
               eq(oauthClients.realmId, realmId),
@@ -1001,7 +1078,10 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
                       .where(
                         and(
                           eq(touched.familyId, refreshTokens.familyId),
-                          or(gte(touched.createdAt, since), gte(touched.lastUsedAt, since))
+                          or(
+                            gte(touched.createdAt, since),
+                            gte(touched.lastUsedAt, since)
+                          )
                         )
                       )
                   )
@@ -1017,7 +1097,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       reason: string,
       tx?: DbClient
     ): Promise<RealmFamiliesRevocation> {
-      const revoke = async (invoker: DbClient): Promise<RealmFamiliesRevocation> => {
+      const revoke = async (
+        invoker: DbClient
+      ): Promise<RealmFamiliesRevocation> => {
         await allowLongStatement(invoker);
         // As `revokeFamiliesOfRealmActiveSince`: each issue and rotation in
         // flight commits first, and its token is revoked with its family.
@@ -1046,10 +1128,16 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
                     invoker
                       .select({ one: sql`1` })
                       .from(sessionRefreshFamilies)
-                      .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
+                      .innerJoin(
+                        sessions,
+                        eq(sessions.id, sessionRefreshFamilies.sessionId)
+                      )
                       .where(
                         and(
-                          eq(sessionRefreshFamilies.familyId, refreshTokens.familyId),
+                          eq(
+                            sessionRefreshFamilies.familyId,
+                            refreshTokens.familyId
+                          ),
                           eq(sessions.realmId, realmId),
                           isNotNull(sessions.revokedAt),
                           lte(sessions.createdAt, run.signedInThrough)
@@ -1066,7 +1154,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
           tokens: revoked.length,
         };
       };
-      return tx ? revoke(tx) : defaultDb.transaction((innerTx) => revoke(innerTx));
+      return tx
+        ? revoke(tx)
+        : defaultDb.transaction((innerTx) => revoke(innerTx));
     },
 
     /**
@@ -1096,7 +1186,12 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
                 invoker
                   .select({ one: sql`1` })
                   .from(live)
-                  .where(and(eq(live.familyId, refreshTokens.familyId), gte(live.expiresAt, now)))
+                  .where(
+                    and(
+                      eq(live.familyId, refreshTokens.familyId),
+                      gte(live.expiresAt, now)
+                    )
+                  )
               )
             )
           )

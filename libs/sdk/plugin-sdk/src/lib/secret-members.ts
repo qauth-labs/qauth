@@ -46,7 +46,8 @@ export type AuthMethodSecretPath = string;
  *
  * @experimental
  */
-export const AUTH_METHOD_SECRET_SEGMENT_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+export const AUTH_METHOD_SECRET_SEGMENT_PATTERN =
+  /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 /**
  * The most secret members a method's config may have.
@@ -72,19 +73,30 @@ function marksWriteOnly(node: JsonSchemaNode): boolean {
   if (node['writeOnly'] === true) return true;
   return (['anyOf', 'oneOf'] as const).some((key) => {
     const branches = node[key];
-    return Array.isArray(branches) && branches.some((b) => isNode(b) && b['writeOnly'] === true);
+    return (
+      Array.isArray(branches) &&
+      branches.some((b) => isNode(b) && b['writeOnly'] === true)
+    );
   });
 }
 
 /** Whether every branch of `node` is a string or `null`, with at least one string. */
 function isStringMember(node: JsonSchemaNode): boolean {
-  const branches = [node, ...['anyOf', 'oneOf'].flatMap((key) => (node[key] as unknown[]) ?? [])]
+  const branches = [
+    node,
+    ...['anyOf', 'oneOf'].flatMap((key) => (node[key] as unknown[]) ?? []),
+  ]
     .filter(isNode)
     .filter((branch) => branch['type'] !== undefined);
   const types = branches.flatMap((branch) =>
-    Array.isArray(branch['type']) ? (branch['type'] as unknown[]) : [branch['type']]
+    Array.isArray(branch['type'])
+      ? (branch['type'] as unknown[])
+      : [branch['type']]
   );
-  return types.includes('string') && types.every((type) => type === 'string' || type === 'null');
+  return (
+    types.includes('string') &&
+    types.every((type) => type === 'string' || type === 'null')
+  );
 }
 
 /**
@@ -104,7 +116,8 @@ function schemaDocument(root: JsonSchemaNode): SchemaDocument {
     root,
     resolve(ref) {
       if (ref === '#') return root;
-      if (typeof ref !== 'string' || !ref.startsWith('#/$defs/')) return undefined;
+      if (typeof ref !== 'string' || !ref.startsWith('#/$defs/'))
+        return undefined;
       const name = decodeURIComponent(ref.slice('#/$defs/'.length));
       const found = Object.hasOwn(defs, name) ? defs[name] : undefined;
       return isNode(found) ? found : undefined;
@@ -141,7 +154,8 @@ function holdsMark(
   depth = 0
 ): boolean {
   if (depth > 64) return true;
-  if (Array.isArray(value)) return value.some((item) => holdsMark(item, document, seen, depth + 1));
+  if (Array.isArray(value))
+    return value.some((item) => holdsMark(item, document, seen, depth + 1));
   if (!isNode(value)) return false;
   if (value['writeOnly'] === true) return true;
   if ('$ref' in value) {
@@ -155,7 +169,8 @@ function holdsMark(
     return holdsMark(rest, document, seen, depth + 1);
   }
   return Object.entries(value).some(
-    ([key, item]) => key !== '$defs' && holdsMark(item, document, seen, depth + 1)
+    ([key, item]) =>
+      key !== '$defs' && holdsMark(item, document, seen, depth + 1)
   );
 }
 
@@ -204,7 +219,11 @@ function objectUnionBranches(
   for (const branch of branches) {
     if (!isNode(branch)) return undefined;
     const { node: target } = dereferenced(branch, document);
-    if (target === undefined || target['type'] !== 'object' || !isNode(target['properties'])) {
+    if (
+      target === undefined ||
+      target['type'] !== 'object' ||
+      !isNode(target['properties'])
+    ) {
       return undefined;
     }
   }
@@ -220,7 +239,10 @@ function objectUnionBranches(
  * has no such member, and is refused: its value could only be sent among the
  * plain members.
  */
-function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<string>): DocumentWalk {
+function walkDocument(
+  document: SchemaDocument,
+  inputStrings?: ReadonlySet<string>
+): DocumentWalk {
   const walk = (
     given: JsonSchemaNode,
     path: readonly string[],
@@ -259,7 +281,9 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
       // A mark below anything but `properties` (additionalProperties, a
       // pattern, a union of objects) has no member path.
       const rest = Object.fromEntries(
-        Object.entries(node).filter(([key]) => key !== 'properties' && key !== '$defs')
+        Object.entries(node).filter(
+          ([key]) => key !== 'properties' && key !== '$defs'
+        )
       );
       // A fresh set: an ancestor's `$ref` met again below (recursion through
       // a list, a record or a nullable) is looked into, not skipped.
@@ -272,7 +296,11 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
     }
     if (marksWriteOnly(node)) {
       const at = path.join('.');
-      if (!path.every((segment) => AUTH_METHOD_SECRET_SEGMENT_PATTERN.test(segment))) {
+      if (
+        !path.every((segment) =>
+          AUTH_METHOD_SECRET_SEGMENT_PATTERN.test(segment)
+        )
+      ) {
         problems.push(
           `the secret member ${at} has a member name outside ${AUTH_METHOD_SECRET_SEGMENT_PATTERN.source}`
         );
@@ -284,7 +312,9 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
           );
         }
       } else if (!isStringMember(node)) {
-        problems.push(`the secret member ${at} must be a string (or a nullable string)`);
+        problems.push(
+          `the secret member ${at} must be a string (or a nullable string)`
+        );
       } else {
         paths.push(at);
         stringPaths.push(at);
@@ -296,7 +326,8 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
       walkUnion(node, branches, path, inside, found);
       return;
     }
-    if (isStringMember(node) && path.length > 0) stringPaths.push(path.join('.'));
+    if (isStringMember(node) && path.length > 0)
+      stringPaths.push(path.join('.'));
     if (holdsMark(node, document, new Set())) {
       problems.push(
         `configSchema marks a secret member inside ${path.join('.') || 'the config'} (a list, a record, or a union with a branch that is not an object), which cannot be kept write-only`
@@ -327,7 +358,9 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
     // A mark beside the branches (on the union itself, which has a member
     // path only through them) has no member path.
     const rest = Object.fromEntries(
-      Object.entries(node).filter(([key]) => key !== 'anyOf' && key !== 'oneOf' && key !== '$defs')
+      Object.entries(node).filter(
+        ([key]) => key !== 'anyOf' && key !== 'oneOf' && key !== '$defs'
+      )
     );
     if (holdsMark(rest, document, new Set())) {
       found.problems.push(
@@ -339,13 +372,17 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
       walk(branch, path, refs, branchWalk);
       return branchWalk;
     });
-    const marked = [...new Set(walks.flatMap((branchWalk) => branchWalk.paths))];
+    const marked = [
+      ...new Set(walks.flatMap((branchWalk) => branchWalk.paths)),
+    ];
     for (const secret of marked) {
       const segments = secret.split('.');
       // The members on the way to the secret below the union itself.
       const between = segments
         .slice(path.length, -1)
-        .map((_, index) => segments.slice(0, path.length + 1 + index).join('.'));
+        .map((_, index) =>
+          segments.slice(0, path.length + 1 + index).join('.')
+        );
       for (const branchWalk of walks) {
         if (branchWalk.members.has(secret)) {
           if (!branchWalk.paths.includes(secret)) {
@@ -355,7 +392,8 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
           }
         } else if (
           between.some(
-            (member) => branchWalk.members.has(member) && !branchWalk.objects.has(member)
+            (member) =>
+              branchWalk.members.has(member) && !branchWalk.objects.has(member)
           )
         ) {
           found.problems.push(
@@ -364,7 +402,9 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
         }
       }
     }
-    found.paths.push(...marked.filter((secret) => !found.paths.includes(secret)));
+    found.paths.push(
+      ...marked.filter((secret) => !found.paths.includes(secret))
+    );
     for (const branchWalk of walks) {
       found.stringPaths.push(...branchWalk.stringPaths);
       for (const member of branchWalk.members) found.members.add(member);
@@ -392,13 +432,17 @@ function walkDocument(document: SchemaDocument, inputStrings?: ReadonlySet<strin
  * @param schema a schema without `configJsonSchemaProblems`
  * @experimental
  */
-export function configSchemaMembers(schema: Readonly<Record<string, unknown>>): {
+export function configSchemaMembers(
+  schema: Readonly<Record<string, unknown>>
+): {
   readonly members: readonly string[];
   readonly stringMembers: readonly string[];
   readonly secretMembers: readonly string[];
   readonly problems: readonly string[];
 } {
-  const { members, stringPaths, paths, dotted, problems } = walkDocument(schemaDocument(schema));
+  const { members, stringPaths, paths, dotted, problems } = walkDocument(
+    schemaDocument(schema)
+  );
   return {
     members: [...members],
     stringMembers: stringPaths,
@@ -444,18 +488,24 @@ function foreignMarkOf(schema: unknown): 'foreign' | 'unreadable' | undefined {
       return true;
     }
     seen.add(value);
-    if (Array.isArray(value)) return value.some((item) => visit(item, depth + 1));
+    if (Array.isArray(value))
+      return value.some((item) => visit(item, depth + 1));
     const zod = (value as { _zod?: { def?: unknown } })._zod;
     if (zod !== undefined) {
       const meta = (value as { meta?: unknown }).meta;
       let own: unknown;
       try {
-        own = typeof meta === 'function' ? (meta as () => unknown).call(value) : undefined;
+        own =
+          typeof meta === 'function'
+            ? (meta as () => unknown).call(value)
+            : undefined;
       } catch {
         unreadable = true;
         return true;
       }
-      const ours = z.globalRegistry.get(value as z.ZodType) as { writeOnly?: unknown } | undefined;
+      const ours = z.globalRegistry.get(value as z.ZodType) as
+        | { writeOnly?: unknown }
+        | undefined;
       if (
         (own as { writeOnly?: unknown } | undefined)?.writeOnly === true &&
         ours?.writeOnly !== true
@@ -475,7 +525,9 @@ function foreignMarkOf(schema: unknown): 'foreign' | 'unreadable' | undefined {
         }
         if (visit(inner, depth + 1)) return true;
       }
-      return Object.entries(def).some(([key, item]) => key !== 'getter' && visit(item, depth + 1));
+      return Object.entries(def).some(
+        ([key, item]) => key !== 'getter' && visit(item, depth + 1)
+      );
     }
     return Object.values(value).some((item) => visit(item, depth + 1));
   };
@@ -511,7 +563,9 @@ function foreignMarkOf(schema: unknown): 'foreign' | 'unreadable' | undefined {
  *   {@link MAX_AUTH_METHOD_SECRET_MEMBERS}
  * @experimental
  */
-export function authMethodSecretPaths(method: Pick<AuthMethod, 'type' | 'configSchema'>): string[] {
+export function authMethodSecretPaths(
+  method: Pick<AuthMethod, 'type' | 'configSchema'>
+): string[] {
   const subject = `The AuthMethod ${method.type}`;
   let input: unknown;
   let output: unknown;
@@ -563,10 +617,14 @@ export function authMethodSecretPaths(method: Pick<AuthMethod, 'type' | 'configS
             : [],
         };
   const paths = [...new Set([...fromInput.paths, ...fromOutput.paths])];
-  const problems = [...new Set([...fromInput.problems, ...fromOutput.problems])];
+  const problems = [
+    ...new Set([...fromInput.problems, ...fromOutput.problems]),
+  ];
 
   if (paths.length > MAX_AUTH_METHOD_SECRET_MEMBERS) {
-    problems.push(`configSchema marks more than ${MAX_AUTH_METHOD_SECRET_MEMBERS} secret members`);
+    problems.push(
+      `configSchema marks more than ${MAX_AUTH_METHOD_SECRET_MEMBERS} secret members`
+    );
   }
   if (problems.length > 0) throw new AuthMethodContractError(subject, problems);
   return paths;
@@ -596,10 +654,16 @@ export function configSpellsMemberOf(
   const ancestors = new Set(
     paths.flatMap((path) => {
       const segments = path.split('.');
-      return segments.slice(1).map((_, index) => segments.slice(0, index + 1).join('.'));
+      return segments
+        .slice(1)
+        .map((_, index) => segments.slice(0, index + 1).join('.'));
     })
   );
-  const walk = (value: Record<string, unknown>, prefix: string, depth: number): boolean =>
+  const walk = (
+    value: Record<string, unknown>,
+    prefix: string,
+    depth: number
+  ): boolean =>
     Object.entries(value).some(([key, item]) => {
       const at = prefix === '' ? key : `${prefix}.${key}`;
       if (wanted.has(at)) return true;
@@ -610,7 +674,8 @@ export function configSpellsMemberOf(
       if (depth >= 32) return true;
       return walk(item as Record<string, unknown>, at, depth + 1);
     });
-  if (typeof config !== 'object' || config === null || Array.isArray(config)) return false;
+  if (typeof config !== 'object' || config === null || Array.isArray(config))
+    return false;
   return walk(config as Record<string, unknown>, '', 0);
 }
 
@@ -619,10 +684,14 @@ export function configSpellsMemberOf(
  *
  * @experimental
  */
-export function configMemberAt(config: unknown, path: AuthMethodSecretPath): unknown {
+export function configMemberAt(
+  config: unknown,
+  path: AuthMethodSecretPath
+): unknown {
   let node: unknown = config;
   for (const segment of path.split('.')) {
-    if (typeof node !== 'object' || node === null || Array.isArray(node)) return undefined;
+    if (typeof node !== 'object' || node === null || Array.isArray(node))
+      return undefined;
     if (!Object.hasOwn(node, segment)) return undefined;
     node = (node as Record<string, unknown>)[segment];
   }
@@ -647,7 +716,9 @@ export function withoutConfigMembers(
     let node: unknown = copy;
     for (const segment of segments) {
       node =
-        typeof node === 'object' && node !== null && Object.hasOwn(node, segment)
+        typeof node === 'object' &&
+        node !== null &&
+        Object.hasOwn(node, segment)
           ? (node as Record<string, unknown>)[segment]
           : undefined;
     }

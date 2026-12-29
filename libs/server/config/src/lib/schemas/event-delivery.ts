@@ -18,19 +18,39 @@ import { z } from 'zod';
  */
 export const eventDeliveryEnvSchema = z.object({
   /** The attempts an event delivery gets before it ends `failed`. */
-  EVENT_DELIVERY_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(12),
+  EVENT_DELIVERY_MAX_ATTEMPTS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(12),
 
   /** Seconds a delivery waits after its first failed attempt. */
-  EVENT_DELIVERY_RETRY_INITIAL_DELAY: z.coerce.number().int().min(1).max(604_800).default(30),
+  EVENT_DELIVERY_RETRY_INITIAL_DELAY: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(604_800)
+    .default(30),
 
   /** The longest wait between two attempts of a delivery, in seconds. */
-  EVENT_DELIVERY_RETRY_MAX_DELAY: z.coerce.number().int().min(1).max(604_800).default(21_600),
+  EVENT_DELIVERY_RETRY_MAX_DELAY: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(604_800)
+    .default(21_600),
 
   /**
    * How many events in a row that fail for good disable a webhook
    * subscription (#538).
    */
-  WEBHOOK_DISABLE_AFTER_FAILURES: z.coerce.number().int().min(1).max(10_000).default(10),
+  WEBHOOK_DISABLE_AFTER_FAILURES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(10_000)
+    .default(10),
 });
 
 /** The delivery role's retry settings. */

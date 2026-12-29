@@ -16,7 +16,9 @@ const FIPA_SPEC = {
   status: 'draft',
 } as const;
 
-const AUDIT_PENDING = open('The external audit of ADR-018 §8 has not taken place.');
+const AUDIT_PENDING = open(
+  'The external audit of ADR-018 §8 has not taken place.'
+);
 const NO_BETA = open('No beta has run outside the project.');
 
 export const EXPERIMENTAL_ITEMS = [
@@ -92,7 +94,9 @@ export const EXPERIMENTAL_ITEMS = [
     stable: false,
     conditions: {
       'spec-final': {
-        evidence: ['https://openid.net/specs/openid-4-verifiable-presentations-1_0.html'],
+        evidence: [
+          'https://openid.net/specs/openid-4-verifiable-presentations-1_0.html',
+        ],
         note: 'OpenID4VP 1.0 is an OpenID Foundation Final Specification.',
       },
       'external-beta': open(
@@ -186,7 +190,9 @@ export const EXPERIMENTAL_ITEMS = [
     built: true,
     stable: false,
     conditions: {
-      'spec-final': open('QAuth defines the contract itself; ADR-018 §4 makes it stable in 1.x.'),
+      'spec-final': open(
+        'QAuth defines the contract itself; ADR-018 §4 makes it stable in 1.x.'
+      ),
       'external-beta': NO_BETA,
       'external-audit': AUDIT_PENDING,
       'conformance-tests': open(

@@ -1,7 +1,11 @@
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import type { ComponentType } from 'react';
 
-import { OrDivider, PasskeyCreateControl, PasskeyGetControl } from '../passkey/passkey-control';
+import {
+  OrDivider,
+  PasskeyCreateControl,
+  PasskeyGetControl,
+} from '../passkey/passkey-control';
 import type { ScreenProps } from '../registry';
 import { WEBAUTHN_CREATE_STEP } from '../sign-up/steps';
 import { UpstreamControl } from '../upstream/upstream-control';
@@ -40,18 +44,27 @@ function PasskeySlot({ interactionId, interaction }: ScreenProps) {
       {asksAddress ? <OrDivider /> : null}
     </PasskeyCreateControl>
   ) : (
-    <PasskeyGetControl interactionId={interactionId} interaction={interaction} way="another-way" />
+    <PasskeyGetControl
+      interactionId={interactionId}
+      interaction={interaction}
+      way="another-way"
+    />
   );
 }
 
-export const SIGN_IN_SLOTS: Readonly<Record<SignInSlotName, ComponentType<ScreenProps>>> = {
+export const SIGN_IN_SLOTS: Readonly<
+  Record<SignInSlotName, ComponentType<ScreenProps>>
+> = {
   wallet: WalletControl,
   upstream: UpstreamControl,
   passkey: PasskeySlot,
 };
 
 /** The component that fills `name`, given the screen's props. */
-export function SignInSlot({ name, ...props }: ScreenProps & { readonly name: SignInSlotName }) {
+export function SignInSlot({
+  name,
+  ...props
+}: ScreenProps & { readonly name: SignInSlotName }) {
   const Filling = SIGN_IN_SLOTS[name];
   return (
     <div data-slot={name}>

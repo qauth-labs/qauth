@@ -1,7 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer } from 'node:https';
 import type { AddressInfo, Socket } from 'node:net';
-import { getCACertificates, type SecureVersion, setDefaultCACertificates } from 'node:tls';
+import {
+  getCACertificates,
+  type SecureVersion,
+  setDefaultCACertificates,
+} from 'node:tls';
 
 import { createTestCertificate } from './test-certificate';
 
@@ -23,7 +27,11 @@ export interface LocalHttpsFixture {
   close(): Promise<void>;
 }
 
-export type LocalFixtureHandler = (req: IncomingMessage, body: Buffer, res: ServerResponse) => void;
+export type LocalFixtureHandler = (
+  req: IncomingMessage,
+  body: Buffer,
+  res: ServerResponse
+) => void;
 
 /** How the fixture's TLS differs from Node's defaults. */
 export interface LocalFixtureTls {
@@ -43,20 +51,27 @@ export async function startLocalHttpsFixture(
   tlsOptions: LocalFixtureTls = {}
 ): Promise<LocalHttpsFixture> {
   const ca = createTestCertificate({ subject: 'egress local fixture CA' });
-  const leaf = createTestCertificate({ subject: 'localhost', issuer: ca, dnsNames: ['localhost'] });
+  const leaf = createTestCertificate({
+    subject: 'localhost',
+    issuer: ca,
+    dnsNames: ['localhost'],
+  });
 
   const requests: LocalHttpsFixture['requests'] = [];
   const sockets = new Set<Socket>();
   const state = { connections: 0, handler };
-  const server = createServer({ key: leaf.keyPem, cert: leaf.pem, ...tlsOptions }, (req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => {
-      const body = Buffer.concat(chunks);
-      requests.push({ method: req.method ?? '', url: req.url ?? '', body });
-      state.handler(req, body, res);
-    });
-  });
+  const server = createServer(
+    { key: leaf.keyPem, cert: leaf.pem, ...tlsOptions },
+    (req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        const body = Buffer.concat(chunks);
+        requests.push({ method: req.method ?? '', url: req.url ?? '', body });
+        state.handler(req, body, res);
+      });
+    }
+  );
   server.on('connection', (socket: Socket) => {
     state.connections += 1;
     sockets.add(socket);

@@ -53,7 +53,11 @@ import type { SendWindow } from './send-caps';
  */
 
 /** The environments of ADR-008: the client's effective one decides which limits a round meets. */
-export const ROUND_ENVIRONMENTS = ['development', 'staging', 'production'] as const;
+export const ROUND_ENVIRONMENTS = [
+  'development',
+  'staging',
+  'production',
+] as const;
 export type RoundEnvironment = (typeof ROUND_ENVIRONMENTS)[number];
 
 /** Read an environment, `production` for anything else: a misconfiguration never relaxes a limit. */
@@ -144,11 +148,14 @@ export interface RoundLimitPolicyOptions {
 }
 
 /** The round limits of ADR-017 Decision 7, with the deployment's `FIRST_PARTY_CLIENT_MAX_ROUNDS` and registration cap. */
-export function roundLimitPolicy(options: RoundLimitPolicyOptions = {}): RoundLimitPolicy {
+export function roundLimitPolicy(
+  options: RoundLimitPolicyOptions = {}
+): RoundLimitPolicy {
   const ipWindowMs = 15 * MINUTE_MS;
   const hardFailures = 30;
   const clientWindowMs = 5 * MINUTE_MS;
-  const maxRounds = options.clientMaxRounds ?? FIRST_PARTY_CLIENT_MAX_ROUNDS_DEFAULT;
+  const maxRounds =
+    options.clientMaxRounds ?? FIRST_PARTY_CLIENT_MAX_ROUNDS_DEFAULT;
   const maxRoundsWindowMs = MINUTE_MS;
   // "A tenth of what FIRST_PARTY_CLIENT_MAX_ROUNDS admits in that time".
   const failureBudget = Math.max(
@@ -198,10 +205,13 @@ export const DEVELOPMENT_ROUND_LIMIT_FACTOR = 10;
  * machine meets none of them. The windows, the ratio and the hard block's
  * length stay. `staging` keeps production values.
  */
-export function relaxedRoundLimitPolicy(policy: RoundLimitPolicy): RoundLimitPolicy {
+export function relaxedRoundLimitPolicy(
+  policy: RoundLimitPolicy
+): RoundLimitPolicy {
   const f = DEVELOPMENT_ROUND_LIMIT_FACTOR;
   const shorter = (ms: number) => Math.max(1, Math.floor(ms / f));
-  const window = (w: SendWindow): SendWindow => Object.freeze({ ...w, limit: w.limit * f });
+  const window = (w: SendWindow): SendWindow =>
+    Object.freeze({ ...w, limit: w.limit * f });
   return Object.freeze({
     endUserIp: Object.freeze({
       ...policy.endUserIp,
@@ -235,9 +245,14 @@ export interface RoundLimitPolicies {
 }
 
 /** Check `policy` and derive `development`'s from it. */
-export function roundLimitPolicies(policy: RoundLimitPolicy): RoundLimitPolicies {
+export function roundLimitPolicies(
+  policy: RoundLimitPolicy
+): RoundLimitPolicies {
   const strict = checkRoundLimitPolicy(policy);
-  return Object.freeze({ strict, relaxed: checkRoundLimitPolicy(relaxedRoundLimitPolicy(strict)) });
+  return Object.freeze({
+    strict,
+    relaxed: checkRoundLimitPolicy(relaxedRoundLimitPolicy(strict)),
+  });
 }
 
 /** The policy a round of `environment` meets: `development`'s relaxed one, else the strict one. */
@@ -253,7 +268,8 @@ function whole(value: number, min: number): boolean {
 }
 
 function checkTime(value: number, name: string): void {
-  if (!whole(value, 1_000)) throw new Error(`round limit policy: ${name} below a second`);
+  if (!whole(value, 1_000))
+    throw new Error(`round limit policy: ${name} below a second`);
 }
 
 function checkCount(value: number, name: string): void {
@@ -261,14 +277,18 @@ function checkCount(value: number, name: string): void {
 }
 
 /** Check a policy's numbers, so a store never runs limits that cannot hold. */
-export function checkRoundLimitPolicy(policy: RoundLimitPolicy): RoundLimitPolicy {
+export function checkRoundLimitPolicy(
+  policy: RoundLimitPolicy
+): RoundLimitPolicy {
   const { endUserIp, ipBucket, client, registrationStarts } = policy;
   checkTime(endUserIp.windowMs, 'endUserIp.windowMs');
   checkCount(endUserIp.softFailures, 'endUserIp.softFailures');
   checkCount(endUserIp.hardFailures, 'endUserIp.hardFailures');
   checkTime(endUserIp.blockMs, 'endUserIp.blockMs');
   if (endUserIp.softFailures > endUserIp.hardFailures) {
-    throw new Error('round limit policy: endUserIp.softFailures above hardFailures');
+    throw new Error(
+      'round limit policy: endUserIp.softFailures above hardFailures'
+    );
   }
   checkTime(ipBucket.windowMs, 'ipBucket.windowMs');
   checkCount(ipBucket.maxIdentifiers, 'ipBucket.maxIdentifiers');
@@ -287,7 +307,9 @@ export function checkRoundLimitPolicy(policy: RoundLimitPolicy): RoundLimitPolic
     [client.delayMs, client.windowMs, 'client'],
   ] as const) {
     if (!whole(delay, 1) || delay > window) {
-      throw new Error(`round limit policy: ${name}.delayMs outside 1 ms to its window`);
+      throw new Error(
+        `round limit policy: ${name}.delayMs outside 1 ms to its window`
+      );
     }
   }
   for (const [window, name] of [
@@ -333,12 +355,19 @@ function ipv6Groups(address: string): number[] | null {
     text = `${text.slice(0, lastColon + 1)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
   }
   const halves = text.split('::');
-  const left = halves[0] === '' || halves[0] === undefined ? [] : halves[0].split(':');
+  const left =
+    halves[0] === '' || halves[0] === undefined ? [] : halves[0].split(':');
   const right =
-    halves.length < 2 || halves[1] === '' || halves[1] === undefined ? [] : halves[1].split(':');
+    halves.length < 2 || halves[1] === '' || halves[1] === undefined
+      ? []
+      : halves[1].split(':');
   const groups =
     halves.length === 2
-      ? [...left, ...Array.from({ length: 8 - left.length - right.length }, () => '0'), ...right]
+      ? [
+          ...left,
+          ...Array.from({ length: 8 - left.length - right.length }, () => '0'),
+          ...right,
+        ]
       : left;
   if (groups.length !== 8) return null;
   return groups.map((group) => Number.parseInt(group, 16));
@@ -362,8 +391,15 @@ export function endUserIpBucket(endUserIp: string): string {
   const groups = ipv6Groups(endUserIp.split('%')[0] ?? endUserIp);
   if (groups === null) return endUserIp;
   const [g0, g1, g2, g3, g4, g5, g6 = 0, g7 = 0] = groups;
-  const translated = g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0;
-  const mapped = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff;
+  const translated =
+    g0 === 0x64 &&
+    g1 === 0xff9b &&
+    g2 === 0 &&
+    g3 === 0 &&
+    g4 === 0 &&
+    g5 === 0;
+  const mapped =
+    g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff;
   if (translated || mapped) return ipv4Bucket([g6 >> 8, g6 & 0xff, g7 >> 8]);
   return `${[g0, g1, g2].map((group) => (group ?? 0).toString(16)).join(':')}::/48`;
 }
@@ -527,7 +563,9 @@ export interface RegistrationStartRound {
 /** The engine's `limits` hook over a store, and the registration starts' cap. */
 export interface RoundLimiter extends LimitsHook {
   /** Count a registration start, or refuse it with 429 (ADR-017 Decision 7). */
-  reserveRegistrationStart(round: RegistrationStartRound): Promise<LimitVerdict>;
+  reserveRegistrationStart(
+    round: RegistrationStartRound
+  ): Promise<LimitVerdict>;
 }
 
 /** The `Retry-After` of a refusal, in whole seconds, at least 1 (RFC 9110 §10.2.3). */
@@ -539,7 +577,8 @@ function retrySeconds(ms: number): number {
 function checkedDecision(decision: RoundLimitDecision): RoundLimitDecision {
   if (
     decision?.kind === 'admitted' &&
-    (decision.softThreshold === undefined || typeof decision.softThreshold === 'boolean')
+    (decision.softThreshold === undefined ||
+      typeof decision.softThreshold === 'boolean')
   ) {
     return decision;
   }
@@ -581,7 +620,10 @@ export function createRoundLimiter(
       endUserIp === undefined || endUserIp === ''
         ? {}
         : {
-            endUserIpHmac: await options.ipDigest({ realmId, identifier: endUserIp }),
+            endUserIpHmac: await options.ipDigest({
+              realmId,
+              identifier: endUserIp,
+            }),
             ipBucketHmac: await options.ipDigest({
               realmId,
               identifier: endUserIpBucket(endUserIp),
@@ -633,7 +675,9 @@ export function createRoundLimiter(
     return verdictOf(decision);
   }
 
-  async function reserve(credential: CredentialRound): Promise<CredentialLimitVerdict> {
+  async function reserve(
+    credential: CredentialRound
+  ): Promise<CredentialLimitVerdict> {
     const keys: CredentialRoundKeys = {
       ...(await keysOf(credential)),
       reservation: randomBytes(16).toString('base64url'),
@@ -653,7 +697,8 @@ export function createRoundLimiter(
     const reservation: CredentialRoundReservation = {
       kind: 'reserved',
       async settle(outcome, settleOptions) {
-        if (settled) throw new Error('round limits: a reservation settled twice');
+        if (settled)
+          throw new Error('round limits: a reservation settled twice');
         settled = true;
         const alerts = await store.settleCredential({
           ...keys,
@@ -668,9 +713,13 @@ export function createRoundLimiter(
     return Object.freeze(reservation);
   }
 
-  async function reserveRegistrationStart(start: RegistrationStartRound): Promise<LimitVerdict> {
+  async function reserveRegistrationStart(
+    start: RegistrationStartRound
+  ): Promise<LimitVerdict> {
     const keys = await keysOf(start);
-    const decision = checkedDecision(await store.reserveRegistrationStart(keys));
+    const decision = checkedDecision(
+      await store.reserveRegistrationStart(keys)
+    );
     alerted(keys, start.clientId, decision.alerts);
     return verdictOf(decision);
   }

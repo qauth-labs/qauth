@@ -47,13 +47,14 @@ export interface EventLogQueueLimits {
  * The defaults: the OpenTelemetry batch processor's own queue and batch sizes,
  * delay and export timeout, and the 5 seconds a stopping server gives its jobs.
  */
-export const DEFAULT_EVENT_LOG_QUEUE_LIMITS: EventLogQueueLimits = Object.freeze({
-  maxQueueSize: 2048,
-  maxExportBatchSize: 512,
-  scheduleDelayMillis: 1000,
-  exportTimeoutMillis: 30_000,
-  shutdownTimeoutMillis: 5000,
-});
+export const DEFAULT_EVENT_LOG_QUEUE_LIMITS: EventLogQueueLimits =
+  Object.freeze({
+    maxQueueSize: 2048,
+    maxExportBatchSize: 512,
+    scheduleDelayMillis: 1000,
+    exportTimeoutMillis: 30_000,
+    shutdownTimeoutMillis: 5000,
+  });
 
 /** A log record processor with a bounded queue that drops its oldest record when full. */
 export class DropOldestLogRecordProcessor implements LogRecordProcessor {
@@ -102,7 +103,9 @@ export class DropOldestLogRecordProcessor implements LogRecordProcessor {
     // A full batch leaves on the next turn of the event loop: the exporter
     // serializes it synchronously, and the caller is a request's commit.
     this.scheduleDrain(
-      this.queue.length >= this.limits.maxExportBatchSize ? 0 : this.limits.scheduleDelayMillis
+      this.queue.length >= this.limits.maxExportBatchSize
+        ? 0
+        : this.limits.scheduleDelayMillis
     );
   }
 
@@ -131,7 +134,10 @@ export class DropOldestLogRecordProcessor implements LogRecordProcessor {
     this.clearTimer();
     let timeout: NodeJS.Timeout | undefined;
     const outOfTime = new Promise<'timeout'>((resolve) => {
-      timeout = setTimeout(() => resolve('timeout'), this.limits.shutdownTimeoutMillis);
+      timeout = setTimeout(
+        () => resolve('timeout'),
+        this.limits.shutdownTimeoutMillis
+      );
     });
     try {
       const flushed = await Promise.race([
@@ -142,7 +148,10 @@ export class DropOldestLogRecordProcessor implements LogRecordProcessor {
       const left = flushed === 'timeout' ? this.queue.length + this.sending : 0;
       this.queue.length = 0;
       // The exporter waits for a request still out; the same deadline bounds it.
-      await Promise.race([this.exporter.shutdown().catch(() => undefined), outOfTime]);
+      await Promise.race([
+        this.exporter.shutdown().catch(() => undefined),
+        outOfTime,
+      ]);
       return left;
     } finally {
       clearTimeout(timeout);
@@ -188,7 +197,9 @@ export class DropOldestLogRecordProcessor implements LogRecordProcessor {
         this.drain();
       } else {
         const waited = Date.now() - this.queuedSince;
-        this.scheduleDrain(Math.max(0, this.limits.scheduleDelayMillis - waited));
+        this.scheduleDrain(
+          Math.max(0, this.limits.scheduleDelayMillis - waited)
+        );
       }
     });
   }
@@ -204,13 +215,18 @@ export class DropOldestLogRecordProcessor implements LogRecordProcessor {
         if (!exported) this.onDropped(batch.length, 'export_failed');
         resolve();
       };
-      const guard = setTimeout(() => settle(false), this.limits.exportTimeoutMillis);
+      const guard = setTimeout(
+        () => settle(false),
+        this.limits.exportTimeoutMillis
+      );
       guard.unref();
       try {
         // Suppressed tracing keeps the export's own HTTP request out of the
         // operator's traces, as the SDK's processors do.
         context.with(suppressTracing(context.active()), () => {
-          this.exporter.export(batch, (result) => settle(result.code === ExportResultCode.SUCCESS));
+          this.exporter.export(batch, (result) =>
+            settle(result.code === ExportResultCode.SUCCESS)
+          );
         });
       } catch {
         settle(false);

@@ -65,19 +65,31 @@ nodes:
     component: Heading
     role: heading
     text: { key: Authorization.invalidRequest.title }
-    in: [authorization_refused.error_page_request, authorization_refused.error_page_schema]
+    in:
+      [
+        authorization_refused.error_page_request,
+        authorization_refused.error_page_schema,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   invalidRequestDescription:
     type: text
     component: Text
     text: { key: Authorization.invalidRequest.description }
-    in: [authorization_refused.error_page_request, authorization_refused.error_page_schema]
+    in:
+      [
+        authorization_refused.error_page_request,
+        authorization_refused.error_page_schema,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   invalidRequestAction:
     type: text
     component: Text
     text: { key: Authorization.invalidRequest.action }
-    in: [authorization_refused.error_page_request, authorization_refused.error_page_schema]
+    in:
+      [
+        authorization_refused.error_page_request,
+        authorization_refused.error_page_schema,
+      ]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   tooManyRequestsHeading:
     type: text

@@ -101,8 +101,20 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     '3',
     '3600'
   ),
-  ...rateLimit('LOGIN_RATE_LIMIT', 'LOGIN_RATE_WINDOW', 'login attempts', '5', '900'),
-  ...rateLimit('REFRESH_RATE_LIMIT', 'REFRESH_RATE_WINDOW', 'refresh token requests', '10', '60'),
+  ...rateLimit(
+    'LOGIN_RATE_LIMIT',
+    'LOGIN_RATE_WINDOW',
+    'login attempts',
+    '5',
+    '900'
+  ),
+  ...rateLimit(
+    'REFRESH_RATE_LIMIT',
+    'REFRESH_RATE_WINDOW',
+    'refresh token requests',
+    '10',
+    '60'
+  ),
   {
     name: 'CEREMONY_APP_PEERS',
     tier: 'advanced',
@@ -293,7 +305,13 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     since: '0.4.0',
     docs: 'The window, in seconds, of `TOKEN_INSPECT_RATE_LIMIT`.',
   },
-  ...rateLimit('USERINFO_RATE_LIMIT', 'USERINFO_RATE_WINDOW', 'userinfo requests', '60', '60'),
+  ...rateLimit(
+    'USERINFO_RATE_LIMIT',
+    'USERINFO_RATE_WINDOW',
+    'userinfo requests',
+    '60',
+    '60'
+  ),
   ...rateLimit(
     'REGISTER_CLIENT_RATE_LIMIT',
     'REGISTER_CLIENT_RATE_WINDOW',
@@ -317,4 +335,6 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
   ),
 ];
 
-export const RATE_LIMIT_KEYS = defineKeys(RATE_LIMIT_ENTRIES.map(scopedToRouteRoles));
+export const RATE_LIMIT_KEYS = defineKeys(
+  RATE_LIMIT_ENTRIES.map(scopedToRouteRoles)
+);

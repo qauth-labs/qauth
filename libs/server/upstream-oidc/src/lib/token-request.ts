@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-import type { AuthMethodContext, AuthMethodEgressResponse } from '@qauth-labs/server-federation';
+import type {
+  AuthMethodContext,
+  AuthMethodEgressResponse,
+} from '@qauth-labs/server-federation';
 
 import type { UpstreamOidcClientConfig } from './config';
 import { invalidResponse, UpstreamOidcError } from './errors';
@@ -18,7 +21,8 @@ import {
  */
 
 /** The `client_assertion_type` of a JWT client assertion (RFC 7523 §2.2). */
-export const JWT_BEARER_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+export const JWT_BEARER_ASSERTION_TYPE =
+  'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 
 /** How long a client assertion is valid, in seconds: it is used at once. */
 export const CLIENT_ASSERTION_LIFETIME_SECONDS = 60;
@@ -87,7 +91,9 @@ export async function clientCredentials(
     case 'client_secret_basic': {
       const pair = `${formEncode(config.clientId)}:${formEncode(authentication.clientSecret)}`;
       return {
-        headers: { authorization: `Basic ${Buffer.from(pair, 'utf8').toString('base64')}` },
+        headers: {
+          authorization: `Basic ${Buffer.from(pair, 'utf8').toString('base64')}`,
+        },
         form: [],
       };
     }
@@ -107,7 +113,11 @@ export async function clientCredentials(
           ['client_assertion_type', JWT_BEARER_ASSERTION_TYPE],
           [
             'client_assertion',
-            await signedAssertion(context, metadata, authentication.signingAlgorithm),
+            await signedAssertion(
+              context,
+              metadata,
+              authentication.signingAlgorithm
+            ),
           ],
         ],
       };
@@ -118,7 +128,11 @@ export async function clientCredentials(
           ['client_id', config.clientId],
           [
             'client_secret',
-            await signedAssertion(context, metadata, authentication.signingAlgorithm),
+            await signedAssertion(
+              context,
+              metadata,
+              authentication.signingAlgorithm
+            ),
           ],
         ],
       };
@@ -184,7 +198,11 @@ export async function redeemCode(
   });
   failedAnswer(response, purpose);
   const document = jsonObjectBody(response, purpose);
-  const { token_type: tokenType, access_token: accessToken, id_token: idToken } = document;
+  const {
+    token_type: tokenType,
+    access_token: accessToken,
+    id_token: idToken,
+  } = document;
   if (typeof tokenType !== 'string' || tokenType.toLowerCase() !== 'bearer') {
     throw invalidResponse(`${purpose}: the token type is not Bearer`);
   }
@@ -199,7 +217,9 @@ export async function redeemCode(
     throw invalidResponse(`${purpose}: no ID token`);
   }
   const signature = (member: string): string | undefined => {
-    const value = Object.hasOwn(document, member) ? document[member] : undefined;
+    const value = Object.hasOwn(document, member)
+      ? document[member]
+      : undefined;
     if (value === undefined) return undefined;
     if (
       typeof value !== 'string' ||
@@ -236,12 +256,17 @@ export async function readUserinfo(
 ): Promise<Record<string, unknown>> {
   const purpose = UPSTREAM_OIDC_PURPOSES.userinfo;
   if (metadata.userinfoEndpoint === undefined) {
-    throw invalidResponse(`${purpose}: the provider names no userinfo endpoint`);
+    throw invalidResponse(
+      `${purpose}: the provider names no userinfo endpoint`
+    );
   }
   const response = await upstreamCall(context.egress, {
     method: 'GET',
     url: metadata.userinfoEndpoint,
-    headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
+    headers: {
+      accept: 'application/json',
+      authorization: `Bearer ${accessToken}`,
+    },
     purpose,
     source: metadata.endpointSource,
     caps: UPSTREAM_OIDC_CALL_CAPS.userinfo,
@@ -262,7 +287,10 @@ const LOGGABLE_ERROR_CODE = /^[\x20-\x21\x23-\x5b\x5d-\x7e]{1,64}$/;
  * `403`) is the provider's, `429` and `5xx` mean it is unavailable, anything
  * else is a broken answer.
  */
-function failedAnswer(response: AuthMethodEgressResponse, purpose: string): void {
+function failedAnswer(
+  response: AuthMethodEgressResponse,
+  purpose: string
+): void {
   const { status } = response;
   if (status === 200) return;
   if (status === 429 || status >= 500) {
@@ -275,7 +303,8 @@ function failedAnswer(response: AuthMethodEgressResponse, purpose: string): void
     let code = 'no error code';
     try {
       const error = jsonObjectBody(response, purpose)['error'];
-      if (typeof error === 'string' && LOGGABLE_ERROR_CODE.test(error)) code = error;
+      if (typeof error === 'string' && LOGGABLE_ERROR_CODE.test(error))
+        code = error;
     } catch {
       // Not JSON: the status alone is the provider's answer.
     }

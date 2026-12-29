@@ -34,14 +34,19 @@ describe('buildClientId', () => {
 
 describe('buildRedirectUriClientId', () => {
   it('renders the response_uri under the unsigned prefix (§5.9.3)', () => {
-    expect(buildRedirectUriClientId(RESPONSE_URI)).toBe(`redirect_uri:${RESPONSE_URI}`);
+    expect(buildRedirectUriClientId(RESPONSE_URI)).toBe(
+      `redirect_uri:${RESPONSE_URI}`
+    );
     expect(UNSIGNED_CLIENT_ID_PREFIX).toBe('redirect_uri');
   });
 });
 
 describe('buildX509HashClientId (#377)', () => {
   const anchor = createTestCertificate({ subject: 'anchor', ca: true });
-  const leaf = createTestCertificate({ subject: 'verifier.example', issuer: anchor });
+  const leaf = createTestCertificate({
+    subject: 'verifier.example',
+    issuer: anchor,
+  });
 
   it('is the base64url SHA-256 of the DER-encoded leaf certificate (§5.9.3)', () => {
     // Recomputed here from `raw` rather than read back from the implementation:
@@ -72,13 +77,22 @@ describe('buildX509HashClientId (#377)', () => {
   });
 
   it('identifies the LEAF, never another certificate in the chain', () => {
-    expect(buildX509HashClientId(leaf.der)).not.toBe(buildX509HashClientId(anchor.der));
+    expect(buildX509HashClientId(leaf.der)).not.toBe(
+      buildX509HashClientId(anchor.der)
+    );
   });
 
   it('is stable for one certificate and distinct across certificates', () => {
-    const other = createTestCertificate({ subject: 'other.example', issuer: anchor });
+    const other = createTestCertificate({
+      subject: 'other.example',
+      issuer: anchor,
+    });
 
-    expect(buildX509HashClientId(leaf.der)).toBe(buildX509HashClientId(leaf.der));
-    expect(buildX509HashClientId(leaf.der)).not.toBe(buildX509HashClientId(other.der));
+    expect(buildX509HashClientId(leaf.der)).toBe(
+      buildX509HashClientId(leaf.der)
+    );
+    expect(buildX509HashClientId(leaf.der)).not.toBe(
+      buildX509HashClientId(other.der)
+    );
   });
 });

@@ -3,7 +3,10 @@
  * authorization server the plugin signs people in at. Test support, never
  * published (see the package's `files`).
  */
-import type { AuthMethodEgressRequest, AuthMethodEgressResponse } from '@qauth-labs/plugin-sdk';
+import type {
+  AuthMethodEgressRequest,
+  AuthMethodEgressResponse,
+} from '@qauth-labs/plugin-sdk';
 import type { AuthMethodKitScenario } from '@qauth-labs/plugin-sdk/testing';
 
 import type { ExampleConfig } from './index.js';
@@ -38,9 +41,13 @@ function answer(
 }
 
 /** The provider's token and userinfo endpoints. */
-export function provider(request: AuthMethodEgressRequest): AuthMethodEgressResponse {
+export function provider(
+  request: AuthMethodEgressRequest
+): AuthMethodEgressResponse {
   if (request.method === 'POST' && request.url === config.tokenEndpoint) {
-    const form = new URLSearchParams(typeof request.body === 'string' ? request.body : '');
+    const form = new URLSearchParams(
+      typeof request.body === 'string' ? request.body : ''
+    );
     const code = form.get('code') ?? '';
     if (
       form.get('grant_type') !== 'authorization_code' ||
@@ -56,8 +63,12 @@ export function provider(request: AuthMethodEgressRequest): AuthMethodEgressResp
     });
   }
   if (request.method === 'GET' && request.url === config.userinfoEndpoint) {
-    const token = (request.headers?.['authorization'] ?? '').replace(/^Bearer /, '');
-    if (!token.startsWith('token-for-')) return answer(request, 401, { error: 'invalid_token' });
+    const token = (request.headers?.['authorization'] ?? '').replace(
+      /^Bearer /,
+      ''
+    );
+    if (!token.startsWith('token-for-'))
+      return answer(request, 401, { error: 'invalid_token' });
     return answer(request, 200, {
       sub: token.slice('token-for-'.length),
       email: 'person@example.com',
@@ -73,10 +84,18 @@ export const scenario: AuthMethodKitScenario = {
   egress: provider,
   callback(authorizationRequest) {
     const state = authorizationRequest.searchParams.get('state') ?? '';
-    return { path: '/callback', method: 'GET', query: { code: `code-for-${SUBJECT}`, state } };
+    return {
+      path: '/callback',
+      method: 'GET',
+      query: { code: `code-for-${SUBJECT}`, state },
+    };
   },
   declined(authorizationRequest) {
     const state = authorizationRequest.searchParams.get('state') ?? '';
-    return { path: '/callback', method: 'GET', query: { error: 'access_denied', state } };
+    return {
+      path: '/callback',
+      method: 'GET',
+      query: { error: 'access_denied', state },
+    };
   },
 };

@@ -12,7 +12,15 @@
  */
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { UserCredentialsRepository } from '../../types';
 import { realms, users } from '../schema';
@@ -23,10 +31,15 @@ const SEEDED_AT = 1_700_000_000_000;
 const IMPORTED = {
   'pbkdf2-sha1': '$pbkdf2-sha1$i=20000$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA',
   'pbkdf2-sha256': '$pbkdf2-sha256$i=27500$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA',
-  'pbkdf2-sha512': '$pbkdf2-sha512$i=210000,pad=14$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA',
+  'pbkdf2-sha512':
+    '$pbkdf2-sha512$i=210000,pad=14$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA',
 } as const;
-const ARGON2ID = '$argon2id$v=19$m=7168,t=5,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA';
-const replacementOf = (hash: string) => ({ password_hash: hash, password_normalization: 'nfc' });
+const ARGON2ID =
+  '$argon2id$v=19$m=7168,t=5,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA';
+const replacementOf = (hash: string) => ({
+  password_hash: hash,
+  password_normalization: 'nfc',
+});
 
 describe('imported password hashes (real Postgres, #1342)', () => {
   let ctx: IntegrationDb | undefined;
@@ -58,21 +71,31 @@ describe('imported password hashes (real Postgres, #1342)', () => {
   }
 
   async function seedRealm(name: string): Promise<string> {
-    const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+    const [realm] = await db()
+      .insert(realms)
+      .values({ name })
+      .returning({ id: realms.id });
     assert.isDefined(realm);
     return realm.id;
   }
 
   /** An account of the realm whose password is stored as `hash`, as an import stores one. */
   async function seedAccount(realmId: string, address: string, hash: string) {
-    const [user] = await db().insert(users).values({ realmId }).returning({ id: users.id });
+    const [user] = await db()
+      .insert(users)
+      .values({ realmId })
+      .returning({ id: users.id });
     assert.isDefined(user);
     const credential = await credentials.create({
       userId: user.id,
       realmId,
       providerType: 'password',
       externalSub: address,
-      credentialData: { password_hash: hash, email_verified: false, future_sibling: 'stays' },
+      credentialData: {
+        password_hash: hash,
+        email_verified: false,
+        future_sibling: 'stays',
+      },
       disabledAt: SEEDED_AT,
       createdAt: SEEDED_AT,
       updatedAt: SEEDED_AT,
@@ -82,7 +105,11 @@ describe('imported password hashes (real Postgres, #1342)', () => {
 
   it('replaces the hash and its marker, and nothing else of the credential', async () => {
     const realmId = await seedRealm('replace');
-    const account = await seedAccount(realmId, 'ada@example.com', IMPORTED['pbkdf2-sha256']);
+    const account = await seedAccount(
+      realmId,
+      'ada@example.com',
+      IMPORTED['pbkdf2-sha256']
+    );
 
     await expect(
       credentials.replacePasswordHash(
@@ -106,7 +133,11 @@ describe('imported password hashes (real Postgres, #1342)', () => {
 
   it('lets one of two writers that expect the same hash replace it', async () => {
     const realmId = await seedRealm('race');
-    const account = await seedAccount(realmId, 'ada@example.com', IMPORTED['pbkdf2-sha1']);
+    const account = await seedAccount(
+      realmId,
+      'ada@example.com',
+      IMPORTED['pbkdf2-sha1']
+    );
 
     const outcomes = await Promise.all(
       ['$argon2id$first', '$argon2id$second'].map((hash) =>
@@ -154,12 +185,20 @@ describe('imported password hashes (real Postgres, #1342)', () => {
     const realmId = await seedRealm('walk');
     const ids: string[] = [];
     for (const [format, hash] of Object.entries(IMPORTED)) {
-      ids.push((await seedAccount(realmId, `${format}@example.com`, hash)).credentialId);
+      ids.push(
+        (await seedAccount(realmId, `${format}@example.com`, hash)).credentialId
+      );
     }
     await seedAccount(realmId, 'argon2id@example.com', ARGON2ID);
-    await seedAccount(await seedRealm('walk-other'), 'x@example.com', IMPORTED['pbkdf2-sha1']);
+    await seedAccount(
+      await seedRealm('walk-other'),
+      'x@example.com',
+      IMPORTED['pbkdf2-sha1']
+    );
 
-    const first = await credentials.listImportedPasswordHashes(realmId, { limit: 2 });
+    const first = await credentials.listImportedPasswordHashes(realmId, {
+      limit: 2,
+    });
     const rest = await credentials.listImportedPasswordHashes(realmId, {
       after: defined(first[1]).id,
       limit: 2,
@@ -179,14 +218,23 @@ describe('imported password hashes (real Postgres, #1342)', () => {
       expected.set(account.credentialId, format);
       userIds.push(account.userId);
     }
-    userIds.push((await seedAccount(realmId, 'argon2id@example.com', ARGON2ID)).userId);
-    const unlisted = await seedAccount(realmId, 'unlisted@example.com', IMPORTED['pbkdf2-sha1']);
+    userIds.push(
+      (await seedAccount(realmId, 'argon2id@example.com', ARGON2ID)).userId
+    );
+    const unlisted = await seedAccount(
+      realmId,
+      'unlisted@example.com',
+      IMPORTED['pbkdf2-sha1']
+    );
 
     const formats = await credentials.findImportedHashFormats(realmId, userIds);
     expect(new Map([...formats].sort())).toEqual(new Map([...expected].sort()));
     expect(formats.has(unlisted.credentialId)).toBe(false);
     await expect(
-      credentials.findImportedHashFormats(await seedRealm('formats-other'), userIds)
+      credentials.findImportedHashFormats(
+        await seedRealm('formats-other'),
+        userIds
+      )
     ).resolves.toEqual(new Map());
   });
 });

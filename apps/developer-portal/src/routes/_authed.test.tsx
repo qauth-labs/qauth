@@ -17,7 +17,8 @@ vi.mock('../server/actions/current-user', () => ({
 vi.mock('../server/actions/search', () => ({ searchFn: vi.fn() }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     redirect: mockRedirect,
@@ -38,7 +39,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 import { currentUserFn } from '../server/actions/current-user';
 import { Route } from './_authed';
 
-const PageComponent = Route.options.component as NonNullable<typeof Route.options.component>;
+const PageComponent = Route.options.component as NonNullable<
+  typeof Route.options.component
+>;
 
 // Route.id is a getter backed by Route._id, which is normally populated by the
 // route tree generator via Route.init(). Set _id directly so that
@@ -69,7 +72,9 @@ describe('_authed beforeLoad guard', () => {
   it('throws a redirect to /login when currentUserFn returns null', async () => {
     vi.mocked(currentUserFn).mockResolvedValue(null);
 
-    const beforeLoad = Route.options.beforeLoad as (ctx: unknown) => Promise<unknown>;
+    const beforeLoad = Route.options.beforeLoad as (
+      ctx: unknown
+    ) => Promise<unknown>;
     await expect(beforeLoad({})).rejects.toMatchObject({ to: '/login' });
     expect(mockRedirect).toHaveBeenCalledWith({ to: '/login' });
   });
@@ -77,7 +82,9 @@ describe('_authed beforeLoad guard', () => {
   it('returns the user context when currentUserFn returns a user', async () => {
     vi.mocked(currentUserFn).mockResolvedValue({ user: testUser });
 
-    const beforeLoad = Route.options.beforeLoad as (ctx: unknown) => Promise<unknown>;
+    const beforeLoad = Route.options.beforeLoad as (
+      ctx: unknown
+    ) => Promise<unknown>;
     const result = (await beforeLoad({})) as { user: typeof testUser };
 
     expect(result).toEqual({ user: testUser });
@@ -115,7 +122,9 @@ describe('AuthedLayout component', () => {
       </RouterContextProvider>
     );
     const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
-    expect([...nav.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)).toEqual([
+    expect(
+      [...nav.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)
+    ).toEqual([
       '/clients',
       '/cimd',
       '/resource-servers',
@@ -133,7 +142,9 @@ describe('AuthedLayout component', () => {
         <PageComponent />
       </RouterContextProvider>
     );
-    expect(html).toMatch(/<a [^>]*href="\/search"[^>]*>\s*<span>Search<\/span>/);
+    expect(html).toMatch(
+      /<a [^>]*href="\/search"[^>]*>\s*<span>Search<\/span>/
+    );
     expect(html).toContain('aria-keyshortcuts="Control+K Meta+K"');
     expect(html).toContain('href="/token-inspector"');
     expect(html).toContain('Token inspector');

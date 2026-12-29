@@ -13,7 +13,8 @@ const { mockRedirect } = vi.hoisted(() => ({
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  const actual =
+    await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     redirect: mockRedirect,
@@ -23,7 +24,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 import { currentUserFn } from '../server/actions/current-user';
 import { Route } from './index';
 
-const beforeLoad = Route.options.beforeLoad as (ctx: unknown) => Promise<unknown>;
+const beforeLoad = Route.options.beforeLoad as (
+  ctx: unknown
+) => Promise<unknown>;
 
 describe('the root page (#1512)', () => {
   it('sends a developer with a session to the dashboard', async () => {

@@ -4,8 +4,19 @@ import type { RealmAuthMethodPluginState } from '@qauth-labs/fastify-plugin-db';
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import { fixturePluginPackages } from '../../../testing/auth-method-plugins';
 import {
@@ -20,7 +31,10 @@ import {
   SIGNED_SECRET_PRESET_TYPE,
   signedSecretPresetPackage,
 } from '../../../testing/signed-secret-preset';
-import { type AdminOperation, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import {
   type AuthMethodPluginDescriptions,
   authMethodPluginSecretCipher,
@@ -47,7 +61,9 @@ const SIGNER = createTestSigner();
 const REALM = randomUUID();
 const SECRET = 'installed-client-secret-never-shown';
 const CONFIG = { issuer: 'https://idp.example', clientId: 'qauth' };
-const UPDATE = OPERATION_REGISTRY.get(PLUGIN_OPERATION_IDS.update) as AdminOperation;
+const UPDATE = OPERATION_REGISTRY.get(
+  PLUGIN_OPERATION_IDS.update
+) as AdminOperation;
 
 /** The manifests of `packages`, as an admin process reads them. */
 async function describedBy(
@@ -108,7 +124,11 @@ describe('a configure checked against the manifest (#950)', () => {
     instance.decorate('repositories', {
       realmAuthMethodPlugins: {
         find: async () => row,
-        save: async (realmId: string, pluginId: string, state: RealmAuthMethodPluginState) => {
+        save: async (
+          realmId: string,
+          pluginId: string,
+          state: RealmAuthMethodPluginState
+        ) => {
           saved.push(state);
           const { binding, assertionClient: _client, ...stored } = state;
           row = {
@@ -137,7 +157,11 @@ describe('a configure checked against the manifest (#950)', () => {
     await instance.ready();
   }
 
-  function post(plugin: string, action: 'config' | 'enable', payload: Record<string, unknown>) {
+  function post(
+    plugin: string,
+    action: 'config' | 'enable',
+    payload: Record<string, unknown>
+  ) {
     if (app === undefined) throw new Error('not booted');
     return app.inject({
       method: 'POST',
@@ -176,33 +200,56 @@ describe('a configure checked against the manifest (#950)', () => {
       SECRET,
       'issuer: invalid_format',
     ],
-    ['a missing member', { issuer: CONFIG.issuer }, SECRET, 'clientId: invalid_type'],
+    [
+      'a missing member',
+      { issuer: CONFIG.issuer },
+      SECRET,
+      'clientId: invalid_type',
+    ],
     [
       'a member that is too long',
       { ...CONFIG, clientId: 'x'.repeat(65) },
       SECRET,
       'clientId: too_big',
     ],
-    ['a secret that is too long', CONFIG, 's'.repeat(257), 'clientSecret: too_big'],
-  ])('refuses %s, naming it and no value', async (_case, config, secret, issue) => {
-    const plugins = await describedBy([throwing.packageName]);
-    await boot(plugins);
-    const response = await post(INSTALLED_PLUGIN_ID, 'config', {
-      version: 0,
-      config,
-      secrets: { clientSecret: await sealed(plugins, INSTALLED_PLUGIN_ID, 'clientSecret', secret) },
-    });
-    expect(response.statusCode, response.body).toBe(400);
-    expect(response.json<{ message: string }>().message).toBe(
-      `The configuration does not pass the plugin's config schema (${issue})`
-    );
-    expect(response.body).not.toContain(secret);
-    expect(saved).toEqual([]);
-  });
+    [
+      'a secret that is too long',
+      CONFIG,
+      's'.repeat(257),
+      'clientSecret: too_big',
+    ],
+  ])(
+    'refuses %s, naming it and no value',
+    async (_case, config, secret, issue) => {
+      const plugins = await describedBy([throwing.packageName]);
+      await boot(plugins);
+      const response = await post(INSTALLED_PLUGIN_ID, 'config', {
+        version: 0,
+        config,
+        secrets: {
+          clientSecret: await sealed(
+            plugins,
+            INSTALLED_PLUGIN_ID,
+            'clientSecret',
+            secret
+          ),
+        },
+      });
+      expect(response.statusCode, response.body).toBe(400);
+      expect(response.json<{ message: string }>().message).toBe(
+        `The configuration does not pass the plugin's config schema (${issue})`
+      );
+      expect(response.body).not.toContain(secret);
+      expect(saved).toEqual([]);
+    }
+  );
 
   it('refuses a config without the secret the schema requires', async () => {
     await boot(await describedBy([throwing.packageName]));
-    const response = await post(INSTALLED_PLUGIN_ID, 'config', { version: 0, config: CONFIG });
+    const response = await post(INSTALLED_PLUGIN_ID, 'config', {
+      version: 0,
+      config: CONFIG,
+    });
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain('clientSecret: invalid_type');
     expect(saved).toEqual([]);
@@ -214,7 +261,14 @@ describe('a configure checked against the manifest (#950)', () => {
     const configured = await post(INSTALLED_PLUGIN_ID, 'config', {
       version: 0,
       config: CONFIG,
-      secrets: { clientSecret: await sealed(plugins, INSTALLED_PLUGIN_ID, 'clientSecret', SECRET) },
+      secrets: {
+        clientSecret: await sealed(
+          plugins,
+          INSTALLED_PLUGIN_ID,
+          'clientSecret',
+          SECRET
+        ),
+      },
     });
     expect(configured.statusCode, configured.body).toBe(200);
     expect(configured.json()).toMatchObject({
@@ -229,12 +283,27 @@ describe('a configure checked against the manifest (#950)', () => {
     expect(enabled.statusCode, enabled.body).toBe(200);
     expect(enabled.json()).toMatchObject({ enabled: true, version: 2 });
 
-    const binding = { package: throwing.packageName, type: INSTALLED_PLUGIN_TYPE };
+    const binding = {
+      package: throwing.packageName,
+      type: INSTALLED_PLUGIN_TYPE,
+    };
     expect(saved).toEqual([
-      expect.objectContaining({ enabled: false, config: CONFIG, binding, assertionClient: null }),
-      expect.objectContaining({ enabled: true, config: CONFIG, binding, assertionClient: null }),
+      expect.objectContaining({
+        enabled: false,
+        config: CONFIG,
+        binding,
+        assertionClient: null,
+      }),
+      expect.objectContaining({
+        enabled: true,
+        config: CONFIG,
+        binding,
+        assertionClient: null,
+      }),
     ]);
-    expect(JSON.stringify([configured.json(), enabled.json(), saved])).not.toContain(SECRET);
+    expect(
+      JSON.stringify([configured.json(), enabled.json(), saved])
+    ).not.toContain(SECRET);
     // What sign-in opens on the web role: the same secret, under the plugin's context.
     await expect(
       authMethodPluginSecretCipher({ signer: SIGNER.signer }).open(
@@ -251,16 +320,24 @@ describe('a configure checked against the manifest (#950)', () => {
     const preset = () =>
       describedBy(
         [SIGNED_SECRET_PRESET_PACKAGE],
-        fixturePluginPackages({ [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage() })
+        fixturePluginPackages({
+          [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage(),
+        })
       );
 
     it("stores the client id, the assertion issuer and the algorithm of the realm's config", async () => {
       await boot(await preset());
       const config = { servicesId: 'com.example.signin', teamId: 'TEAM123456' };
-      const configured = await post(SIGNED_SECRET_PRESET_ID, 'config', { version: 0, config });
+      const configured = await post(SIGNED_SECRET_PRESET_ID, 'config', {
+        version: 0,
+        config,
+      });
       expect(configured.statusCode, configured.body).toBe(200);
       expect(saved[0]).toMatchObject({
-        binding: { package: SIGNED_SECRET_PRESET_PACKAGE, type: SIGNED_SECRET_PRESET_TYPE },
+        binding: {
+          package: SIGNED_SECRET_PRESET_PACKAGE,
+          type: SIGNED_SECRET_PRESET_TYPE,
+        },
         assertionClient: {
           clientId: 'com.example.signin',
           assertionIssuer: 'TEAM123456',
@@ -286,7 +363,12 @@ describe('a configure checked against the manifest (#950)', () => {
         version: 0,
         config: { servicesId: 'com.example.signin', teamId: 'TEAM123456' },
         secrets: {
-          clientSecret: await sealed(plugins, SIGNED_SECRET_PRESET_ID, 'clientSecret', SECRET),
+          clientSecret: await sealed(
+            plugins,
+            SIGNED_SECRET_PRESET_ID,
+            'clientSecret',
+            SECRET
+          ),
         },
       });
       expect(configured.statusCode, configured.body).toBe(200);

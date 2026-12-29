@@ -4,7 +4,11 @@ import { TokenInspector } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 
 import { inspectToken } from '../../components/console-search';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import { useConsoleView } from '../_signed-in';
 
 /**
@@ -19,7 +23,14 @@ export const Route = createFileRoute('/_signed-in/token-inspector')({
   head: ({ matches }) => {
     const translator = headTranslator(matches);
     return {
-      meta: [{ title: pageTitle(translator, translator.t('admin.token-inspector.title')) }],
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.token-inspector.title')
+          ),
+        },
+      ],
     };
   },
   component: TokenInspectorPage,
@@ -30,15 +41,22 @@ function TokenInspectorPage() {
   const view = useConsoleView();
   return (
     <ConsoleShell view={view} current="token-inspector">
-      <section aria-labelledby="token-inspector-heading" className="flex flex-col gap-6">
+      <section
+        aria-labelledby="token-inspector-heading"
+        className="flex flex-col gap-6"
+      >
         <div className="flex flex-col gap-2">
           <Heading level={1} id="token-inspector-heading">
             {t('admin.token-inspector.heading')}
           </Heading>
-          <Text>{t('admin.token-inspector.intro', { realm: view.selected.name })}</Text>
+          <Text>
+            {t('admin.token-inspector.intro', { realm: view.selected.name })}
+          </Text>
         </div>
         <noscript>
-          <Alert variant="info">{t('admin.token-inspector.needs-script')}</Alert>
+          <Alert variant="info">
+            {t('admin.token-inspector.needs-script')}
+          </Alert>
         </noscript>
         <TokenInspector
           inspect={(token) => inspectToken(view, token)}

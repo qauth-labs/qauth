@@ -13,7 +13,10 @@ export const MIGRATIONS_TABLE = '__drizzle_migrations';
 
 /** Anything that runs a query: a `pg` client or pool. */
 export interface MigrationQueryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
+  query(
+    text: string,
+    values?: unknown[]
+  ): Promise<{ rows: Record<string, unknown>[] }>;
 }
 
 /** A database measured against a migration list. */
@@ -38,7 +41,8 @@ export async function readMigrationStatus(
   const { rows: presence } = await db.query(
     `SELECT to_regclass('"${MIGRATIONS_SCHEMA}"."${MIGRATIONS_TABLE}"') IS NOT NULL AS present`
   );
-  if (presence[0]?.['present'] !== true) return { pending: [...entries], unknownApplied: 0 };
+  if (presence[0]?.['present'] !== true)
+    return { pending: [...entries], unknownApplied: 0 };
 
   const newest = entries.reduce((max, entry) => Math.max(max, entry.when), -1);
   // The newest row the way drizzle's migrator reads it, `ORDER BY created_at
@@ -117,7 +121,8 @@ export async function waitForMigrations(
 ): Promise<MigrationStatus> {
   const now = options.now ?? Date.now;
   const sleep =
-    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    options.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const pollMs = options.pollMs ?? 1000;
   const deadline = now() + options.waitMs;
   let reported = false;
@@ -129,7 +134,8 @@ export async function waitForMigrations(
       reported = true;
     }
     const left = deadline - now();
-    if (left <= 0) throw new MigrationsPendingError(status.pending, options.waitMs);
+    if (left <= 0)
+      throw new MigrationsPendingError(status.pending, options.waitMs);
     await sleep(Math.min(pollMs, left));
   }
 }

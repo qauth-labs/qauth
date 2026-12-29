@@ -110,7 +110,8 @@ effects:
 failures:
   saving:
     from: stepUpFunction
-    refused: [forbidden, not_found, bad_request, conflict, server_error, bad_response]
+    refused:
+      [forbidden, not_found, bad_request, conflict, server_error, bad_response]
     moved: [precondition_failed]
     unanswered: [network, timeout]
 
@@ -131,24 +132,24 @@ states:
       order, a control for a field an admin edits and the value for one the person edits. A changed value the server
       would refuse says why under its control. Review the change waits until something changed, nothing is refused
       and the page holds the account's current version.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:468
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:535
     on:
       TYPE:
         target: accountShown
         guard: changeable
         effect: [typeValue]
         say: 'the admin types a name, or a value of a field an admin edits'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:757
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:910
       REVIEW:
         target: reviewing
         guard: reviewable
         effect: [openReview]
         say: 'the admin presses Review the change: nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:721
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:870
       NAVIGATE:
         target: left
         say: 'the admin leaves the Overview tab, by another tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
 
   reviewing:
     title: Review the profile change before saving it
@@ -156,7 +157,7 @@ states:
       The change's diff, as the console describes it: each changed name, and each profile field whose value changed by
       its label, from the account's value or none to the new one or none, marked as a write; the page says it saves
       at once. The form's controls and the page's other changes wait while the review is open.
-    source: apps/admin-console/src/components/administration.tsx:104
+    source: apps/admin-console/src/components/administration.tsx:106
     on:
       SAVE:
         target: saving
@@ -165,71 +166,71 @@ states:
       CANCEL:
         target: accountShown
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:425
 
   saving:
     title: Save the profile change through the step-up function
     description: >-
       users.update with the changed names and the `profile` member of the changed values, and If-Match with the
       account's version, a write the function runs at once. Save shows it is busy, and Back to editing waits.
-    source: apps/admin-console/src/components/administration.tsx:140
+    source: apps/admin-console/src/components/administration.tsx:142
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: profileSaved
         say: 'the change ran: the console loads the page again with ?done=updated'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:204
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:254
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, a value its check refuses among them, with its code'
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
       FAIL.unanswered:
         target: notMade
         say: 'the console stops answering: the change may have run or not'
-        source: apps/admin-console/src/components/administration.tsx:161
+        source: apps/admin-console/src/components/administration.tsx:163
       FAIL.moved:
         target: accountMoved
         effect: [markMoved]
         say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:215
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:265
 
   notMade:
     title: Say the profile was not saved
     description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:161
+    source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes again'
-        source: libs/ui/src/interactive/diff-before-save.tsx:266
+        source: libs/ui/src/interactive/diff-before-save.tsx:287
       CANCEL:
         target: accountShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:425
 
   accountMoved:
     title: Say the account changed since the page loaded
     description: >-
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the page again. Until then the form waits.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:355
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:407
     on:
       RELOAD:
         target: accountShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the page reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
       NAVIGATE:
         target: left
         say: 'the admin leaves the Overview tab, by another tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:389
 
   # The outcomes.
 
   profileSaved:
     type: final
     title: Say the profile was saved, on the account's page loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:543
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:620
     response:
       body:
         outcome: >-
@@ -248,11 +249,11 @@ assertions:
     say: >-
       A change is reviewed, and saved, only when something changed and the server's check of a profile value takes
       every changed value
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:720
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:869
   - id: no-profile-change-of-a-service-accounts-account
     never: "state in ['reviewing', 'saving', 'notMade', 'profileSaved'] and kind == 'serviceAccount'"
     say: "The page offers no profile change of a service account's account"
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:466
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:533
   - id: never-saved-unreviewed
     never: "state in ['saving', 'profileSaved'] and not reviewed"
     say: 'No profile change is saved before the admin has seen its diff'

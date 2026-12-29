@@ -25,7 +25,10 @@ import type { ScreenProps } from '../registry';
  *   script hides it when the read lists one account: on a browser with one,
  *   both buttons sign out the same account.
  */
-export function LogoutConfirmScreen({ interactionId, interaction }: ScreenProps) {
+export function LogoutConfirmScreen({
+  interactionId,
+  interaction,
+}: ScreenProps) {
   const { t, rich } = useTranslator();
   return (
     <div className="flex flex-col gap-6">
@@ -34,7 +37,9 @@ export function LogoutConfirmScreen({ interactionId, interaction }: ScreenProps)
         <AskedBy client={interaction.client} />
         <Text data-personal-line="" hidden>
           {rich('ceremony.logout.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
       </div>
@@ -77,7 +82,11 @@ function AskedBy({ client }: { readonly client: ClientDisplay | undefined }) {
   return (
     <Text tone="muted" data-client-lead="verified">
       {rich('ceremony.logout.asked-by-domain', {
-        host: () => <strong className="text-foreground wrap-anywhere">{asciiHost(host)}</strong>,
+        host: () => (
+          <strong className="text-foreground wrap-anywhere">
+            {asciiHost(host)}
+          </strong>
+        ),
       })}
     </Text>
   );

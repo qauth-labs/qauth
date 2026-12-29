@@ -1,7 +1,14 @@
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 
-import { createLocalKekProvider, LOCAL_KEK_PROVIDER } from './default-kek-provider';
-import type { KekProvider, KekProviderContext, KekProviderModule } from './kek-provider';
+import {
+  createLocalKekProvider,
+  LOCAL_KEK_PROVIDER,
+} from './default-kek-provider';
+import type {
+  KekProvider,
+  KekProviderContext,
+  KekProviderModule,
+} from './kek-provider';
 
 /** The `KEK_PROVIDER` default: the KEK from `KEK` or `KEK_PATH`. */
 export const DEFAULT_KEK_PROVIDER = LOCAL_KEK_PROVIDER;
@@ -31,9 +38,12 @@ const importModule: ImportKekProviderModule = (specifier) => import(specifier);
 function isMissingPackage(error: unknown, specifier: string): boolean {
   if (!(error instanceof Error)) return false;
   const code = (error as NodeJS.ErrnoException).code;
-  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND') return false;
+  if (code !== 'ERR_MODULE_NOT_FOUND' && code !== 'MODULE_NOT_FOUND')
+    return false;
   const [firstLine = ''] = error.message.split('\n', 1);
-  return firstLine.includes(`'${specifier}'`) || firstLine.includes(`"${specifier}"`);
+  return (
+    firstLine.includes(`'${specifier}'`) || firstLine.includes(`"${specifier}"`)
+  );
 }
 
 function isKekProvider(value: unknown): value is KekProvider {
@@ -47,12 +57,15 @@ function isKekProvider(value: unknown): value is KekProvider {
   );
 }
 
-function factoryOf(module: unknown): KekProviderModule['createKekProvider'] | undefined {
+function factoryOf(
+  module: unknown
+): KekProviderModule['createKekProvider'] | undefined {
   if (typeof module !== 'object' || module === null) return undefined;
   const direct = (module as Partial<KekProviderModule>).createKekProvider;
   if (typeof direct === 'function') return direct;
   // A CommonJS adapter imported from ESM arrives under `default`.
-  const fallback = (module as { default?: Partial<KekProviderModule> }).default?.createKekProvider;
+  const fallback = (module as { default?: Partial<KekProviderModule> }).default
+    ?.createKekProvider;
   return typeof fallback === 'function' ? fallback : undefined;
 }
 
@@ -118,7 +131,12 @@ export async function loadKekProvider(
   if (provider.name !== name) {
     throw new InvalidConfigurationError(
       'The package KEK_PROVIDER selects returned a provider under another name. See this error\'s "details" for both names.',
-      { variable: 'KEK_PROVIDER', value: name, package: specifier, provider: provider.name }
+      {
+        variable: 'KEK_PROVIDER',
+        value: name,
+        package: specifier,
+        provider: provider.name,
+      }
     );
   }
   return provider;

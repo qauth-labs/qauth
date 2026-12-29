@@ -23,7 +23,11 @@ import {
   POLICY_CHANGE_EVENT_ID,
   SECOND_ADMIN_PASSKEY_ID,
 } from './testing/fake-events';
-import { ADMIN_SUBJECT, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  ADMIN_SUBJECT,
+  OPERATOR_REALM_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import { createSignedInApp } from './testing/signed-in';
 
 /**
@@ -34,13 +38,18 @@ import { createSignedInApp } from './testing/signed-in';
  * empty state; and what their loader reads.
  */
 
-vi.mock('./styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
+vi.mock('./styles/stylesheet', () => ({
+  STYLESHEET_URL: '/assets/app-T3sTHa5h.css',
+}));
 
 const en = translatorFor('en');
 
 /** `text` as the server renderer writes it into a page. */
 const escaped = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+  text
+    .replaceAll('&', '&amp;')
+    .replaceAll("'", '&#x27;')
+    .replaceAll('"', '&quot;');
 
 async function signedIn() {
   const setup = await createSignedInApp();
@@ -51,7 +60,9 @@ async function signedIn() {
 
 /** The ids of the events a page's table lists, in order: each row's link to its drawer. */
 function listed(html: string): string[] {
-  return [...html.matchAll(/[?&;]event=([0-9a-f-]{36})"/g)].map((match) => match[1] as string);
+  return [...html.matchAll(/[?&;]event=([0-9a-f-]{36})"/g)].map(
+    (match) => match[1] as string
+  );
 }
 
 describe('the user events page', () => {
@@ -79,7 +90,9 @@ describe('the user events page', () => {
     expect(html).toContain('203.0.113.7');
     expect(html).toContain('2001:db8::5');
     // How long the realm keeps them, and the oldest it holds.
-    expect(html).toContain(escaped(en.t('admin.events.retention.user', { days: 90 })));
+    expect(html).toContain(
+      escaped(en.t('admin.events.retention.user', { days: 90 }))
+    );
     expect(html).toContain('December 1, 2026 at 8:00 AM');
   });
 
@@ -87,21 +100,33 @@ describe('the user events page', () => {
   it('narrows by client, and opens an event of the filtered page in the drawer', async () => {
     const { page } = await signedIn();
     const byClient = await page('/user-events?client=notes-app');
-    expect(listed(byClient)).toEqual([ALAN_REFUSED_EVENT_ID, ALAN_CONSENT_EVENT_ID]);
+    expect(listed(byClient)).toEqual([
+      ALAN_REFUSED_EVENT_ID,
+      ALAN_CONSENT_EVENT_ID,
+    ]);
     expect(byClient).toContain('value="notes-app"');
 
-    const opened = await page(`/user-events?client=notes-app&event=${ALAN_CONSENT_EVENT_ID}`);
+    const opened = await page(
+      `/user-events?client=notes-app&event=${ALAN_CONSENT_EVENT_ID}`
+    );
     expect(opened).toContain(`data-event-drawer="${ALAN_CONSENT_EVENT_ID}"`);
     expect(opened).toContain('Consent granted');
-    expect(opened).toContain('A user granted a client the scopes it asked for.');
+    expect(opened).toContain(
+      'A user granted a client the scopes it asked for.'
+    );
     expect(opened).toContain(en.t('admin.events.severity.info'));
     expect(opened).toContain('Safari/605.1.15');
     expect(opened).toContain('&quot;remembered&quot;: true');
     // Its close link keeps the filters, and the table still lists the filtered page.
     expect(opened).toContain('href="/user-events?client=notes-app"');
-    expect(listed(opened)).toEqual([ALAN_REFUSED_EVENT_ID, ALAN_CONSENT_EVENT_ID]);
+    expect(listed(opened)).toEqual([
+      ALAN_REFUSED_EVENT_ID,
+      ALAN_CONSENT_EVENT_ID,
+    ]);
 
-    const elsewhere = await page(`/user-events?client=notes-app&event=${GRACE_SIGNED_IN_EVENT_ID}`);
+    const elsewhere = await page(
+      `/user-events?client=notes-app&event=${GRACE_SIGNED_IN_EVENT_ID}`
+    );
     expect(elsewhere).toContain(escaped(en.t('admin.events.detail.missing')));
   });
 
@@ -112,37 +137,44 @@ describe('the user events page', () => {
     // The agent that acted for the user through the client, which no field of the drawer names.
     expect(opened).toContain('&quot;delegationChain&quot;: [');
     expect(opened).toContain('&quot;research-agent&quot;');
-    expect(opened).toContain(`&quot;id&quot;: &quot;${GRACE_TOKENS_EVENT_ID}&quot;`);
-    expect(opened).toContain('&quot;grantType&quot;: &quot;authorization_code&quot;');
+    expect(opened).toContain(
+      `&quot;id&quot;: &quot;${GRACE_TOKENS_EVENT_ID}&quot;`
+    );
+    expect(opened).toContain(
+      '&quot;grantType&quot;: &quot;authorization_code&quot;'
+    );
   });
 
   it('narrows by IP address, in any spelling, and by type', async () => {
     const { page } = await signedIn();
-    expect(listed(await page('/user-events?ip=2001%3ADB8%3A0%3A%3A5'))).toEqual([
-      ALAN_REFUSED_EVENT_ID,
-      ALAN_CONSENT_EVENT_ID,
-    ]);
+    expect(listed(await page('/user-events?ip=2001%3ADB8%3A0%3A%3A5'))).toEqual(
+      [ALAN_REFUSED_EVENT_ID, ALAN_CONSENT_EVENT_ID]
+    );
     expect(
-      listed(await page('/user-events?type=urn%3Aqauth%3Aevent%3Auser.signed_in%3Av1-rc.0'))
+      listed(
+        await page(
+          '/user-events?type=urn%3Aqauth%3Aevent%3Auser.signed_in%3Av1-rc.0'
+        )
+      )
     ).toEqual([GRACE_SIGNED_IN_EVENT_ID]);
   });
 
   it('narrows by user, and by a range of days that holds both its days', async () => {
     const { page } = await signedIn();
-    expect(listed(await page(`/user-events?user=${ALAN_EVENT_USER_ID}`))).toEqual([
-      ALAN_REFUSED_EVENT_ID,
-      ALAN_CONSENT_EVENT_ID,
-    ]);
-    expect(listed(await page('/user-events?from=2026-12-02&to=2026-12-02'))).toEqual([
-      ALAN_CONSENT_EVENT_ID,
-      GRACE_SIGNED_OUT_EVENT_ID,
-    ]);
+    expect(
+      listed(await page(`/user-events?user=${ALAN_EVENT_USER_ID}`))
+    ).toEqual([ALAN_REFUSED_EVENT_ID, ALAN_CONSENT_EVENT_ID]);
+    expect(
+      listed(await page('/user-events?from=2026-12-02&to=2026-12-02'))
+    ).toEqual([ALAN_CONSENT_EVENT_ID, GRACE_SIGNED_OUT_EVENT_ID]);
   });
 
   it('marks a filter the admin API would refuse, and reads no event while it is there', async () => {
     const { page, realm } = await signedIn();
     const eventReads = () =>
-      realm.requests.filter((request) => new URL(request.url).pathname.endsWith('/events')).length;
+      realm.requests.filter((request) =>
+        new URL(request.url).pathname.endsWith('/events')
+      ).length;
     const before = eventReads();
     const html = await page('/user-events?ip=not-an-address&to=2026-12');
     expect(html).toContain(escaped(en.t('admin.events.invalid.ip')));
@@ -159,9 +191,9 @@ describe('the user events page', () => {
   it('says why it cannot read on from an old address, and leads back to the oldest events', async () => {
     const { page } = await signedIn();
     // A cursor before events the retention deleted: the admin API answers 410.
-    const expired = Buffer.from(JSON.stringify({ r: OPERATOR_REALM_ID, i: -1 })).toString(
-      'base64url'
-    );
+    const expired = Buffer.from(
+      JSON.stringify({ r: OPERATOR_REALM_ID, i: -1 })
+    ).toString('base64url');
     const gone = await page(`/user-events?client=notes-app&cursor=${expired}`);
     expect(gone).toContain(escaped(en.t('admin.events.empty.cursor-expired')));
     expect(gone).toContain(escaped(en.t('admin.events.first-page')));
@@ -169,7 +201,9 @@ describe('the user events page', () => {
     expect(gone).not.toContain(escaped(en.t('admin.administration.failed')));
     // A cursor the realm never handed out: the admin API answers 400.
     const strange = await page('/user-events?cursor=bm90LWEtY3Vyc29y');
-    expect(strange).toContain(escaped(en.t('admin.events.empty.cursor-invalid')));
+    expect(strange).toContain(
+      escaped(en.t('admin.events.empty.cursor-invalid'))
+    );
     expect(strange).toContain('href="/user-events"');
   });
 
@@ -209,11 +243,15 @@ describe('the admin events page', () => {
     ]);
     expect(html).toContain('realms.policies.update');
     expect(html).toContain('ci-deployer');
-    expect(html).toContain(escaped(en.t('admin.events.retention.admin', { days: 365 })));
-    expect(listed(await page(`/admin-events?target=${ALAN_EVENT_USER_ID}`))).toEqual([
-      ALAN_DISABLED_EVENT_ID,
+    expect(html).toContain(
+      escaped(en.t('admin.events.retention.admin', { days: 365 }))
+    );
+    expect(
+      listed(await page(`/admin-events?target=${ALAN_EVENT_USER_ID}`))
+    ).toEqual([ALAN_DISABLED_EVENT_ID]);
+    expect(listed(await page('/admin-events?target=docs-app'))).toEqual([
+      CLIENT_CHANGE_EVENT_ID,
     ]);
-    expect(listed(await page('/admin-events?target=docs-app'))).toEqual([CLIENT_CHANGE_EVENT_ID]);
     expect(listed(await page(`/admin-events?actor=${ADMIN_SUBJECT}`))).toEqual([
       POLICY_CHANGE_EVENT_ID,
       ALAN_DISABLED_EVENT_ID,
@@ -233,8 +271,12 @@ describe('the admin events page', () => {
     expect(html).toContain(en.t('admin.events.diff.masked'));
     expect(html).toContain(en.t('admin.events.diff.absent'));
     expect(html).toContain(en.t('admin.events.approvals.requester'));
-    expect(html).toContain(escaped(en.t('admin.events.approvals.own', { number: 1 })));
-    expect(html).toContain(en.t('admin.events.approvals.approval', { number: 2 }));
+    expect(html).toContain(
+      escaped(en.t('admin.events.approvals.own', { number: 1 }))
+    );
+    expect(html).toContain(
+      en.t('admin.events.approvals.approval', { number: 2 })
+    );
     expect(html).toContain(ADMIN_PASSKEY_ID);
     expect(html).toContain(SECOND_ADMIN_PASSKEY_ID);
     expect(html).toContain(ADMIN_SUBJECT);
@@ -297,11 +339,18 @@ describe('what the event viewers load', () => {
     expect(
       filtersOf(
         'user',
-        new URLSearchParams({ ip: 'local host', type: 'signed_in', from: '2026-02-30' })
+        new URLSearchParams({
+          ip: 'local host',
+          type: 'signed_in',
+          from: '2026-02-30',
+        })
       ).invalid
     ).toEqual(['ip', 'type', 'from']);
     expect(
-      filtersOf('admin', new URLSearchParams({ from: '2026-12-02', to: '2026-12-01' })).invalid
+      filtersOf(
+        'admin',
+        new URLSearchParams({ from: '2026-12-02', to: '2026-12-01' })
+      ).invalid
     ).toEqual(['to']);
   });
 
@@ -318,7 +367,14 @@ describe('what the event viewers load', () => {
     ]) {
       expect(ipAccepted(ip), ip).toBe(true);
     }
-    for (const ip of ['10.0.0', '010.0.0.1', '1.2.3.4.5', '256.0.0.1', 'abc:', 'fe80::1%eth0']) {
+    for (const ip of [
+      '10.0.0',
+      '010.0.0.1',
+      '1.2.3.4.5',
+      '256.0.0.1',
+      'abc:',
+      'fe80::1%eth0',
+    ]) {
       expect(ipAccepted(ip), ip).toBe(false);
     }
     const typeAccepted = (type: string) =>
@@ -327,8 +383,12 @@ describe('what the event viewers load', () => {
     expect(typeAccepted('urn:qauth:event:user.signed_in:v1-rc.01')).toBe(false);
     expect(typeAccepted('urn:qauth:event:user.signed_in:v01')).toBe(false);
     // The day after the last "to" day must still be a time the admin API reads.
-    expect(filtersOf('user', new URLSearchParams({ to: '9999-12-30' })).invalid).toEqual([]);
-    expect(filtersOf('user', new URLSearchParams({ to: '9999-12-31' })).invalid).toEqual(['to']);
+    expect(
+      filtersOf('user', new URLSearchParams({ to: '9999-12-30' })).invalid
+    ).toEqual([]);
+    expect(
+      filtersOf('user', new URLSearchParams({ to: '9999-12-31' })).invalid
+    ).toEqual(['to']);
   });
 
   it('asks the admin API for the category, the filters, and a range of whole days in UTC', () => {
@@ -350,7 +410,9 @@ describe('what the event viewers load', () => {
       from: '2026-12-01T00:00:00.000Z',
       to: '2027-01-01T00:00:00.000Z',
     });
-    expect(eventQueryOf('admin', { actor: 'an-admin', target: 'docs-app' })).toEqual({
+    expect(
+      eventQueryOf('admin', { actor: 'an-admin', target: 'docs-app' })
+    ).toEqual({
       category: 'admin',
       actor: 'an-admin',
       target: 'docs-app',
@@ -377,9 +439,14 @@ describe('what the event viewers load', () => {
     const answers = [
       // A stretch the filters do not match: an empty answer before the page holds an event.
       { items: [], nextCursor: 'c1' },
-      { items: Array.from({ length: 21 }, (_, n) => event(n + 1)), nextCursor: 'c2' },
       {
-        items: Array.from({ length: EVENTS_PAGE_SIZE - 21 }, (_, n) => event(n + 22)),
+        items: Array.from({ length: 21 }, (_, n) => event(n + 1)),
+        nextCursor: 'c2',
+      },
+      {
+        items: Array.from({ length: EVENTS_PAGE_SIZE - 21 }, (_, n) =>
+          event(n + 22)
+        ),
         nextCursor: 'c3',
       },
     ];
@@ -406,7 +473,10 @@ describe('what the event viewers load', () => {
     const page = await readEventPage(
       async () => {
         calls += 1;
-        return { items: calls === 1 ? [event(1), event(2)] : [], nextCursor: `c${calls}` };
+        return {
+          items: calls === 1 ? [event(1), event(2)] : [],
+          nextCursor: `c${calls}`,
+        };
       },
       { category: 'admin' },
       undefined
@@ -420,7 +490,10 @@ describe('what the event viewers load', () => {
     const end = await readEventPage(
       async (query) => {
         calls += 1;
-        return { items: calls === 1 ? [event(1)] : [], nextCursor: query.cursor ?? 'c1' };
+        return {
+          items: calls === 1 ? [event(1)] : [],
+          nextCursor: query.cursor ?? 'c1',
+        };
       },
       { category: 'admin' },
       undefined
@@ -444,7 +517,12 @@ describe('what the event viewers load', () => {
   it('shows of an event only members of the shape it expects', () => {
     expect(shownEventOf({ id: 'x', type: 't' })).toBeNull();
     expect(
-      shownEventOf({ id: 'x', type: 't', time: '2026-12-01T00:00:00Z', category: 'system' })
+      shownEventOf({
+        id: 'x',
+        type: 't',
+        time: '2026-12-01T00:00:00Z',
+        category: 'system',
+      })
     ).toBeNull();
     const shown = shownEventOf({
       id: 'x',
@@ -488,7 +566,11 @@ describe('what the event viewers load', () => {
           before: { text: '***', masked: true },
           after: { text: '***', masked: true },
         },
-        { path: '/added', before: null, after: { text: '{"a":1}', masked: false } },
+        {
+          path: '/added',
+          before: null,
+          after: { text: '{"a":1}', masked: false },
+        },
       ],
       approvals: [
         {
@@ -497,7 +579,11 @@ describe('what the event viewers load', () => {
           approverCreatedBy: { type: 'system', id: null },
           requester: true,
         },
-        { approverId: 'second', credentialId: 'their-passkey', requester: false },
+        {
+          approverId: 'second',
+          credentialId: 'their-passkey',
+          requester: false,
+        },
       ],
     });
   });

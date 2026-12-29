@@ -9,7 +9,8 @@ const en = translatorFor('en');
 
 const APPROVAL: ApprovalView = {
   approvalId: 'b3d6a1c2-0000-4000-8000-000000000001',
-  approvalUrl: 'https://operator.example/approvals/realm-1/b3d6a1c2-0000-4000-8000-000000000001',
+  approvalUrl:
+    'https://operator.example/approvals/realm-1/b3d6a1c2-0000-4000-8000-000000000001',
   twoAdmin: 'recommended',
   approvalsRequired: 1,
   eligibleApprovers: 2,
@@ -59,7 +60,10 @@ describe('a security operation from the browser', () => {
     ];
     const seen: ApprovalView[] = [];
     const result = await runSecurityOperation(
-      { operation: 'clients.create', request: { path: { realmId: 'realm-1' }, body: {} } },
+      {
+        operation: 'clients.create',
+        request: { path: { realmId: 'realm-1' }, body: {} },
+      },
       {
         csrf: 'check',
         returnTo: '/clients',
@@ -70,8 +74,16 @@ describe('a security operation from the browser', () => {
         onApproval: (approval) => seen.push(approval),
       }
     );
-    expect(result).toEqual({ kind: 'done', status: 201, data: { id: 'client-1' } });
-    expect(posted.map((body) => body['action'])).toEqual(['start', 'continue', 'continue']);
+    expect(result).toEqual({
+      kind: 'done',
+      status: 201,
+      data: { id: 'client-1' },
+    });
+    expect(posted.map((body) => body['action'])).toEqual([
+      'start',
+      'continue',
+      'continue',
+    ]);
     expect(posted[1]).toEqual({
       csrf: 'check',
       returnTo: '/clients',
@@ -84,7 +96,10 @@ describe('a security operation from the browser', () => {
   it('gives up after an approval’s lifetime', async () => {
     let calls = 0;
     const result = await runSecurityOperation(
-      { operation: 'clients.create', request: { path: { realmId: 'realm-1' } } },
+      {
+        operation: 'clients.create',
+        request: { path: { realmId: 'realm-1' } },
+      },
       {
         csrf: 'check',
         returnTo: '/',
@@ -99,14 +114,20 @@ describe('a security operation from the browser', () => {
   });
 
   it('shows each end in words', () => {
-    expect(render(<StepUpOutcome result={{ kind: 'done', status: 201, data: null }} />)).toContain(
-      en.t('admin.step-up.done')
-    );
-    expect(render(<StepUpOutcome result={{ kind: 'closed', reason: 'denied' }} />)).toContain(
-      'The approval was declined'
-    );
     expect(
-      render(<StepUpOutcome result={{ kind: 'signInAgain', url: '/auth/login?fresh' }} />)
+      render(
+        <StepUpOutcome result={{ kind: 'done', status: 201, data: null }} />
+      )
+    ).toContain(en.t('admin.step-up.done'));
+    expect(
+      render(<StepUpOutcome result={{ kind: 'closed', reason: 'denied' }} />)
+    ).toContain('The approval was declined');
+    expect(
+      render(
+        <StepUpOutcome
+          result={{ kind: 'signInAgain', url: '/auth/login?fresh' }}
+        />
+      )
     ).toContain('href="/auth/login?fresh"');
   });
 });

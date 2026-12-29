@@ -1,7 +1,16 @@
 import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
 
-import { failureOf, type ListFailure, type SecurityMap, securityOf } from './administration';
-import { loadConsoleView, type RealmSummary, requireSignedIn } from './console-data';
+import {
+  failureOf,
+  type ListFailure,
+  type SecurityMap,
+  securityOf,
+} from './administration';
+import {
+  loadConsoleView,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
 import { currentRequest } from './request-context';
 
 /**
@@ -24,7 +33,8 @@ export const KEYS_OPERATIONS = ['keys.rotate', 'keys.retire'] as const;
 const KID_PATTERN = /^[\x21-\x7e]{1,255}$/;
 
 /** A UUID, as the admin API names a realm-wide sign-out. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** What the change before this page load did, on a key's page (`?done=`). */
 export type KeyDone = 'rotated' | 'retired';
@@ -56,9 +66,13 @@ export type KeyView =
   | ListFailure;
 
 /** The realm-wide sign-out `?revocation=` names: a UUID, lowercased, or `null`. */
-export function revocationIdOf(params: URLSearchParams | undefined): string | null {
+export function revocationIdOf(
+  params: URLSearchParams | undefined
+): string | null {
   const value = params?.get('revocation') ?? null;
-  return value !== null && UUID_PATTERN.test(value) ? value.toLowerCase() : null;
+  return value !== null && UUID_PATTERN.test(value)
+    ? value.toLowerCase()
+    : null;
 }
 
 /** The realm's keys (`keys.list`): one document, never paged. */
@@ -66,7 +80,9 @@ export async function loadKeys(): Promise<KeysView> {
   const view = await loadConsoleView();
   const { admin } = await requireSignedIn();
   try {
-    const answer = await admin.keys.list({ path: { realmId: view.selected.id } });
+    const answer = await admin.keys.list({
+      path: { realmId: view.selected.id },
+    });
     return { kind: 'shown', realm: view.selected, keys: answer.data };
   } catch (error) {
     return failureOf(error, 'the console could not read the keys');
@@ -80,7 +96,9 @@ export async function loadKey(kid: string): Promise<KeyView> {
   const { admin } = await requireSignedIn();
   const params = currentRequest().url?.searchParams;
   try {
-    const answer = await admin.keys.get({ path: { realmId: view.selected.id, kid } });
+    const answer = await admin.keys.get({
+      path: { realmId: view.selected.id, kid },
+    });
     const done = params?.get('done');
     return {
       kind: 'shown',
@@ -93,7 +111,8 @@ export async function loadKey(kid: string): Promise<KeyView> {
     };
   } catch (error) {
     // The realm selector offers only realms the admin reaches: a 404 here is the key's.
-    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    if (error instanceof AdminApiError && error.status === 404)
+      return { kind: 'not-found' };
     return failureOf(error, 'the console could not read the key');
   }
 }

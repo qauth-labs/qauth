@@ -113,14 +113,22 @@ interface CheckState {
    */
   running: Promise<ReadinessCheckResult> | undefined;
   /** The last run's result while it may be reused, and until when. */
-  reused: { readonly result: ReadinessCheckResult; readonly until: number } | undefined;
+  reused:
+    | { readonly result: ReadinessCheckResult; readonly until: number }
+    | undefined;
   /** The last result reported, to log a change of state once. */
   last: ReadinessCheckResult['status'] | undefined;
 }
 
 const OK: ReadinessCheckResult = Object.freeze({ status: 'ok' });
-const FAILED: ReadinessCheckResult = Object.freeze({ status: 'fail', reason: 'error' });
-const TIMED_OUT: ReadinessCheckResult = Object.freeze({ status: 'fail', reason: 'timeout' });
+const FAILED: ReadinessCheckResult = Object.freeze({
+  status: 'fail',
+  reason: 'error',
+});
+const TIMED_OUT: ReadinessCheckResult = Object.freeze({
+  status: 'fail',
+  reason: 'timeout',
+});
 
 class ReadinessTimeout extends Error {
   constructor(timeoutMs: number) {
@@ -130,10 +138,16 @@ class ReadinessTimeout extends Error {
 }
 
 /** `promise`, or a {@link ReadinessTimeout} after `timeoutMs`; the timer never holds the process. */
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new ReadinessTimeout(timeoutMs)), timeoutMs);
+    timer = setTimeout(
+      () => reject(new ReadinessTimeout(timeoutMs)),
+      timeoutMs
+    );
     timer.unref();
   });
   try {
@@ -152,12 +166,18 @@ function describeError(error: unknown): { name: string; message: string } {
 }
 
 /** Build an empty readiness registry. */
-export function createReadinessRegistry(options: ReadinessRegistryOptions = {}): ReadinessRegistry {
+export function createReadinessRegistry(
+  options: ReadinessRegistryOptions = {}
+): ReadinessRegistry {
   const now = options.now ?? Date.now;
   const states = new Map<string, CheckState>();
 
   /** Log a change of state once: the first failure, with its error, and the recovery. */
-  function report(state: CheckState, result: ReadinessCheckResult, error?: unknown): void {
+  function report(
+    state: CheckState,
+    result: ReadinessCheckResult,
+    error?: unknown
+  ): void {
     const { name } = state.check;
     if (result.status === 'ok') {
       if (state.last === 'fail') {
@@ -184,18 +204,23 @@ export function createReadinessRegistry(options: ReadinessRegistryOptions = {}):
       )
       .then(({ result, error }) => {
         state.running = undefined;
-        const reuseMs = result.status === 'ok' ? check.reuseSuccessMs : check.reuseFailureMs;
+        const reuseMs =
+          result.status === 'ok' ? check.reuseSuccessMs : check.reuseFailureMs;
         state.reused =
-          reuseMs !== undefined && reuseMs > 0 ? { result, until: now() + reuseMs } : undefined;
+          reuseMs !== undefined && reuseMs > 0
+            ? { result, until: now() + reuseMs }
+            : undefined;
         report(state, result, error);
         return result;
       });
   }
 
   async function result(state: CheckState): Promise<ReadinessCheckResult> {
-    if (state.reused !== undefined && now() < state.reused.until) return state.reused.result;
+    if (state.reused !== undefined && now() < state.reused.until)
+      return state.reused.result;
     const run = (state.running ??= start(state));
-    const timeoutMs = state.check.timeoutMs ?? DEFAULT_READINESS_CHECK_TIMEOUT_MS;
+    const timeoutMs =
+      state.check.timeoutMs ?? DEFAULT_READINESS_CHECK_TIMEOUT_MS;
     try {
       return await withTimeout(run, timeoutMs);
     } catch (error) {
@@ -213,9 +238,16 @@ export function createReadinessRegistry(options: ReadinessRegistryOptions = {}):
         );
       }
       if (states.has(check.name)) {
-        throw new Error(`The readiness check ${check.name} is already registered`);
+        throw new Error(
+          `The readiness check ${check.name} is already registered`
+        );
       }
-      states.set(check.name, { check, running: undefined, reused: undefined, last: undefined });
+      states.set(check.name, {
+        check,
+        running: undefined,
+        reused: undefined,
+        last: undefined,
+      });
     },
 
     names(): readonly string[] {

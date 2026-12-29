@@ -65,7 +65,9 @@ function metadataPath(resource: string): string {
 export function protectedResourceMetadata(
   input: ProtectedResourceMetadataInput
 ): ResourceServerMetadata {
-  const scopes = [...new Set(input.scopes)].filter((scope) => !NON_RESOURCE_SCOPES.has(scope));
+  const scopes = [...new Set(input.scopes)].filter(
+    (scope) => !NON_RESOURCE_SCOPES.has(scope)
+  );
   const path = metadataPath(input.resource);
   let url = path;
   try {

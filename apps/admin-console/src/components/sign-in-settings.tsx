@@ -3,7 +3,12 @@ import { Alert, Link } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { type ReactNode, useId } from 'react';
 
-import { choicesCheck, ChoicesControl, linesCheck, LinesControl } from './list-controls';
+import {
+  choicesCheck,
+  ChoicesControl,
+  linesCheck,
+  LinesControl,
+} from './list-controls';
 import {
   BooleanControl,
   integerCheck,
@@ -32,7 +37,8 @@ import { RealmSettingRow } from './settings';
  */
 
 /** Where docs.qauth.dev explains a group of the realm policies. */
-const docsOf = (group: string) => `https://docs.qauth.dev/reference/realm-policies/#${group}`;
+const docsOf = (group: string) =>
+  `https://docs.qauth.dev/reference/realm-policies/#${group}`;
 
 /** The sign-in methods a realm may allow, in the order the screen lists them. */
 const SIGN_IN_METHODS = ['password', 'passkey', 'wallet', 'upstream'] as const;
@@ -75,7 +81,10 @@ export function FactRow({
       className="border-border flex flex-col gap-2 border-b py-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span id={`${id}-label`} className="text-foreground text-sm font-medium">
+        <span
+          id={`${id}-label`}
+          className="text-foreground text-sm font-medium"
+        >
           {label}
         </span>
         <span className="rounded-control border-border text-muted-foreground border px-2 py-0.5 text-xs font-medium">
@@ -109,7 +118,13 @@ const allows = (value: unknown, method: SignInMethod) =>
  * review, and stays through it: turning a method off tightens the policy, so Save asks for no
  * passkey. Nothing when the draft turns none off.
  */
-function MethodsTurnedOff({ saved, draft }: { readonly saved: unknown; readonly draft: unknown }) {
+function MethodsTurnedOff({
+  saved,
+  draft,
+}: {
+  readonly saved: unknown;
+  readonly draft: unknown;
+}) {
   const { t } = useTranslator();
   const consequences: Record<SignInMethod, string> = {
     password: t('admin.sign-in.turned-off.password'),
@@ -117,9 +132,15 @@ function MethodsTurnedOff({ saved, draft }: { readonly saved: unknown; readonly 
     wallet: t('admin.sign-in.turned-off.wallet'),
     upstream: t('admin.sign-in.turned-off.upstream'),
   };
-  const off = SIGN_IN_METHODS.filter((method) => allows(saved, method) && !allows(draft, method));
+  const off = SIGN_IN_METHODS.filter(
+    (method) => allows(saved, method) && !allows(draft, method)
+  );
   // No method at all is refused under the setting itself, so it is never saved.
-  if (off.length === 0 || !SIGN_IN_METHODS.some((method) => allows(draft, method))) return null;
+  if (
+    off.length === 0 ||
+    !SIGN_IN_METHODS.some((method) => allows(draft, method))
+  )
+    return null;
   return (
     <Alert
       variant="warning"
@@ -143,7 +164,13 @@ function MethodsTurnedOff({ saved, draft }: { readonly saved: unknown; readonly 
  * sign-in; where the draft allows no passkey, it cannot finish signing in. Nothing while the draft
  * requires no second factor, or allows no upstream sign-in.
  */
-function UpstreamOnlyMfa({ mfa, methods }: { readonly mfa: unknown; readonly methods: unknown }) {
+function UpstreamOnlyMfa({
+  mfa,
+  methods,
+}: {
+  readonly mfa: unknown;
+  readonly methods: unknown;
+}) {
   const { t } = useTranslator();
   const required = mfa === 'required' || mfa === 'required_for_admins';
   if (!required || !allows(methods, 'upstream')) return null;
@@ -208,10 +235,16 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
               value={editor.value('signIn.methods')}
               onChange={(value) => editor.set('signIn.methods', value)}
               options={[
-                { value: 'password', label: t('admin.sign-in.method.password') },
+                {
+                  value: 'password',
+                  label: t('admin.sign-in.method.password'),
+                },
                 { value: 'passkey', label: t('admin.sign-in.method.passkey') },
                 { value: 'wallet', label: t('admin.sign-in.method.wallet') },
-                { value: 'upstream', label: t('admin.sign-in.method.upstream') },
+                {
+                  value: 'upstream',
+                  label: t('admin.sign-in.method.upstream'),
+                },
               ]}
             />
           )}
@@ -234,7 +267,10 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
           )}
         />
       </SettingsSection>
-      <SettingsSection heading={t('admin.sign-in.mfa-section')} body={t('admin.sign-in.mfa-body')}>
+      <SettingsSection
+        heading={t('admin.sign-in.mfa-section')}
+        body={t('admin.sign-in.mfa-body')}
+      >
         <RealmSettingRow
           path="signIn.mfa"
           label={labels['signIn.mfa']}
@@ -274,7 +310,9 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
             <IntegerControl
               field={field}
               value={editor.value('signIn.stepUp.freshSignInSeconds')}
-              onChange={(value) => editor.set('signIn.stepUp.freshSignInSeconds', value)}
+              onChange={(value) =>
+                editor.set('signIn.stepUp.freshSignInSeconds', value)
+              }
               min={60}
               max={3_600}
             />
@@ -292,7 +330,9 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
             relyingParty?.domain === null || relyingParty === null ? (
               t('admin.sign-in.rp-id-none')
             ) : (
-              <code className="font-mono wrap-anywhere">{relyingParty.domain}</code>
+              <code className="font-mono wrap-anywhere">
+                {relyingParty.domain}
+              </code>
             )
           }
           summary={t('admin.sign-in.rp-id-summary')}
@@ -338,8 +378,12 @@ export function SignInScreen({ data, view }: PolicyScreenProps) {
         <FactRow
           fact="totp.period"
           label={t('admin.sign-in.totp-period')}
-          value={t('admin.sign-in-facts.seconds', { seconds: totp.periodSeconds })}
-          summary={t('admin.sign-in.totp-period-summary', { steps: totp.toleranceSteps })}
+          value={t('admin.sign-in-facts.seconds', {
+            seconds: totp.periodSeconds,
+          })}
+          summary={t('admin.sign-in.totp-period-summary', {
+            steps: totp.toleranceSteps,
+          })}
           docs={docsOf('signin')}
         />
       </SettingsSection>
@@ -424,11 +468,19 @@ export function PasswordScreen({ data, view }: PolicyScreenProps) {
             <SelectControl
               field={field}
               value={editor.value('password.breachListSource')}
-              onChange={(value) => editor.set('password.breachListSource', value)}
+              onChange={(value) =>
+                editor.set('password.breachListSource', value)
+              }
               options={[
                 { value: 'off', label: t('admin.password.breach-list.off') },
-                { value: 'local', label: t('admin.password.breach-list.local') },
-                { value: 'k_anonymity', label: t('admin.password.breach-list.k-anonymity') },
+                {
+                  value: 'local',
+                  label: t('admin.password.breach-list.local'),
+                },
+                {
+                  value: 'k_anonymity',
+                  label: t('admin.password.breach-list.k-anonymity'),
+                },
               ]}
             />
           )}
@@ -450,7 +502,9 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
   const labels = {
     'bruteForce.maxAttempts': t('admin.brute-force.max-attempts'),
     'bruteForce.lockoutSeconds': t('admin.brute-force.lockout'),
-    'botChallenge.requiredAtSignUp': t('admin.brute-force.challenge-at-sign-up'),
+    'botChallenge.requiredAtSignUp': t(
+      'admin.brute-force.challenge-at-sign-up'
+    ),
     'botChallenge.difficulty': t('admin.brute-force.difficulty'),
   };
   const editor = usePolicyEditor({
@@ -504,7 +558,9 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
             <IntegerControl
               field={field}
               value={editor.value('bruteForce.lockoutSeconds')}
-              onChange={(value) => editor.set('bruteForce.lockoutSeconds', value)}
+              onChange={(value) =>
+                editor.set('bruteForce.lockoutSeconds', value)
+              }
               min={floor.minLockoutSeconds}
               max={floor.maxLockoutSeconds}
             />
@@ -523,7 +579,9 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
             <BooleanControl
               field={field}
               value={editor.value('botChallenge.requiredAtSignUp')}
-              onChange={(value) => editor.set('botChallenge.requiredAtSignUp', value)}
+              onChange={(value) =>
+                editor.set('botChallenge.requiredAtSignUp', value)
+              }
               text={t('admin.brute-force.challenge-at-sign-up-text')}
             />
           )}
@@ -551,7 +609,9 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
               ? t('admin.brute-force.provider-unknown')
               : challenge.provider === 'hosted'
                 ? t('admin.brute-force.provider-hosted', {
-                    name: challenge.hostedName ?? t('admin.brute-force.provider-unknown'),
+                    name:
+                      challenge.hostedName ??
+                      t('admin.brute-force.provider-unknown'),
                   })
                 : t('admin.brute-force.provider-pow')
           }
@@ -595,7 +655,9 @@ export function BruteForceScreen({ data, view }: PolicyScreenProps) {
  */
 export function EnvironmentScreen({ data, view }: PolicyScreenProps) {
   const { t } = useTranslator();
-  const labels = { 'posture.maxEnvironmentLaxity': t('admin.environment.ceiling') };
+  const labels = {
+    'posture.maxEnvironmentLaxity': t('admin.environment.ceiling'),
+  };
   const editor = usePolicyEditor({
     csrf: view.csrf,
     realmId: data.realm.id,
@@ -621,11 +683,19 @@ export function EnvironmentScreen({ data, view }: PolicyScreenProps) {
             <SelectControl
               field={field}
               value={editor.value('posture.maxEnvironmentLaxity')}
-              onChange={(value) => editor.set('posture.maxEnvironmentLaxity', value)}
+              onChange={(value) =>
+                editor.set('posture.maxEnvironmentLaxity', value)
+              }
               options={[
-                { value: 'production', label: t('admin.environment.production') },
+                {
+                  value: 'production',
+                  label: t('admin.environment.production'),
+                },
                 { value: 'staging', label: t('admin.environment.staging') },
-                { value: 'development', label: t('admin.environment.development') },
+                {
+                  value: 'development',
+                  label: t('admin.environment.development'),
+                },
               ]}
             />
           )}
@@ -644,12 +714,20 @@ export function EnvironmentScreen({ data, view }: PolicyScreenProps) {
 export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
   const { t } = useTranslator();
   const labels = {
-    'registration.dynamicRegistrationEnabled': t('admin.self-registration.enabled'),
-    'registration.dynamicRegistrationAllowedScopes': t('admin.self-registration.scopes'),
+    'registration.dynamicRegistrationEnabled': t(
+      'admin.self-registration.enabled'
+    ),
+    'registration.dynamicRegistrationAllowedScopes': t(
+      'admin.self-registration.scopes'
+    ),
     'registration.cimd.enabled': t('admin.self-registration.cimd-enabled'),
     'registration.cimd.trustPolicy': t('admin.self-registration.trust-policy'),
-    'registration.cimd.trustedDomains': t('admin.self-registration.trusted-domains'),
-    'registration.cimd.deniedDomains': t('admin.self-registration.denied-domains'),
+    'registration.cimd.trustedDomains': t(
+      'admin.self-registration.trusted-domains'
+    ),
+    'registration.cimd.deniedDomains': t(
+      'admin.self-registration.denied-domains'
+    ),
   };
   const editor = usePolicyEditor({
     csrf: view.csrf,
@@ -657,7 +735,11 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
     policies: data.policies,
     labels,
     checks: {
-      'registration.dynamicRegistrationAllowedScopes': linesCheck(t, OPEN_SCOPE, 100),
+      'registration.dynamicRegistrationAllowedScopes': linesCheck(
+        t,
+        OPEN_SCOPE,
+        100
+      ),
       'registration.cimd.trustedDomains': linesCheck(t, DOMAIN, 100),
       'registration.cimd.deniedDomains': linesCheck(t, DOMAIN, 100),
     },
@@ -682,7 +764,9 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
             <BooleanControl
               field={field}
               value={editor.value('registration.dynamicRegistrationEnabled')}
-              onChange={(value) => editor.set('registration.dynamicRegistrationEnabled', value)}
+              onChange={(value) =>
+                editor.set('registration.dynamicRegistrationEnabled', value)
+              }
               text={t('admin.self-registration.enabled-text')}
             />
           )}
@@ -691,13 +775,20 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
           path="registration.dynamicRegistrationAllowedScopes"
           label={labels['registration.dynamicRegistrationAllowedScopes']}
           value={editor.saved('registration.dynamicRegistrationAllowedScopes')}
-          error={editor.errorOf('registration.dynamicRegistrationAllowedScopes')}
+          error={editor.errorOf(
+            'registration.dynamicRegistrationAllowedScopes'
+          )}
           control={(field) => (
             <LinesControl
               field={field}
-              value={editor.value('registration.dynamicRegistrationAllowedScopes')}
+              value={editor.value(
+                'registration.dynamicRegistrationAllowedScopes'
+              )}
               onChange={(value) =>
-                editor.set('registration.dynamicRegistrationAllowedScopes', value)
+                editor.set(
+                  'registration.dynamicRegistrationAllowedScopes',
+                  value
+                )
               }
             />
           )}
@@ -715,7 +806,9 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
             <BooleanControl
               field={field}
               value={editor.value('registration.cimd.enabled')}
-              onChange={(value) => editor.set('registration.cimd.enabled', value)}
+              onChange={(value) =>
+                editor.set('registration.cimd.enabled', value)
+              }
               text={t('admin.self-registration.cimd-enabled-text')}
             />
           )}
@@ -728,13 +821,18 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
             <SelectControl
               field={field}
               value={editor.value('registration.cimd.trustPolicy')}
-              onChange={(value) => editor.set('registration.cimd.trustPolicy', value)}
+              onChange={(value) =>
+                editor.set('registration.cimd.trustPolicy', value)
+              }
               options={[
                 {
                   value: 'accept-any-https',
                   label: t('admin.self-registration.trust-policy.any'),
                 },
-                { value: 'allowlist', label: t('admin.self-registration.trust-policy.allowlist') },
+                {
+                  value: 'allowlist',
+                  label: t('admin.self-registration.trust-policy.allowlist'),
+                },
               ]}
             />
           )}
@@ -748,7 +846,9 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
             <LinesControl
               field={field}
               value={editor.value('registration.cimd.trustedDomains')}
-              onChange={(value) => editor.set('registration.cimd.trustedDomains', value)}
+              onChange={(value) =>
+                editor.set('registration.cimd.trustedDomains', value)
+              }
               normalise={lowerCase}
             />
           )}
@@ -762,7 +862,9 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
             <LinesControl
               field={field}
               value={editor.value('registration.cimd.deniedDomains')}
-              onChange={(value) => editor.set('registration.cimd.deniedDomains', value)}
+              onChange={(value) =>
+                editor.set('registration.cimd.deniedDomains', value)
+              }
               normalise={lowerCase}
             />
           )}
@@ -779,10 +881,15 @@ export function SelfRegistrationScreen({ data, view }: PolicyScreenProps) {
  * realm's two-admin rule names the operation, a second admin. An operator's own registrations,
  * through the admin API or the realm file, are in force at once either way.
  */
-export function ResourceServersSettingsScreen({ data, view }: PolicyScreenProps) {
+export function ResourceServersSettingsScreen({
+  data,
+  view,
+}: PolicyScreenProps) {
   const { t } = useTranslator();
   const labels = {
-    'resourceServers.approvalRequired': t('admin.resource-server-settings.approval'),
+    'resourceServers.approvalRequired': t(
+      'admin.resource-server-settings.approval'
+    ),
   };
   const editor = usePolicyEditor({
     csrf: view.csrf,
@@ -809,7 +916,9 @@ export function ResourceServersSettingsScreen({ data, view }: PolicyScreenProps)
             <BooleanControl
               field={field}
               value={editor.value('resourceServers.approvalRequired')}
-              onChange={(value) => editor.set('resourceServers.approvalRequired', value)}
+              onChange={(value) =>
+                editor.set('resourceServers.approvalRequired', value)
+              }
               text={t('admin.resource-server-settings.approval-text')}
             />
           )}

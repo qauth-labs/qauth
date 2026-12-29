@@ -39,12 +39,15 @@ export const decodeLogoUpload = (base64: string): Buffer =>
   decodePngUpload(base64, BRAND_LOGO_RULES);
 
 /** {@link reencodeLogo} off the event loop, in `realmId`'s turn: what a request runs. */
-export const reencodeLogoAside = (realmId: string, bytes: Buffer): Promise<ReencodedPng> =>
-  reencodePngAside(realmId, bytes, BRAND_LOGO_RULES);
+export const reencodeLogoAside = (
+  realmId: string,
+  bytes: Buffer
+): Promise<ReencodedPng> => reencodePngAside(realmId, bytes, BRAND_LOGO_RULES);
 
 /**
  * Check an uploaded logo and re-encode it.
  *
  * @throws PngImageError naming why it is refused
  */
-export const reencodeLogo = (bytes: Buffer): ReencodedPng => reencodePng(bytes, BRAND_LOGO_RULES);
+export const reencodeLogo = (bytes: Buffer): ReencodedPng =>
+  reencodePng(bytes, BRAND_LOGO_RULES);

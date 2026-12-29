@@ -10,7 +10,12 @@ import {
 
 import type { SlhDsaAlgorithm } from '../algorithms';
 import { CryptoVerificationError } from '../errors';
-import { assertSlhDsaSigningKey, SLH_DSA_LENGTHS, SlhDsaKey, type SlhDsaKeyPair } from '../keys';
+import {
+  assertSlhDsaSigningKey,
+  SLH_DSA_LENGTHS,
+  SlhDsaKey,
+  type SlhDsaKeyPair,
+} from '../keys';
 import type {
   GenerateRawKeyPairOptions,
   ImportRawKeyOptions,
@@ -56,7 +61,10 @@ function base64urlDecode(encoded: string): Uint8Array {
  * is their last half (FIPS 205 §9.1), which Node.js wants beside them in the
  * JWK.
  */
-function privateKeyObject(alg: SlhDsaAlgorithm, secretKey: Uint8Array): KeyObject {
+function privateKeyObject(
+  alg: SlhDsaAlgorithm,
+  secretKey: Uint8Array
+): KeyObject {
   const half = SLH_DSA_LENGTHS[alg].publicKey;
   const jwk = {
     kty: 'AKP',
@@ -67,14 +75,19 @@ function privateKeyObject(alg: SlhDsaAlgorithm, secretKey: Uint8Array): KeyObjec
   return createPrivateKey({ key: jwk, format: 'jwk' } as JsonWebKeyInput);
 }
 
-function publicKeyObject(alg: SlhDsaAlgorithm, publicKey: Uint8Array): KeyObject {
+function publicKeyObject(
+  alg: SlhDsaAlgorithm,
+  publicKey: Uint8Array
+): KeyObject {
   const jwk = { kty: 'AKP', alg, pub: base64urlEncode(publicKey) };
   return createPublicKey({ key: jwk, format: 'jwk' } as JsonWebKeyInput);
 }
 
 /** The FIPS 205 bytes of a `node:crypto` key, read from its AKP JWK. */
 function exportedBytes(key: KeyObject, member: 'pub' | 'priv'): Uint8Array {
-  const value = (key.export({ format: 'jwk' }) as Record<string, unknown>)[member];
+  const value = (key.export({ format: 'jwk' }) as Record<string, unknown>)[
+    member
+  ];
   if (typeof value !== 'string') {
     throw new Error(`node:crypto exported no '${member}' for an SLH-DSA key`);
   }
@@ -95,7 +108,9 @@ export function deriveSlhDsaPublicKey(privateKey: SlhDsaKey): SlhDsaKey {
   return new SlhDsaKey({
     alg: privateKey.alg,
     kind: 'public',
-    material: Uint8Array.from(secretKey.subarray(lengths.secretKey - lengths.publicKey)),
+    material: Uint8Array.from(
+      secretKey.subarray(lengths.secretKey - lengths.publicKey)
+    ),
   });
 }
 
@@ -132,7 +147,10 @@ function nodeSlhDsaBackend(alg: SlhDsaAlgorithm): SlhDsaSignatureBackend {
       };
     },
 
-    async sign(privateKey: SlhDsaKey, message: Uint8Array): Promise<Uint8Array> {
+    async sign(
+      privateKey: SlhDsaKey,
+      message: Uint8Array
+    ): Promise<Uint8Array> {
       assertSlhDsaSigningKey(privateKey, alg);
       const keyObject = privateKeyObject(alg, privateKey.material());
       // The callback form runs on libuv's thread pool, off the event loop.
@@ -144,12 +162,18 @@ function nodeSlhDsaBackend(alg: SlhDsaAlgorithm): SlhDsaSignatureBackend {
         });
       });
       if (signature.length !== lengths.signature) {
-        throw new Error(`${alg} sign produced ${signature.length} bytes, not ${lengths.signature}`);
+        throw new Error(
+          `${alg} sign produced ${signature.length} bytes, not ${lengths.signature}`
+        );
       }
       return new Uint8Array(signature);
     },
 
-    verify(publicKey: SlhDsaKey, message: Uint8Array, signature: Uint8Array): void {
+    verify(
+      publicKey: SlhDsaKey,
+      message: Uint8Array,
+      signature: Uint8Array
+    ): void {
       if (
         !(publicKey instanceof SlhDsaKey) ||
         publicKey.alg !== alg ||
@@ -159,10 +183,19 @@ function nodeSlhDsaBackend(alg: SlhDsaAlgorithm): SlhDsaSignatureBackend {
           detail: `${alg} verify requires a public ${alg} key`,
         });
       }
-      if (!(signature instanceof Uint8Array) || signature.length !== lengths.signature) refuse();
+      if (
+        !(signature instanceof Uint8Array) ||
+        signature.length !== lengths.signature
+      )
+        refuse();
       let ok: boolean;
       try {
-        ok = nodeVerify(null, message, publicKeyObject(alg, publicKey.material()), signature);
+        ok = nodeVerify(
+          null,
+          message,
+          publicKeyObject(alg, publicKey.material()),
+          signature
+        );
       } catch (cause) {
         return refuse(cause);
       }
@@ -185,7 +218,8 @@ function nodeSlhDsaBackend(alg: SlhDsaAlgorithm): SlhDsaSignatureBackend {
       options: ImportRawKeyOptions = {}
     ): SlhDsaKey {
       const bytes = base64urlDecode(encoded);
-      const expected = kind === 'private' ? lengths.secretKey : lengths.publicKey;
+      const expected =
+        kind === 'private' ? lengths.secretKey : lengths.publicKey;
       if (bytes.length !== expected) {
         throw new CryptoVerificationError('invalid', {
           detail: `${alg} ${kind} key must be ${expected} bytes, got ${bytes.length}`,
@@ -206,11 +240,14 @@ function nodeSlhDsaBackend(alg: SlhDsaAlgorithm): SlhDsaSignatureBackend {
         alg,
         kind,
         material: bytes,
-        ...(kind === 'private' ? { extractable: options.extractable ?? false } : {}),
+        ...(kind === 'private'
+          ? { extractable: options.extractable ?? false }
+          : {}),
       });
     },
   });
 }
 
 /** SLH-DSA-SHA2-128f over `node:crypto` (#1247). */
-export const slhDsaSha2128fBackend: SlhDsaSignatureBackend = nodeSlhDsaBackend('SLH-DSA-SHA2-128f');
+export const slhDsaSha2128fBackend: SlhDsaSignatureBackend =
+  nodeSlhDsaBackend('SLH-DSA-SHA2-128f');

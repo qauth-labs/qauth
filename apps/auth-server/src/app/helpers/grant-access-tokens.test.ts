@@ -45,7 +45,8 @@ function fakeRedis() {
         ops.push(() => {
           const current = expiries.get(key);
           if (mode === 'NX' && current !== undefined) return 0;
-          if (mode === 'GT' && (current === undefined || seconds <= current)) return 0;
+          if (mode === 'GT' && (current === undefined || seconds <= current))
+            return 0;
           expiries.set(key, seconds);
           return 1;
         });
@@ -70,7 +71,9 @@ function fakeRedis() {
     client: {
       multi: vi.fn(multi),
       get: vi.fn(async (key: string) => values.get(key) ?? null),
-      hgetall: vi.fn(async (key: string) => Object.fromEntries(hashes.get(key) ?? [])),
+      hgetall: vi.fn(async (key: string) =>
+        Object.fromEntries(hashes.get(key) ?? [])
+      ),
       setex: vi.fn(async (key: string, ttl: number, _value: string) => {
         denylist.set(key, ttl);
         return 'OK';
@@ -84,7 +87,9 @@ function setup() {
   const claims = new Map<string, { jti?: string; exp?: number }>();
   const fastify = {
     redis: redis.client,
-    jwtUtils: { decodeTokenUnsafe: vi.fn((token: string) => claims.get(token) ?? {}) },
+    jwtUtils: {
+      decodeTokenUnsafe: vi.fn((token: string) => claims.get(token) ?? {}),
+    },
     log: { warn: vi.fn(), error: vi.fn() },
   } as unknown as FastifyInstance;
   /** A signed token with this `jti`, expiring `lifetime` seconds from now. */
@@ -130,14 +135,20 @@ describe('recordGrantAccessToken', () => {
     await recordGrantAccessToken(fastify, token('jti-2', 1800), family);
     await recordGrantAccessToken(fastify, token('jti-3', 60), family);
 
-    expect([...(redis.hashes.get(FAMILY_KEY)?.keys() ?? [])]).toEqual(['jti-1', 'jti-2', 'jti-3']);
+    expect([...(redis.hashes.get(FAMILY_KEY)?.keys() ?? [])]).toEqual([
+      'jti-1',
+      'jti-2',
+      'jti-3',
+    ]);
     expect(redis.expiries.get(FAMILY_KEY)).toBe(1800);
   });
 
   it('records nothing for a grant it cannot name', async () => {
     const { fastify, redis, token } = setup();
 
-    await recordGrantAccessToken(fastify, token('jti-1', 900), { refreshFamilyId: null });
+    await recordGrantAccessToken(fastify, token('jti-1', 900), {
+      refreshFamilyId: null,
+    });
 
     expect(redis.client.multi).not.toHaveBeenCalled();
   });
@@ -149,7 +160,9 @@ describe('recordGrantAccessToken', () => {
     });
 
     await expect(
-      recordGrantAccessToken(fastify, token('jti-1', 900), { authorizationCodeId: CODE_ID })
+      recordGrantAccessToken(fastify, token('jti-1', 900), {
+        authorizationCodeId: CODE_ID,
+      })
     ).resolves.toBeUndefined();
     expect(fastify.log.warn).toHaveBeenCalledWith(
       expect.objectContaining({ authorizationCodeId: CODE_ID }),
@@ -169,7 +182,9 @@ describe('recordGrantAccessToken', () => {
       return chain as never;
     });
 
-    await recordGrantAccessToken(fastify, token('jti-1', 900), { authorizationCodeId: CODE_ID });
+    await recordGrantAccessToken(fastify, token('jti-1', 900), {
+      authorizationCodeId: CODE_ID,
+    });
 
     expect(fastify.log.warn).toHaveBeenCalledTimes(1);
   });
@@ -178,7 +193,9 @@ describe('recordGrantAccessToken', () => {
     const { fastify, redis, claims } = setup();
     claims.set('no-jti', { exp: NOW + 900 });
 
-    await recordGrantAccessToken(fastify, 'no-jti', { authorizationCodeId: CODE_ID });
+    await recordGrantAccessToken(fastify, 'no-jti', {
+      authorizationCodeId: CODE_ID,
+    });
 
     expect(redis.hashes.size).toBe(0);
     expect(fastify.log.warn).toHaveBeenCalledTimes(1);
@@ -197,7 +214,11 @@ describe('recordDelegatedAccessToken', () => {
     await recordDelegatedAccessToken(fastify, token('jti-3', 300), 'jti-2');
 
     for (const key of [CODE_KEY, FAMILY_KEY]) {
-      expect([...(redis.hashes.get(key)?.keys() ?? [])]).toEqual(['jti-1', 'jti-2', 'jti-3']);
+      expect([...(redis.hashes.get(key)?.keys() ?? [])]).toEqual([
+        'jti-1',
+        'jti-2',
+        'jti-3',
+      ]);
     }
     expect(redis.expiries.get('access-token-grant:jti-3')).toBe(300);
   });
@@ -205,7 +226,11 @@ describe('recordDelegatedAccessToken', () => {
   it('records nothing for a subject token of no recorded grant, or one without a jti', async () => {
     const { fastify, redis, token } = setup();
 
-    await recordDelegatedAccessToken(fastify, token('jti-2', 600), 'jti-unknown');
+    await recordDelegatedAccessToken(
+      fastify,
+      token('jti-2', 600),
+      'jti-unknown'
+    );
     await recordDelegatedAccessToken(fastify, token('jti-3', 600), undefined);
 
     expect(redis.client.multi).not.toHaveBeenCalled();
@@ -226,15 +251,21 @@ describe('recordDelegatedAccessToken', () => {
 describe('revokeGrantAccessTokens', () => {
   it('finds a token recorded while it revokes the ones it read', async () => {
     const { fastify, redis, token } = setup();
-    await recordGrantAccessToken(fastify, token('jti-1', 900), { refreshFamilyId: FAMILY_ID });
-    redis.client.setex.mockImplementationOnce(async (key: string, ttl: number) => {
-      // An exchange that passed its first check records its token now.
-      await recordDelegatedAccessToken(fastify, token('jti-2', 600), 'jti-1');
-      redis.denylist.set(key, ttl);
-      return 'OK';
+    await recordGrantAccessToken(fastify, token('jti-1', 900), {
+      refreshFamilyId: FAMILY_ID,
     });
+    redis.client.setex.mockImplementationOnce(
+      async (key: string, ttl: number) => {
+        // An exchange that passed its first check records its token now.
+        await recordDelegatedAccessToken(fastify, token('jti-2', 600), 'jti-1');
+        redis.denylist.set(key, ttl);
+        return 'OK';
+      }
+    );
 
-    expect(await revokeGrantAccessTokens(fastify, { refreshFamilyId: FAMILY_ID })).toBe(2);
+    expect(
+      await revokeGrantAccessTokens(fastify, { refreshFamilyId: FAMILY_ID })
+    ).toBe(2);
     expect([...redis.denylist.keys()]).toEqual([
       'revoked-access-token:jti-1',
       'revoked-access-token:jti-2',
@@ -268,16 +299,22 @@ describe('revokeGrantAccessTokens', () => {
   it('revokes nothing, and says so, for a grant with no recorded token', async () => {
     const { fastify, redis } = setup();
 
-    expect(await revokeGrantAccessTokens(fastify, { authorizationCodeId: CODE_ID })).toBe(0);
+    expect(
+      await revokeGrantAccessTokens(fastify, { authorizationCodeId: CODE_ID })
+    ).toBe(0);
     expect(redis.denylist.size).toBe(0);
   });
 
   it('answers undefined and logs an error when Redis fails, never a count', async () => {
     const { fastify, redis, token } = setup();
-    await recordGrantAccessToken(fastify, token('jti-1', 900), { refreshFamilyId: FAMILY_ID });
+    await recordGrantAccessToken(fastify, token('jti-1', 900), {
+      refreshFamilyId: FAMILY_ID,
+    });
     redis.client.setex.mockRejectedValueOnce(new Error('connection refused'));
 
-    expect(await revokeGrantAccessTokens(fastify, { refreshFamilyId: FAMILY_ID })).toBeUndefined();
+    expect(
+      await revokeGrantAccessTokens(fastify, { refreshFamilyId: FAMILY_ID })
+    ).toBeUndefined();
     expect(fastify.log.error).toHaveBeenCalledWith(
       expect.objectContaining({ refreshFamilyId: FAMILY_ID }),
       expect.stringContaining('stay valid until they expire')

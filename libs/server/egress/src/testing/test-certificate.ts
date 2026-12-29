@@ -1,4 +1,9 @@
-import { generateKeyPairSync, type KeyObject, sign, X509Certificate } from 'node:crypto';
+import {
+  generateKeyPairSync,
+  type KeyObject,
+  sign,
+  X509Certificate,
+} from 'node:crypto';
 
 /**
  * TEST SUPPORT — the smallest X.509 encoder the egress tests need: a CA and a
@@ -28,7 +33,8 @@ export function oid(dotted: string): Buffer {
   const bytes = [first * 40 + second];
   for (const part of rest) {
     const chunk = [part & 0x7f];
-    for (let more = part >> 7; more > 0; more >>= 7) chunk.unshift((more & 0x7f) | 0x80);
+    for (let more = part >> 7; more > 0; more >>= 7)
+      chunk.unshift((more & 0x7f) | 0x80);
     bytes.push(...chunk);
   }
   return der(0x06, Buffer.from(bytes));
@@ -48,7 +54,9 @@ export function integer(value: number): Buffer {
 const ecdsaWithSha256 = (): Buffer => sequence(oid('1.2.840.10045.4.3.2'));
 
 export const commonName = (cn: string): Buffer =>
-  sequence(der(0x31, sequence(oid('2.5.4.3'), der(0x0c, Buffer.from(cn, 'utf8')))));
+  sequence(
+    der(0x31, sequence(oid('2.5.4.3'), der(0x0c, Buffer.from(cn, 'utf8'))))
+  );
 
 export function utcTime(date: Date): Buffer {
   const text = date
@@ -60,7 +68,11 @@ export function utcTime(date: Date): Buffer {
 }
 
 const extension = (id: string, critical: boolean, value: Buffer): Buffer =>
-  sequence(oid(id), ...(critical ? [der(0x01, Buffer.from([0xff]))] : []), der(0x04, value));
+  sequence(
+    oid(id),
+    ...(critical ? [der(0x01, Buffer.from([0xff]))] : []),
+    der(0x04, value)
+  );
 
 /** A certificate and its private key. */
 export interface TestCertificate {
@@ -81,7 +93,9 @@ export function createTestCertificate(options: {
   issuer?: TestCertificate;
   dnsNames?: readonly string[];
 }): TestCertificate {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const { privateKey, publicKey } = generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+  });
   const isCa = options.issuer === undefined;
   const extensions = isCa
     ? [
@@ -94,7 +108,11 @@ export function createTestCertificate(options: {
         extension(
           '2.5.29.17',
           false,
-          sequence(...(options.dnsNames ?? []).map((name) => der(0x82, Buffer.from(name, 'ascii'))))
+          sequence(
+            ...(options.dnsNames ?? []).map((name) =>
+              der(0x82, Buffer.from(name, 'ascii'))
+            )
+          )
         ),
       ];
   const now = Date.now();
@@ -103,13 +121,24 @@ export function createTestCertificate(options: {
     integer(serial++),
     ecdsaWithSha256(),
     commonName(options.issuer?.subject ?? options.subject),
-    sequence(utcTime(new Date(now - 3_600_000)), utcTime(new Date(now + 24 * 3_600_000))),
+    sequence(
+      utcTime(new Date(now - 3_600_000)),
+      utcTime(new Date(now + 24 * 3_600_000))
+    ),
     commonName(options.subject),
     Buffer.from(publicKey.export({ type: 'spki', format: 'der' })),
     der(0xa3, sequence(...extensions))
   );
-  const signature = sign('sha256', tbs, options.issuer?.privateKey ?? privateKey);
-  const certificate = sequence(tbs, ecdsaWithSha256(), der(0x03, Buffer.from([0]), signature));
+  const signature = sign(
+    'sha256',
+    tbs,
+    options.issuer?.privateKey ?? privateKey
+  );
+  const certificate = sequence(
+    tbs,
+    ecdsaWithSha256(),
+    der(0x03, Buffer.from([0]), signature)
+  );
   return {
     pem: new X509Certificate(certificate).toString(),
     keyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),

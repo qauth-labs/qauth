@@ -37,21 +37,32 @@ const log = () => ({ warn: vi.fn(), error: vi.fn() });
 
 describe('locationOf', () => {
   it('reads the country code and the first region of a City record', () => {
-    expect(locationOf(CITY_RECORD)).toEqual({ country: 'NL', region: 'North Holland' });
+    expect(locationOf(CITY_RECORD)).toEqual({
+      country: 'NL',
+      region: 'North Holland',
+    });
   });
 
   it('reads the country of a Country record alone', () => {
-    expect(locationOf({ country: { iso_code: 'JP' } })).toEqual({ country: 'JP' });
+    expect(locationOf({ country: { iso_code: 'JP' } })).toEqual({
+      country: 'JP',
+    });
   });
 
   it('leaves out what is not a country code, and shows a region as plain text', () => {
     expect(locationOf({ country: { iso_code: 'nl' } })).toBeUndefined();
     expect(locationOf({ country: { iso_code: 'NLD' } })).toBeUndefined();
-    expect(locationOf({ subdivisions: [{ names: { en: '\u0000' } }] })).toBeUndefined();
-    expect(locationOf({ subdivisions: [{ names: { en: '<b>Region</b>\u0000' } }] })).toEqual({
+    expect(
+      locationOf({ subdivisions: [{ names: { en: '\u0000' } }] })
+    ).toBeUndefined();
+    expect(
+      locationOf({ subdivisions: [{ names: { en: '<b>Region</b>\u0000' } }] })
+    ).toEqual({
       region: 'bRegion/b',
     });
-    const long = locationOf({ subdivisions: [{ names: { en: 'x'.repeat(100) } }] });
+    const long = locationOf({
+      subdivisions: [{ names: { en: 'x'.repeat(100) } }],
+    });
     expect(Array.from(long?.region ?? '')).toHaveLength(64);
     expect(locationOf(undefined)).toBeUndefined();
     expect(locationOf('NL')).toBeUndefined();
@@ -60,14 +71,24 @@ describe('locationOf', () => {
 
 describe('networkOf', () => {
   it('reads the number and the organization of an ASN record', () => {
-    expect(networkOf(ASN_RECORD)).toEqual({ asn: 64_500, name: 'Example Networks' });
+    expect(networkOf(ASN_RECORD)).toEqual({
+      asn: 64_500,
+      name: 'Example Networks',
+    });
   });
 
   it('leaves out a number outside 1 to 2^32 - 1, and a name with nothing to show', () => {
     expect(networkOf({ autonomous_system_number: 0 })).toBeUndefined();
-    expect(networkOf({ autonomous_system_number: 4_294_967_296 })).toBeUndefined();
+    expect(
+      networkOf({ autonomous_system_number: 4_294_967_296 })
+    ).toBeUndefined();
     expect(networkOf({ autonomous_system_number: 1.5 })).toBeUndefined();
-    expect(networkOf({ autonomous_system_number: 7, autonomous_system_organization: '' })).toEqual({
+    expect(
+      networkOf({
+        autonomous_system_number: 7,
+        autonomous_system_organization: '',
+      })
+    ).toEqual({
       asn: 7,
     });
     expect(networkOf(undefined)).toBeUndefined();
@@ -92,15 +113,19 @@ describe('deviceLocatorOf', () => {
 
   it('says nothing for a request whose address was not kept', () => {
     expect(
-      deviceLocatorOf({ location: reader(CITY_RECORD), network: reader(ASN_RECORD) }).locate(null)
+      deviceLocatorOf({
+        location: reader(CITY_RECORD),
+        network: reader(ASN_RECORD),
+      }).locate(null)
     ).toEqual({});
   });
 
   it('reads both databases', () => {
     expect(
-      deviceLocatorOf({ location: reader(CITY_RECORD), network: reader(ASN_RECORD) }).locate(
-        '192.0.2.1'
-      )
+      deviceLocatorOf({
+        location: reader(CITY_RECORD),
+        network: reader(ASN_RECORD),
+      }).locate('192.0.2.1')
     ).toEqual({
       location: { country: 'NL', region: 'North Holland' },
       network: { asn: 64_500, name: 'Example Networks' },
@@ -116,28 +141,36 @@ describe('deviceLocatorOf', () => {
     };
     const logger = log();
     expect(
-      deviceLocatorOf({ location: failing, network: reader(ASN_RECORD) }, logger).locate(
-        '192.0.2.1'
-      )
+      deviceLocatorOf(
+        { location: failing, network: reader(ASN_RECORD) },
+        logger
+      ).locate('192.0.2.1')
     ).toEqual({ network: { asn: 64_500, name: 'Example Networks' } });
     expect(logger.warn).toHaveBeenCalledOnce();
   });
 });
 
 describe('approximateLocationOf', () => {
-  const locator = (location: { country?: string; region?: string } | undefined) => ({
+  const locator = (
+    location: { country?: string; region?: string } | undefined
+  ) => ({
     locate: (address: string | null) =>
       address === null || location === undefined ? {} : { location },
   });
 
   it('gives the country and region of a session’s address (#688)', () => {
     expect(
-      approximateLocationOf(locator({ country: 'NL', region: 'North Holland' }), '192.0.2.1')
+      approximateLocationOf(
+        locator({ country: 'NL', region: 'North Holland' }),
+        '192.0.2.1'
+      )
     ).toEqual({ country: 'NL', region: 'North Holland' });
   });
 
   it('gives the country alone when the database holds no region', () => {
-    expect(approximateLocationOf(locator({ country: 'JP' }), '192.0.2.1')).toEqual({
+    expect(
+      approximateLocationOf(locator({ country: 'JP' }), '192.0.2.1')
+    ).toEqual({
       country: 'JP',
     });
   });
@@ -149,14 +182,21 @@ describe('approximateLocationOf', () => {
   });
 
   it('gives nothing without a database, or for a session whose address was not kept', () => {
-    expect(approximateLocationOf(deviceLocatorOf({}), '192.0.2.1')).toBeUndefined();
-    expect(approximateLocationOf(locator({ country: 'NL' }), null)).toBeUndefined();
+    expect(
+      approximateLocationOf(deviceLocatorOf({}), '192.0.2.1')
+    ).toBeUndefined();
+    expect(
+      approximateLocationOf(locator({ country: 'NL' }), null)
+    ).toBeUndefined();
   });
 
   it('never gives the network, nor the address', () => {
     const shown = approximateLocationOf(
       {
-        locate: () => ({ location: { country: 'NL' }, network: { asn: 64_500, name: 'Example' } }),
+        locate: () => ({
+          location: { country: 'NL' },
+          network: { asn: 64_500, name: 'Example' },
+        }),
       },
       '192.0.2.1'
     );
@@ -172,11 +212,17 @@ describe('deviceLocator', () => {
     dir = await mkdtemp(join(tmpdir(), 'qauth-device-location-'));
     await writeFile(
       join(dir, 'city.mmdb'),
-      buildMmdb({ ipVersion: 6, entries: [{ network: '192.0.2.0/24', data: CITY_RECORD }] })
+      buildMmdb({
+        ipVersion: 6,
+        entries: [{ network: '192.0.2.0/24', data: CITY_RECORD }],
+      })
     );
     await writeFile(
       join(dir, 'asn.mmdb'),
-      buildMmdb({ ipVersion: 6, entries: [{ network: '192.0.2.0/24', data: ASN_RECORD }] })
+      buildMmdb({
+        ipVersion: 6,
+        entries: [{ network: '192.0.2.0/24', data: ASN_RECORD }],
+      })
     );
     await writeFile(join(dir, 'broken.mmdb'), 'not a database');
   });
@@ -186,7 +232,10 @@ describe('deviceLocator', () => {
   });
 
   it('reads the files once, and finds an address in them', async () => {
-    const paths = { location: join(dir, 'city.mmdb'), network: join(dir, 'asn.mmdb') };
+    const paths = {
+      location: join(dir, 'city.mmdb'),
+      network: join(dir, 'asn.mmdb'),
+    };
     const logger = log();
     const locator = await deviceLocator(paths, logger);
     expect(await deviceLocator(paths, logger)).toBe(locator);
@@ -207,7 +256,10 @@ describe('deviceLocator', () => {
   it('leaves out a file that is missing or no database, and logs it', async () => {
     const logger = log();
     const locator = await deviceLocator(
-      { location: join(dir, 'missing.mmdb'), network: join(dir, 'broken.mmdb') },
+      {
+        location: join(dir, 'missing.mmdb'),
+        network: join(dir, 'broken.mmdb'),
+      },
       logger
     );
     expect(locator.locate('192.0.2.9')).toEqual({});

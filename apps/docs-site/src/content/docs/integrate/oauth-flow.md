@@ -545,7 +545,7 @@ Notes:
 ### ID token claims (OIDC)
 
 Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
-(all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:176-226`):
+(all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:180-230`):
 
 | Claim            | Present when                                                                                                                                                                                                            |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -971,7 +971,9 @@ when its registration asks for it (#1177).
   "resources": [
     {
       "resource": "https://api.partner.example",
-      "scopes": [{ "scope": "partner:call", "text": { "en": "Call the partner API" } }],
+      "scopes": [
+        { "scope": "partner:call", "text": { "en": "Call the partner API" } }
+      ],
       "clients": ["reports-workload"],
       "access_token_signing_alg": "RS256"
     }

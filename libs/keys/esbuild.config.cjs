@@ -15,18 +15,36 @@ const { dirname, join, resolve } = require('node:path');
 const installablePackage = {
   name: 'installable-package',
   setup(build) {
-    const { absWorkingDir, entryPoints, external = [], outfile } = build.initialOptions;
-    const packageJson = join(resolve(absWorkingDir, entryPoints[0]), '../../package.json');
+    const {
+      absWorkingDir,
+      entryPoints,
+      external = [],
+      outfile,
+    } = build.initialOptions;
+    const packageJson = join(
+      resolve(absWorkingDir, entryPoints[0]),
+      '../../package.json'
+    );
     const out = dirname(resolve(absWorkingDir, outfile));
     build.onEnd(({ errors }) => {
       if (errors.length > 0) return;
       const { name } = JSON.parse(readFileSync(packageJson, 'utf8'));
-      const manifest = { name, private: true, type: 'commonjs', main: 'index.js' };
-      writeFileSync(join(out, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+      const manifest = {
+        name,
+        private: true,
+        type: 'commonjs',
+        main: 'index.js',
+      };
+      writeFileSync(
+        join(out, 'package.json'),
+        `${JSON.stringify(manifest, null, 2)}\n`
+      );
 
       rmSync(join(out, 'node_modules'), { recursive: true, force: true });
       for (const dependency of external) {
-        const from = dirname(createRequire(packageJson).resolve(`${dependency}/package.json`));
+        const from = dirname(
+          createRequire(packageJson).resolve(`${dependency}/package.json`)
+        );
         cpSync(from, join(out, 'node_modules', dependency), {
           recursive: true,
           dereference: true,

@@ -1,9 +1,16 @@
 import type { EventEnvelope } from '@qauth-labs/shared-events';
-import { createManualClock, type ManualClock } from '@qauth-labs/shared-testing';
+import {
+  createManualClock,
+  type ManualClock,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 
-import { createMemoryStore, type MemoryRow, type MemoryStore } from '../testing/memory-store';
+import {
+  createMemoryStore,
+  type MemoryRow,
+  type MemoryStore,
+} from '../testing/memory-store';
 import {
   DEFAULT_DELIVERY_SETTINGS,
   DELIVERY_HOLD_INTERVAL_MS,
@@ -75,7 +82,10 @@ function route(
   return {
     kind,
     calls,
-    destinations: typeof destinations === 'function' ? destinations : async () => destinations,
+    destinations:
+      typeof destinations === 'function'
+        ? destinations
+        : async () => destinations,
     async deliver(delivery, event, context) {
       calls.push({ delivery, event, context, at: clock.now() });
       return answer(delivery, calls.length);
@@ -139,7 +149,8 @@ async function setup(
   });
   roles.push({ role, clock });
   await clock.advanceBy(0);
-  if (waitForFanOut) await vi.waitFor(() => expect(store.calls.fanOut).toBeGreaterThan(0));
+  if (waitForFanOut)
+    await vi.waitFor(() => expect(store.calls.fanOut).toBeGreaterThan(0));
   return { clock, store, log, attempts, role, routes: list };
 }
 
@@ -165,7 +176,11 @@ describe('startDeliveryRole', () => {
       expect(store.rows.every((row) => row.status === 'delivered')).toBe(true)
     );
     expect(
-      all.calls.map((call) => [call.delivery.destinationId, call.delivery.eventId, call.event.id])
+      all.calls.map((call) => [
+        call.delivery.destinationId,
+        call.delivery.eventId,
+        call.event.id,
+      ])
     ).toEqual(
       expect.arrayContaining([
         ['everything', signIn.id, signIn.id],
@@ -186,16 +201,24 @@ describe('startDeliveryRole', () => {
     let flaky!: ReturnType<typeof route>;
     const { clock, store, attempts } = await setup(
       (clock) => {
-        flaky = route(clock, [{ id: 'flaky', realmId: REALM }], (_delivery, call) =>
-          call <= 3
-            ? { ok: false, errorClass: 'http_status', statusCode: 503 }
-            : { ok: true, statusCode: 204 }
+        flaky = route(
+          clock,
+          [{ id: 'flaky', realmId: REALM }],
+          (_delivery, call) =>
+            call <= 3
+              ? { ok: false, errorClass: 'http_status', statusCode: 503 }
+              : { ok: true, statusCode: 204 }
         );
         return [flaky];
       },
       {
         settings: {
-          retry: { initialDelayMs: 10_000, maxDelayMs: 600_000, multiplier: 2, jitter: 0.2 },
+          retry: {
+            initialDelayMs: 10_000,
+            maxDelayMs: 600_000,
+            multiplier: 2,
+            jitter: 0.2,
+          },
         },
       }
     );
@@ -211,7 +234,11 @@ describe('startDeliveryRole', () => {
     expect(gaps[1]).toBeGreaterThan(defined(gaps[0]));
     expect(gaps[2]).toBeGreaterThan(defined(gaps[1]));
     expect(gaps[0]).toBeGreaterThanOrEqual(10_000);
-    expect(store.rows[0]).toMatchObject({ attempt: 4, lastStatusCode: 204, lastErrorClass: null });
+    expect(store.rows[0]).toMatchObject({
+      attempt: 4,
+      lastStatusCode: 204,
+      lastErrorClass: null,
+    });
     expect(attempts.map((attempt) => attempt.result)).toEqual([
       'retry',
       'retry',
@@ -230,7 +257,12 @@ describe('startDeliveryRole', () => {
         }));
         return [down];
       },
-      { settings: { maxAttempts: 3, retry: { initialDelayMs: 1_000, maxDelayMs: 1_000 } } }
+      {
+        settings: {
+          maxAttempts: 3,
+          retry: { initialDelayMs: 1_000, maxDelayMs: 1_000 },
+        },
+      }
     );
     store.append(envelope());
     await clock.advanceBy(POLL);
@@ -238,10 +270,21 @@ describe('startDeliveryRole', () => {
     await vi.waitFor(() => expect(store.rows[0]?.status).toBe('failed'));
 
     expect(down.calls).toHaveLength(3);
-    expect(store.rows[0]).toMatchObject({ attempt: 3, lastErrorClass: 'connect_failed' });
-    expect(attempts.map((attempt) => attempt.result)).toEqual(['retry', 'retry', 'failed']);
+    expect(store.rows[0]).toMatchObject({
+      attempt: 3,
+      lastErrorClass: 'connect_failed',
+    });
+    expect(attempts.map((attempt) => attempt.result)).toEqual([
+      'retry',
+      'retry',
+      'failed',
+    ]);
     expect(log.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ destinationId: 'down', errorClass: 'connect_failed', attempt: 3 }),
+      expect.objectContaining({
+        destinationId: 'down',
+        errorClass: 'connect_failed',
+        attempt: 3,
+      }),
       'event delivery failed for good'
     );
   });
@@ -288,11 +331,19 @@ describe('startDeliveryRole', () => {
       await vi.waitFor(() => expect(held.calls).toHaveLength(calls));
     }
     const at = held.calls.map((call) => call.at);
-    expect(at.slice(1).every((time, i) => time - defined(at[i]) >= DELIVERY_HOLD_INTERVAL_MS)).toBe(
-      true
-    );
-    expect(held.calls.map((call) => call.delivery.attempt)).toEqual([1, 1, 1, 1, 1]);
-    expect(store.rows[0]).toMatchObject({ status: 'pending', attempt: 0, lastErrorClass: null });
+    expect(
+      at
+        .slice(1)
+        .every((time, i) => time - defined(at[i]) >= DELIVERY_HOLD_INTERVAL_MS)
+    ).toBe(true);
+    expect(held.calls.map((call) => call.delivery.attempt)).toEqual([
+      1, 1, 1, 1, 1,
+    ]);
+    expect(store.rows[0]).toMatchObject({
+      status: 'pending',
+      attempt: 0,
+      lastErrorClass: null,
+    });
     expect(attempts).toEqual([]);
 
     holding = false;
@@ -329,9 +380,16 @@ describe('startDeliveryRole', () => {
       await clock.advanceBy(DELIVERY_HOLD_INTERVAL_MS);
       await vi.waitFor(() => expect(signing.calls).toHaveLength(calls));
     }
-    expect(store.rows[0]).toMatchObject({ status: 'pending', attempt: 0, lastErrorClass: null });
+    expect(store.rows[0]).toMatchObject({
+      status: 'pending',
+      attempt: 0,
+      lastErrorClass: null,
+    });
     expect(attempts).toEqual([]);
-    expect(log.warn).not.toHaveBeenCalledWith(expect.anything(), 'event delivery failed for good');
+    expect(log.warn).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'event delivery failed for good'
+    );
 
     signerUp = true;
     await clock.advanceBy(DELIVERY_HOLD_INTERVAL_MS);
@@ -355,8 +413,10 @@ describe('startDeliveryRole', () => {
       );
       return [signing];
     });
-    const held = 'the signer is unavailable; the delivery is held and spends no attempt';
-    const stillHeld = 'the signer is still unavailable; the delivery is still held';
+    const held =
+      'the signer is unavailable; the delivery is held and spends no attempt';
+    const stillHeld =
+      'the signer is still unavailable; the delivery is still held';
     const warnings = (message: string) =>
       log.warn.mock.calls.filter(([, text]) => text === message).length;
 
@@ -368,7 +428,8 @@ describe('startDeliveryRole', () => {
     expect(role.signerHeld().count).toBe(1);
 
     // Held again and again: quiet until the interval has passed.
-    const holdsPerInterval = SIGNER_HOLD_WARN_INTERVAL_MS / DELIVERY_HOLD_INTERVAL_MS;
+    const holdsPerInterval =
+      SIGNER_HOLD_WARN_INTERVAL_MS / DELIVERY_HOLD_INTERVAL_MS;
     for (let calls = 2; calls <= holdsPerInterval; calls += 1) {
       await clock.advanceBy(DELIVERY_HOLD_INTERVAL_MS);
       await vi.waitFor(() => expect(signing.calls).toHaveLength(calls));
@@ -391,20 +452,32 @@ describe('startDeliveryRole', () => {
 
   it.each([
     ['throws', () => Promise.reject(new Error('boom'))],
-    ['returns no outcome', () => Promise.resolve(undefined as unknown as DeliveryOutcome)],
+    [
+      'returns no outcome',
+      () => Promise.resolve(undefined as unknown as DeliveryOutcome),
+    ],
     [
       'gives a message as its error class',
-      () => Promise.resolve({ ok: false, errorClass: 'It broke: token=abc' } as DeliveryOutcome),
+      () =>
+        Promise.resolve({
+          ok: false,
+          errorClass: 'It broke: token=abc',
+        } as DeliveryOutcome),
     ],
-  ])('records route_error and retries when the route %s', async (_label, answer) => {
-    const { clock, store } = await setup((clock) => [
-      route(clock, [{ id: 'a', realmId: REALM }], answer),
-    ]);
-    store.append(envelope());
-    await clock.advanceBy(POLL);
-    await vi.waitFor(() => expect(store.rows[0]?.lastErrorClass).toBe('route_error'));
-    expect(store.rows[0]?.status).toBe('pending');
-  });
+  ])(
+    'records route_error and retries when the route %s',
+    async (_label, answer) => {
+      const { clock, store } = await setup((clock) => [
+        route(clock, [{ id: 'a', realmId: REALM }], answer),
+      ]);
+      store.append(envelope());
+      await clock.advanceBy(POLL);
+      await vi.waitFor(() =>
+        expect(store.rows[0]?.lastErrorClass).toBe('route_error')
+      );
+      expect(store.rows[0]?.status).toBe('pending');
+    }
+  );
 
   it('stops waiting at the time limit, records timeout, and retries', async () => {
     let hanging!: ReturnType<typeof route>;
@@ -424,7 +497,9 @@ describe('startDeliveryRole', () => {
     await clock.advanceBy(POLL);
     await vi.waitFor(() => expect(hanging.calls).toHaveLength(1));
     await clock.advanceBy(5_000);
-    await vi.waitFor(() => expect(store.rows[0]?.lastErrorClass).toBe('timeout'));
+    await vi.waitFor(() =>
+      expect(store.rows[0]?.lastErrorClass).toBe('timeout')
+    );
     expect(hanging.calls[0]?.context.signal.aborted).toBe(true);
     expect(store.rows[0]?.status).toBe('pending');
   });
@@ -446,31 +521,51 @@ describe('startDeliveryRole', () => {
         );
         return [both];
       },
-      { settings: { concurrency: 4, maxInFlightPerDestination: 2, attemptTimeoutMs: 50_000 } }
+      {
+        settings: {
+          concurrency: 4,
+          maxInFlightPerDestination: 2,
+          attemptTimeoutMs: 50_000,
+        },
+      }
     );
     for (let i = 0; i < 10; i += 1) store.append(envelope());
     await clock.advanceBy(POLL);
 
     await vi.waitFor(() =>
       expect(
-        store.rows.filter((row) => row.destinationId === 'b-healthy' && row.status === 'delivered')
+        store.rows.filter(
+          (row) =>
+            row.destinationId === 'b-healthy' && row.status === 'delivered'
+        )
       ).toHaveLength(10)
     );
     // No time passed: the healthy destination did not wait for the stalled one.
     expect(clock.now()).toBe(START + POLL);
-    const stalled = both.calls.filter((call) => call.delivery.destinationId === 'a-stalled');
+    const stalled = both.calls.filter(
+      (call) => call.delivery.destinationId === 'a-stalled'
+    );
     expect(stalled).toHaveLength(2);
   });
 
   it('keeps one owner’s many hanging destinations to one destination’s share', async () => {
-    const slow = Array.from({ length: 40 }, (_, i) => `slow-${String(i).padStart(2, '0')}`);
-    const owners: Record<string, string | undefined> = { theirs: 'bob', 'admin-set': undefined };
+    const slow = Array.from(
+      { length: 40 },
+      (_, i) => `slow-${String(i).padStart(2, '0')}`
+    );
+    const owners: Record<string, string | undefined> = {
+      theirs: 'bob',
+      'admin-set': undefined,
+    };
     let sent!: ReturnType<typeof route>;
     const { clock, store } = await setup(
       (clock) => {
         sent = route(
           clock,
-          [...slow, 'theirs', 'admin-set'].map((id) => ({ id, realmId: REALM })),
+          [...slow, 'theirs', 'admin-set'].map((id) => ({
+            id,
+            realmId: REALM,
+          })),
           (delivery) =>
             delivery.destinationId.startsWith('slow')
               ? new Promise<DeliveryOutcome>(() => undefined)
@@ -478,27 +573,41 @@ describe('startDeliveryRole', () => {
         );
         return [sent];
       },
-      { settings: { concurrency: 10, maxInFlightPerDestination: 2, attemptTimeoutMs: 50_000 } },
+      {
+        settings: {
+          concurrency: 10,
+          maxInFlightPerDestination: 2,
+          attemptTimeoutMs: 50_000,
+        },
+      },
       true,
       undefined,
-      ({ destinationId }) => (destinationId in owners ? owners[destinationId] : 'mallory')
+      ({ destinationId }) =>
+        destinationId in owners ? owners[destinationId] : 'mallory'
     );
     store.append(envelope());
     await clock.advanceBy(POLL);
 
     await vi.waitFor(() =>
       expect(
-        store.rows.filter((row) => row.status === 'delivered').map((row) => row.destinationId)
+        store.rows
+          .filter((row) => row.status === 'delivered')
+          .map((row) => row.destinationId)
       ).toEqual(['theirs', 'admin-set'])
     );
     expect(clock.now()).toBe(START + POLL);
     expect(
-      sent.calls.filter((call) => call.delivery.destinationId.startsWith('slow'))
+      sent.calls.filter((call) =>
+        call.delivery.destinationId.startsWith('slow')
+      )
     ).toHaveLength(2);
   });
 
   it('delivers to a destination two owners share while one of them holds their slots', async () => {
-    const slow = Array.from({ length: 40 }, (_, i) => `slow-${String(i).padStart(2, '0')}`);
+    const slow = Array.from(
+      { length: 40 },
+      (_, i) => `slow-${String(i).padStart(2, '0')}`
+    );
     const [first, second] = [envelope(), envelope()];
     let sent!: ReturnType<typeof route>;
     const { clock, store } = await setup(
@@ -513,7 +622,13 @@ describe('startDeliveryRole', () => {
         );
         return [sent];
       },
-      { settings: { concurrency: 10, maxInFlightPerDestination: 2, attemptTimeoutMs: 50_000 } },
+      {
+        settings: {
+          concurrency: 10,
+          maxInFlightPerDestination: 2,
+          attemptTimeoutMs: 50_000,
+        },
+      },
       true,
       undefined,
       // The first event is the one owner's everywhere; the second is the
@@ -526,12 +641,15 @@ describe('startDeliveryRole', () => {
     await clock.advanceBy(POLL);
     await vi.waitFor(() =>
       expect(
-        store.rows.find((row) => row.destinationId === 'shared' && row.eventId === second.id)
-          ?.status
+        store.rows.find(
+          (row) => row.destinationId === 'shared' && row.eventId === second.id
+        )?.status
       ).toBe('delivered')
     );
     expect(
-      sent.calls.filter((call) => call.delivery.destinationId.startsWith('slow')).length
+      sent.calls.filter((call) =>
+        call.delivery.destinationId.startsWith('slow')
+      ).length
     ).toBeLessThanOrEqual(2);
   });
 
@@ -541,12 +659,21 @@ describe('startDeliveryRole', () => {
       (clock) => {
         sent = route(
           clock,
-          Array.from({ length: 40 }, (_, i) => ({ id: `slow-${i}`, realmId: REALM })),
+          Array.from({ length: 40 }, (_, i) => ({
+            id: `slow-${i}`,
+            realmId: REALM,
+          })),
           () => new Promise<DeliveryOutcome>(() => undefined)
         );
         return [sent];
       },
-      { settings: { concurrency: 10, maxInFlightPerDestination: 2, attemptTimeoutMs: 50_000 } },
+      {
+        settings: {
+          concurrency: 10,
+          maxInFlightPerDestination: 2,
+          attemptTimeoutMs: 50_000,
+        },
+      },
       true,
       undefined,
       ({ destinationId }) => destinationId
@@ -585,7 +712,10 @@ describe('startDeliveryRole', () => {
     store.append(envelope());
     await clock.advanceBy(POLL);
     await vi.waitFor(() =>
-      expect(store.rows.map((row) => row.destinationId).sort()).toEqual(['a', 'b'])
+      expect(store.rows.map((row) => row.destinationId).sort()).toEqual([
+        'a',
+        'b',
+      ])
     );
   });
 
@@ -597,8 +727,14 @@ describe('startDeliveryRole', () => {
         { id: 'anyone', realmId: REALM },
       ]),
     ]);
-    const aboutA = { ...envelope(), subject: { type: 'user', id: 'a' } } as EventEnvelope;
-    const aboutB = { ...envelope(), subject: { type: 'user', id: 'b' } } as EventEnvelope;
+    const aboutA = {
+      ...envelope(),
+      subject: { type: 'user', id: 'a' },
+    } as EventEnvelope;
+    const aboutB = {
+      ...envelope(),
+      subject: { type: 'user', id: 'b' },
+    } as EventEnvelope;
     const aboutNone = envelope();
     store.append(aboutA);
     store.append(aboutB);
@@ -612,7 +748,9 @@ describe('startDeliveryRole', () => {
         .sort();
     expect(rowsOf('user-a')).toEqual([aboutA.id]);
     expect(rowsOf('nobody')).toEqual([]);
-    expect(rowsOf('anyone')).toEqual([aboutA.id, aboutB.id, aboutNone.id].sort());
+    expect(rowsOf('anyone')).toEqual(
+      [aboutA.id, aboutB.id, aboutNone.id].sort()
+    );
   });
 
   it('reads a type rule: the client as the subject, no subject filter, or one client only', async () => {
@@ -668,14 +806,22 @@ describe('startDeliveryRole', () => {
         { id: 'ok', realmId: REALM },
         { id: '', realmId: REALM },
         { id: 'bad-realm', realmId: 'not-a-uuid' },
-        { id: 'bad-subjects', realmId: REALM, subjects: [{ type: 'user' }] as never },
+        {
+          id: 'bad-subjects',
+          realmId: REALM,
+          subjects: [{ type: 'user' }] as never,
+        },
         {
           id: 'bad-rule',
           realmId: REALM,
           typeRules: { [SIGNED_IN]: { subjectFrom: 'actor' } } as never,
         },
         { id: 'bad-rules', realmId: REALM, typeRules: [] as never },
-        { id: 'empty-client', realmId: REALM, typeRules: { [SIGNED_IN]: { clientId: '' } } },
+        {
+          id: 'empty-client',
+          realmId: REALM,
+          typeRules: { [SIGNED_IN]: { clientId: '' } },
+        },
         {
           id: 'long-client',
           realmId: REALM,
@@ -687,21 +833,30 @@ describe('startDeliveryRole', () => {
     store.append(envelope());
     await clock.advanceBy(POLL);
     await clock.advanceBy(POLL);
-    await vi.waitFor(() => expect(store.rows.map((row) => row.destinationId)).toEqual(['ok']));
+    await vi.waitFor(() =>
+      expect(store.rows.map((row) => row.destinationId)).toEqual(['ok'])
+    );
     const malformed = log.warn.mock.calls.filter(
       ([, message]) =>
-        message === 'a delivery route listed a malformed destination; it receives nothing'
+        message ===
+        'a delivery route listed a malformed destination; it receives nothing'
     );
     expect(malformed).toHaveLength(8);
   });
 
   it('hands the store a destination that stands for every client of its realm', async () => {
-    const listed = { id: REALM, realmId: REALM, eachClient: 'backchannel_logout' } as const;
+    const listed = {
+      id: REALM,
+      realmId: REALM,
+      eachClient: 'backchannel_logout',
+    } as const;
     const { clock, store } = await setup((clock) => [route(clock, [listed])]);
     const fanOut = vi.spyOn(store, 'fanOut');
     await clock.advanceBy(POLL);
     await vi.waitFor(() => expect(fanOut).toHaveBeenCalled());
-    expect(fanOut.mock.calls[0]?.[0].destinations).toEqual([expect.objectContaining(listed)]);
+    expect(fanOut.mock.calls[0]?.[0].destinations).toEqual([
+      expect.objectContaining(listed),
+    ]);
   });
 
   it('fails an event the store cannot read, without calling the route', async () => {
@@ -727,7 +882,10 @@ describe('startDeliveryRole', () => {
     });
     await clock.advanceBy(POLL);
     await vi.waitFor(() => expect(store.rows[0]?.status).toBe('failed'));
-    expect(store.rows[0]).toMatchObject({ attempt: 1, lastErrorClass: 'unreadable_event' });
+    expect(store.rows[0]).toMatchObject({
+      attempt: 1,
+      lastErrorClass: 'unreadable_event',
+    });
     expect(unread.calls).toHaveLength(0);
   });
 
@@ -741,7 +899,10 @@ describe('startDeliveryRole', () => {
   it('passes the kinds it serves to the fan-out', async () => {
     const fanOut = vi.fn();
     await setup(
-      (clock) => [route(clock, [], undefined, 'webhook'), route(clock, [], undefined, 'ssf')],
+      (clock) => [
+        route(clock, [], undefined, 'webhook'),
+        route(clock, [], undefined, 'ssf'),
+      ],
       {},
       true,
       (store) => ({
@@ -760,7 +921,10 @@ describe('startDeliveryRole', () => {
     await setup(
       (clock) => [
         route(clock, [], undefined, 'webhook'),
-        { ...route(clock, [], undefined, 'backchannel_logout'), backfillMs: 86_400_000 },
+        {
+          ...route(clock, [], undefined, 'backchannel_logout'),
+          backfillMs: 86_400_000,
+        },
       ],
       {},
       true,
@@ -780,15 +944,18 @@ describe('startDeliveryRole', () => {
       let answering!: ReturnType<typeof route>;
       const { clock, store } = await setup(
         (clock) => {
-          answering = route(clock, [{ id: 'answering', realmId: REALM }], (_delivery, call) =>
-            call === 1
-              ? {
-                  ok: false,
-                  errorClass: 'http_status',
-                  statusCode: 502,
-                  responseExcerpt: `bad\u0000gateway\u202e${'x'.repeat(400)}`,
-                }
-              : { ok: true, statusCode: 204, responseExcerpt: '   ' }
+          answering = route(
+            clock,
+            [{ id: 'answering', realmId: REALM }],
+            (_delivery, call) =>
+              call === 1
+                ? {
+                    ok: false,
+                    errorClass: 'http_status',
+                    statusCode: 502,
+                    responseExcerpt: `bad\u0000gateway\u202e${'x'.repeat(400)}`,
+                  }
+                : { ok: true, statusCode: 204, responseExcerpt: '   ' }
           );
           return [answering];
         },
@@ -821,14 +988,24 @@ describe('startDeliveryRole', () => {
     });
 
     it('tells the route once a delivery failed for good, and not on a retry', async () => {
-      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => undefined);
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(
+        async () => undefined
+      );
       let mixed!: ReturnType<typeof route>;
       const { clock, store } = await setup(
         (clock) => {
-          mixed = route(clock, [{ id: 'mixed', realmId: REALM }], (_delivery, call) =>
-            call === 1
-              ? { ok: false, errorClass: 'http_status', statusCode: 500 }
-              : { ok: false, errorClass: 'destination_gone', statusCode: 410, retry: false }
+          mixed = route(
+            clock,
+            [{ id: 'mixed', realmId: REALM }],
+            (_delivery, call) =>
+              call === 1
+                ? { ok: false, errorClass: 'http_status', statusCode: 500 }
+                : {
+                    ok: false,
+                    errorClass: 'destination_gone',
+                    statusCode: 410,
+                    retry: false,
+                  }
           );
           return [Object.assign(mixed, { finished })];
         },
@@ -847,14 +1024,23 @@ describe('startDeliveryRole', () => {
           destinationId: 'mixed',
           attempt: 2,
         }),
-        { result: 'failed', errorClass: 'destination_gone', statusCode: 410, at: clock.now() }
+        {
+          result: 'failed',
+          errorClass: 'destination_gone',
+          statusCode: 410,
+          at: clock.now(),
+        }
       );
     });
 
     it('tells the route of a delivered one, with its status', async () => {
-      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => undefined);
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(
+        async () => undefined
+      );
       const { clock, store } = await setup((clock) => [
-        Object.assign(route(clock, [{ id: 'fine', realmId: REALM }]), { finished }),
+        Object.assign(route(clock, [{ id: 'fine', realmId: REALM }]), {
+          finished,
+        }),
       ]);
       store.append(envelope());
       await clock.advanceBy(POLL);
@@ -867,9 +1053,15 @@ describe('startDeliveryRole', () => {
     });
 
     it('does not tell the route of an outcome the store did not record: the claim had lost its lease', async () => {
-      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => undefined);
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(
+        async () => undefined
+      );
       const { clock, store, log } = await setup(
-        (clock) => [Object.assign(route(clock, [{ id: 'lost', realmId: REALM }]), { finished })],
+        (clock) => [
+          Object.assign(route(clock, [{ id: 'lost', realmId: REALM }]), {
+            finished,
+          }),
+        ],
         {},
         true,
         (store) => ({ ...store, record: async () => false })
@@ -887,17 +1079,24 @@ describe('startDeliveryRole', () => {
     });
 
     it('logs a route that cannot take a finished delivery, and keeps the outcome', async () => {
-      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => {
-        throw new Error('the subscription store is down');
-      });
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(
+        async () => {
+          throw new Error('the subscription store is down');
+        }
+      );
       const { clock, store, log } = await setup((clock) => [
-        Object.assign(route(clock, [{ id: 'counted', realmId: REALM }]), { finished }),
+        Object.assign(route(clock, [{ id: 'counted', realmId: REALM }]), {
+          finished,
+        }),
       ]);
       store.append(envelope());
       await clock.advanceBy(POLL);
       await vi.waitFor(() =>
         expect(log.warn).toHaveBeenCalledWith(
-          expect.objectContaining({ kind: 'test', deliveryId: defined(store.rows[0]).id }),
+          expect.objectContaining({
+            kind: 'test',
+            deliveryId: defined(store.rows[0]).id,
+          }),
           'a delivery route could not take a finished delivery'
         )
       );
@@ -928,7 +1127,10 @@ describe('startDeliveryRole', () => {
       const stopped = role.stop();
       answer({ ok: true, statusCode: 200 });
       await stopped;
-      expect(store.rows.map((row) => row.status)).toEqual(['delivered', 'pending']);
+      expect(store.rows.map((row) => row.status)).toEqual([
+        'delivered',
+        'pending',
+      ]);
       expect(slow.calls).toHaveLength(1);
       await clock.advanceBy(POLL * 10);
       expect(slow.calls).toHaveLength(1);
@@ -999,7 +1201,10 @@ describe('startDeliveryRole', () => {
       expect(done).toBe(false);
       recorded();
       await stopped;
-      expect(store.rows[0]).toMatchObject({ status: 'delivered', lockedUntil: null });
+      expect(store.rows[0]).toMatchObject({
+        status: 'delivered',
+        lockedUntil: null,
+      });
       expect(store.calls.release).toBe(0);
     });
 
@@ -1014,7 +1219,10 @@ describe('startDeliveryRole', () => {
         ],
         { settings: { shutdownTimeoutMs: 2_000, attemptTimeoutMs: 50_000 } },
         true,
-        (store) => ({ ...store, release: () => new Promise<number>(() => undefined) })
+        (store) => ({
+          ...store,
+          release: () => new Promise<number>(() => undefined),
+        })
       );
       store.append(envelope());
       await clock.advanceBy(POLL);
@@ -1040,16 +1248,24 @@ describe('startDeliveryRole', () => {
 describe('resolveDeliverySettings', () => {
   it('fills in the defaults', () => {
     expect(resolveDeliverySettings()).toEqual(DEFAULT_DELIVERY_SETTINGS);
-    expect(resolveDeliverySettings({ retry: { initialDelayMs: 5_000 } }).retry).toEqual({
+    expect(
+      resolveDeliverySettings({ retry: { initialDelayMs: 5_000 } }).retry
+    ).toEqual({
       ...DEFAULT_DELIVERY_SETTINGS.retry,
       initialDelayMs: 5_000,
     });
   });
 
   it.each([
-    ['an attempt that may outlive its lease', { leaseMs: 10_000, attemptTimeoutMs: 10_000 }],
+    [
+      'an attempt that may outlive its lease',
+      { leaseMs: 10_000, attemptTimeoutMs: 10_000 },
+    ],
     ['no attempt', { maxAttempts: 0 }],
-    ['more per destination than in all', { concurrency: 2, maxInFlightPerDestination: 3 }],
+    [
+      'more per destination than in all',
+      { concurrency: 2, maxInFlightPerDestination: 3 },
+    ],
     ['a page over 1000', { fanOutPageSize: 1001 }],
   ])('refuses %s', (_label, settings) => {
     expect(() => resolveDeliverySettings(settings)).toThrow(TypeError);
@@ -1057,20 +1273,42 @@ describe('resolveDeliverySettings', () => {
 
   it('refuses two routes of one kind, and a kind that is not lower case', () => {
     const clock = createManualClock(START);
-    const options = { store: createMemoryStore(), signer, log: logger(), clock };
+    const options = {
+      store: createMemoryStore(),
+      signer,
+      log: logger(),
+      clock,
+    };
     expect(() =>
-      startDeliveryRole({ ...options, routes: [route(clock, []), route(clock, [])] })
+      startDeliveryRole({
+        ...options,
+        routes: [route(clock, []), route(clock, [])],
+      })
     ).toThrow(TypeError);
     expect(() =>
-      startDeliveryRole({ ...options, routes: [route(clock, [], undefined, 'Webhook')] })
+      startDeliveryRole({
+        ...options,
+        routes: [route(clock, [], undefined, 'Webhook')],
+      })
     ).toThrow(TypeError);
   });
 
-  it.each([-1, 1.5, 31 * 24 * 60 * 60 * 1000])('refuses a backfill window of %s', (backfillMs) => {
-    const clock = createManualClock(START);
-    const options = { store: createMemoryStore(), signer, log: logger(), clock };
-    expect(() =>
-      startDeliveryRole({ ...options, routes: [{ ...route(clock, []), backfillMs }] })
-    ).toThrow('backfill');
-  });
+  it.each([-1, 1.5, 31 * 24 * 60 * 60 * 1000])(
+    'refuses a backfill window of %s',
+    (backfillMs) => {
+      const clock = createManualClock(START);
+      const options = {
+        store: createMemoryStore(),
+        signer,
+        log: logger(),
+        clock,
+      };
+      expect(() =>
+        startDeliveryRole({
+          ...options,
+          routes: [{ ...route(clock, []), backfillMs }],
+        })
+      ).toThrow('backfill');
+    }
+  );
 });

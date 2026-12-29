@@ -62,7 +62,9 @@ export class MemoryDpopReplayStore implements DpopReplayStore {
   constructor(options: MemoryDpopReplayStoreOptions = {}) {
     const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
     if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0) {
-      throw new ResourceGuardConfigError('`maxEntries` must be a positive whole number');
+      throw new ResourceGuardConfigError(
+        '`maxEntries` must be a positive whole number'
+      );
     }
     this.maxEntries = maxEntries;
   }

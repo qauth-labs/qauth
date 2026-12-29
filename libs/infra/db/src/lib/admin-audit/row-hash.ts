@@ -4,7 +4,10 @@ import type { AdminAuditRecord } from '../../types';
 import { canonicalizeJson } from './canonical-json';
 
 /** A row's content: every column but the two hashes. */
-export type AdminAuditRowContent = Omit<AdminAuditRecord, 'prevHash' | 'rowHash'>;
+export type AdminAuditRowContent = Omit<
+  AdminAuditRecord,
+  'prevHash' | 'rowHash'
+>;
 
 /** `prev_hash` of a realm's first row: 32 zero bytes. */
 export const ADMIN_AUDIT_GENESIS_HASH: Buffer = Buffer.alloc(32);
@@ -27,7 +30,9 @@ export const ADMIN_AUDIT_CHAIN_FORMAT = 'qauth-admin-audit-chain/1-rc.0';
  * of {@link ADMIN_AUDIT_CHAIN_FORMAT}, so a unit test pins it to the table's
  * columns.
  */
-export function adminAuditHashPayload(row: AdminAuditRowContent): Record<string, unknown> {
+export function adminAuditHashPayload(
+  row: AdminAuditRowContent
+): Record<string, unknown> {
   return {
     realm_id: row.realmId,
     seq: row.seq,
@@ -41,7 +46,9 @@ export function adminAuditHashPayload(row: AdminAuditRowContent): Record<string,
     outcome: row.outcome,
     masked_diff: row.maskedDiff ?? null,
     approvals: row.approvals,
-    request_digest: row.requestDigest ? row.requestDigest.toString('hex') : null,
+    request_digest: row.requestDigest
+      ? row.requestDigest.toString('hex')
+      : null,
     trace_id: row.traceId ?? null,
     created_at: row.createdAt,
   };
@@ -55,7 +62,10 @@ export function adminAuditHashPayload(row: AdminAuditRowContent): Record<string,
  *
  * @throws TypeError when a JSON column holds a value outside the I-JSON model.
  */
-export function computeAdminAuditRowHash(prevHash: Buffer, row: AdminAuditRowContent): Buffer {
+export function computeAdminAuditRowHash(
+  prevHash: Buffer,
+  row: AdminAuditRowContent
+): Buffer {
   return createHash('sha256')
     .update(`${ADMIN_AUDIT_CHAIN_FORMAT}\0`, 'utf8')
     .update(prevHash)

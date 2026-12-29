@@ -15,7 +15,10 @@
  * they meet none of the handler's rules, and the browser's address is not
  * known there: in dev every browser shares one step-read limit.
  */
-import { createServerEntry, createStartHandler } from '@tanstack/react-start/server';
+import {
+  createServerEntry,
+  createStartHandler,
+} from '@tanstack/react-start/server';
 
 import { CHALLENGE_FRAME_SCRIPT_URL } from './enhance/scripts';
 import { DEV_SERVER } from './server/config';

@@ -22,10 +22,17 @@ export interface SessionCookieParts {
 export function sessionCookieParts(value: string): SessionCookieParts {
   const parts = value.split('.');
   const [kid, payload, mac] = parts;
-  if (kid === undefined || payload === undefined || mac === undefined || parts.length !== 3) {
+  if (
+    kid === undefined ||
+    payload === undefined ||
+    mac === undefined ||
+    parts.length !== 3
+  ) {
     throw new Error(`not a <kid>.<payload>.<mac> cookie value: ${value}`);
   }
-  const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+  const decoded = JSON.parse(
+    Buffer.from(payload, 'base64url').toString('utf8')
+  ) as {
     s: string[];
     a: string;
   };

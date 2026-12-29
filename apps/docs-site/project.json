@@ -41,7 +41,10 @@
       "inputs": [
         "default",
         "^default",
-        { "json": "{workspaceRoot}/tsconfig.json", "fields": ["compilerOptions"] },
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
         { "externalDependencies": ["vitest"] },
         { "env": "CI" },
         { "dependentTasksOutputFiles": "**/*.js", "transitive": true },

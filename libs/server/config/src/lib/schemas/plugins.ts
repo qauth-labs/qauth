@@ -36,10 +36,13 @@ export const MAX_AUTH_METHOD_PLUGINS = 32;
 function strictBoolean(defaultValue: boolean) {
   return z
     .preprocess(
-      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      (value) =>
+        typeof value === 'string' && value.trim() === '' ? undefined : value,
       z.enum(['true', 'false']).optional()
     )
-    .transform((value) => (value === undefined ? defaultValue : value === 'true'));
+    .transform((value) =>
+      value === undefined ? defaultValue : value === 'true'
+    );
 }
 
 /**
@@ -49,14 +52,17 @@ function strictBoolean(defaultValue: boolean) {
  */
 const pluginPackageList = z
   .preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     z
       .string()
       .max(MAX_AUTH_METHOD_PLUGINS * (MAX_PLUGIN_PACKAGE_NAME_LENGTH + 1))
       .optional()
   )
   .transform((value) =>
-    Object.freeze(value === undefined ? [] : value.split(',').map((entry) => entry.trim()))
+    Object.freeze(
+      value === undefined ? [] : value.split(',').map((entry) => entry.trim())
+    )
   )
   .refine((names) => names.length <= MAX_AUTH_METHOD_PLUGINS, {
     message: `AUTH_METHOD_PLUGINS lists at most ${MAX_AUTH_METHOD_PLUGINS} packages`,

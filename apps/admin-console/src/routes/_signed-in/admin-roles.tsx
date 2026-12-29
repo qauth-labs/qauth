@@ -4,7 +4,15 @@ import {
   type AdminPermissionClass,
   type AdminPermissionEntry,
 } from '@qauth-labs/shared-admin-settings';
-import { Button, Card, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
+import {
+  Button,
+  Card,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
@@ -23,8 +31,15 @@ import {
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
-import { type AdminRolesView, loadAdminRoles } from '../../server/administration';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
+import {
+  type AdminRolesView,
+  loadAdminRoles,
+} from '../../server/administration';
 import type { ConsoleView } from '../../server/console-data';
 import { useConsoleView } from '../_signed-in';
 
@@ -57,7 +72,11 @@ export const Route = createFileRoute('/_signed-in/admin-roles')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.roles.title')) }] };
+    return {
+      meta: [
+        { title: pageTitle(translator, translator.t('admin.roles.title')) },
+      ],
+    };
   },
   component: AdminRolesPage,
 });
@@ -77,7 +96,10 @@ function AdminRolesPage() {
         {data.kind === 'shown' ? (
           <RolesScreen data={data} view={view} />
         ) : (
-          <ListFailureNotice failure={data} refused={t('admin.roles.refused')} />
+          <ListFailureNotice
+            failure={data}
+            refused={t('admin.roles.refused')}
+          />
         )}
         <BuiltInRoles />
       </section>
@@ -113,14 +135,19 @@ function BuiltInRoles() {
       <ul className="flex flex-col gap-3">
         {BUILT_IN_ROLES.map((role) => (
           <li key={role.name}>
-            <Card className="flex flex-col gap-2 p-4" data-built-in-role={role.name}>
+            <Card
+              className="flex flex-col gap-2 p-4"
+              data-built-in-role={role.name}
+            >
               <Heading level={3} className="font-mono text-base">
                 {role.name}
               </Heading>
               <Text>{role.description}</Text>
               <PermissionList
                 ids={role.permissionIds}
-                summary={t('admin.roles.holds', { count: role.permissionIds.length })}
+                summary={t('admin.roles.holds', {
+                  count: role.permissionIds.length,
+                })}
               />
             </Card>
           </li>
@@ -140,7 +167,9 @@ function PermissionList({
 }) {
   return (
     <details className="text-sm">
-      <summary className="text-foreground min-h-6 cursor-pointer font-medium">{summary}</summary>
+      <summary className="text-foreground min-h-6 cursor-pointer font-medium">
+        {summary}
+      </summary>
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
         {ids.map((id) => (
           <li key={id}>
@@ -172,7 +201,9 @@ function RolesScreen({
   const { t } = useTranslator();
   const time = useUtcTime();
   const realmId = data.realm.id;
-  const [roles, setRoles] = useState<readonly AdminSchemas.AdminRole[]>(data.roles);
+  const [roles, setRoles] = useState<readonly AdminSchemas.AdminRole[]>(
+    data.roles
+  );
   // The editor `?edit=<role id>` opened: Edit loads the page again for it (`openEditor`).
   const [editing, setEditing] = useState<Editing | null>(() => {
     const role = data.roles.find((entry) => entry.id === data.edit);
@@ -193,10 +224,13 @@ function RolesScreen({
     },
     [editing]
   );
-  const held = (value: boolean) => (value ? t('admin.roles.held') : t('admin.roles.not-held'));
+  const held = (value: boolean) =>
+    value ? t('admin.roles.held') : t('admin.roles.not-held');
   const replaced = (result: DoneResult) => {
     const role = result.data as AdminSchemas.AdminRole;
-    setRoles((current) => current.map((entry) => (entry.id === role.id ? role : entry)));
+    setRoles((current) =>
+      current.map((entry) => (entry.id === role.id ? role : entry))
+    );
   };
 
   const reviewCreate = (name: string, permissions: readonly string[]) => {
@@ -244,11 +278,16 @@ function RolesScreen({
     window.location.assign(`${url.pathname}${url.search}`);
   };
 
-  const reviewEdit = (role: AdminSchemas.AdminRole, permissions: readonly string[]) => {
+  const reviewEdit = (
+    role: AdminSchemas.AdminRole,
+    permissions: readonly string[]
+  ) => {
     const before = new Set(role.permissions);
     const after = new Set(permissions);
     const fields: DescribedField[] = ADMIN_PERMISSION_CATALOG.permissions
-      .filter((permission) => before.has(permission.id) !== after.has(permission.id))
+      .filter(
+        (permission) => before.has(permission.id) !== after.has(permission.id)
+      )
       .map((permission) => ({
         path: `permissions.${permission.id}`,
         label: permission.id,
@@ -279,7 +318,9 @@ function RolesScreen({
   const reviewState = (role: AdminSchemas.AdminRole) => {
     const disable = !role.disabled;
     const enabledText = (disabled: boolean) =>
-      disabled ? t('admin.roles.state.disabled') : t('admin.roles.state.enabled');
+      disabled
+        ? t('admin.roles.state.disabled')
+        : t('admin.roles.state.enabled');
     begin({
       kind: 'review',
       heading: disable
@@ -380,8 +421,15 @@ function RolesScreen({
               const headingId = `${listId}-${role.id}`;
               return (
                 <li key={role.id}>
-                  <Card className="flex flex-col gap-3 p-4" data-custom-role={role.name}>
-                    <Heading level={3} id={headingId} className="font-mono text-base">
+                  <Card
+                    className="flex flex-col gap-3 p-4"
+                    data-custom-role={role.name}
+                  >
+                    <Heading
+                      level={3}
+                      id={headingId}
+                      className="font-mono text-base"
+                    >
                       {role.name}
                     </Heading>
                     <KeyValueList
@@ -403,7 +451,9 @@ function RolesScreen({
                     />
                     <PermissionList
                       ids={role.permissions}
-                      summary={t('admin.roles.holds', { count: role.permissions.length })}
+                      summary={t('admin.roles.holds', {
+                        count: role.permissions.length,
+                      })}
                     />
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -411,7 +461,9 @@ function RolesScreen({
                         variant="outline"
                         size="sm"
                         disabled={editing !== null}
-                        aria-label={t('admin.roles.edit.label', { role: role.name })}
+                        aria-label={t('admin.roles.edit.label', {
+                          role: role.name,
+                        })}
                         onClick={() => openEditor(role)}
                       >
                         {t('admin.roles.edit.open')}
@@ -424,7 +476,9 @@ function RolesScreen({
                         aria-label={
                           role.disabled
                             ? t('admin.roles.enable.label', { role: role.name })
-                            : t('admin.roles.disable.label', { role: role.name })
+                            : t('admin.roles.disable.label', {
+                                role: role.name,
+                              })
                         }
                         onClick={() => reviewState(role)}
                       >
@@ -437,7 +491,9 @@ function RolesScreen({
                         variant="outline"
                         size="sm"
                         disabled={editing !== null}
-                        aria-label={t('admin.roles.delete.label', { role: role.name })}
+                        aria-label={t('admin.roles.delete.label', {
+                          role: role.name,
+                        })}
                         onClick={() => reviewDelete(role)}
                       >
                         {t('admin.roles.delete.open')}
@@ -478,7 +534,9 @@ function RoleEditor({
   const headingId = useId();
   const nameId = useId();
   const [name, setName] = useState(role?.name ?? '');
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(role?.permissions ?? []));
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(
+    new Set(role?.permissions ?? [])
+  );
   const [nameError, setNameError] = useState<string | undefined>();
   const [pickError, setPickError] = useState<string | undefined>();
   const operator = view.selected.operator;
@@ -503,10 +561,11 @@ function RoleEditor({
             ? t('admin.roles.name-built-in')
             : undefined;
     // A retired permission grants nothing and no role may list it: an edit leaves it out.
-    const permissions = ACTIVE_PERMISSIONS.map((permission) => permission.id).filter((id) =>
-      chosen.has(id)
-    );
-    const pickProblem = permissions.length === 0 ? t('admin.roles.pick-one') : undefined;
+    const permissions = ACTIVE_PERMISSIONS.map(
+      (permission) => permission.id
+    ).filter((id) => chosen.has(id));
+    const pickProblem =
+      permissions.length === 0 ? t('admin.roles.pick-one') : undefined;
     setNameError(nameProblem);
     setPickError(pickProblem);
     if (nameProblem !== undefined || pickProblem !== undefined) return;
@@ -538,13 +597,21 @@ function RoleEditor({
           />
           <p
             id={`${nameId}-help`}
-            className={nameError ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'}
+            className={
+              nameError
+                ? 'text-destructive text-sm'
+                : 'text-muted-foreground text-sm'
+            }
           >
             {nameError ?? t('admin.roles.name-help')}
           </p>
         </div>
       ) : null}
-      <Text>{operator ? t('admin.roles.picker.operator') : t('admin.roles.picker.realm')}</Text>
+      <Text>
+        {operator
+          ? t('admin.roles.picker.operator')
+          : t('admin.roles.picker.realm')}
+      </Text>
       {pickError === undefined ? null : (
         <p role="alert" className="text-destructive text-sm">
           {pickError}
@@ -552,7 +619,8 @@ function RoleEditor({
       )}
       {CLASSES.map((permissionClass) => {
         const permissions = ACTIVE_PERMISSIONS.filter(
-          (permission) => permission.class === permissionClass && offered(permission)
+          (permission) =>
+            permission.class === permissionClass && offered(permission)
         );
         if (permissions.length === 0) return null;
         return (

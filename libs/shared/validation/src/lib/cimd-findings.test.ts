@@ -36,7 +36,9 @@ const PUBLIC_KEY = {
   y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
 };
 
-function codesOf(findings: readonly { code: CimdFindingCode }[]): CimdFindingCode[] {
+function codesOf(
+  findings: readonly { code: CimdFindingCode }[]
+): CimdFindingCode[] {
   return findings.map((finding) => finding.code);
 }
 
@@ -69,18 +71,27 @@ describe('cimdUrlFindings: the URL (CIMD -03 §3)', () => {
   it('finds nothing for a URL QAuth fetches as it is', () => {
     expect(cimdUrlFindings(URL_)).toEqual([]);
     expect(
-      cimdUrlFindings("https://app.example.com/a-b_c.~/x!$&'()*+,;=:@%7B?q=/?[1]&r=%5C")
+      cimdUrlFindings(
+        "https://app.example.com/a-b_c.~/x!$&'()*+,;=:@%7B?q=/?[1]&r=%5C"
+      )
     ).toEqual([]);
   });
 });
 
 describe('the realm policy (#534, #696)', () => {
-  const ANY = { trustPolicy: 'accept-any-https', trustedDomains: [], deniedDomains: [] } as const;
+  const ANY = {
+    trustPolicy: 'accept-any-https',
+    trustedDomains: [],
+    deniedDomains: [],
+  } as const;
 
   it('host_denied: a host on the deny list, whatever the policy and the allow list say', () => {
     expect(
       codesOf(
-        cimdTrustPolicyFindings('app.example.com.', { ...ANY, deniedDomains: ['*.example.com'] })
+        cimdTrustPolicyFindings('app.example.com.', {
+          ...ANY,
+          deniedDomains: ['*.example.com'],
+        })
       )
     ).toEqual(['host_denied']);
     expect(cimdTrustPolicyFindings('app.example.com', ANY)).toEqual([]);
@@ -88,9 +99,13 @@ describe('the realm policy (#534, #696)', () => {
 
   it('compares a host without its trailing dots, in linear time on a long run of dots', () => {
     const denied = { ...ANY, deniedDomains: ['app.example.com'] };
-    expect(codesOf(cimdTrustPolicyFindings('app.example.com...', denied))).toEqual(['host_denied']);
+    expect(
+      codesOf(cimdTrustPolicyFindings('app.example.com...', denied))
+    ).toEqual(['host_denied']);
     const started = performance.now();
-    expect(cimdTrustPolicyFindings(`a${'.'.repeat(100_000)}b`, denied)).toEqual([]);
+    expect(cimdTrustPolicyFindings(`a${'.'.repeat(100_000)}b`, denied)).toEqual(
+      []
+    );
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
@@ -100,17 +115,25 @@ describe('the realm policy (#534, #696)', () => {
       trustPolicy: 'allowlist' as const,
       trustedDomains: ['*.example.com'],
     };
-    expect(codesOf(cimdTrustPolicyFindings('app.example.org', allowlist))).toEqual([
-      'host_not_trusted',
-    ]);
+    expect(
+      codesOf(cimdTrustPolicyFindings('app.example.org', allowlist))
+    ).toEqual(['host_not_trusted']);
     expect(cimdTrustPolicyFindings('app.example.com', allowlist)).toEqual([]);
     expect(
-      codesOf(cimdTrustPolicyFindings('app.example.com', { ...allowlist, trustedDomains: [] }))
+      codesOf(
+        cimdTrustPolicyFindings('app.example.com', {
+          ...allowlist,
+          trustedDomains: [],
+        })
+      )
     ).toEqual(['host_not_trusted']);
   });
 
   it('cimd_disabled and client_id_reserved are errors', () => {
-    expect(cimdDisabledFinding()).toMatchObject({ code: 'cimd_disabled', severity: 'error' });
+    expect(cimdDisabledFinding()).toMatchObject({
+      code: 'cimd_disabled',
+      severity: 'error',
+    });
     expect(cimdReservedClientIdFinding()).toMatchObject({
       code: 'client_id_reserved',
       severity: 'error',
@@ -133,7 +156,10 @@ describe('cimdFetchFinding: the fetch (ADR-019 Decision 8)', () => {
     [{ kind: 'status', status: 429 }, 'http_unavailable'],
     [{ kind: 'not_json' }, 'document_not_json'],
   ])('%j is %s', (problem, code) => {
-    expect(cimdFetchFinding(problem)).toMatchObject({ code, severity: 'error' });
+    expect(cimdFetchFinding(problem)).toMatchObject({
+      code,
+      severity: 'error',
+    });
   });
 
   it('says why an address is refused, without naming the address', () => {
@@ -143,18 +169,30 @@ describe('cimdFetchFinding: the fetch (ADR-019 Decision 8)', () => {
   });
 
   it('names the size limit it applied', () => {
-    expect(cimdFetchFinding({ kind: 'size', maxBytes: 4096 }).message).toContain('4096 bytes');
+    expect(
+      cimdFetchFinding({ kind: 'size', maxBytes: 4096 }).message
+    ).toContain('4096 bytes');
   });
 
   it('reads a fetch that may pass as unavailable, not refused (CIMD -03 §6.1)', () => {
-    expect(cimdVerdict([cimdFetchFinding({ kind: 'timeout' })])).toBe('unavailable');
-    expect(cimdVerdict([cimdFetchFinding({ kind: 'status', status: 503 })])).toBe('unavailable');
-    expect(cimdVerdict([cimdFetchFinding({ kind: 'status', status: 404 })])).toBe('refused');
+    expect(cimdVerdict([cimdFetchFinding({ kind: 'timeout' })])).toBe(
+      'unavailable'
+    );
+    expect(
+      cimdVerdict([cimdFetchFinding({ kind: 'status', status: 503 })])
+    ).toBe('unavailable');
+    expect(
+      cimdVerdict([cimdFetchFinding({ kind: 'status', status: 404 })])
+    ).toBe('refused');
   });
 
   it('reads an address that is not public as unavailable, as a host that does not resolve', () => {
-    expect(cimdVerdict([cimdFetchFinding({ kind: 'network' })])).toBe('unavailable');
-    expect(cimdVerdict([cimdFetchFinding({ kind: 'address' })])).toBe('unavailable');
+    expect(cimdVerdict([cimdFetchFinding({ kind: 'network' })])).toBe(
+      'unavailable'
+    );
+    expect(cimdVerdict([cimdFetchFinding({ kind: 'address' })])).toBe(
+      'unavailable'
+    );
   });
 });
 
@@ -238,8 +276,18 @@ const DOCUMENT_RULES: readonly {
   },
   {
     code: 'redirect_uri_fragment',
-    failing: doc({ redirect_uris: ['https://app.example.com/ok', 'https://app.example.com/cb#x'] }),
-    passing: doc({ redirect_uris: ['https://app.example.com/ok', 'https://app.example.com/cb'] }),
+    failing: doc({
+      redirect_uris: [
+        'https://app.example.com/ok',
+        'https://app.example.com/cb#x',
+      ],
+    }),
+    passing: doc({
+      redirect_uris: [
+        'https://app.example.com/ok',
+        'https://app.example.com/cb',
+      ],
+    }),
     severity: 'error',
     field: 'redirect_uris[1]',
   },
@@ -278,7 +326,9 @@ const DOCUMENT_RULES: readonly {
   {
     code: 'post_logout_redirect_uris_ignored',
     failing: doc({ post_logout_redirect_uris: ['http://app.example.com/bye'] }),
-    passing: doc({ post_logout_redirect_uris: ['https://app.example.com/bye?state=ok'] }),
+    passing: doc({
+      post_logout_redirect_uris: ['https://app.example.com/bye?state=ok'],
+    }),
     severity: 'warning',
     field: 'post_logout_redirect_uris[0]',
   },
@@ -291,9 +341,14 @@ const DOCUMENT_RULES: readonly {
   },
   {
     code: 'grant_types_unsupported',
-    failing: doc({ grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer'] }),
+    failing: doc({
+      grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer'],
+    }),
     passing: doc({
-      grant_types: ['urn:ietf:params:oauth:grant-type:jwt-bearer', 'authorization_code'],
+      grant_types: [
+        'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        'authorization_code',
+      ],
     }),
     severity: 'error',
   },
@@ -344,7 +399,9 @@ const DOCUMENT_RULES: readonly {
   },
   {
     code: 'private_key_jwt_without_keys',
-    failing: doc({ token_endpoint_auth_methods_supported: ['private_key_jwt'] }),
+    failing: doc({
+      token_endpoint_auth_methods_supported: ['private_key_jwt'],
+    }),
     passing: doc({
       token_endpoint_auth_methods_supported: ['private_key_jwt'],
       jwks: { keys: [PUBLIC_KEY] },
@@ -373,7 +430,9 @@ const DOCUMENT_RULES: readonly {
   },
   {
     code: 'auth_method_ignored',
-    failing: doc({ token_endpoint_auth_methods_supported: ['client_secret_post', 'none'] }),
+    failing: doc({
+      token_endpoint_auth_methods_supported: ['client_secret_post', 'none'],
+    }),
     passing: doc({ token_endpoint_auth_methods_supported: ['none'] }),
     severity: 'info',
     field: 'token_endpoint_auth_methods_supported[0]',
@@ -387,10 +446,16 @@ const DOCUMENT_RULES: readonly {
   {
     code: 'token_exchange_ignored',
     failing: doc({
-      grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:token-exchange'],
+      grant_types: [
+        'authorization_code',
+        'urn:ietf:params:oauth:grant-type:token-exchange',
+      ],
     }),
     passing: doc({
-      grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:token-exchange'],
+      grant_types: [
+        'authorization_code',
+        'urn:ietf:params:oauth:grant-type:token-exchange',
+      ],
       token_endpoint_auth_methods_supported: ['private_key_jwt'],
       jwks: { keys: [PUBLIC_KEY] },
     }),
@@ -399,7 +464,9 @@ const DOCUMENT_RULES: readonly {
   },
   {
     code: 'token_exchange_only',
-    failing: doc({ grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'] }),
+    failing: doc({
+      grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'],
+    }),
     passing: doc({
       grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'],
       token_endpoint_auth_methods_supported: ['private_key_jwt'],
@@ -420,9 +487,11 @@ describe('cimdDocumentFindings: each rule has a failing and a passing fixture', 
   it.each(DOCUMENT_RULES.map((rule) => [rule.code, rule] as const))(
     '%s',
     (code, { failing, passing, severity, field, options }) => {
-      const found = cimdDocumentFindings(URL_, failing, options ?? OPTIONS).findings.filter(
-        (finding) => finding.code === code
-      );
+      const found = cimdDocumentFindings(
+        URL_,
+        failing,
+        options ?? OPTIONS
+      ).findings.filter((finding) => finding.code === code);
       expect(found.length).toBeGreaterThan(0);
       expect(found[0]?.severity).toBe(severity);
       if (field !== undefined) expect(found[0]?.field).toBe(field);
@@ -462,7 +531,10 @@ describe('cimdDocumentFindings: each rule has a failing and a passing fixture', 
   it('finds no error in a valid document, and reads it', () => {
     const result = cimdDocumentFindings(URL_, doc(), OPTIONS);
     expect(result.findings).toEqual([]);
-    expect(result.document).toMatchObject({ client_id: URL_, client_name: 'Example MCP client' });
+    expect(result.document).toMatchObject({
+      client_id: URL_,
+      client_name: 'Example MCP client',
+    });
     expect(cimdVerdict(result.findings)).toBe('accepted');
   });
 
@@ -485,7 +557,9 @@ describe('cimdDocumentFindings: each rule has a failing and a passing fixture', 
       }),
       OPTIONS
     );
-    const refused = findings.filter((entry) => entry.code === 'jwks_key_refused');
+    const refused = findings.filter(
+      (entry) => entry.code === 'jwks_key_refused'
+    );
     expect(refused).toHaveLength(2);
     expect(refused.map((entry) => entry.hint)).toEqual(
       expect.arrayContaining([expect.stringMatching(/^Rotate the key/)])
@@ -495,7 +569,10 @@ describe('cimdDocumentFindings: each rule has a failing and a passing fixture', 
   it('reports every problem, not only the first', () => {
     const codes = documentCodes(
       doc({
-        redirect_uris: ['http://app.example.com/cb', 'https://app.example.com/cb#f'],
+        redirect_uris: [
+          'http://app.example.com/cb',
+          'https://app.example.com/cb#f',
+        ],
         grant_types: ['implicit'],
         scope: 'openid',
       })
@@ -538,13 +615,11 @@ describe('a finding quotes nothing of the document', () => {
       doc({ redirect_uris: ['https://app.example.com/cb#x'] }),
       OPTIONS
     ).findings as CimdRuleFinding[];
-    expect(finding?.reason).toMatch(/^CIMD document refused: invalid_redirect_uri: /);
-    expect(Object.keys(toCimdFinding(finding as CimdRuleFinding)).sort()).toEqual([
-      'code',
-      'field',
-      'hint',
-      'message',
-      'severity',
-    ]);
+    expect(finding?.reason).toMatch(
+      /^CIMD document refused: invalid_redirect_uri: /
+    );
+    expect(
+      Object.keys(toCimdFinding(finding as CimdRuleFinding)).sort()
+    ).toEqual(['code', 'field', 'hint', 'message', 'severity']);
   });
 });

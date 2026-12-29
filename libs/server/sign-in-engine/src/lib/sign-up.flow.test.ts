@@ -55,10 +55,12 @@ function hold(world: FlowWorld, holder: unknown): void {
 function bring(world: FlowWorld, values: Given): void {
   const { registrations, limits, sender, breachCheck, policy } = world;
   if ('realmAllows' in values || 'clientAllows' in values) {
-    registrations.allows = values['realmAllows'] !== false && values['clientAllows'] !== false;
+    registrations.allows =
+      values['realmAllows'] !== false && values['clientAllows'] !== false;
   }
   if ('passwordAllowed' in values) {
-    const methods = values['passwordAllowed'] === false ? (['passkey'] as const) : undefined;
+    const methods =
+      values['passwordAllowed'] === false ? (['passkey'] as const) : undefined;
     policy.policy = signInPolicy(methods === undefined ? {} : { methods });
   }
   if (values['startCap'] === 'full') {
@@ -72,7 +74,8 @@ function bring(world: FlowWorld, values: Given): void {
   if (values['endOutcome'] === 'gone') {
     beforeNext(world.unclaimedAccounts, 'end', () => hold(world, 'nobody'));
   }
-  if (values['newPassword'] === 'checkFailed') breachCheck.failure = 'lookup_failed';
+  if (values['newPassword'] === 'checkFailed')
+    breachCheck.failure = 'lookup_failed';
   if (values['race'] === true) {
     beforeNext(registrations, 'create', () => hold(world, 'enabled'));
   }
@@ -82,10 +85,17 @@ function registering(given: Given): FlowWorld {
   const world = flowWorld();
   bring(world, given);
   world.registrations.challenge = given['challenge'] === 'owed';
-  if (given['challengeProvider'] === 'down') failNext(world.challenge, 'params');
+  if (given['challengeProvider'] === 'down')
+    failNext(world.challenge, 'params');
   if (given['profileAskable'] === false) {
     world.profiles.schema = [
-      { name: 'nickname', label: 'Nickname', type: 'text', required: true, max_length: 20 },
+      {
+        name: 'nickname',
+        label: 'Nickname',
+        type: 'text',
+        required: true,
+        max_length: 20,
+      },
     ];
   }
   const serves = servedWithout(
@@ -122,7 +132,9 @@ const GOES_ON: Readonly<Record<string, (world: FlowWorld) => void>> = {
   signInHelped: (world) => {
     expect(currentStep(world)).toBe('password');
     expect(world.registrations.created).toEqual([]);
-    expect(world.held()?.verified.map(({ step }) => step)).toEqual(['email_code']);
+    expect(world.held()?.verified.map(({ step }) => step)).toEqual([
+      'email_code',
+    ]);
   },
   switchedToSignIn: (world) => {
     expect(world.held()).toMatchObject({ verified: [] });
@@ -149,23 +161,31 @@ const REST = {
 
 const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
   it.each(Object.entries(rows))('%s', async (_, row) => {
-    await walk({ ...row, given: { ...REST, ...row.given } }, async ({ given }) => {
-      const world = registering(given);
-      const last = await play(world, row, playsOf(given), {
-        first: () => null,
-        changed: bring,
-        meanwhile: row.meanwhile,
-      });
-      if (row.reason !== undefined) expect(world.records.at(-1)?.reason).toBe(row.reason);
-      row.check?.(world);
-      const goesOn = GOES_ON[row.ends];
-      if (goesOn === undefined) return flowAnswer(last);
-      goesOn(world);
-      return {
-        kind: 'continue',
-        body: { next: 'the next flow', transaction: 'as above', verified: 'email_code' },
-      };
-    });
+    await walk(
+      { ...row, given: { ...REST, ...row.given } },
+      async ({ given }) => {
+        const world = registering(given);
+        const last = await play(world, row, playsOf(given), {
+          first: () => null,
+          changed: bring,
+          meanwhile: row.meanwhile,
+        });
+        if (row.reason !== undefined)
+          expect(world.records.at(-1)?.reason).toBe(row.reason);
+        row.check?.(world);
+        const goesOn = GOES_ON[row.ends];
+        if (goesOn === undefined) return flowAnswer(last);
+        goesOn(world);
+        return {
+          kind: 'continue',
+          body: {
+            next: 'the next flow',
+            transaction: 'as above',
+            verified: 'email_code',
+          },
+        };
+      }
+    );
   });
 };
 
@@ -174,16 +194,23 @@ const PROVED = [...AT_CODE, 'RIGHT_CODE'] as const;
 const mails =
   (...kinds: readonly string[]) =>
   (world: FlowWorld) =>
-    expect(world.sender.sent.map(({ registration }) => registration)).toEqual(kinds);
+    expect(world.sender.sent.map(({ registration }) => registration)).toEqual(
+      kinds
+    );
 const down =
   (port: string) =>
   ({ reported }: FlowWorld) =>
     expect(reported).toEqual([port]);
-const nobodyCreated = ({ registrations }: FlowWorld) => expect(registrations.created).toEqual([]);
+const nobodyCreated = ({ registrations }: FlowWorld) =>
+  expect(registrations.created).toEqual([]);
 
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, whether a registration may start`, () => {
-  const OWED = { challenge: 'owed', captchaServed: true, challengeProvider: 'answers' } as const;
+  const OWED = {
+    challenge: 'owed',
+    captchaServed: true,
+    challengeProvider: 'answers',
+  } as const;
   walks({
     'is no, where a step cannot be served': {
       given: { stepsServed: false },
@@ -284,7 +311,12 @@ describe(`${id}, the first step`, () => {
     },
     'ends once the realm turned the password off': {
       given: HOSTED,
-      events: ['DONE', 'DONE', 'ADDRESS', { event: 'ROUND', then: { passwordAllowed: false } }],
+      events: [
+        'DONE',
+        'DONE',
+        'ADDRESS',
+        { event: 'ROUND', then: { passwordAllowed: false } },
+      ],
       ends: 'methodTurnedOff',
       reason: 'method_not_allowed',
     },
@@ -401,9 +433,14 @@ describe(`${id}, the code`, () => {
 // outside replay: the engine answers its transport with data, at no address of its own
 describe(`${id}, the new password`, () => {
   const TYPED = [...PROVED, 'NEW_PASSWORD'] as const;
-  const created = ({ registrations }: FlowWorld) => expect(registrations.created).toHaveLength(1);
+  const created = ({ registrations }: FlowWorld) =>
+    expect(registrations.created).toHaveLength(1);
   walks({
-    'creates the account': { events: TYPED, ends: 'registered', check: created },
+    'creates the account': {
+      events: TYPED,
+      ends: 'registered',
+      check: created,
+    },
     'is asked for again on a round with no answer': {
       events: [...PROVED, 'ROUND'],
       ends: 'offeringNewPassword',
@@ -456,18 +493,23 @@ describe(`${id}, an unclaimed account that holds the address`, () => {
   const TYPED = [...PROVED, 'NEW_PASSWORD'] as const;
   /** The account that held it is gone, and the new one has the id the end named. */
   const replaced = ({ registrations, unclaimedAccounts }: FlowWorld) => {
-    expect(unclaimedAccounts.ends).toMatchObject([{ outcome: { kind: 'ended' } }]);
+    expect(unclaimedAccounts.ends).toMatchObject([
+      { outcome: { kind: 'ended' } },
+    ]);
     const successors = unclaimedAccounts.ends.map(({ outcome }) =>
       outcome.kind === 'ended' ? outcome.successor : null
     );
-    expect(registrations.created.map(({ userId }) => userId)).toEqual(successors);
+    expect(registrations.created.map(({ userId }) => userId)).toEqual(
+      successors
+    );
   };
   walks({
     'is only named by the mailbox': {
       given: UNCLAIMED,
       events: [...PROVED, 'ROUND'],
       ends: 'offeringNewPassword',
-      check: ({ unclaimedAccounts }) => expect(unclaimedAccounts.ends).toEqual([]),
+      check: ({ unclaimedAccounts }) =>
+        expect(unclaimedAccounts.ends).toEqual([]),
     },
     'is ended by the new password': {
       given: UNCLAIMED,
@@ -478,7 +520,10 @@ describe(`${id}, an unclaimed account that holds the address`, () => {
     'is ended too when it took the address after the code': {
       events: [
         ...PROVED,
-        { event: 'NEW_PASSWORD', then: { holder: 'unclaimed', endOutcome: 'ended' } },
+        {
+          event: 'NEW_PASSWORD',
+          then: { holder: 'unclaimed', endOutcome: 'ended' },
+        },
       ],
       ends: 'registered',
       check: replaced,
@@ -500,7 +545,9 @@ describe(`${id}, an unclaimed account that holds the address`, () => {
       events: TYPED,
       ends: 'registered',
       check: ({ unclaimedAccounts }) =>
-        expect(unclaimedAccounts.ends).toMatchObject([{ outcome: { kind: 'kept' } }]),
+        expect(unclaimedAccounts.ends).toMatchObject([
+          { outcome: { kind: 'kept' } },
+        ]),
     },
     'stays while the database is down': {
       given: UNCLAIMED,

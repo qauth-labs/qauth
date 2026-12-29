@@ -15,7 +15,8 @@ const CONTEXT = { registeredResources: new Set([RESOURCE]) };
 const SUBJECT: MapperSubject = {
   attribute: (name) => ({ department: 'Sales', costCentre: ' 4711 ' })[name],
   realmRoles: () => ['viewer', 'admin', 'viewer'],
-  clientRoles: (clientId) => (clientId === 'orders-app' ? ['order-editor'] : []),
+  clientRoles: (clientId) =>
+    clientId === 'orders-app' ? ['order-editor'] : [],
   groups: () => ['staff', 'berlin'],
 };
 
@@ -28,7 +29,10 @@ const EMPTY: MapperSubject = {
 };
 
 function stored(...definitions: unknown[]): StoredTokenMapper[] {
-  return definitions.map((definition, index) => ({ id: `m${index}`, definition }));
+  return definitions.map((definition, index) => ({
+    id: `m${index}`,
+    definition,
+  }));
 }
 
 describe('applyTokenMappers (#703)', () => {
@@ -109,22 +113,35 @@ describe('applyTokenMappers (#703)', () => {
     expect(output.claims.access_token).toEqual({ tier: { level: 'gold' } });
     expect(output.claims.id_token).toEqual({ tier: { level: 'gold' } });
     // Each target gets its own copy.
-    expect(output.claims.access_token['tier']).not.toBe(output.claims.id_token['tier']);
+    expect(output.claims.access_token['tier']).not.toBe(
+      output.claims.id_token['tier']
+    );
   });
 
   it('adds a registered resource to the audiences, each once', () => {
     const output = applyTokenMappers(
-      stored({ type: 'audience', resource: RESOURCE }, { type: 'audience', resource: RESOURCE }),
+      stored(
+        { type: 'audience', resource: RESOURCE },
+        { type: 'audience', resource: RESOURCE }
+      ),
       SUBJECT,
       CONTEXT
     );
     expect(output.audiences).toEqual([RESOURCE]);
-    expect(output.claims).toEqual({ access_token: {}, id_token: {}, userinfo: {} });
+    expect(output.claims).toEqual({
+      access_token: {},
+      id_token: {},
+      userinfo: {},
+    });
   });
 
   it('writes only to the tokens a mapper names', () => {
     const output = applyTokenMappers(
-      stored({ type: 'group', claim: ['groups'], tokens: ['id_token', 'userinfo'] }),
+      stored({
+        type: 'group',
+        claim: ['groups'],
+        tokens: ['id_token', 'userinfo'],
+      }),
       SUBJECT,
       CONTEXT
     );
@@ -155,11 +172,26 @@ describe('applyTokenMappers (#703)', () => {
   it('only adds: an earlier mapper keeps its claim, and two lists are joined', () => {
     const output = applyTokenMappers(
       stored(
-        { type: 'constant', claim: ['tier'], tokens: ['access_token'], value: 'gold' },
-        { type: 'constant', claim: ['tier'], tokens: ['access_token'], value: 'silver' },
+        {
+          type: 'constant',
+          claim: ['tier'],
+          tokens: ['access_token'],
+          value: 'gold',
+        },
+        {
+          type: 'constant',
+          claim: ['tier'],
+          tokens: ['access_token'],
+          value: 'silver',
+        },
         { type: 'role', claim: ['access'], tokens: ['access_token'] },
         { type: 'group', claim: ['access'], tokens: ['access_token'] },
-        { type: 'constant', claim: ['tier', 'level'], tokens: ['access_token'], value: 1 }
+        {
+          type: 'constant',
+          claim: ['tier', 'level'],
+          tokens: ['access_token'],
+          value: 1,
+        }
       ),
       SUBJECT,
       CONTEXT
@@ -178,7 +210,12 @@ describe('applyTokenMappers (#703)', () => {
     const output = applyTokenMappers(
       stored(
         { type: 'script', source: 'return 1' },
-        { type: 'constant', claim: ['tier'], tokens: ['access_token'], value: 'gold' }
+        {
+          type: 'constant',
+          claim: ['tier'],
+          tokens: ['access_token'],
+          value: 'gold',
+        }
       ),
       SUBJECT,
       CONTEXT
@@ -188,7 +225,9 @@ describe('applyTokenMappers (#703)', () => {
   });
 
   it('tells which mappers read roles or groups', () => {
-    expect(readsAccess(stored({ type: 'constant' }, { type: 'audience' }))).toBe(false);
+    expect(
+      readsAccess(stored({ type: 'constant' }, { type: 'audience' }))
+    ).toBe(false);
     expect(readsAccess(stored({ type: 'group' }))).toBe(true);
     expect(readsAccess(stored({ type: 'role' }))).toBe(true);
   });
@@ -196,21 +235,31 @@ describe('applyTokenMappers (#703)', () => {
 
 describe('addMappedClaims (#703)', () => {
   it('adds a mapped claim only where the server set nothing, and never a reserved one', () => {
-    const claims: Record<string, unknown> = { sub: 'user-1', name: 'Ada Lovelace' };
+    const claims: Record<string, unknown> = {
+      sub: 'user-1',
+      name: 'Ada Lovelace',
+    };
     const skipped = addMappedClaims(claims, {
       name: 'Someone else',
       sub: 'other',
       department: 'Sales',
       undefinedValue: undefined,
     });
-    expect(claims).toEqual({ sub: 'user-1', name: 'Ada Lovelace', department: 'Sales' });
+    expect(claims).toEqual({
+      sub: 'user-1',
+      name: 'Ada Lovelace',
+      department: 'Sales',
+    });
     expect(skipped).toEqual(['name', 'sub', 'undefinedValue']);
   });
 
   it('refuses a reserved claim even where the server set none', () => {
     const claims: Record<string, unknown> = { sub: 'user-1' };
     expect(
-      addMappedClaims(claims, { email: 'a@example.com', iss: 'https://evil.example' })
+      addMappedClaims(claims, {
+        email: 'a@example.com',
+        iss: 'https://evil.example',
+      })
     ).toEqual(['email', 'iss']);
     expect(claims).toEqual({ sub: 'user-1' });
   });

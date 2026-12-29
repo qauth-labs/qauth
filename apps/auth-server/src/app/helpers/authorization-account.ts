@@ -12,7 +12,11 @@ import {
 } from './account-decision';
 import type { AuthorizationTarget } from './authorization-request';
 import { sessionSignInTimeMs } from './authorization-subject';
-import { type BrowserAccounts, listBrowserAccounts, selectBrowserAccount } from './browser-session';
+import {
+  type BrowserAccounts,
+  listBrowserAccounts,
+  selectBrowserAccount,
+} from './browser-session';
 import { tokenRealm } from './realm-url';
 import { readSessionSideRecord } from './session-side-record';
 import { stepUpWindowMs } from './sign-in-policy';
@@ -67,7 +71,10 @@ export type AuthorizationAccount =
    */
   | { readonly kind: 'chooser'; readonly accounts: BrowserAccounts }
   /** Answer the request with this error on its `redirect_uri`. */
-  | { readonly kind: 'error'; readonly params: AuthorizationAccountErrorParams };
+  | {
+      readonly kind: 'error';
+      readonly params: AuthorizationAccountErrorParams;
+    };
 
 /**
  * The answer to a `prompt=none` request whose hint names an account that
@@ -97,7 +104,9 @@ interface Candidate extends AccountCandidate {
 }
 
 /** The `prompt` the account decision reads: `create` never reaches it. */
-function accountPromptOf(prompt: AuthorizeQuery['prompt']): AccountPrompt | null {
+function accountPromptOf(
+  prompt: AuthorizeQuery['prompt']
+): AccountPrompt | null {
   return prompt === undefined || prompt === 'create' ? null : prompt;
 }
 
@@ -116,9 +125,14 @@ export async function verifiedIdTokenHint(
 ): Promise<AccountIdTokenHint | typeof UNUSABLE_ID_TOKEN_HINT | null> {
   if (token === undefined) return null;
   try {
-    const hint = await fastify.jwtUtils.verifyIdTokenHint(tokenRealm(target.realm), token);
+    const hint = await fastify.jwtUtils.verifyIdTokenHint(
+      tokenRealm(target.realm),
+      token
+    );
     if (!hint.aud.includes(target.client.clientId)) {
-      request.log.info('id_token_hint was issued to another client; it names no account');
+      request.log.info(
+        'id_token_hint was issued to another client; it names no account'
+      );
       return UNUSABLE_ID_TOKEN_HINT;
     }
     return { sub: hint.sub };
@@ -154,8 +168,12 @@ async function candidatesOf(
         session,
       };
       if (!withIdentifiers) return base;
-      const side = await readSessionSideRecord(fastify, session).catch(() => null);
-      return side?.identifier === undefined ? base : { ...base, identifier: side.identifier };
+      const side = await readSessionSideRecord(fastify, session).catch(
+        () => null
+      );
+      return side?.identifier === undefined
+        ? base
+        : { ...base, identifier: side.identifier };
     })
   );
 }
@@ -195,8 +213,15 @@ export async function authorizationAccount(
   const matching = accounts.sessions.length > 0 && prompt !== 'select_account';
   const idTokenHint = matching ? verifiedHint : null;
   const [candidates, freshAuthWindowMs] = await Promise.all([
-    candidatesOf(fastify, accounts.sessions, matching && query.login_hint !== undefined),
-    stepUpWindowMs(fastify, { realmId: target.realm.id, clientId: target.client.clientId }),
+    candidatesOf(
+      fastify,
+      accounts.sessions,
+      matching && query.login_hint !== undefined
+    ),
+    stepUpWindowMs(fastify, {
+      realmId: target.realm.id,
+      clientId: target.client.clientId,
+    }),
   ]);
   const decision = decideAccount({
     sessions: candidates,
@@ -222,7 +247,11 @@ export async function authorizationAccount(
     case 'chooser':
       return { kind: 'chooser', accounts };
     case 'login':
-      return { kind: 'decide', session: decision.session?.session ?? null, hinted };
+      return {
+        kind: 'decide',
+        session: decision.session?.session ?? null,
+        hinted,
+      };
     case 'error':
       if (decision.reason === 'prompt_none_no_session') {
         return { kind: 'decide', session: null, hinted: false };
@@ -239,7 +268,10 @@ export async function authorizationAccount(
         target.clientEvent
       );
       if (decision.error === 'login_required') {
-        return { kind: 'error', params: hintedAccountUnavailable(target, query) };
+        return {
+          kind: 'error',
+          params: hintedAccountUnavailable(target, query),
+        };
       }
       return {
         kind: 'error',
@@ -255,7 +287,10 @@ export async function authorizationAccount(
       const chosen = decision.session.session;
       // Read again as a use: the listing read it without one. A session that
       // ended in between is no session.
-      const used = await fastify.sessionService.get({ realmId: chosen.realmId, sid: chosen.sid });
+      const used = await fastify.sessionService.get({
+        realmId: chosen.realmId,
+        sid: chosen.sid,
+      });
       // The browser acts as the account it goes on with once the request
       // does: the next request reads the active one.
       const select =
@@ -264,7 +299,12 @@ export async function authorizationAccount(
           : async () => {
               await selectBrowserAccount(fastify, reply, accounts, chosen.sid);
             };
-      return { kind: 'decide', session: used, hinted, ...(select ? { select } : {}) };
+      return {
+        kind: 'decide',
+        session: used,
+        hinted,
+        ...(select ? { select } : {}),
+      };
     }
   }
 }

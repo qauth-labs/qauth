@@ -43,9 +43,13 @@ describe('migration 0057 (post-logout redirect URIs)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0056', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0056_realm_sandbox_pairing');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0056_realm_sandbox_pairing'
+    );
   });
 
   it('adds one column with an empty-list default an earlier release can insert past, held to a list, and writes no row', () => {

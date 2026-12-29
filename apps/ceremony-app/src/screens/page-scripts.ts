@@ -185,11 +185,19 @@ export function pageScripts(
   }
   if (step === CAPTCHA_STEP) {
     return [
-      { src: framesChallenge ? HOSTED_CHALLENGE_SCRIPT_URL : CHALLENGE_SCRIPT_URL, defer: true },
+      {
+        src: framesChallenge
+          ? HOSTED_CHALLENGE_SCRIPT_URL
+          : CHALLENGE_SCRIPT_URL,
+        defer: true,
+      },
     ];
   }
-  if (step === LOGOUT_CONFIRM_STEP) return [{ src: SIGN_OUT_SCRIPT_URL, defer: true }];
-  if (step === SELECT_ACCOUNT_STEP) return [{ src: SELECT_ACCOUNT_SCRIPT_URL, defer: true }];
-  if (step === RECOVERY_CODES_STEP) return [{ src: RECOVERY_CODES_SCRIPT_URL, defer: true }];
+  if (step === LOGOUT_CONFIRM_STEP)
+    return [{ src: SIGN_OUT_SCRIPT_URL, defer: true }];
+  if (step === SELECT_ACCOUNT_STEP)
+    return [{ src: SELECT_ACCOUNT_SCRIPT_URL, defer: true }];
+  if (step === RECOVERY_CODES_STEP)
+    return [{ src: RECOVERY_CODES_SCRIPT_URL, defer: true }];
   return [];
 }

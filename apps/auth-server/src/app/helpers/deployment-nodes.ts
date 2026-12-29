@@ -81,7 +81,12 @@ export function compareWithLiveNodes(
       peer.configDigest === self.configDigest
         ? []
         : differingKeys(self.configKeys, peer.configKeys);
-    const compared = { nodeId: peer.nodeId, roles: peer.roles, version: peer.version, keys };
+    const compared = {
+      nodeId: peer.nodeId,
+      roles: peer.roles,
+      version: peer.version,
+      keys,
+    };
     if (peer.version !== self.version) otherReleases.push(compared);
     else if (keys.length > 0) mismatched.push(compared);
   }
@@ -95,7 +100,9 @@ function keysOf(nodes: readonly ComparedNode[]): string[] {
 
 /** `nodes` as the log and the refusal name them: id and roles. */
 function describeNodes(nodes: readonly ComparedNode[]): string {
-  return nodes.map((node) => `${node.nodeId} (${node.roles.join(',')})`).join(', ');
+  return nodes
+    .map((node) => `${node.nodeId} (${node.roles.join(',')})`)
+    .join(', ');
 }
 
 /**
@@ -109,7 +116,8 @@ export class ConfigDigestMismatchError extends Error {
 
   constructor(version: string, nodes: readonly ComparedNode[]) {
     const keys = keysOf(nodes);
-    const count = nodes.length === 1 ? 'a running node' : `${nodes.length} running nodes`;
+    const count =
+      nodes.length === 1 ? 'a running node' : `${nodes.length} running nodes`;
     super(
       `The configuration of this node differs from ${count} of release ${version} in ${keys.join(', ')}: give every node the same value of ${keys.length === 1 ? 'this key' : 'these keys'}, or, for the window of a planned change, set CONFIG_DIGEST_ROLLOUT=true on the nodes that start with the new value (running: ${describeNodes(nodes)})`
     );
@@ -172,12 +180,15 @@ export interface DeploymentNodeList {
 
 /** A short, bounded description of what a call threw, for the log. */
 function describeError(error: unknown): { name: string; message: string } {
-  if (error instanceof Error) return { name: error.name, message: error.message.slice(0, 512) };
+  if (error instanceof Error)
+    return { name: error.name, message: error.message.slice(0, 512) };
   return { name: typeof error, message: String(error).slice(0, 512) };
 }
 
 /** Build this node's view of the node list (#499). It reads nothing until called. */
-export function createDeploymentNodeList(options: DeploymentNodeListOptions): DeploymentNodeList {
+export function createDeploymentNodeList(
+  options: DeploymentNodeListOptions
+): DeploymentNodeList {
   const { repository, log, node, rollout } = options;
   const heartbeatMs = options.heartbeatMs ?? DEPLOYMENT_NODE_HEARTBEAT_MS;
   let stored: DeploymentNode | undefined;
@@ -199,7 +210,8 @@ export function createDeploymentNodeList(options: DeploymentNodeListOptions): De
    */
   function judge(comparison: NodeComparison, warn: boolean): void {
     if (comparison.mismatched.length === 0) return;
-    if (!rollout) throw new ConfigDigestMismatchError(node.version, comparison.mismatched);
+    if (!rollout)
+      throw new ConfigDigestMismatchError(node.version, comparison.mismatched);
     if (!warn) return;
     log.warn(
       {
@@ -221,7 +233,12 @@ export function createDeploymentNodeList(options: DeploymentNodeListOptions): De
     for (const [version, peers] of releases) {
       const keys = keysOf(peers);
       log.warn(
-        { version, ownVersion: node.version, keys, nodes: peers.map((peer) => peer.nodeId) },
+        {
+          version,
+          ownVersion: node.version,
+          keys,
+          nodes: peers.map((peer) => peer.nodeId),
+        },
         `Nodes of release ${version} run beside this node of release ${node.version}, as during a rolling upgrade: their configuration is not enforced on this node${keys.length === 0 ? ', and does not differ from it' : `, and differs from it in ${keys.join(', ')}`}`
       );
     }
@@ -258,7 +275,9 @@ export function createDeploymentNodeList(options: DeploymentNodeListOptions): De
     try {
       const result = await repository.heartbeat(stored);
       if (result === 'foreign') {
-        throw new Error("Another database user's node holds this node's id in the node list");
+        throw new Error(
+          "Another database user's node holds this node's id in the node list"
+        );
       }
       if (result === 'restored') {
         log.warn(
@@ -267,7 +286,10 @@ export function createDeploymentNodeList(options: DeploymentNodeListOptions): De
         );
         recheckPending = true;
       } else if (failing) {
-        log.info({ nodeId: node.nodeId }, 'This node marks itself seen in the node list again');
+        log.info(
+          { nodeId: node.nodeId },
+          'This node marks itself seen in the node list again'
+        );
       }
       failing = false;
     } catch (error) {
@@ -315,9 +337,12 @@ export function createDeploymentNodeList(options: DeploymentNodeListOptions): De
     },
 
     async register(): Promise<void> {
-      if (stored !== undefined) throw new Error('This node is already in the node list');
-      stored = await repository.register(node, DEPLOYMENT_NODE_LIVE_WINDOW_MS, (live) =>
-        judge(compareWithLiveNodes(node, live), false)
+      if (stored !== undefined)
+        throw new Error('This node is already in the node list');
+      stored = await repository.register(
+        node,
+        DEPLOYMENT_NODE_LIVE_WINDOW_MS,
+        (live) => judge(compareWithLiveNodes(node, live), false)
       );
       log.info(
         {
@@ -352,7 +377,9 @@ export function createDeploymentNodeList(options: DeploymentNodeListOptions): De
           'This node has not compared its configuration with the running nodes since its row was written again'
         );
       }
-      if (!(await repository.isLive(node.nodeId, DEPLOYMENT_NODE_LIVE_WINDOW_MS))) {
+      if (
+        !(await repository.isLive(node.nodeId, DEPLOYMENT_NODE_LIVE_WINDOW_MS))
+      ) {
         throw new Error('This node is not in the node list');
       }
     },

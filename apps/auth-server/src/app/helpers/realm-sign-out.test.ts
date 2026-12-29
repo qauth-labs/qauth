@@ -1,9 +1,13 @@
 import { SESSION_CLOCK_SKEW_ALLOWANCE_MS } from '@qauth-labs/fastify-plugin-sessions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { tombstoneEndedSessions } = vi.hoisted(() => ({ tombstoneEndedSessions: vi.fn() }));
+const { tombstoneEndedSessions } = vi.hoisted(() => ({
+  tombstoneEndedSessions: vi.fn(),
+}));
 vi.mock('@qauth-labs/fastify-plugin-sessions', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@qauth-labs/fastify-plugin-sessions')>()),
+  ...(await importOriginal<
+    typeof import('@qauth-labs/fastify-plugin-sessions')
+  >()),
   tombstoneEndedSessions,
 }));
 
@@ -57,13 +61,24 @@ interface Batch {
 /** A realm of sessions named by their id, and the record of one sign-out of it. */
 function realm(ids: readonly string[], record: RealmSignOut = run()) {
   const live = new Set(ids);
-  const state = { record, completed: undefined as { families: number } | undefined };
+  const state = {
+    record,
+    completed: undefined as { families: number } | undefined,
+  };
   const batches: Batch[] = [];
-  const events: { type: string; data: unknown; actor: unknown; subject: unknown }[] = [];
+  const events: {
+    type: string;
+    data: unknown;
+    actor: unknown;
+    subject: unknown;
+  }[] = [];
   const isolation: unknown[] = [];
   const redisDeleted: string[] = [];
   const warn = vi.fn();
-  const revokeFamiliesOpenedDuringSignOut = vi.fn(async () => ({ families: 1, tokens: 1 }));
+  const revokeFamiliesOpenedDuringSignOut = vi.fn(async () => ({
+    families: 1,
+    tokens: 1,
+  }));
   const revokeRealmBatch = vi.fn(
     async (_realmId: string, _reason: string, batch: Batch, _tx: unknown) => {
       batches.push(batch);
@@ -81,7 +96,10 @@ function realm(ids: readonly string[], record: RealmSignOut = run()) {
   );
   const server = {
     db: {
-      transaction: async (work: (tx: unknown) => Promise<unknown>, options: unknown) => {
+      transaction: async (
+        work: (tx: unknown) => Promise<unknown>,
+        options: unknown
+      ) => {
         isolation.push(options);
         return work({ the: 'transaction' });
       },
@@ -95,7 +113,8 @@ function realm(ids: readonly string[], record: RealmSignOut = run()) {
     log: { warn, info: vi.fn() },
     repositories: {
       realmSessionRevocations: {
-        lockRunning: async () => (state.completed === undefined ? state.record : undefined),
+        lockRunning: async () =>
+          state.completed === undefined ? state.record : undefined,
         advance: async (
           _realmId: string,
           _id: string,
@@ -107,13 +126,20 @@ function realm(ids: readonly string[], record: RealmSignOut = run()) {
             cursor: batch.cursor,
           };
         },
-        complete: async (_realmId: string, _id: string, last: { families: number }) => {
+        complete: async (
+          _realmId: string,
+          _id: string,
+          last: { families: number }
+        ) => {
           state.completed = last;
         },
       },
       sessions: { revokeRealmBatch },
       refreshTokens: { revokeFamiliesOpenedDuringSignOut },
-      events: { emit: async (_tx: unknown, event: (typeof events)[number]) => events.push(event) },
+      events: {
+        emit: async (_tx: unknown, event: (typeof events)[number]) =>
+          events.push(event),
+      },
     },
   } as unknown as RealmSignOutServer;
   return {
@@ -129,7 +155,9 @@ function realm(ids: readonly string[], record: RealmSignOut = run()) {
   };
 }
 
-const options = (overrides: Partial<RunRealmSignOutOptions> = {}): RunRealmSignOutOptions => ({
+const options = (
+  overrides: Partial<RunRealmSignOutOptions> = {}
+): RunRealmSignOutOptions => ({
   lastSeenIntervalSeconds: 60,
   stopping: () => false,
   batchSize: 2,
@@ -147,17 +175,24 @@ describe('runRealmSignOut (#1510)', () => {
   it('ends every session in batches, moves the cursor, and completes after a pass that finds none', async () => {
     const world = realm(['a', 'b', 'c', 'd', 'e']);
 
-    await expect(runRealmSignOut(world.server, target, options())).resolves.toBe(true);
+    await expect(
+      runRealmSignOut(world.server, target, options())
+    ).resolves.toBe(true);
 
     expect(world.live.size).toBe(0);
-    expect(world.batches.map(({ after }) => after)).toEqual([undefined, 'b', 'd', undefined]);
+    expect(world.batches.map(({ after }) => after)).toEqual([
+      undefined,
+      'b',
+      'd',
+      undefined,
+    ]);
     expect(world.state.record.ended).toBe(5);
     expect(world.state.completed).toEqual({ families: 1 });
     // Each step in a transaction of its own, which waits for a sign-in rather than failing on it.
     expect(world.isolation).toHaveLength(5);
-    expect(new Set(world.isolation.map((option) => JSON.stringify(option)))).toEqual(
-      new Set([JSON.stringify({ isolationLevel: 'read committed' })])
-    );
+    expect(
+      new Set(world.isolation.map((option) => JSON.stringify(option)))
+    ).toEqual(new Set([JSON.stringify({ isolationLevel: 'read committed' })]));
   });
 
   it('starts over when a session came in behind the cursor', async () => {
@@ -193,7 +228,10 @@ describe('runRealmSignOut (#1510)', () => {
   });
 
   it('records no end per session for a retired key, whose own event says it', async () => {
-    const world = realm(['a', 'b'], run({ reason: 'key_retired', retiredKid: 'kid-1' }));
+    const world = realm(
+      ['a', 'b'],
+      run({ reason: 'key_retired', retiredKid: 'kid-1' })
+    );
 
     await runRealmSignOut(world.server, target, options());
 
@@ -216,11 +254,16 @@ describe('runRealmSignOut (#1510)', () => {
 
   it('revokes as it completes the refresh families the sessions opened meanwhile, since the call began', async () => {
     // Written 20 s after the call began: it waited for the realm's token lock.
-    const world = realm([], run({ createdAt: STARTED + 20_000, updatedAt: STARTED + 20_000 }));
+    const world = realm(
+      [],
+      run({ createdAt: STARTED + 20_000, updatedAt: STARTED + 20_000 })
+    );
 
     await runRealmSignOut(world.server, target, options());
 
-    expect(world.revokeFamiliesOpenedDuringSignOut).toHaveBeenCalledExactlyOnceWith(
+    expect(
+      world.revokeFamiliesOpenedDuringSignOut
+    ).toHaveBeenCalledExactlyOnceWith(
       REALM,
       {
         startedSince: STARTED - SESSION_CLOCK_SKEW_ALLOWANCE_MS,
@@ -235,15 +278,19 @@ describe('runRealmSignOut (#1510)', () => {
     const world = realm(['a', 'b', 'c']);
     tombstoneEndedSessions.mockResolvedValueOnce(2);
 
-    await expect(runRealmSignOut(world.server, target, options())).resolves.toBe(true);
+    await expect(
+      runRealmSignOut(world.server, target, options())
+    ).resolves.toBe(true);
 
-    expect(tombstoneEndedSessions.mock.calls.map(([, ended]) => ended)).toEqual([
+    expect(tombstoneEndedSessions.mock.calls.map(([, ended]) => ended)).toEqual(
       [
-        { realmId: REALM, sid: 'a' },
-        { realmId: REALM, sid: 'b' },
-      ],
-      [{ realmId: REALM, sid: 'c' }],
-    ]);
+        [
+          { realmId: REALM, sid: 'a' },
+          { realmId: REALM, sid: 'b' },
+        ],
+        [{ realmId: REALM, sid: 'c' }],
+      ]
+    );
     expect(world.warn).toHaveBeenCalledExactlyOnceWith(
       { realmId: REALM, tombstones: 2, sideRecords: 0 },
       expect.any(String)
@@ -252,9 +299,13 @@ describe('runRealmSignOut (#1510)', () => {
 
   it('tries a batch that failed again', async () => {
     const world = realm(['a']);
-    world.revokeRealmBatch.mockRejectedValueOnce(new Error('deadlock detected'));
+    world.revokeRealmBatch.mockRejectedValueOnce(
+      new Error('deadlock detected')
+    );
 
-    await expect(runRealmSignOut(world.server, target, options())).resolves.toBe(true);
+    await expect(
+      runRealmSignOut(world.server, target, options())
+    ).resolves.toBe(true);
 
     expect(world.live.size).toBe(0);
     expect(world.state.completed).toBeDefined();
@@ -264,7 +315,9 @@ describe('runRealmSignOut (#1510)', () => {
     const world = realm(['a']);
     world.revokeRealmBatch.mockRejectedValue(new Error('no connection'));
 
-    await expect(runRealmSignOut(world.server, target, options())).rejects.toThrow('no connection');
+    await expect(
+      runRealmSignOut(world.server, target, options())
+    ).rejects.toThrow('no connection');
 
     expect(world.revokeRealmBatch).toHaveBeenCalledTimes(5);
     expect(world.state.completed).toBeUndefined();
@@ -274,12 +327,18 @@ describe('runRealmSignOut (#1510)', () => {
     const world = realm(['a', 'b', 'c']);
 
     await expect(
-      runRealmSignOut(world.server, target, options({ stopping: () => world.batches.length === 1 }))
+      runRealmSignOut(
+        world.server,
+        target,
+        options({ stopping: () => world.batches.length === 1 })
+      )
     ).resolves.toBe(false);
     expect([...world.live]).toEqual(['c']);
     expect(world.state.completed).toBeUndefined();
 
-    await expect(runRealmSignOut(world.server, target, options())).resolves.toBe(true);
+    await expect(
+      runRealmSignOut(world.server, target, options())
+    ).resolves.toBe(true);
     expect(world.batches[1]?.after).toBe('b');
     expect(world.live.size).toBe(0);
   });
@@ -288,7 +347,9 @@ describe('runRealmSignOut (#1510)', () => {
     const world = realm(['a']);
     world.state.completed = { families: 0 };
 
-    await expect(runRealmSignOut(world.server, target, options())).resolves.toBe(true);
+    await expect(
+      runRealmSignOut(world.server, target, options())
+    ).resolves.toBe(true);
 
     expect(world.revokeRealmBatch).not.toHaveBeenCalled();
   });
@@ -301,7 +362,9 @@ describe('signedOutSinceApproval (#1510)', () => {
 
     await expect(
       signedOutSinceApproval(
-        { repositories: { realmSessionRevocations: { coversSignIn } as never } },
+        {
+          repositories: { realmSessionRevocations: { coversSignIn } as never },
+        },
         REALM,
         approval
       )

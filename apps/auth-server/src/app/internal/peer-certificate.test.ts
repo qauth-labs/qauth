@@ -23,7 +23,10 @@ const PEER_ROLES = internalListenerEnvSchema.parse({
 }).INTERNAL_PEER_ROLES;
 
 /** The `subjectAltName` text Node.js writes for a certificate with these SANs. */
-function subjectAltNameOf(options: { dnsNames?: string[]; uris?: string[] }): string | undefined {
+function subjectAltNameOf(options: {
+  dnsNames?: string[];
+  uris?: string[];
+}): string | undefined {
   const certificate = createTestCertificate({ subject: 'peer', ...options });
   return new X509Certificate(certificate.der).subjectAltName;
 }
@@ -46,10 +49,18 @@ describe('certificateSans', () => {
 
   it('never splits one SAN that holds ", " into two (CVE-2021-44532)', () => {
     // A DNS SAN whose text reads as two entries: Node.js quotes it.
-    const text = subjectAltNameOf({ dnsNames: ['x, URI:spiffe://qauth.test/admin'] });
-    expect(text).toBe('DNS:"x' + String.fromCharCode(92) + 'u002c URI:spiffe://qauth.test/admin"');
+    const text = subjectAltNameOf({
+      dnsNames: ['x, URI:spiffe://qauth.test/admin'],
+    });
+    expect(text).toBe(
+      'DNS:"x' +
+        String.fromCharCode(92) +
+        'u002c URI:spiffe://qauth.test/admin"'
+    );
     const sans = certificateSans(text);
-    expect(sans).toEqual([{ type: 'dns', value: 'x, URI:spiffe://qauth.test/admin' }]);
+    expect(sans).toEqual([
+      { type: 'dns', value: 'x, URI:spiffe://qauth.test/admin' },
+    ]);
     expect(resolvePeerRole(sans, PEER_ROLES)).toEqual({ refused: 'unknown' });
   });
 
@@ -68,7 +79,9 @@ describe('certificateSans', () => {
 
   it('leaves out the kinds no peer is known by', () => {
     expect(
-      certificateSans('IP Address:10.0.0.1, email:peer@example.com, DNS:api.qauth.internal')
+      certificateSans(
+        'IP Address:10.0.0.1, email:peer@example.com, DNS:api.qauth.internal'
+      )
     ).toEqual([{ type: 'dns', value: 'api.qauth.internal' }]);
   });
 });
@@ -76,27 +89,48 @@ describe('certificateSans', () => {
 describe('resolvePeerRole', () => {
   it('maps a URI SAN exactly and a DNS SAN without regard to case', () => {
     expect(
-      resolvePeerRole([{ type: 'uri', value: 'spiffe://qauth.test/web' }], PEER_ROLES)
+      resolvePeerRole(
+        [{ type: 'uri', value: 'spiffe://qauth.test/web' }],
+        PEER_ROLES
+      )
     ).toEqual({ role: 'web' });
-    expect(resolvePeerRole([{ type: 'dns', value: 'API.Qauth.Internal' }], PEER_ROLES)).toEqual({
+    expect(
+      resolvePeerRole(
+        [{ type: 'dns', value: 'API.Qauth.Internal' }],
+        PEER_ROLES
+      )
+    ).toEqual({
       role: 'api',
     });
     expect(
-      resolvePeerRole([{ type: 'uri', value: 'spiffe://qauth.test/WEB' }], PEER_ROLES)
+      resolvePeerRole(
+        [{ type: 'uri', value: 'spiffe://qauth.test/WEB' }],
+        PEER_ROLES
+      )
     ).toEqual({ refused: 'unknown' });
   });
 
   it('never reads a DNS SAN as the URI of the same text, or the reverse', () => {
     expect(
-      resolvePeerRole([{ type: 'dns', value: 'spiffe://qauth.test/web' }], PEER_ROLES)
+      resolvePeerRole(
+        [{ type: 'dns', value: 'spiffe://qauth.test/web' }],
+        PEER_ROLES
+      )
     ).toEqual({ refused: 'unknown' });
-    expect(resolvePeerRole([{ type: 'uri', value: 'api.qauth.internal' }], PEER_ROLES)).toEqual({
+    expect(
+      resolvePeerRole(
+        [{ type: 'uri', value: 'api.qauth.internal' }],
+        PEER_ROLES
+      )
+    ).toEqual({
       refused: 'unknown',
     });
   });
 
   it('gives no wildcard a meaning', () => {
-    expect(resolvePeerRole([{ type: 'dns', value: '*.qauth.internal' }], PEER_ROLES)).toEqual({
+    expect(
+      resolvePeerRole([{ type: 'dns', value: '*.qauth.internal' }], PEER_ROLES)
+    ).toEqual({
       refused: 'unknown',
     });
   });
@@ -129,11 +163,21 @@ describe('resolvePeerRole', () => {
 
 describe('holdsSan', () => {
   it('finds a DNS SAN without regard to case and a URI exactly', () => {
-    const sans = certificateSans('DNS:Signer.qauth.internal, URI:spiffe://qauth.test/signer');
-    expect(holdsSan(sans, { type: 'dns', value: 'signer.QAUTH.internal' })).toBe(true);
-    expect(holdsSan(sans, { type: 'uri', value: 'spiffe://qauth.test/signer' })).toBe(true);
-    expect(holdsSan(sans, { type: 'uri', value: 'spiffe://qauth.test/Signer' })).toBe(false);
-    expect(holdsSan(sans, { type: 'uri', value: 'Signer.qauth.internal' })).toBe(false);
+    const sans = certificateSans(
+      'DNS:Signer.qauth.internal, URI:spiffe://qauth.test/signer'
+    );
+    expect(
+      holdsSan(sans, { type: 'dns', value: 'signer.QAUTH.internal' })
+    ).toBe(true);
+    expect(
+      holdsSan(sans, { type: 'uri', value: 'spiffe://qauth.test/signer' })
+    ).toBe(true);
+    expect(
+      holdsSan(sans, { type: 'uri', value: 'spiffe://qauth.test/Signer' })
+    ).toBe(false);
+    expect(
+      holdsSan(sans, { type: 'uri', value: 'Signer.qauth.internal' })
+    ).toBe(false);
   });
 });
 

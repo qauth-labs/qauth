@@ -4,7 +4,12 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
 import { StepForm } from '../../components/step-form';
 import type { ScreenProps } from '../registry';
-import { AddAccountForm, AnswerAlerts, PathForm, StepError } from '../sign-in/parts';
+import {
+  AddAccountForm,
+  AnswerAlerts,
+  PathForm,
+  StepError,
+} from '../sign-in/parts';
 import { IDENTIFIER_STEP, offers } from '../sign-in/steps';
 import { NEW_PASSWORD_STEP } from './steps';
 
@@ -48,13 +53,14 @@ export function NewPasswordScreen({ interactionId, interaction }: ScreenProps) {
   // The registry shows no screen for a read without the step's params.
   if (params === undefined) return null;
   const { alternatives, csrf } = interaction;
-  const errorId = interaction.error === undefined ? undefined : 'new-password-error';
-  const reasons = (interaction.error === 'password_rejected' ? (params.reasons ?? []) : []).flatMap(
-    (reason) => {
-      const text = reasonText(t, reason, params);
-      return text === null ? [] : [{ reason, text }];
-    }
-  );
+  const errorId =
+    interaction.error === undefined ? undefined : 'new-password-error';
+  const reasons = (
+    interaction.error === 'password_rejected' ? (params.reasons ?? []) : []
+  ).flatMap((reason) => {
+    const text = reasonText(t, reason, params);
+    return text === null ? [] : [{ reason, text }];
+  });
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -68,15 +74,24 @@ export function NewPasswordScreen({ interactionId, interaction }: ScreenProps) {
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
           {rich('ceremony.new-password.account', {
-            account: () => <strong className="wrap-anywhere" data-personal="identifier" />,
+            account: () => (
+              <strong className="wrap-anywhere" data-personal="identifier" />
+            ),
           })}
         </Text>
         {offers(alternatives, IDENTIFIER_STEP) ? (
-          <PathForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP}>
+          <PathForm
+            interactionId={interactionId}
+            interaction={interaction}
+            step={IDENTIFIER_STEP}
+          >
             {t('ceremony.sign-in.not-you')}
           </PathForm>
         ) : null}
-        <AddAccountForm interactionId={interactionId} interaction={interaction} />
+        <AddAccountForm
+          interactionId={interactionId}
+          interaction={interaction}
+        />
       </div>
       {interaction.error === 'password_rejected' ? (
         <StepError
@@ -101,8 +116,17 @@ export function NewPasswordScreen({ interactionId, interaction }: ScreenProps) {
         className="flex flex-col gap-4"
         data-answer=""
       >
-        <input type="text" autoComplete="username" readOnly hidden data-personal="identifier" />
-        <FormField label={t('ceremony.new-password.label')} htmlFor="new-password">
+        <input
+          type="text"
+          autoComplete="username"
+          readOnly
+          hidden
+          data-personal="identifier"
+        />
+        <FormField
+          label={t('ceremony.new-password.label')}
+          htmlFor="new-password"
+        >
           <Input
             id="new-password"
             name="new_password"
@@ -111,12 +135,17 @@ export function NewPasswordScreen({ interactionId, interaction }: ScreenProps) {
             required
             maxLength={256}
             aria-describedby={
-              errorId === undefined ? 'new-password-rule' : `new-password-rule ${errorId}`
+              errorId === undefined
+                ? 'new-password-rule'
+                : `new-password-rule ${errorId}`
             }
             {...(errorId === undefined ? {} : { 'aria-invalid': true })}
           />
           <Text id="new-password-rule" size="sm" tone="muted">
-            {t('ceremony.new-password.rule', { min: params.min_length, max: params.max_length })}
+            {t('ceremony.new-password.rule', {
+              min: params.min_length,
+              max: params.max_length,
+            })}
           </Text>
         </FormField>
         <AnswerAlerts />
@@ -166,9 +195,13 @@ export function reasonText(
 ): string | null {
   switch (reason) {
     case 'too_short':
-      return t('ceremony.new-password.reason.too-short', { min: params.min_length });
+      return t('ceremony.new-password.reason.too-short', {
+        min: params.min_length,
+      });
     case 'too_long':
-      return t('ceremony.new-password.reason.too-long', { max: params.max_length });
+      return t('ceremony.new-password.reason.too-long', {
+        max: params.max_length,
+      });
     case 'blocklisted':
       return t('ceremony.new-password.reason.blocklisted');
     case 'too_weak':

@@ -81,7 +81,8 @@ REFUSED_IPV6.addSubnet('ff00::', 8, 'ipv6');
  */
 export function canonicalEndUserIp(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  if (value.length === 0 || value.length > END_USER_IP_MAX_LENGTH) return undefined;
+  if (value.length === 0 || value.length > END_USER_IP_MAX_LENGTH)
+    return undefined;
   if (value.includes('%') || isIP(value) === 0) return undefined;
   return normalizeIP(value, 128);
 }
@@ -111,7 +112,8 @@ export function readEndUserIp(
   claims: Readonly<Record<string, unknown>>,
   environment: Environment
 ): EndUserIpResult {
-  if (!Object.hasOwn(claims, END_USER_IP_CLAIM)) return { refusal: 'end_user_ip_missing' };
+  if (!Object.hasOwn(claims, END_USER_IP_CLAIM))
+    return { refusal: 'end_user_ip_missing' };
   const ip = canonicalEndUserIp(claims[END_USER_IP_CLAIM]);
   if (ip === undefined) return { refusal: 'end_user_ip_malformed' };
   if (environment !== 'development' && isNonPublicEndUserIp(ip)) {

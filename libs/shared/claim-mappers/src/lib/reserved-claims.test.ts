@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { foldClaimName, isReservedClaim, RESERVED_CLAIMS } from './reserved-claims';
+import {
+  foldClaimName,
+  isReservedClaim,
+  RESERVED_CLAIMS,
+} from './reserved-claims';
 
 describe('reserved claims (#703)', () => {
   it("holds every claim the issue names and the token builders' own", () => {
@@ -47,7 +51,12 @@ describe('reserved claims (#703)', () => {
   });
 
   it("reserves QAuth's own namespace whole", () => {
-    for (const name of ['qauth_tenant', 'QAUTH', 'q-auth-x', 'urn:qauth:anything']) {
+    for (const name of [
+      'qauth_tenant',
+      'QAUTH',
+      'q-auth-x',
+      'urn:qauth:anything',
+    ]) {
       expect(isReservedClaim(name), name).toBe(true);
     }
   });

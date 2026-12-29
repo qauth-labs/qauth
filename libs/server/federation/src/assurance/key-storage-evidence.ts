@@ -182,7 +182,9 @@ export function keyStorageAtFloor(
 
   const floor = minimumAttackPotential ?? DEFAULT_KEY_STORAGE_ATTACK_POTENTIAL;
 
-  return meetsAttackPotential(establishedGrade, floor) ? 'hardware' : 'software';
+  return meetsAttackPotential(establishedGrade, floor)
+    ? 'hardware'
+    : 'software';
 }
 
 /**
@@ -209,7 +211,11 @@ export function translateKeyStorageAssurance(
   // Defensive rather than decorative: the evidence arrives on a
   // `ValidatedCredential` that crossed a library boundary, and a policy input
   // that cannot be read must land on "nothing established" rather than throw.
-  if (evidence === null || evidence === undefined || typeof evidence !== 'object') {
+  if (
+    evidence === null ||
+    evidence === undefined ||
+    typeof evidence !== 'object'
+  ) {
     return NOTHING_ESTABLISHED;
   }
 
@@ -218,18 +224,24 @@ export function translateKeyStorageAssurance(
   // An assurance value outside the union is an unevaluated one. It must not fall
   // through to the grade check, or a forged evidence object could carry a
   // recognised grade under an unrecognised source and read as `'hardware'`.
-  if (source !== 'issuer-attested' && source !== 'key-attested') return NOTHING_ESTABLISHED;
+  if (source !== 'issuer-attested' && source !== 'key-attested')
+    return NOTHING_ESTABLISHED;
 
   // Narrowed HERE, once, so that everything downstream of the source gate reads
   // a grade this build understands or nothing at all. An unrecognised grade is
   // dropped rather than forwarded: forwarding it would let a policy entry with a
   // lower floor try to make sense of a value this build cannot rank.
-  const establishedAttackPotential = isAttackPotentialResistance(evidence.keyStorage)
+  const establishedAttackPotential = isAttackPotentialResistance(
+    evidence.keyStorage
+  )
     ? evidence.keyStorage
     : undefined;
 
   return Object.freeze({
-    keyStorage: keyStorageAtFloor(establishedAttackPotential, minimumAttackPotential),
+    keyStorage: keyStorageAtFloor(
+      establishedAttackPotential,
+      minimumAttackPotential
+    ),
     source,
     establishedAttackPotential,
   });

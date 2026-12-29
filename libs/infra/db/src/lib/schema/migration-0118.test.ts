@@ -18,7 +18,8 @@ const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0118_user_devices_security_log';
 const MIGRATION_IDX = 118;
 
-const PAGE = '"events_security_log_page"(uuid, text, jsonb, bigint, bigint, uuid, integer)';
+const PAGE =
+  '"events_security_log_page"(uuid, text, jsonb, bigint, bigint, uuid, integer)';
 const ENTRY = '"events_security_log_entry"(uuid, text, uuid)';
 const REPORTED = '"events_security_log_reported"(uuid, text, text, text[])';
 
@@ -48,10 +49,14 @@ function statementsOf(tag: string): string[] {
 describe('migration 0118 (device records and the security log reads)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionOf = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"(`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"(`)
+    ) ?? '';
 
   it('is in the journal, after 0117', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0117_token_mappers');
   });
@@ -59,14 +64,20 @@ describe('migration 0118 (device records and the security log reads)', () => {
   it('creates a table, its keys and indexes, and three functions PUBLIC cannot run', () => {
     expect(statements[0]).toMatch(/^CREATE TABLE "user_devices" \(/);
     expect(statements).toContain(`REVOKE ALL ON FUNCTION ${PAGE} FROM PUBLIC;`);
-    expect(statements).toContain(`REVOKE ALL ON FUNCTION ${ENTRY} FROM PUBLIC;`);
-    expect(statements).toContain(`REVOKE ALL ON FUNCTION ${REPORTED} FROM PUBLIC;`);
+    expect(statements).toContain(
+      `REVOKE ALL ON FUNCTION ${ENTRY} FROM PUBLIC;`
+    );
+    expect(statements).toContain(
+      `REVOKE ALL ON FUNCTION ${REPORTED} FROM PUBLIC;`
+    );
     expect(statements).toHaveLength(12);
     // Nothing that exists is changed, replaced or dropped.
     expect(statements.join('\n')).not.toMatch(
       /\b(DROP|DELETE FROM|RENAME|INSERT INTO|OR REPLACE)\b|^UPDATE\b/m
     );
-    for (const statement of statements.filter((candidate) => candidate.startsWith('ALTER'))) {
+    for (const statement of statements.filter((candidate) =>
+      candidate.startsWith('ALTER')
+    )) {
       expect(statement).toMatch(/^ALTER TABLE "user_devices" ADD CONSTRAINT /);
     }
   });
@@ -84,7 +95,10 @@ describe('migration 0118 (device records and the security log reads)', () => {
       ])
     );
     expect(config.checks.map((check) => check.name)).toEqual(
-      expect.arrayContaining(['user_devices_device_hash_sha256', 'user_devices_seen_in_order'])
+      expect.arrayContaining([
+        'user_devices_device_hash_sha256',
+        'user_devices_seen_in_order',
+      ])
     );
     expect(statements).toContain(
       'ALTER TABLE "user_devices" ADD CONSTRAINT "user_devices_user_realm_fk" FOREIGN KEY ("user_id","realm_id") REFERENCES "public"."users"("id","realm_id") ON DELETE cascade ON UPDATE no action;'

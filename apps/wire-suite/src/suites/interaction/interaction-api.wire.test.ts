@@ -50,7 +50,10 @@ function post(
 ): Promise<Response> {
   return fetch(interactionUrl(id, operation), {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      ...headers,
+    },
     body,
     redirect: 'manual',
   });
@@ -59,12 +62,18 @@ function post(
 /** Never stored, and no `Access-Control-*` header field. */
 function expectNoStoreNoCors(response: Response): void {
   expect(response.headers.get('cache-control')).toBe('no-store');
-  const cors = [...response.headers.keys()].filter((name) => name.startsWith('access-control-'));
+  const cors = [...response.headers.keys()].filter((name) =>
+    name.startsWith('access-control-')
+  );
   expect(cors).toEqual([]);
 }
 
 /** A problem document that names nothing about the request. */
-async function expectBareProblem(response: Response, status: number, code: string): Promise<void> {
+async function expectBareProblem(
+  response: Response,
+  status: number,
+  code: string
+): Promise<void> {
   expectNoStoreNoCors(response);
   const problem = await expectProblem(response, { status, code });
   expect(problem).not.toHaveProperty('detail');
@@ -83,44 +92,64 @@ describe('[GET /interaction/v1-rc.0/{interactionId}] the step read', () => {
   });
 
   it('answers an id that cannot name an interaction the same way', async () => {
-    const response = await fetch(interactionUrl('not-an-interaction', ''), { redirect: 'manual' });
+    const response = await fetch(interactionUrl('not-an-interaction', ''), {
+      redirect: 'manual',
+    });
     await expectBareProblem(response, 410, 'interaction_expired');
   });
 });
 
 describe('[GET /interaction/v1-rc.0/{interactionId}/personal] the personal read', () => {
   it('refuses a request from another site with 403 forbidden', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/personal'), {
-      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/personal'),
+      {
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          origin: 'https://other.example',
+        },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 403, 'forbidden');
   });
 
   it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/personal'), {
-      headers: { 'sec-fetch-site': 'same-origin' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/personal'),
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 410, 'interaction_expired');
   });
 });
 
 describe('[GET /interaction/v1-rc.0/{interactionId}/recovery-codes] the download of a set', () => {
   it('refuses a request from another site with 403 forbidden', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/recovery-codes'), {
-      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/recovery-codes'),
+      {
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          origin: 'https://other.example',
+        },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 403, 'forbidden');
     expect(response.headers.get('content-disposition')).toBeNull();
   });
 
   it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/recovery-codes'), {
-      headers: { 'sec-fetch-site': 'same-origin' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/recovery-codes'),
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 410, 'interaction_expired');
     expect(response.headers.get('content-disposition')).toBeNull();
   });
@@ -128,18 +157,27 @@ describe('[GET /interaction/v1-rc.0/{interactionId}/recovery-codes] the download
 
 describe('[GET /interaction/v1-rc.0/{interactionId}/qr-code] the QR code of a step', () => {
   it('refuses a request from another site with 403 forbidden', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/qr-code'), {
-      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/qr-code'),
+      {
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          origin: 'https://other.example',
+        },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 403, 'forbidden');
   });
 
   it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/qr-code'), {
-      headers: { 'sec-fetch-site': 'same-origin' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/qr-code'),
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 410, 'interaction_expired');
     expect(response.headers.get('content-type')).not.toContain('image/svg+xml');
   });
@@ -147,18 +185,27 @@ describe('[GET /interaction/v1-rc.0/{interactionId}/qr-code] the QR code of a st
 
 describe('[GET /interaction/v1-rc.0/{interactionId}/totp-key] the TOTP set-up’s key', () => {
   it('refuses a request from another site with 403 forbidden', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/totp-key'), {
-      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/totp-key'),
+      {
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          origin: 'https://other.example',
+        },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 403, 'forbidden');
   });
 
   it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/totp-key'), {
-      headers: { 'sec-fetch-site': 'same-origin' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/totp-key'),
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 410, 'interaction_expired');
     expect(response.headers.get('content-type')).not.toContain('text/plain');
   });
@@ -166,18 +213,27 @@ describe('[GET /interaction/v1-rc.0/{interactionId}/totp-key] the TOTP set-up’
 
 describe('[GET /interaction/v1-rc.0/{interactionId}/device-details] where a device’s request came from', () => {
   it('refuses a request from another site with 403 forbidden', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/device-details'), {
-      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/device-details'),
+      {
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          origin: 'https://other.example',
+        },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 403, 'forbidden');
   });
 
   it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/device-details'), {
-      headers: { 'sec-fetch-site': 'same-origin' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/device-details'),
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 410, 'interaction_expired');
     expect(response.headers.get('content-type')).not.toContain('text/plain');
   });
@@ -185,18 +241,27 @@ describe('[GET /interaction/v1-rc.0/{interactionId}/device-details] where a devi
 
 describe('[GET /interaction/v1-rc.0/{interactionId}/wallet-status] how a wallet stands', () => {
   it('refuses a request from another site with 403 forbidden', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/wallet-status'), {
-      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/wallet-status'),
+      {
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          origin: 'https://other.example',
+        },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 403, 'forbidden');
   });
 
   it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/wallet-status'), {
-      headers: { 'sec-fetch-site': 'same-origin' },
-      redirect: 'manual',
-    });
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/wallet-status'),
+      {
+        headers: { 'sec-fetch-site': 'same-origin' },
+        redirect: 'manual',
+      }
+    );
     await expectBareProblem(response, 410, 'interaction_expired');
   });
 });
@@ -233,16 +298,21 @@ describe('[POST /interaction/v1-rc.0/{interactionId}/answer] the answer', () => 
   });
 
   it('answers a CORS preflight from another origin without any CORS header', async () => {
-    const response = await fetch(interactionUrl(unknownInteractionId(), '/answer'), {
-      method: 'OPTIONS',
-      headers: {
-        origin: 'https://other.example',
-        'access-control-request-method': 'POST',
-        'access-control-request-headers': 'content-type',
-      },
-      redirect: 'manual',
-    });
-    const cors = [...response.headers.keys()].filter((name) => name.startsWith('access-control-'));
+    const response = await fetch(
+      interactionUrl(unknownInteractionId(), '/answer'),
+      {
+        method: 'OPTIONS',
+        headers: {
+          origin: 'https://other.example',
+          'access-control-request-method': 'POST',
+          'access-control-request-headers': 'content-type',
+        },
+        redirect: 'manual',
+      }
+    );
+    const cors = [...response.headers.keys()].filter((name) =>
+      name.startsWith('access-control-')
+    );
     expect(cors).toEqual([]);
   });
 });

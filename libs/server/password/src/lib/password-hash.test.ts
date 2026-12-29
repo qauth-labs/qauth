@@ -93,7 +93,11 @@ describe('libuv thread pool', () => {
     // pool is FIFO, so the digest below only resolves first when Argon2 may
     // not occupy every thread. JWT signing and verification (jose, via
     // crypto.subtle) and pg's SCRAM handshake run on that same pool.
-    const hasher = createPasswordHasher({ memoryCost: 32768, timeCost: 2, parallelism: 1 });
+    const hasher = createPasswordHasher({
+      memoryCost: 32768,
+      timeCost: 2,
+      parallelism: 1,
+    });
     const hash = await hasher.hashPassword('TestPassword123!');
     // Warm WebCrypto up, so its one-time setup is not what the race measures.
     await crypto.subtle.digest('SHA-256', new Uint8Array(32));
@@ -114,13 +118,19 @@ describe('libuv thread pool', () => {
   }, 30_000);
 
   it('should release a slot when a queued job fails', async () => {
-    const hasher = createPasswordHasher({ memoryCost: 8192, timeCost: 2, parallelism: 2 });
+    const hasher = createPasswordHasher({
+      memoryCost: 8192,
+      timeCost: 2,
+      parallelism: 2,
+    });
     const hash = await hasher.hashPassword('TestPassword123!');
 
     // Invalid hashes reject inside argon2; more of them than there are slots
     // must not wedge the queue for the valid verification that follows.
     await Promise.all(
-      Array.from({ length: 8 }, () => hasher.verifyPassword('invalid-hash-format', 'password'))
+      Array.from({ length: 8 }, () =>
+        hasher.verifyPassword('invalid-hash-format', 'password')
+      )
     );
     expect(await hasher.verifyPassword(hash, 'TestPassword123!')).toBe(true);
   }, 30_000);
@@ -142,10 +152,12 @@ describe('argon2idDigest (#655)', () => {
     expect(first).toMatch(/^argon2id\$m=19456,t=2,p=1\$[A-Za-z0-9_-]{43}$/);
     expect(first.startsWith(ARGON2ID_DIGEST_PREFIX)).toBe(true);
     await expect(argon2idDigest('k7qd2mvwx4rap6tn', salt)).resolves.toBe(first);
-    await expect(argon2idDigest('k7qd2mvwx4rap6tm', salt)).resolves.not.toBe(first);
-    await expect(argon2idDigest('k7qd2mvwx4rap6tn', new Uint8Array(16).fill(8))).resolves.not.toBe(
+    await expect(argon2idDigest('k7qd2mvwx4rap6tm', salt)).resolves.not.toBe(
       first
     );
+    await expect(
+      argon2idDigest('k7qd2mvwx4rap6tn', new Uint8Array(16).fill(8))
+    ).resolves.not.toBe(first);
     expect(first).not.toContain('k7qd2mvwx4rap6tn');
   });
 
@@ -161,6 +173,8 @@ describe('argon2idDigest (#655)', () => {
   });
 
   it('refuses a short salt', async () => {
-    await expect(argon2idDigest('secret', new Uint8Array(8))).rejects.toThrow(RangeError);
+    await expect(argon2idDigest('secret', new Uint8Array(8))).rejects.toThrow(
+      RangeError
+    );
   });
 });

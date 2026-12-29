@@ -2,7 +2,11 @@ import { isIP } from 'node:net';
 
 import { z } from 'zod';
 
-import { isServiceRole, SERVICE_ROLE_NAMES, type ServiceRole } from './service-roles';
+import {
+  isServiceRole,
+  SERVICE_ROLE_NAMES,
+  type ServiceRole,
+} from './service-roles';
 
 /**
  * The internal listener (ADR-019 Decision 8, issue #496).
@@ -52,7 +56,9 @@ export interface PeerSan {
  * regard to case), a URI exactly as written.
  */
 export function peerSanKey(san: PeerSan): string {
-  return san.type === 'dns' ? `dns:${san.value.toLowerCase()}` : `uri:${san.value}`;
+  return san.type === 'dns'
+    ? `dns:${san.value.toLowerCase()}`
+    : `uri:${san.value}`;
 }
 
 /**
@@ -69,10 +75,11 @@ export const METRICS_PEER_ROLE = 'metrics';
 export type InternalPeerRole = ServiceRole | typeof METRICS_PEER_ROLE;
 
 /** Every value `INTERNAL_PEER_ROLES` may map a SAN to, `signer` aside. */
-export const INTERNAL_PEER_ROLE_NAMES: readonly InternalPeerRole[] = Object.freeze([
-  ...SERVICE_ROLE_NAMES.filter((role) => role !== 'signer'),
-  METRICS_PEER_ROLE,
-]);
+export const INTERNAL_PEER_ROLE_NAMES: readonly InternalPeerRole[] =
+  Object.freeze([
+    ...SERVICE_ROLE_NAMES.filter((role) => role !== 'signer'),
+    METRICS_PEER_ROLE,
+  ]);
 
 /** Whether `value` names an {@link InternalPeerRole}. */
 export function isInternalPeerRole(value: string): value is InternalPeerRole {
@@ -124,7 +131,10 @@ export function parsePeerSan(
     return { san: { type: 'uri', value: text } };
   }
   const name = text.toLowerCase();
-  if (name.length > 253 || !name.split('.').every((label) => DNS_LABEL.test(label))) {
+  if (
+    name.length > 253 ||
+    !name.split('.').every((label) => DNS_LABEL.test(label))
+  ) {
     return {
       problem:
         'a SAN without a ":" is a DNS name: letters, digits, hyphens and dots, with no wildcard',
@@ -150,7 +160,10 @@ const PEER_ROLES_EXAMPLE =
  * listener never calls one as a peer, so no certificate may call as the
  * keys' holder), and two spellings of one DNS name that name two roles.
  */
-function parseInternalPeerRoles(raw: string | undefined, ctx: z.RefinementCtx): InternalPeerRoles {
+function parseInternalPeerRoles(
+  raw: string | undefined,
+  ctx: z.RefinementCtx
+): InternalPeerRoles {
   if (raw === undefined || raw.trim() === '') return NO_PEERS;
 
   let decoded: unknown;
@@ -163,7 +176,11 @@ function parseInternalPeerRoles(raw: string | undefined, ctx: z.RefinementCtx): 
     });
     return z.NEVER;
   }
-  if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+  if (
+    decoded === null ||
+    typeof decoded !== 'object' ||
+    Array.isArray(decoded)
+  ) {
     ctx.addIssue({
       code: 'custom',
       message: `INTERNAL_PEER_ROLES must be a JSON object keyed by SAN, such as ${PEER_ROLES_EXAMPLE}`,
@@ -229,7 +246,8 @@ function parseInternalPeerRoles(raw: string | undefined, ctx: z.RefinementCtx): 
 /** Blank is unset, as `${VAR:-}` in a Compose file expands to. */
 function blankAsUnset<T extends z.ZodType>(schema: T) {
   return z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
     schema
   );
 }
@@ -239,7 +257,9 @@ function blankAsUnset<T extends z.ZodType>(schema: T) {
  */
 export const internalListenerEnvSchema = z.object({
   /** The address the internal listener binds to. Loopback by default. */
-  INTERNAL_HOST: blankAsUnset(z.string().trim().min(1).default(DEFAULT_INTERNAL_HOST)),
+  INTERNAL_HOST: blankAsUnset(
+    z.string().trim().min(1).default(DEFAULT_INTERNAL_HOST)
+  ),
   /** The TCP port the internal listener binds to. */
   INTERNAL_PORT: blankAsUnset(
     z.coerce.number().int().min(1).max(65535).default(DEFAULT_INTERNAL_PORT)
@@ -272,7 +292,10 @@ export const internalListenerEnvSchema = z.object({
         if (value === undefined) return;
         const parsed = parsePeerSan(value);
         if ('problem' in parsed) {
-          ctx.addIssue({ code: 'custom', message: `SIGNER_SAN: ${parsed.problem}` });
+          ctx.addIssue({
+            code: 'custom',
+            message: `SIGNER_SAN: ${parsed.problem}`,
+          });
         }
       })
   ),

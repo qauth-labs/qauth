@@ -38,7 +38,9 @@ function domainMatches(host: string, domain: string): boolean {
 function pathMatches(requestPath: string, cookiePath: string): boolean {
   if (requestPath === cookiePath) return true;
   if (!requestPath.startsWith(cookiePath)) return false;
-  return cookiePath.endsWith('/') || requestPath.charAt(cookiePath.length) === '/';
+  return (
+    cookiePath.endsWith('/') || requestPath.charAt(cookiePath.length) === '/'
+  );
 }
 
 /** Loopback hosts count as secure, as browsers treat `http://localhost`. */
@@ -84,7 +86,8 @@ export class CookieJar {
       const key = (separator === -1 ? attribute : attribute.slice(0, separator))
         .trim()
         .toLowerCase();
-      const attributeValue = separator === -1 ? '' : attribute.slice(separator + 1).trim();
+      const attributeValue =
+        separator === -1 ? '' : attribute.slice(separator + 1).trim();
       switch (key) {
         case 'domain': {
           const candidate = attributeValue.replace(/^\./, '').toLowerCase();
@@ -96,14 +99,17 @@ export class CookieJar {
           break;
         }
         case 'path':
-          path = attributeValue.startsWith('/') ? attributeValue : defaultPath(requestUrl.pathname);
+          path = attributeValue.startsWith('/')
+            ? attributeValue
+            : defaultPath(requestUrl.pathname);
           break;
         case 'secure':
           secure = true;
           break;
         case 'max-age': {
           const seconds = Number(attributeValue);
-          if (/^-?\d+$/.test(attributeValue) && Number.isFinite(seconds)) maxAge = seconds;
+          if (/^-?\d+$/.test(attributeValue) && Number.isFinite(seconds))
+            maxAge = seconds;
           break;
         }
         case 'expires': {
@@ -116,15 +122,32 @@ export class CookieJar {
 
     // RFC 6265 §5.3 step 3: Max-Age wins over Expires.
     const expiresAt =
-      maxAge !== undefined ? now + maxAge * 1000 : expires !== undefined ? expires : null;
+      maxAge !== undefined
+        ? now + maxAge * 1000
+        : expires !== undefined
+          ? expires
+          : null;
 
     this.cookies = this.cookies.filter(
-      (cookie) => !(cookie.name === name && cookie.domain === domain && cookie.path === path)
+      (cookie) =>
+        !(
+          cookie.name === name &&
+          cookie.domain === domain &&
+          cookie.path === path
+        )
     );
     if (expiresAt !== null && expiresAt <= now) return;
     if (secure && !isSecureOrigin(requestUrl)) return;
 
-    this.cookies.push({ name, value, domain, hostOnly, path, secure, expiresAt });
+    this.cookies.push({
+      name,
+      value,
+      domain,
+      hostOnly,
+      path,
+      secure,
+      expiresAt,
+    });
   }
 
   /** The `Cookie` header for a request to `url`, or undefined when no cookie applies. */
@@ -136,14 +159,18 @@ export class CookieJar {
     );
     const matching = this.cookies
       .filter((cookie) =>
-        cookie.hostOnly ? host === cookie.domain : domainMatches(host, cookie.domain)
+        cookie.hostOnly
+          ? host === cookie.domain
+          : domainMatches(host, cookie.domain)
       )
       .filter((cookie) => pathMatches(requestUrl.pathname, cookie.path))
       .filter((cookie) => !cookie.secure || isSecureOrigin(requestUrl))
       // RFC 6265 §5.4 step 2: longer paths first.
       .sort((a, b) => b.path.length - a.path.length);
     if (matching.length === 0) return undefined;
-    return matching.map((cookie) => `${cookie.name}=${cookie.value}`).join('; ');
+    return matching
+      .map((cookie) => `${cookie.name}=${cookie.value}`)
+      .join('; ');
   }
 
   /** The value of the named cookie that would be sent to `url`, if any. */

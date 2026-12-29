@@ -1,8 +1,16 @@
 // Types alone: the auth server's integration suite loads this file by its path,
 // with no React, to create a client from each answer as the portal does.
-import type { AppHost, AppType, ClientPlan, CreatedClient } from '@qauth-labs/ui/client-wizard';
+import type {
+  AppHost,
+  AppType,
+  ClientPlan,
+  CreatedClient,
+} from '@qauth-labs/ui/client-wizard';
 
-import type { ClientWithSecret, CreateClientInput } from '../server/auth-server-client';
+import type {
+  ClientWithSecret,
+  CreateClientInput,
+} from '../server/auth-server-client';
 
 /**
  * What the add-app wizard may set on the developer portal (#603). The

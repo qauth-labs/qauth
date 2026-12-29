@@ -1,4 +1,10 @@
-import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto';
+import {
+  createHash,
+  generateKeyPairSync,
+  type KeyObject,
+  randomBytes,
+  sign,
+} from 'node:crypto';
 
 /**
  * A SOFTWARE PASSKEY FOR THE TESTS (#651): one ES256 credential (P-256,
@@ -49,16 +55,21 @@ export interface SoftPasskey {
    * posts it in `webauthn_response`: this credential, created for the RP ID
    * the options name, with a `none` attestation and a sign counter of 0.
    */
-  create(options: SoftPasskeyCreation, assertion?: SoftAssertionOptions): string;
+  create(
+    options: SoftPasskeyCreation,
+    assertion?: SoftAssertionOptions
+  ): string;
 }
 
 const b64url = (bytes: Buffer): string => bytes.toString('base64url');
-const sha256 = (data: Buffer | string): Buffer => createHash('sha256').update(data).digest();
+const sha256 = (data: Buffer | string): Buffer =>
+  createHash('sha256').update(data).digest();
 
 /** The COSE_Key (RFC 9053 §7.1.1) of an EC2 P-256 public key with `alg` -7, CBOR-encoded. */
 function coseKeyOf(publicKey: KeyObject): Buffer {
   const jwk = publicKey.export({ format: 'jwk' });
-  if (jwk.x === undefined || jwk.y === undefined) throw new Error('not an EC public key');
+  if (jwk.x === undefined || jwk.y === undefined)
+    throw new Error('not an EC public key');
   const x = Buffer.from(jwk.x, 'base64url');
   const y = Buffer.from(jwk.y, 'base64url');
   return Buffer.concat([
@@ -83,12 +94,21 @@ function cborHead(major: number, length: number): Buffer {
 }
 
 const cborText = (text: string): Buffer =>
-  Buffer.concat([cborHead(3, Buffer.byteLength(text)), Buffer.from(text, 'utf8')]);
-const cborBytes = (bytes: Buffer): Buffer => Buffer.concat([cborHead(2, bytes.length), bytes]);
+  Buffer.concat([
+    cborHead(3, Buffer.byteLength(text)),
+    Buffer.from(text, 'utf8'),
+  ]);
+const cborBytes = (bytes: Buffer): Buffer =>
+  Buffer.concat([cborHead(2, bytes.length), bytes]);
 
 /** A new software passkey for an account of the RP `rpId`. */
-export function softPasskey(rpId: string, userHandle = b64url(randomBytes(32))): SoftPasskey {
-  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+export function softPasskey(
+  rpId: string,
+  userHandle = b64url(randomBytes(32))
+): SoftPasskey {
+  const { publicKey, privateKey } = generateKeyPairSync('ec', {
+    namedCurve: 'P-256',
+  });
   const credentialId = b64url(randomBytes(32));
   let counter = 0;
   return {

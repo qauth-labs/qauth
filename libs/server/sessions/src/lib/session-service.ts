@@ -140,7 +140,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The system actor: what the service's own sweeps end sessions as. */
 const SYSTEM_ACTOR: SessionActor = Object.freeze({ type: 'system' });
 
-const EMPTY_PAGE: SessionPage = Object.freeze({ items: [], nextCursor: null }) as SessionPage;
+const EMPTY_PAGE: SessionPage = Object.freeze({
+  items: [],
+  nextCursor: null,
+}) as SessionPage;
 
 /** An id as the service compares it, or `undefined` when it names nothing. */
 function idOf(value: string): string | undefined {
@@ -150,7 +153,9 @@ function idOf(value: string): string | undefined {
 
 function checkedReason(reason: SessionRevokedReason): SessionRevokedReason {
   if (!(SESSION_REVOKED_REASONS as readonly string[]).includes(reason)) {
-    throw new RangeError(`Unknown session revocation reason: ${String(reason)}`);
+    throw new RangeError(
+      `Unknown session revocation reason: ${String(reason)}`
+    );
   }
   return reason;
 }
@@ -167,16 +172,23 @@ function checkedActor(actor: SessionActor): SessionActor {
     (SESSION_ACTOR_TYPES as readonly string[]).includes(actor.type) &&
     (actor.type === 'system'
       ? actor.id === undefined
-      : typeof actor.id === 'string' && actor.id.length > 0 && actor.id.length <= 255);
+      : typeof actor.id === 'string' &&
+        actor.id.length > 0 &&
+        actor.id.length <= 255);
   if (!valid) {
     throw new RangeError(
       'A session revocation needs an actor: a known type, with an id unless it is the system'
     );
   }
-  return actor.id === undefined ? { type: actor.type } : { type: actor.type, id: actor.id };
+  return actor.id === undefined
+    ? { type: actor.type }
+    : { type: actor.type, id: actor.id };
 }
 
-function checkedTime(name: string, value: number | undefined): number | undefined {
+function checkedTime(
+  name: string,
+  value: number | undefined
+): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isFinite(value)) {
     throw new RangeError(`${name} must be epoch milliseconds, got ${value}`);
@@ -220,7 +232,9 @@ interface LiveSession {
 
 function positive(name: string, value: number, unit: string): number {
   if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive number of ${unit}, got ${value}`);
+    throw new RangeError(
+      `${name} must be a positive number of ${unit}, got ${value}`
+    );
   }
   return value;
 }
@@ -245,7 +259,10 @@ class SessionCacheTimeoutError extends Error {
 function isSilentSignIn(
   session: Pick<SessionRecord, 'silentSignIn' | 'upstream' | 'amr'>
 ): boolean {
-  return session.silentSignIn ?? (typeof session.upstream === 'string' && session.amr.length === 0);
+  return (
+    session.silentSignIn ??
+    (typeof session.upstream === 'string' && session.amr.length === 0)
+  );
 }
 
 function cachedRecordOf(session: SessionRecord): CachedSessionRecord {
@@ -292,7 +309,9 @@ function cachedRecordOf(session: SessionRecord): CachedSessionRecord {
  * of a session here and never reach Postgres: the caller keeps them in a
  * cache-only record of its own.
  */
-export function createSessionService(options: SessionServiceOptions): SessionService {
+export function createSessionService(
+  options: SessionServiceOptions
+): SessionService {
   const { store, cache } = options;
   const metrics = options.metrics ?? NO_METRICS;
   const logger = options.logger ?? NO_LOGGER;
@@ -303,7 +322,8 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   );
   const lastSeenIntervalSeconds = positiveSeconds(
     'lastSeenIntervalSeconds',
-    options.settings.lastSeenIntervalSeconds ?? DEFAULT_SESSION_LAST_SEEN_INTERVAL_SECONDS
+    options.settings.lastSeenIntervalSeconds ??
+      DEFAULT_SESSION_LAST_SEEN_INTERVAL_SECONDS
   );
   const cacheTtlMs =
     positiveSeconds(
@@ -339,17 +359,25 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   }
 
   function verdictOf(live: LiveSession, at: number): SessionVerdict {
-    return sessionVerdict(sessionEnds(live.record, live.lifetimes, defaultMaxLifespanSeconds), at);
+    return sessionVerdict(
+      sessionEnds(live.record, live.lifetimes, defaultMaxLifespanSeconds),
+      at
+    );
   }
 
   function touchIsDue(live: LiveSession, at: number): boolean {
     return (
-      at - live.record.lastSeenAt >= lastSeenIntervalMs(live.lifetimes, lastSeenIntervalSeconds)
+      at - live.record.lastSeenAt >=
+      lastSeenIntervalMs(live.lifetimes, lastSeenIntervalSeconds)
     );
   }
 
   function browserSessionOf(live: LiveSession): BrowserSession {
-    const ends = sessionEnds(live.record, live.lifetimes, defaultMaxLifespanSeconds);
+    const ends = sessionEnds(
+      live.record,
+      live.lifetimes,
+      defaultMaxLifespanSeconds
+    );
     return {
       sid: live.record.id,
       realmId: live.record.realmId,
@@ -371,10 +399,15 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
    * The time already spent since the Postgres read counts against it. A cache
    * failure is logged and otherwise ignored: Postgres has the session.
    */
-  async function fillCache(live: LiveSession, freshUntil: number): Promise<void> {
+  async function fillCache(
+    live: LiveSession,
+    freshUntil: number
+  ): Promise<void> {
     const until = Math.min(
       freshUntil,
-      sessionEnd(sessionEnds(live.record, live.lifetimes, defaultMaxLifespanSeconds))
+      sessionEnd(
+        sessionEnds(live.record, live.lifetimes, defaultMaxLifespanSeconds)
+      )
     );
     const ttlMs = until - now();
     if (ttlMs <= 0) return;
@@ -397,7 +430,9 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
    * Write `last_seen_at` if the stored value is at least one interval old.
    * `error` means Postgres did not answer.
    */
-  async function touch(live: LiveSession): Promise<'written' | 'skipped' | 'error'> {
+  async function touch(
+    live: LiveSession
+  ): Promise<'written' | 'skipped' | 'error'> {
     try {
       const written = await store.touchLastSeen(
         live.record.realmId,
@@ -439,12 +474,19 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     } catch (error) {
       metrics.storeReads.inc({ result: 'error' });
       if (strict) throw error;
-      logger.warn({ err: error, realmId }, 'Session read failed; the session is treated as absent');
+      logger.warn(
+        { err: error, realmId },
+        'Session read failed; the session is treated as absent'
+      );
       return null;
     }
     if (stored === undefined) return null;
     const { session, lifetimes } = stored;
-    if (session.realmId !== realmId || session.id !== sid || session.revokedAt !== null) {
+    if (
+      session.realmId !== realmId ||
+      session.id !== sid ||
+      session.revokedAt !== null
+    ) {
       return null;
     }
     // A logout-only session (#1144) is no browser's: no cookie may name it,
@@ -470,13 +512,22 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
    * A cache hit whose last-seen time is due for a write, or whose cached
    * last-seen time says idle (another node may have written a newer one).
    */
-  async function refreshHit(entry: CachedSession, at: number): Promise<LiveSession | null> {
-    const live: LiveSession = { record: entry.record, lifetimes: entry.lifetimes };
+  async function refreshHit(
+    entry: CachedSession,
+    at: number
+  ): Promise<LiveSession | null> {
+    const live: LiveSession = {
+      record: entry.record,
+      lifetimes: entry.lifetimes,
+    };
     if (verdictOf(live, at) === 'live') {
       const touched = await touch(live);
       if (touched === 'error') return null;
       if (touched === 'written') {
-        const seen: LiveSession = { ...live, record: { ...live.record, lastSeenAt: at } };
+        const seen: LiveSession = {
+          ...live,
+          record: { ...live.record, lastSeenAt: at },
+        };
         // Postgres has confirmed the session is live, but the entry keeps the
         // freshness of the read it came from: the realm row is read again
         // when it lapses.
@@ -508,7 +559,9 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     }
     const written = await Promise.all(
       ended.map(({ session }) =>
-        bounded(cache.markRevoked(session.realmId, session.id, 2 * cacheTtlMs)).then(
+        bounded(
+          cache.markRevoked(session.realmId, session.id, 2 * cacheTtlMs)
+        ).then(
           () => true,
           () => false
         )
@@ -544,7 +597,12 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   }): Promise<void> {
     for (const listener of [...listeners]) {
       try {
-        await listener(Object.freeze({ ...notice, sessions: Object.freeze([...notice.sessions]) }));
+        await listener(
+          Object.freeze({
+            ...notice,
+            sessions: Object.freeze([...notice.sessions]),
+          })
+        );
       } catch (error) {
         logger.warn(
           {
@@ -612,7 +670,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     // query error that would read as an outage.
     if (realmId === undefined || owner === undefined) return EMPTY_PAGE;
     const list: SessionList = { realmId, owner };
-    const after = page?.cursor === undefined ? undefined : decodeSessionCursor(list, page.cursor);
+    const after =
+      page?.cursor === undefined
+        ? undefined
+        : decodeSessionCursor(list, page.cursor);
     const stored = await store.list(realmId, owner, {
       limit: limit + 1,
       ...(after === undefined ? {} : { after }),
@@ -627,7 +688,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       items,
       nextCursor:
         stored.sessions.length > limit && last !== undefined
-          ? encodeSessionCursor(list, { createdAt: last.createdAt, sid: last.sid })
+          ? encodeSessionCursor(list, {
+              createdAt: last.createdAt,
+              sid: last.sid,
+            })
           : null,
     };
   }
@@ -642,7 +706,9 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     if (realmId === undefined || userId === undefined) return EMPTY_PAGE;
     const list = { realmId, userId };
     const after =
-      page?.cursor === undefined ? undefined : decodeLiveSessionCursor(list, page.cursor);
+      page?.cursor === undefined
+        ? undefined
+        : decodeLiveSessionCursor(list, page.cursor);
     const at = now();
     const stored = await store.listLive(realmId, userId, {
       limit: limit + 1,
@@ -661,7 +727,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         .filter((item) => item.state === 'live'),
       nextCursor:
         stored.sessions.length > limit && last !== undefined
-          ? encodeLiveSessionCursor(list, { lastSeenAt: last.lastSeenAt, sid: last.id })
+          ? encodeLiveSessionCursor(list, {
+              lastSeenAt: last.lastSeenAt,
+              sid: last.id,
+            })
           : null,
     };
   }
@@ -700,7 +769,8 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         throw new UnknownSessionRealmError(input.realmId);
       }
       const lifetimes = await store.findRealmLifetimes(input.realmId);
-      if (lifetimes === undefined) throw new UnknownSessionRealmError(input.realmId);
+      if (lifetimes === undefined)
+        throw new UnknownSessionRealmError(input.realmId);
       const current = now();
       const createdAt =
         input.issuedAt !== undefined && Number.isFinite(input.issuedAt)
@@ -714,17 +784,22 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         authTime: input.authTime,
         amr: [...(input.amr ?? [])],
         recoveryCodeUsed: input.recoveryCodeUsed === true,
-        ...(input.newCredentialIds !== undefined && input.newCredentialIds.length > 0
+        ...(input.newCredentialIds !== undefined &&
+        input.newCredentialIds.length > 0
           ? { newCredentialIds: [...input.newCredentialIds] }
           : {}),
         upstream: input.upstream ?? null,
-        ...(input.silentSignIn === undefined ? {} : { silentSignIn: input.silentSignIn }),
+        ...(input.silentSignIn === undefined
+          ? {}
+          : { silentSignIn: input.silentSignIn }),
         assuranceLevel: input.assuranceLevel ?? null,
         ipAddress: input.ipAddress ?? null,
         userAgent: input.userAgent ?? null,
         createdAt,
         lastSeenAt: createdAt,
-        expiresAt: createdAt + (lifetimes.maxLifespanSeconds ?? defaultMaxLifespanSeconds) * 1000,
+        expiresAt:
+          createdAt +
+          (lifetimes.maxLifespanSeconds ?? defaultMaxLifespanSeconds) * 1000,
       });
       const live: LiveSession = { record: cachedRecordOf(session), lifetimes };
       await fillCache(live, createdAt + cacheTtlMs);
@@ -747,7 +822,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         lookup = await bounded(cache.read(realmId, sid));
       } catch (error) {
         metrics.cacheLookups.inc({ result: 'error' });
-        logger.warn({ err: error, realmId }, 'Session cache read failed; reading Postgres');
+        logger.warn(
+          { err: error, realmId },
+          'Session cache read failed; reading Postgres'
+        );
       }
       // Taken after the read, which may have waited up to the cache timeout.
       const at = now();
@@ -769,14 +847,20 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
           entry.freshUntil <= at + cacheTtlMs;
         if (usable) {
           metrics.cacheLookups.inc({ result: 'hit' });
-          const live: LiveSession = { record: entry.record, lifetimes: entry.lifetimes };
+          const live: LiveSession = {
+            record: entry.record,
+            lifetimes: entry.lifetimes,
+          };
           const verdict = verdictOf(live, at);
           if (verdict === 'ended') return null;
-          if (verdict === 'live' && (!use || !touchIsDue(live, at))) return browserSessionOf(live);
+          if (verdict === 'live' && (!use || !touchIsDue(live, at)))
+            return browserSessionOf(live);
           if (!use) {
             // Idle by the cached last-seen time: another node may have
             // written a newer one. Postgres says, and nothing is written.
-            const read = await shared(peekKey(key), () => readThrough(realmId, sid, true, false));
+            const read = await shared(peekKey(key), () =>
+              readThrough(realmId, sid, true, false)
+            );
             return read === null ? null : browserSessionOf(read);
           }
           const refreshed = await shared(key, () => refreshHit(entry, at));
@@ -787,7 +871,11 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
 
       // A cache that did not answer the read is not asked to store the result.
       const cacheAnswered = lookup !== undefined;
-      const inFlightKey = strict ? strictKey(use ? key : peekKey(key)) : use ? key : peekKey(key);
+      const inFlightKey = strict
+        ? strictKey(use ? key : peekKey(key))
+        : use
+          ? key
+          : peekKey(key);
       const read = await shared(inFlightKey, () =>
         readThrough(realmId, sid, cacheAnswered, use, strict)
       );
@@ -798,23 +886,36 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       const reason = checkedReason(input.reason);
       const actor = checkedActor(input.actor);
       if (actor.type === 'user' && input.userId === undefined) {
-        throw new RangeError('A user ends a session only by naming its owner: pass userId');
+        throw new RangeError(
+          'A user ends a session only by naming its owner: pass userId'
+        );
       }
       const realmId = idOf(input.realmId);
       const sid = idOf(input.sid);
-      const userId = input.userId === undefined ? undefined : idOf(input.userId);
-      if (realmId === undefined || sid === undefined) return { outcome: 'not_found' };
-      if (input.userId !== undefined && userId === undefined) return { outcome: 'not_found' };
+      const userId =
+        input.userId === undefined ? undefined : idOf(input.userId);
+      if (realmId === undefined || sid === undefined)
+        return { outcome: 'not_found' };
+      if (input.userId !== undefined && userId === undefined)
+        return { outcome: 'not_found' };
       const owner = userId === undefined ? {} : { userId };
       const ended = await store.revoke(realmId, sid, reason, owner);
       if (ended !== undefined) {
         await afterEnded(realmId, reason, actor, [ended]);
-        return { outcome: 'ended', session: ended.session, clients: ended.clients };
+        return {
+          outcome: 'ended',
+          session: ended.session,
+          clients: ended.clients,
+        };
       }
       const stored = await store.find(realmId, sid);
       // Another user's session is none of this caller's: it is not found,
       // and neither its row nor its cache entry is touched.
-      if (stored !== undefined && userId !== undefined && stored.session.userId !== userId) {
+      if (
+        stored !== undefined &&
+        userId !== undefined &&
+        stored.session.userId !== userId
+      ) {
         return { outcome: 'not_found' };
       }
       // Nothing ended here. A read started on this node before an earlier
@@ -842,11 +943,13 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       if (input.exceptSid !== undefined) {
         exceptSid = idOf(input.exceptSid);
         // Ending the one session the caller meant to keep is not a fallback.
-        if (exceptSid === undefined) throw new RangeError('exceptSid is not a session id');
+        if (exceptSid === undefined)
+          throw new RangeError('exceptSid is not a session id');
       }
       const realmId = idOf(input.realmId);
       const userId = idOf(input.userId);
-      if (realmId === undefined || userId === undefined) return { sessions: [] };
+      if (realmId === undefined || userId === undefined)
+        return { sessions: [] };
       const ended = await store.revokeForUser(realmId, userId, reason, {
         ...(exceptSid === undefined ? {} : { exceptSid }),
         ...(createdBefore === undefined ? {} : { createdBefore }),
@@ -862,8 +965,14 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       // `last_seen_at` is written at most once per interval, so a session
       // used at `activeSince` may be stored as seen up to one interval
       // earlier: those count as used since then too.
-      const activeSince = since === undefined ? undefined : since - lastSeenIntervalSeconds * 1000;
-      const limit = checkedBatchSize(input.batchSize, DEFAULT_SESSION_REVOCATION_BATCH_SIZE);
+      const activeSince =
+        since === undefined
+          ? undefined
+          : since - lastSeenIntervalSeconds * 1000;
+      const limit = checkedBatchSize(
+        input.batchSize,
+        DEFAULT_SESSION_REVOCATION_BATCH_SIZE
+      );
       const realmId = idOf(input.realmId);
       if (realmId === undefined) return { ended: 0, batches: 0 };
       // Sessions created after the call began are not ended: a sign-in after
@@ -893,7 +1002,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     },
 
     async endLapsed(input = {}) {
-      const limit = checkedBatchSize(input.batchSize, DEFAULT_SESSION_REVOCATION_BATCH_SIZE);
+      const limit = checkedBatchSize(
+        input.batchSize,
+        DEFAULT_SESSION_REVOCATION_BATCH_SIZE
+      );
       // One moment for the whole run, so the id order moves forward through
       // a fixed set; what lapses during the run is the next run's.
       const at = now();
@@ -937,7 +1049,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     async purge(input) {
       const before = checkedTime('endedBefore', input.endedBefore);
       if (before === undefined) throw new RangeError('endedBefore is required');
-      const limit = checkedBatchSize(input.batchSize, DEFAULT_SESSION_PURGE_BATCH_SIZE);
+      const limit = checkedBatchSize(
+        input.batchSize,
+        DEFAULT_SESSION_PURGE_BATCH_SIZE
+      );
       let after: string | null = null;
       let deleted = 0;
       for (;;) {
@@ -973,7 +1088,8 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     },
 
     onSessionsEnded(listener) {
-      if (typeof listener !== 'function') throw new TypeError('A listener must be a function');
+      if (typeof listener !== 'function')
+        throw new TypeError('A listener must be a function');
       listeners.add(listener);
       return () => {
         listeners.delete(listener);

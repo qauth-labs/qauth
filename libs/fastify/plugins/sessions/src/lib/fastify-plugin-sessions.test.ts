@@ -4,7 +4,10 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { describe, expect, it, vi } from 'vitest';
 
-import { repositorySessionStore, sessionServicePlugin } from './fastify-plugin-sessions';
+import {
+  repositorySessionStore,
+  sessionServicePlugin,
+} from './fastify-plugin-sessions';
 
 const REALM = '0199a000-0000-7000-8000-00000000000a';
 const SID = '0199a000-0000-7000-8000-0000000000c1';
@@ -37,11 +40,18 @@ const CLIENT_ROW = {
 };
 
 /** The same client as the service sees it. */
-const CLIENT = { oauthClientId: 'client-row', clientId: 'app', name: 'App', firstSeenAt: 1 };
+const CLIENT = {
+  oauthClientId: 'client-row',
+  clientId: 'app',
+  name: 'App',
+  firstSeenAt: 1,
+};
 
 /** Stand-in repositories: only the methods the store calls. */
 function repositories(
-  realm: { ssoMaxLifespan: number | null; ssoIdleTimeout: number | null } | undefined
+  realm:
+    | { ssoMaxLifespan: number | null; ssoIdleTimeout: number | null }
+    | undefined
 ) {
   const sessions = {
     create: vi.fn(async () => ROW),
@@ -54,21 +64,36 @@ function repositories(
       last: SID,
       selected: 1,
     })),
-    revokeLapsedBatch: vi.fn(async () => ({ ended: [], last: null, selected: 0 })),
+    revokeLapsedBatch: vi.fn(async () => ({
+      ended: [],
+      last: null,
+      selected: 0,
+    })),
     listForUser: vi.fn(async () => [{ session: ROW, clients: [CLIENT_ROW] }]),
-    listLiveForUser: vi.fn(async () => [{ session: ROW, clients: [CLIENT_ROW] }]),
+    listLiveForUser: vi.fn(async () => [
+      { session: ROW, clients: [CLIENT_ROW] },
+    ]),
     listForClient: vi.fn(async () => [{ session: ROW, clients: [] }]),
     deleteEnded: vi.fn(async () => ({ deleted: 2, last: SID, selected: 2 })),
   };
   const realms = { findById: vi.fn(async () => realm) };
-  return { sessions, realms, repos: { sessions, realms } as unknown as Repositories };
+  return {
+    sessions,
+    realms,
+    repos: { sessions, realms } as unknown as Repositories,
+  };
 }
 
 describe('repositorySessionStore', () => {
   it('reads the realm’s lifetimes from sso_max_lifespan and sso_idle_timeout', async () => {
-    const { repos, realms } = repositories({ ssoMaxLifespan: 3600, ssoIdleTimeout: 600 });
+    const { repos, realms } = repositories({
+      ssoMaxLifespan: 3600,
+      ssoIdleTimeout: 600,
+    });
 
-    expect(await repositorySessionStore(repos).findRealmLifetimes(REALM)).toEqual({
+    expect(
+      await repositorySessionStore(repos).findRealmLifetimes(REALM)
+    ).toEqual({
       maxLifespanSeconds: 3600,
       idleTimeoutSeconds: 600,
     });
@@ -82,12 +107,17 @@ describe('repositorySessionStore', () => {
       ).findRealmLifetimes(REALM)
     ).toEqual({ maxLifespanSeconds: null, idleTimeoutSeconds: null });
     expect(
-      await repositorySessionStore(repositories(undefined).repos).findRealmLifetimes(REALM)
+      await repositorySessionStore(
+        repositories(undefined).repos
+      ).findRealmLifetimes(REALM)
     ).toBeUndefined();
   });
 
   it('finds a session with its realm’s lifetimes, by realm and id', async () => {
-    const { repos, sessions } = repositories({ ssoMaxLifespan: null, ssoIdleTimeout: 600 });
+    const { repos, sessions } = repositories({
+      ssoMaxLifespan: null,
+      ssoIdleTimeout: 600,
+    });
 
     expect(await repositorySessionStore(repos).find(REALM, SID)).toEqual({
       session: ROW,
@@ -97,23 +127,39 @@ describe('repositorySessionStore', () => {
   });
 
   it('finds nothing when the session or the realm is missing', async () => {
-    const missingSession = repositories({ ssoMaxLifespan: null, ssoIdleTimeout: null });
+    const missingSession = repositories({
+      ssoMaxLifespan: null,
+      ssoIdleTimeout: null,
+    });
     missingSession.sessions.findById.mockResolvedValueOnce(undefined as never);
-    expect(await repositorySessionStore(missingSession.repos).find(REALM, SID)).toBeUndefined();
+    expect(
+      await repositorySessionStore(missingSession.repos).find(REALM, SID)
+    ).toBeUndefined();
 
-    expect(await repositorySessionStore(repositories(undefined).repos).find(REALM, SID)).toBe(
-      undefined
-    );
+    expect(
+      await repositorySessionStore(repositories(undefined).repos).find(
+        REALM,
+        SID
+      )
+    ).toBe(undefined);
   });
 
   it('passes the write interval to the conditional update, and the reason to the revocation', async () => {
-    const { repos, sessions } = repositories({ ssoMaxLifespan: null, ssoIdleTimeout: null });
+    const { repos, sessions } = repositories({
+      ssoMaxLifespan: null,
+      ssoIdleTimeout: null,
+    });
     const store = repositorySessionStore(repos);
 
     expect(await store.touchLastSeen(REALM, SID, 60_000)).toBe(true);
-    expect(sessions.updateLastSeen).toHaveBeenCalledWith(REALM, SID, { minIntervalMs: 60_000 });
+    expect(sessions.updateLastSeen).toHaveBeenCalledWith(REALM, SID, {
+      minIntervalMs: 60_000,
+    });
 
-    expect(await store.revoke(REALM, SID, 'sign_out')).toEqual({ session: ROW, clients: [CLIENT] });
+    expect(await store.revoke(REALM, SID, 'sign_out')).toEqual({
+      session: ROW,
+      clients: [CLIENT],
+    });
     expect(sessions.revoke).toHaveBeenCalledWith(REALM, SID, 'sign_out', {});
     await store.revoke(REALM, SID, 'sign_out', { userId: ROW.userId });
     expect(sessions.revoke).toHaveBeenLastCalledWith(REALM, SID, 'sign_out', {
@@ -124,16 +170,27 @@ describe('repositorySessionStore', () => {
   });
 
   it('passes a user revocation’s filter to the repository and keeps the clients each session served', async () => {
-    const { repos, sessions } = repositories({ ssoMaxLifespan: null, ssoIdleTimeout: null });
+    const { repos, sessions } = repositories({
+      ssoMaxLifespan: null,
+      ssoIdleTimeout: null,
+    });
     const store = repositorySessionStore(repos);
 
     expect(
-      await store.revokeForUser(REALM, ROW.userId, 'reset', { exceptSid: SID, createdBefore: 5 })
+      await store.revokeForUser(REALM, ROW.userId, 'reset', {
+        exceptSid: SID,
+        createdBefore: 5,
+      })
     ).toEqual([{ session: ROW, clients: [CLIENT] }]);
-    expect(sessions.revokeForUser).toHaveBeenCalledWith(REALM, ROW.userId, 'reset', {
-      exceptId: SID,
-      createdBefore: 5,
-    });
+    expect(sessions.revokeForUser).toHaveBeenCalledWith(
+      REALM,
+      ROW.userId,
+      'reset',
+      {
+        exceptId: SID,
+        createdBefore: 5,
+      }
+    );
     await store.revokeForUser(REALM, ROW.userId, 'sign_out_everywhere', {});
     expect(sessions.revokeForUser).toHaveBeenLastCalledWith(
       REALM,
@@ -144,7 +201,10 @@ describe('repositorySessionStore', () => {
   });
 
   it('passes a batch’s place and bounds to the repository', async () => {
-    const { repos, sessions } = repositories({ ssoMaxLifespan: null, ssoIdleTimeout: null });
+    const { repos, sessions } = repositories({
+      ssoMaxLifespan: null,
+      ssoIdleTimeout: null,
+    });
     const store = repositorySessionStore(repos);
 
     expect(
@@ -153,11 +213,19 @@ describe('repositorySessionStore', () => {
         createdThrough: 9,
         limit: 500,
       })
-    ).toEqual({ ended: [{ session: ROW, clients: [CLIENT] }], last: SID, selected: 1 });
-    expect(sessions.revokeRealmBatch).toHaveBeenCalledWith(REALM, 'key_retired', {
-      createdThrough: 9,
-      limit: 500,
+    ).toEqual({
+      ended: [{ session: ROW, clients: [CLIENT] }],
+      last: SID,
+      selected: 1,
     });
+    expect(sessions.revokeRealmBatch).toHaveBeenCalledWith(
+      REALM,
+      'key_retired',
+      {
+        createdThrough: 9,
+        limit: 500,
+      }
+    );
     await store.revokeRealmBatch(REALM, 'admin', {
       after: SID,
       createdThrough: 9,
@@ -185,16 +253,24 @@ describe('repositorySessionStore', () => {
       limit: 10,
     });
 
-    expect(await store.deleteEnded({ before: 4, after: null, limit: 1000 })).toEqual({
+    expect(
+      await store.deleteEnded({ before: 4, after: null, limit: 1000 })
+    ).toEqual({
       deleted: 2,
       last: SID,
       selected: 2,
     });
-    expect(sessions.deleteEnded).toHaveBeenCalledWith({ before: 4, limit: 1000 });
+    expect(sessions.deleteEnded).toHaveBeenCalledWith({
+      before: 4,
+      limit: 1000,
+    });
   });
 
   it('lists a user’s or a client’s sessions with the realm’s lifetimes', async () => {
-    const { repos, sessions } = repositories({ ssoMaxLifespan: 3600, ssoIdleTimeout: null });
+    const { repos, sessions } = repositories({
+      ssoMaxLifespan: 3600,
+      ssoIdleTimeout: null,
+    });
     const store = repositorySessionStore(repos);
 
     expect(
@@ -213,7 +289,9 @@ describe('repositorySessionStore', () => {
     });
 
     await store.list(REALM, { oauthClientId: 'client-row' }, { limit: 3 });
-    expect(sessions.listForClient).toHaveBeenCalledWith(REALM, 'client-row', { limit: 3 });
+    expect(sessions.listForClient).toHaveBeenCalledWith(REALM, 'client-row', {
+      limit: 3,
+    });
 
     expect(
       await repositorySessionStore(repositories(undefined).repos).list(
@@ -225,7 +303,10 @@ describe('repositorySessionStore', () => {
   });
 
   it('lists a user’s live sessions with the realm’s lifetimes, the lifespan in milliseconds (#1110)', async () => {
-    const { repos, sessions } = repositories({ ssoMaxLifespan: null, ssoIdleTimeout: 600 });
+    const { repos, sessions } = repositories({
+      ssoMaxLifespan: null,
+      ssoIdleTimeout: 600,
+    });
     const store = repositorySessionStore(repos);
 
     expect(
@@ -246,18 +327,30 @@ describe('repositorySessionStore', () => {
       after: { lastSeenAt: 5, id: SID },
     });
 
-    await store.listLive(REALM, ROW.userId, { limit: 1, now: 9, defaultMaxLifespanSeconds: 60 });
-    expect(sessions.listLiveForUser).toHaveBeenLastCalledWith(REALM, ROW.userId, {
+    await store.listLive(REALM, ROW.userId, {
       limit: 1,
       now: 9,
-      defaultMaxLifespanMs: 60_000,
+      defaultMaxLifespanSeconds: 60,
     });
-    expect(
-      await repositorySessionStore(repositories(undefined).repos).listLive(REALM, ROW.userId, {
-        limit: 3,
+    expect(sessions.listLiveForUser).toHaveBeenLastCalledWith(
+      REALM,
+      ROW.userId,
+      {
+        limit: 1,
         now: 9,
-        defaultMaxLifespanSeconds: 60,
-      })
+        defaultMaxLifespanMs: 60_000,
+      }
+    );
+    expect(
+      await repositorySessionStore(repositories(undefined).repos).listLive(
+        REALM,
+        ROW.userId,
+        {
+          limit: 3,
+          now: 9,
+          defaultMaxLifespanSeconds: 60,
+        }
+      )
     ).toBeUndefined();
   });
 });
@@ -268,7 +361,10 @@ describe('sessionServicePlugin', () => {
     await app.register(
       fp(
         async (instance) => {
-          instance.decorate('repositories', repositories(undefined).repos as never);
+          instance.decorate(
+            'repositories',
+            repositories(undefined).repos as never
+          );
         },
         { name: DATABASE_PLUGIN_NAME }
       )
@@ -286,7 +382,9 @@ describe('sessionServicePlugin', () => {
   it('decorates the instance with the service, touching neither Postgres nor Redis', async () => {
     const app = Fastify({ logger: false });
     await withDependencies(app);
-    await app.register(sessionServicePlugin, { settings: { defaultMaxLifespanSeconds: 86_400 } });
+    await app.register(sessionServicePlugin, {
+      settings: { defaultMaxLifespanSeconds: 86_400 },
+    });
     await app.ready();
 
     expect(typeof app.sessionService.get).toBe('function');
@@ -296,7 +394,10 @@ describe('sessionServicePlugin', () => {
   it('decorates the session epochs, read from Postgres through the cache (#642)', async () => {
     const app = Fastify({ logger: false });
     const find = vi.fn(async () => ({ epoch: 2, advancedAt: 1_000 }));
-    const redis = { get: vi.fn(async () => null), set: vi.fn(async () => 'OK') };
+    const redis = {
+      get: vi.fn(async () => null),
+      set: vi.fn(async () => 'OK'),
+    };
     await app.register(
       fp(
         async (instance) => {
@@ -321,9 +422,9 @@ describe('sessionServicePlugin', () => {
     });
     await app.ready();
 
-    await expect(app.sessionEpochs.lastReset({ realmId: REALM, userId: ROW.userId })).resolves.toBe(
-      1_000
-    );
+    await expect(
+      app.sessionEpochs.lastReset({ realmId: REALM, userId: ROW.userId })
+    ).resolves.toBe(1_000);
     expect(find).toHaveBeenCalledWith(REALM, ROW.userId);
     expect(redis.set).toHaveBeenCalledWith(
       `session-epoch:${REALM}:{${ROW.userId}}`,
@@ -338,7 +439,9 @@ describe('sessionServicePlugin', () => {
   it('refuses to boot before the database and cache plugins', async () => {
     const app = Fastify({ logger: false });
     const boot = async () => {
-      await app.register(sessionServicePlugin, { settings: { defaultMaxLifespanSeconds: 86_400 } });
+      await app.register(sessionServicePlugin, {
+        settings: { defaultMaxLifespanSeconds: 86_400 },
+      });
       await app.ready();
     };
 
@@ -349,7 +452,9 @@ describe('sessionServicePlugin', () => {
     const app = Fastify({ logger: false });
     await withDependencies(app);
     const boot = async () => {
-      await app.register(sessionServicePlugin, { settings: { defaultMaxLifespanSeconds: 0 } });
+      await app.register(sessionServicePlugin, {
+        settings: { defaultMaxLifespanSeconds: 0 },
+      });
       await app.ready();
     };
 

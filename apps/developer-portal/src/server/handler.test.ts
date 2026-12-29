@@ -28,7 +28,10 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'portal-public-'));
   mkdirSync(join(dir, 'assets'));
   writeFileSync(join(dir, 'assets', 'index-T3sTHa5h.js'), SCRIPT);
-  writeFileSync(join(dir, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  writeFileSync(
+    join(dir, 'favicon.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg"/>'
+  );
   server = serve({
     port: 0,
     hostname: '127.0.0.1',
@@ -42,8 +45,10 @@ beforeAll(async () => {
       render: (request) => {
         const { pathname } = new URL(request.url);
         if (pathname === '/broken') throw new Error('a secret cause');
-        if (pathname === '/moved') return Response.redirect('https://id.example.com/start', 303);
-        if (pathname === '/missing') return new Response('Not Found', { status: 404 });
+        if (pathname === '/moved')
+          return Response.redirect('https://id.example.com/start', 303);
+        if (pathname === '/missing')
+          return new Response('Not Found', { status: 404 });
         return new Response(`<p>${String(answerNonce())}</p>`, {
           headers: { 'content-type': 'text/html' },
         });
@@ -51,7 +56,10 @@ beforeAll(async () => {
     }),
   });
   await server.ready();
-  const address = server.node?.server?.address() as AddressInfo | null | undefined;
+  const address = server.node?.server?.address() as
+    | AddressInfo
+    | null
+    | undefined;
   if (!address) throw new Error('the server is not listening');
   origin = `http://127.0.0.1:${String(address.port)}`;
 });
@@ -83,7 +91,9 @@ describe('every answer of the portal', () => {
     expect(response.headers.get('x-frame-options')).toBe('DENY');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('referrer-policy')).toBe('same-origin');
-    expect(response.headers.get('cross-origin-opener-policy')).toBe('same-origin');
+    expect(response.headers.get('cross-origin-opener-policy')).toBe(
+      'same-origin'
+    );
     await response.arrayBuffer();
   });
 
@@ -94,7 +104,9 @@ describe('every answer of the portal', () => {
     });
 
     expect(response.status).toBe(413);
-    expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(response.headers.get('content-security-policy')).toContain(
+      "frame-ancestors 'none'"
+    );
   });
 
   it('gives the page the nonce its policy names', async () => {
@@ -104,7 +116,9 @@ describe('every answer of the portal', () => {
   it('sends a hashed file whole, kept for good', async () => {
     const response = await get('/assets/index-T3sTHa5h.js');
 
-    expect(response.headers.get('cache-control')).toBe('max-age=31536000, immutable');
+    expect(response.headers.get('cache-control')).toBe(
+      'max-age=31536000, immutable'
+    );
     expect(await response.text()).toBe(SCRIPT);
   });
 

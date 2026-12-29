@@ -12,16 +12,27 @@ import {
 
 const REALM = '018f0000-0000-7000-8000-000000000001';
 const USER = '018f0000-0000-7000-8000-000000000002';
-const CLIENT = { id: '018f0000-0000-7000-8000-000000000003', clientId: 'orders-app' };
+const CLIENT = {
+  id: '018f0000-0000-7000-8000-000000000003',
+  clientId: 'orders-app',
+};
 const RESOURCE = 'https://api.example.com/orders';
 
 interface StubOptions {
   readonly mappers: readonly unknown[];
   readonly resources?: readonly Record<string, unknown>[];
   readonly fields?: readonly { name: string; editor: 'user' | 'admin' }[];
-  readonly attributes?: readonly { key: string; source: string; value: string }[];
+  readonly attributes?: readonly {
+    key: string;
+    source: string;
+    value: string;
+  }[];
   /** The roles the client's service account holds (#1511). */
-  readonly clientRoles?: readonly { id: string; name: string; clientId: string | null }[];
+  readonly clientRoles?: readonly {
+    id: string;
+    name: string;
+    clientId: string | null;
+  }[];
 }
 
 /** A server whose repositories answer from the options, each a spy. */
@@ -29,11 +40,12 @@ function stub(options: StubOptions) {
   const server = {
     repositories: {
       tokenMappers: {
-        listForToken: vi
-          .fn()
-          .mockResolvedValue(
-            options.mappers.map((definition, index) => ({ id: `m${index}`, definition }))
-          ),
+        listForToken: vi.fn().mockResolvedValue(
+          options.mappers.map((definition, index) => ({
+            id: `m${index}`,
+            definition,
+          }))
+        ),
       },
       protectedResources: {
         listForRequest: vi.fn().mockResolvedValue(options.resources ?? []),
@@ -67,19 +79,31 @@ function stub(options: StubOptions) {
   return { server, fastify: server as unknown as FastifyInstance };
 }
 
-const request = { realmId: REALM, userId: USER, client: CLIENT, scopes: ['openid', 'orders'] };
+const request = {
+  realmId: REALM,
+  userId: USER,
+  client: CLIENT,
+  scopes: ['openid', 'orders'],
+};
 
 describe('resolveMappedClaims (#703)', () => {
   it('reads the mappers of the client and of the granted scopes, and nothing more when none applies', async () => {
     const { server, fastify } = stub({ mappers: [] });
     expect(await resolveMappedClaims(fastify, request)).toBe(NO_MAPPED_CLAIMS);
-    expect(server.repositories.tokenMappers.listForToken).toHaveBeenCalledWith(REALM, {
-      oauthClientId: CLIENT.id,
-      scopes: ['openid', 'orders'],
-    });
+    expect(server.repositories.tokenMappers.listForToken).toHaveBeenCalledWith(
+      REALM,
+      {
+        oauthClientId: CLIENT.id,
+        scopes: ['openid', 'orders'],
+      }
+    );
     expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
-    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
-    expect(server.repositories.protectedResources.listForRequest).not.toHaveBeenCalled();
+    expect(
+      server.repositories.userAttributes.listForAccount
+    ).not.toHaveBeenCalled();
+    expect(
+      server.repositories.protectedResources.listForRequest
+    ).not.toHaveBeenCalled();
   });
 
   it("maps an attribute that is a field of the realm's profile schema, and no other", async () => {
@@ -91,8 +115,18 @@ describe('resolveMappedClaims (#703)', () => {
           tokens: ['access_token', 'id_token'],
           attribute: 'department',
         },
-        { type: 'attribute', claim: ['nickname'], tokens: ['access_token'], attribute: 'nickname' },
-        { type: 'attribute', claim: ['tier'], tokens: ['access_token'], attribute: 'tier' },
+        {
+          type: 'attribute',
+          claim: ['nickname'],
+          tokens: ['access_token'],
+          attribute: 'nickname',
+        },
+        {
+          type: 'attribute',
+          claim: ['tier'],
+          tokens: ['access_token'],
+          attribute: 'tier',
+        },
       ],
       fields: [
         { name: 'department', editor: 'admin' },
@@ -132,7 +166,10 @@ describe('resolveMappedClaims (#703)', () => {
     };
     expect(await mapped([imported])).toEqual({ department: 'Old' });
     expect(
-      await mapped([imported, { key: 'department', source: 'admin_reported', value: 'Sales' }])
+      await mapped([
+        imported,
+        { key: 'department', source: 'admin_reported', value: 'Sales' },
+      ])
     ).toEqual({ department: 'Sales' });
   });
 
@@ -140,7 +177,12 @@ describe('resolveMappedClaims (#703)', () => {
     const { server, fastify } = stub({
       mappers: [
         { type: 'role', claim: ['roles'], tokens: ['access_token'] },
-        { type: 'role', claim: ['orders_roles'], tokens: ['access_token'], client: 'orders-app' },
+        {
+          type: 'role',
+          claim: ['orders_roles'],
+          tokens: ['access_token'],
+          client: 'orders-app',
+        },
         { type: 'group', claim: ['groups'], tokens: ['userinfo'] },
       ],
     });
@@ -155,7 +197,9 @@ describe('resolveMappedClaims (#703)', () => {
       USER,
       undefined
     );
-    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+    expect(
+      server.repositories.userAttributes.listForAccount
+    ).not.toHaveBeenCalled();
   });
 
   it('adds an audience only for a resource in force, open to the client and signed with the realm’s algorithm', async () => {
@@ -171,21 +215,32 @@ describe('resolveMappedClaims (#703)', () => {
     const audienceOf = async (resources: Record<string, unknown>[]) =>
       (
         await resolveMappedClaims(
-          stub({ mappers: [{ type: 'audience', resource: RESOURCE }], resources }).fastify,
+          stub({
+            mappers: [{ type: 'audience', resource: RESOURCE }],
+            resources,
+          }).fastify,
           request
         )
       ).audiences;
     expect(await audienceOf([resource({})])).toEqual([RESOURCE]);
-    expect(await audienceOf([resource({ anyClient: false, clientIds: ['orders-app'] })])).toEqual([
-      RESOURCE,
-    ]);
-    expect(await audienceOf([resource({ anyClient: false, clientIds: ['other'] })])).toEqual([]);
-    expect(await audienceOf([resource({ accessTokenSigningAlg: 'RS256' })])).toEqual([]);
+    expect(
+      await audienceOf([
+        resource({ anyClient: false, clientIds: ['orders-app'] }),
+      ])
+    ).toEqual([RESOURCE]);
+    expect(
+      await audienceOf([resource({ anyClient: false, clientIds: ['other'] })])
+    ).toEqual([]);
+    expect(
+      await audienceOf([resource({ accessTokenSigningAlg: 'RS256' })])
+    ).toEqual([]);
     expect(await audienceOf([resource({ status: 'pending' })])).toEqual([]);
     // One that defines a scope the token carries: that scope was granted to
     // the client's own list, never to the resource.
     expect(
-      await audienceOf([resource({ scopes: [{ scope: 'openid', text: {}, sensitive: false }] })])
+      await audienceOf([
+        resource({ scopes: [{ scope: 'openid', text: {}, sensitive: false }] }),
+      ])
     ).toEqual([]);
     expect(await audienceOf([])).toEqual([]);
   });
@@ -199,13 +254,22 @@ describe('resolveMappedClaims (#703)', () => {
           tokens: ['access_token'],
           value: 'forged@example.com',
         },
-        { type: 'constant', claim: ['tier'], tokens: ['access_token'], value: 'gold' },
+        {
+          type: 'constant',
+          claim: ['tier'],
+          tokens: ['access_token'],
+          value: 'gold',
+        },
       ],
     });
     const mapped = await resolveMappedClaims(fastify, request);
     expect(mapped.accessToken).toEqual({ tier: 'gold' });
     expect(server.log.warn).toHaveBeenCalledWith(
-      { realmId: REALM, clientId: 'orders-app', mappers: [{ id: 'm0', reason: 'reserved_claim' }] },
+      {
+        realmId: REALM,
+        clientId: 'orders-app',
+        mappers: [{ id: 'm0', reason: 'reserved_claim' }],
+      },
       expect.any(String)
     );
   });
@@ -229,7 +293,9 @@ describe('resolveMappedClaims (#703)', () => {
     });
     expect(await mappedAudiencesFor(fastify, request)).toEqual([RESOURCE]);
     expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
-    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+    expect(
+      server.repositories.userAttributes.listForAccount
+    ).not.toHaveBeenCalled();
   });
 
   it('reads the resources its audience mappers name, and no others (#703)', async () => {
@@ -251,7 +317,9 @@ describe('resolveMappedClaims (#703)', () => {
     });
     const mapped = await resolveMappedClaims(fastify, request);
     expect(mapped.audiences).toEqual([RESOURCE]);
-    expect(server.repositories.protectedResources.listForRequest).toHaveBeenCalledWith(
+    expect(
+      server.repositories.protectedResources.listForRequest
+    ).toHaveBeenCalledWith(
       REALM,
       { resources: [RESOURCE], scopes: [] },
       undefined
@@ -266,7 +334,14 @@ describe('applyMappersFor, the engine a dry run shares (#704)', () => {
       realmId: REALM,
       userId: USER,
       mappers: [
-        { id: 'dry-run', definition: { type: 'group', claim: ['groups'], tokens: ['id_token'] } },
+        {
+          id: 'dry-run',
+          definition: {
+            type: 'group',
+            claim: ['groups'],
+            tokens: ['id_token'],
+          },
+        },
       ],
       tx: 'tx' as never,
     });
@@ -275,10 +350,20 @@ describe('applyMappersFor, the engine a dry run shares (#704)', () => {
       id_token: { groups: ['berlin', 'staff'] },
       userinfo: {},
     });
-    expect(server.repositories.roles.effectiveAccessOf).toHaveBeenCalledWith(REALM, USER, 'tx');
-    expect(server.repositories.protectedResources.listForRequest).not.toHaveBeenCalled();
-    expect(server.repositories.tokenMappers.listForToken).not.toHaveBeenCalled();
-    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+    expect(server.repositories.roles.effectiveAccessOf).toHaveBeenCalledWith(
+      REALM,
+      USER,
+      'tx'
+    );
+    expect(
+      server.repositories.protectedResources.listForRequest
+    ).not.toHaveBeenCalled();
+    expect(
+      server.repositories.tokenMappers.listForToken
+    ).not.toHaveBeenCalled();
+    expect(
+      server.repositories.userAttributes.listForAccount
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -288,14 +373,12 @@ describe('withMappedAudiences (#703)', () => {
   const NONE = { signing: undefined, resources: [] };
 
   it('adds the resources after the token’s own audience, each once', () => {
-    expect(withMappedAudiences('orders-app', 'orders-app', mapped, NONE)).toEqual([
-      'orders-app',
-      RESOURCE,
-    ]);
-    expect(withMappedAudiences(['a', RESOURCE], 'orders-app', mapped, NONE)).toEqual([
-      'a',
-      RESOURCE,
-    ]);
+    expect(
+      withMappedAudiences('orders-app', 'orders-app', mapped, NONE)
+    ).toEqual(['orders-app', RESOURCE]);
+    expect(
+      withMappedAudiences(['a', RESOURCE], 'orders-app', mapped, NONE)
+    ).toEqual(['a', RESOURCE]);
     expect(withMappedAudiences(undefined, 'orders-app', mapped, NONE)).toEqual([
       'orders-app',
       RESOURCE,
@@ -303,9 +386,9 @@ describe('withMappedAudiences (#703)', () => {
   });
 
   it('leaves the audience alone with nothing to add', () => {
-    expect(withMappedAudiences('orders-app', 'orders-app', { audiences: [] }, NONE)).toBe(
-      'orders-app'
-    );
+    expect(
+      withMappedAudiences('orders-app', 'orders-app', { audiences: [] }, NONE)
+    ).toBe('orders-app');
   });
 
   it('adds nothing to a token whose request, or the grant it continues, named a resource', () => {
@@ -319,15 +402,22 @@ describe('withMappedAudiences (#703)', () => {
 
   it('adds nothing to a token signed with another algorithm, or to one for a QAuth API', () => {
     expect(
-      withMappedAudiences('x', 'orders-app', mapped, { ...NONE, signing: { algorithm: 'RS256' } })
+      withMappedAudiences('x', 'orders-app', mapped, {
+        ...NONE,
+        signing: { algorithm: 'RS256' },
+      })
     ).toBe('x');
-    expect(withMappedAudiences('urn:qauth:aud:account', 'orders-app', mapped, NONE)).toBe(
-      'urn:qauth:aud:account'
-    );
-    expect(withMappedAudiences(['x', 'urn:qauth:aud:admin'], 'orders-app', mapped, NONE)).toEqual([
-      'x',
-      'urn:qauth:aud:admin',
-    ]);
+    expect(
+      withMappedAudiences('urn:qauth:aud:account', 'orders-app', mapped, NONE)
+    ).toBe('urn:qauth:aud:account');
+    expect(
+      withMappedAudiences(
+        ['x', 'urn:qauth:aud:admin'],
+        'orders-app',
+        mapped,
+        NONE
+      )
+    ).toEqual(['x', 'urn:qauth:aud:admin']);
   });
 });
 
@@ -349,7 +439,10 @@ describe('resolveClientRoleClaims (#1511)', () => {
       clientRoles: HELD,
       mappers: [
         role({ claim: ['roles'] }),
-        role({ claim: ['resource_access', 'orders-app', 'roles'], client: 'orders-app' }),
+        role({
+          claim: ['resource_access', 'orders-app', 'roles'],
+          client: 'orders-app',
+        }),
       ],
     });
     expect(await resolveClientRoleClaims(fastify, asItself)).toEqual({
@@ -358,14 +451,22 @@ describe('resolveClientRoleClaims (#1511)', () => {
         resource_access: { 'orders-app': { roles: ['order-editor'] } },
       },
     });
-    expect(server.repositories.roles.listOfClient).toHaveBeenCalledWith(REALM, CLIENT.id);
-    expect(server.repositories.tokenMappers.listForToken).toHaveBeenCalledWith(REALM, {
-      oauthClientId: CLIENT.id,
-      scopes: ['orders'],
-    });
+    expect(server.repositories.roles.listOfClient).toHaveBeenCalledWith(
+      REALM,
+      CLIENT.id
+    );
+    expect(server.repositories.tokenMappers.listForToken).toHaveBeenCalledWith(
+      REALM,
+      {
+        oauthClientId: CLIENT.id,
+        scopes: ['orders'],
+      }
+    );
     // No account's data is read.
     expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
-    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+    expect(
+      server.repositories.userAttributes.listForAccount
+    ).not.toHaveBeenCalled();
   });
 
   it('applies no other mapper: an attribute, a group and a constant are for people’s tokens', async () => {
@@ -373,8 +474,18 @@ describe('resolveClientRoleClaims (#1511)', () => {
       clientRoles: HELD,
       mappers: [
         { type: 'group', claim: ['groups'], tokens: ['access_token'] },
-        { type: 'constant', claim: ['tenant'], value: 'acme', tokens: ['access_token'] },
-        { type: 'attribute', claim: ['city'], attribute: 'city', tokens: ['access_token'] },
+        {
+          type: 'constant',
+          claim: ['tenant'],
+          value: 'acme',
+          tokens: ['access_token'],
+        },
+        {
+          type: 'attribute',
+          claim: ['city'],
+          attribute: 'city',
+          tokens: ['access_token'],
+        },
         { type: 'audience', resource: RESOURCE },
         role({ claim: ['roles'] }),
       ],
@@ -386,8 +497,12 @@ describe('resolveClientRoleClaims (#1511)', () => {
 
   it('reads no mapper for a client that holds no role', async () => {
     const { server, fastify } = stub({ mappers: [role({ claim: ['roles'] })] });
-    expect(await resolveClientRoleClaims(fastify, asItself)).toBe(NO_MAPPED_CLAIMS);
-    expect(server.repositories.tokenMappers.listForToken).not.toHaveBeenCalled();
+    expect(await resolveClientRoleClaims(fastify, asItself)).toBe(
+      NO_MAPPED_CLAIMS
+    );
+    expect(
+      server.repositories.tokenMappers.listForToken
+    ).not.toHaveBeenCalled();
   });
 
   it('skips a role mapper that fails its check, and logs it', async () => {

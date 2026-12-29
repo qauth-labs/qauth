@@ -82,11 +82,14 @@ export async function solveProofOfWork(
   const encoder = new TextEncoder();
   for (let start = 0; start < maxAttempts; start += BATCH) {
     options.signal?.throwIfAborted();
-    const nonces = Array.from({ length: Math.min(BATCH, maxAttempts - start) }, (_, i) =>
-      String(start + i)
+    const nonces = Array.from(
+      { length: Math.min(BATCH, maxAttempts - start) },
+      (_, i) => String(start + i)
     );
     const digests = await Promise.all(
-      nonces.map((nonce) => subtle.digest('SHA-256', encoder.encode(`${challenge}:${nonce}`)))
+      nonces.map((nonce) =>
+        subtle.digest('SHA-256', encoder.encode(`${challenge}:${nonce}`))
+      )
     );
     const found = digests.findIndex(
       (digest) => leadingZeroBits(new Uint8Array(digest)) >= difficulty

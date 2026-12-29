@@ -182,7 +182,12 @@ export const MAX_CLAIM_DEPTH = 32;
  *   nominally-typed `ValidatedIssuer`. A bare string left in the claims would be
  *   read as an issuer identity while carrying none of #236's guarantees.
  */
-const STRIPPED_CREDENTIAL_CLAIMS = Object.freeze(['_sd', '_sd_alg', 'cnf', 'iss']);
+const STRIPPED_CREDENTIAL_CLAIMS = Object.freeze([
+  '_sd',
+  '_sd_alg',
+  'cnf',
+  'iss',
+]);
 
 /**
  * Claims this verifier refuses to accept through a Disclosure.
@@ -225,16 +230,17 @@ const STRIPPED_CREDENTIAL_CLAIMS = Object.freeze(['_sd', '_sd_alg', 'cnf', 'iss'
  *
  * @see https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/ §3.2.2.2
  */
-export const NON_SELECTIVELY_DISCLOSABLE_CLAIMS: readonly string[] = Object.freeze([
-  'iss',
-  'nbf',
-  'exp',
-  'cnf',
-  'vct',
-  'vct#integrity',
-  'status',
-  CONVEYED_KEY_STORAGE_CLAIM,
-]);
+export const NON_SELECTIVELY_DISCLOSABLE_CLAIMS: readonly string[] =
+  Object.freeze([
+    'iss',
+    'nbf',
+    'exp',
+    'cnf',
+    'vct',
+    'vct#integrity',
+    'status',
+    CONVEYED_KEY_STORAGE_CLAIM,
+  ]);
 
 /** One Disclosure, decoded and digested. */
 interface ParsedDisclosure {
@@ -289,7 +295,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * `defineProperty` creates the ordinary data property the name describes,
  * leaving the target's prototype alone and the claim enumerable like any other.
  */
-function defineClaim(target: Record<string, unknown>, name: string, value: unknown): void {
+function defineClaim(
+  target: Record<string, unknown>,
+  name: string,
+  value: unknown
+): void {
   Object.defineProperty(target, name, {
     value,
     writable: true,
@@ -316,17 +326,27 @@ function constantTimeEquals(left: string, right: string): boolean {
 }
 
 /** Decode one base64url JOSE segment into a JSON object. */
-function decodeJoseSegment(segment: string, label: string): Record<string, unknown> {
+function decodeJoseSegment(
+  segment: string,
+  label: string
+): Record<string, unknown> {
   let decoded: unknown;
 
   try {
     decoded = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
   } catch (error) {
-    throw rejectPresentation('malformed-presentation', `${label} is not base64url JSON`, error);
+    throw rejectPresentation(
+      'malformed-presentation',
+      `${label} is not base64url JSON`,
+      error
+    );
   }
 
   if (!isPlainObject(decoded)) {
-    throw rejectPresentation('malformed-presentation', `${label} is not a JSON object`);
+    throw rejectPresentation(
+      'malformed-presentation',
+      `${label} is not a JSON object`
+    );
   }
 
   return decoded;
@@ -410,7 +430,10 @@ function readPermittedAlgorithm(
   const alg = header['alg'];
 
   if (typeof alg !== 'string') {
-    throw rejectPresentation('malformed-presentation', `${label} declares no 'alg'`);
+    throw rejectPresentation(
+      'malformed-presentation',
+      `${label} declares no 'alg'`
+    );
   }
 
   const match = permitted.find((candidate) => candidate === alg);
@@ -442,11 +465,14 @@ function describeDeclaredTyp(header: Record<string, unknown>): string {
 }
 
 /** Read the `x5c` chain out of a protected header, if it carries a usable one. */
-function readCertificateChain(header: Record<string, unknown>): readonly string[] | undefined {
+function readCertificateChain(
+  header: Record<string, unknown>
+): readonly string[] | undefined {
   const x5c = header['x5c'];
 
   if (!Array.isArray(x5c) || x5c.length === 0) return undefined;
-  if (!x5c.every((entry): entry is string => typeof entry === 'string')) return undefined;
+  if (!x5c.every((entry): entry is string => typeof entry === 'string'))
+    return undefined;
 
   return Object.freeze([...x5c]);
 }
@@ -483,7 +509,9 @@ function parseDisclosures(
     let decoded: unknown;
 
     try {
-      decoded = JSON.parse(decodeCanonicalBase64url(encoded, 'a Disclosure').toString('utf8'));
+      decoded = JSON.parse(
+        decodeCanonicalBase64url(encoded, 'a Disclosure').toString('utf8')
+      );
     } catch (error) {
       throw rejectPresentation(
         'malformed-presentation',
@@ -500,7 +528,10 @@ function parseDisclosures(
     }
 
     if (typeof decoded[0] !== 'string') {
-      throw rejectPresentation('malformed-presentation', 'a Disclosure carries no string salt');
+      throw rejectPresentation(
+        'malformed-presentation',
+        'a Disclosure carries no string salt'
+      );
     }
 
     const digest = digestDisclosure(encoded, hashAlgorithm);
@@ -540,7 +571,10 @@ function parseDisclosures(
 }
 
 /** Mark a digest consumed, refusing a second claim on it. */
-function consumeDigest(state: DisclosureWalkState, digest: string): ParsedDisclosure | undefined {
+function consumeDigest(
+  state: DisclosureWalkState,
+  digest: string
+): ParsedDisclosure | undefined {
   const disclosure = state.byDigest.get(digest);
 
   if (disclosure === undefined) return undefined;
@@ -557,7 +591,11 @@ function consumeDigest(state: DisclosureWalkState, digest: string): ParsedDisclo
 }
 
 /** Resolve selective disclosure over any claim value. */
-function discloseValue(node: unknown, state: DisclosureWalkState, depth: number): unknown {
+function discloseValue(
+  node: unknown,
+  state: DisclosureWalkState,
+  depth: number
+): unknown {
   if (depth > MAX_CLAIM_DEPTH) {
     throw rejectPresentation(
       'malformed-presentation',
@@ -644,7 +682,10 @@ function discloseObject(
 
   for (const digest of sd) {
     if (typeof digest !== 'string') {
-      throw rejectPresentation('malformed-presentation', "'_sd' carries a non-string digest");
+      throw rejectPresentation(
+        'malformed-presentation',
+        "'_sd' carries a non-string digest"
+      );
     }
 
     if (seen.has(digest)) {
@@ -673,7 +714,11 @@ function discloseObject(
       );
     }
 
-    defineClaim(result, disclosure.claimName, discloseValue(disclosure.value, state, depth + 1));
+    defineClaim(
+      result,
+      disclosure.claimName,
+      discloseValue(disclosure.value, state, depth + 1)
+    );
   }
 
   return result;
@@ -742,7 +787,11 @@ function assertNoForbiddenSelectiveDisclosure(
 ): void {
   for (const claim of NON_SELECTIVELY_DISCLOSABLE_CLAIMS) {
     if (!Object.hasOwn(disclosedPayload, claim)) continue;
-    if (Object.hasOwn(signedPayload, claim) && !holdsDigest(signedPayload[claim])) continue;
+    if (
+      Object.hasOwn(signedPayload, claim) &&
+      !holdsDigest(signedPayload[claim])
+    )
+      continue;
 
     throw rejectPresentation(
       'forbidden-selective-disclosure',
@@ -762,7 +811,10 @@ function readNumericClaim(
   if (value === undefined) return undefined;
 
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw rejectPresentation('malformed-presentation', `${label} '${claim}' is not a number`);
+    throw rejectPresentation(
+      'malformed-presentation',
+      `${label} '${claim}' is not a number`
+    );
   }
 
   return value;
@@ -781,11 +833,20 @@ function assertWithinValidityWindow(
   nowSeconds: number,
   toleranceSeconds: number
 ): void {
-  if (window.expiresAt !== undefined && nowSeconds - toleranceSeconds >= window.expiresAt) {
-    throw rejectPresentation('credential-expired', `the credential expired at ${window.expiresAt}`);
+  if (
+    window.expiresAt !== undefined &&
+    nowSeconds - toleranceSeconds >= window.expiresAt
+  ) {
+    throw rejectPresentation(
+      'credential-expired',
+      `the credential expired at ${window.expiresAt}`
+    );
   }
 
-  if (window.notBefore !== undefined && nowSeconds + toleranceSeconds < window.notBefore) {
+  if (
+    window.notBefore !== undefined &&
+    nowSeconds + toleranceSeconds < window.notBefore
+  ) {
     throw rejectPresentation(
       'credential-not-yet-valid',
       `the credential is not valid before ${window.notBefore}`
@@ -840,7 +901,10 @@ async function verifyKeyBinding(
   const [headerSegment] = segments;
 
   if (headerSegment === undefined || segments.length !== 3) {
-    throw rejectPresentation('holder-binding-invalid', 'the Key Binding JWT is not a compact JWS');
+    throw rejectPresentation(
+      'holder-binding-invalid',
+      'the Key Binding JWT is not a compact JWS'
+    );
   }
 
   const header = decodeJoseSegment(headerSegment, 'the Key Binding JWT header');
@@ -875,7 +939,9 @@ async function verifyKeyBinding(
     const verified = await compactVerify(split.keyBindingJwt, holderKey, {
       algorithms: [algorithm],
     });
-    payload = JSON.parse(Buffer.from(verified.payload).toString('utf8')) as Record<string, unknown>;
+    payload = JSON.parse(
+      Buffer.from(verified.payload).toString('utf8')
+    ) as Record<string, unknown>;
   } catch (error) {
     throw rejectPresentation(
       'holder-binding-invalid',
@@ -898,7 +964,8 @@ async function verifyKeyBinding(
     !Array.isArray(audiences) ||
     !audiences.some(
       (candidate) =>
-        typeof candidate === 'string' && constantTimeEquals(candidate, context.clientId)
+        typeof candidate === 'string' &&
+        constantTimeEquals(candidate, context.clientId)
     )
   ) {
     throw rejectPresentation(
@@ -921,7 +988,10 @@ async function verifyKeyBinding(
     .update(split.keyBindingInput, 'utf8')
     .digest('base64url');
 
-  if (typeof sdHash !== 'string' || !constantTimeEquals(sdHash, expectedSdHash)) {
+  if (
+    typeof sdHash !== 'string' ||
+    !constantTimeEquals(sdHash, expectedSdHash)
+  ) {
     throw rejectPresentation(
       'holder-binding-invalid',
       'the Key Binding JWT sd_hash does not cover the presented credential and Disclosures'
@@ -944,7 +1014,8 @@ async function verifyKeyBinding(
     );
   }
 
-  const maxAge = context.keyBindingMaxAgeSeconds ?? DEFAULT_KEY_BINDING_MAX_AGE_SECONDS;
+  const maxAge =
+    context.keyBindingMaxAgeSeconds ?? DEFAULT_KEY_BINDING_MAX_AGE_SECONDS;
 
   if (nowSeconds - issuedAt > maxAge + toleranceSeconds) {
     throw rejectPresentation(
@@ -973,7 +1044,10 @@ function assertValidatedIssuer(
   keyResolution: IssuerKeyResolutionMethod
 ): ValidatedIssuer {
   try {
-    return ValidatedIssuer.fromValidatedPresentation({ identifier, keyResolution });
+    return ValidatedIssuer.fromValidatedPresentation({
+      identifier,
+      keyResolution,
+    });
   } catch (error) {
     throw rejectPresentation(
       'issuer-key-unresolvable',
@@ -991,7 +1065,10 @@ function assertValidatedIssuer(
  * tampered with or a migration went wrong — neither is a reason to accept an
  * unconstrained credential type.
  */
-function assertRequestedCredentialType(vct: string, query: DcqlCredentialQuery): void {
+function assertRequestedCredentialType(
+  vct: string,
+  query: DcqlCredentialQuery
+): void {
   const values = query.meta?.['vct_values'];
 
   if (!Array.isArray(values) || values.length === 0) {
@@ -1187,15 +1264,26 @@ export async function validateSdJwtVcPresentation(
   const jwtSegments = split.issuerSignedJwt.split('.');
   const [headerSegment, payloadSegment] = jwtSegments;
 
-  if (headerSegment === undefined || payloadSegment === undefined || jwtSegments.length !== 3) {
+  if (
+    headerSegment === undefined ||
+    payloadSegment === undefined ||
+    jwtSegments.length !== 3
+  ) {
     throw rejectPresentation(
       'malformed-presentation',
       'the Issuer-signed JWT is not a compact JWS'
     );
   }
 
-  const header = decodeJoseSegment(headerSegment, 'the Issuer-signed JWT header');
-  const algorithm = readPermittedAlgorithm(header, context.signatureAlgorithms, 'the credential');
+  const header = decodeJoseSegment(
+    headerSegment,
+    'the Issuer-signed JWT header'
+  );
+  const algorithm = readPermittedAlgorithm(
+    header,
+    context.signatureAlgorithms,
+    'the credential'
+  );
 
   if (header['typ'] !== SD_JWT_VC_TYP) {
     throw rejectPresentation(
@@ -1204,11 +1292,17 @@ export async function validateSdJwtVcPresentation(
     );
   }
 
-  const unverifiedPayload = decodeJoseSegment(payloadSegment, 'the Issuer-signed JWT payload');
+  const unverifiedPayload = decodeJoseSegment(
+    payloadSegment,
+    'the Issuer-signed JWT payload'
+  );
   const claimedIssuer = unverifiedPayload['iss'];
 
   if (typeof claimedIssuer !== 'string' || claimedIssuer.length === 0) {
-    throw rejectPresentation('malformed-presentation', "the credential carries no 'iss'");
+    throw rejectPresentation(
+      'malformed-presentation',
+      "the credential carries no 'iss'"
+    );
   }
 
   const keyId = header['kid'];
@@ -1227,7 +1321,11 @@ export async function validateSdJwtVcPresentation(
     // backend that throws: a resolver that cannot answer has established
     // nothing, and an escaping exception would be a 500 where every other
     // outcome is a uniform 401.
-    throw rejectPresentation('issuer-key-unresolvable', 'the issuer key resolver failed', error);
+    throw rejectPresentation(
+      'issuer-key-unresolvable',
+      'the issuer key resolver failed',
+      error
+    );
   }
 
   if (resolved === undefined) {
@@ -1243,10 +1341,9 @@ export async function validateSdJwtVcPresentation(
     const verified = await compactVerify(split.issuerSignedJwt, resolved.key, {
       algorithms: [algorithm],
     });
-    verifiedPayload = JSON.parse(Buffer.from(verified.payload).toString('utf8')) as Record<
-      string,
-      unknown
-    >;
+    verifiedPayload = JSON.parse(
+      Buffer.from(verified.payload).toString('utf8')
+    ) as Record<string, unknown>;
   } catch (error) {
     throw rejectPresentation(
       'issuer-signature-invalid',
@@ -1288,7 +1385,10 @@ export async function validateSdJwtVcPresentation(
   const vct = verifiedPayload['vct'];
 
   if (typeof vct !== 'string' || vct.length === 0) {
-    throw rejectPresentation('malformed-presentation', "the credential carries no 'vct'");
+    throw rejectPresentation(
+      'malformed-presentation',
+      "the credential carries no 'vct'"
+    );
   }
 
   assertRequestedCredentialType(vct, query);
@@ -1296,7 +1396,8 @@ export async function validateSdJwtVcPresentation(
   const sdAlgClaim = verifiedPayload['_sd_alg'] ?? DEFAULT_SD_HASH_ALGORITHM;
 
   const hashAlgorithm =
-    typeof sdAlgClaim === 'string' && Object.hasOwn(SD_HASH_ALGORITHMS, sdAlgClaim)
+    typeof sdAlgClaim === 'string' &&
+    Object.hasOwn(SD_HASH_ALGORITHMS, sdAlgClaim)
       ? SD_HASH_ALGORITHMS[sdAlgClaim]
       : undefined;
 
@@ -1308,7 +1409,8 @@ export async function validateSdJwtVcPresentation(
   }
 
   const toleranceSeconds =
-    context.clockToleranceSeconds ?? DEFAULT_PRESENTATION_CLOCK_TOLERANCE_SECONDS;
+    context.clockToleranceSeconds ??
+    DEFAULT_PRESENTATION_CLOCK_TOLERANCE_SECONDS;
   // Read ONCE and shared by every temporal check below, including the
   // key-storage gate. Two readings of the clock would let a credential's
   // validity window and an attestation's expiry be judged against different
@@ -1343,7 +1445,10 @@ export async function validateSdJwtVcPresentation(
     hashAlgorithm
   );
 
-  const issuer = assertValidatedIssuer(resolved.identifier, resolved.keyResolution);
+  const issuer = assertValidatedIssuer(
+    resolved.identifier,
+    resolved.keyResolution
+  );
 
   // Trust (#236) before anything the issuer WROTE is acted on: both gates below
   // read the payload, and the status gate dials a URI out of it. Propagated
@@ -1368,7 +1473,10 @@ export async function validateSdJwtVcPresentation(
   // has already refused any presentation that tried to introduce or overwrite
   // `status` through a Disclosure, so the two agree here and only one of them
   // says so structurally.
-  const statusChecked = await resolveCredentialStatusEvidence(verifiedPayload['status'], context);
+  const statusChecked = await resolveCredentialStatusEvidence(
+    verifiedPayload['status'],
+    context
+  );
 
   const claims: Record<string, unknown> = {};
 

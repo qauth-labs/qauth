@@ -96,7 +96,9 @@ export class ActiveKeyConflictError extends Error {
   readonly algorithm: string;
 
   constructor(purpose: string, algorithm: string) {
-    super(`The realm already holds an active '${algorithm}' key for purpose '${purpose}'`);
+    super(
+      `The realm already holds an active '${algorithm}' key for purpose '${purpose}'`
+    );
     this.name = 'ActiveKeyConflictError';
     this.purpose = purpose;
     this.algorithm = algorithm;
@@ -142,7 +144,9 @@ export class NextKeyConflictError extends Error {
   readonly algorithm: string;
 
   constructor(purpose: string, algorithm: string) {
-    super(`The realm already holds a next '${algorithm}' key for purpose '${purpose}'`);
+    super(
+      `The realm already holds a next '${algorithm}' key for purpose '${purpose}'`
+    );
     this.name = 'NextKeyConflictError';
     this.purpose = purpose;
     this.algorithm = algorithm;
@@ -229,7 +233,11 @@ export class KeyChangeRefusedError extends Error {
   /** For `OVERLAP_NOT_ELAPSED`: the first moment, in epoch ms, the step may run. */
   readonly notBefore: number | undefined;
 
-  constructor(reason: KeyChangeRefusalReason, message: string, notBefore?: number) {
+  constructor(
+    reason: KeyChangeRefusalReason,
+    message: string,
+    notBefore?: number
+  ) {
     super(message);
     this.name = 'KeyChangeRefusedError';
     this.reason = reason;

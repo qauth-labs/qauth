@@ -218,9 +218,25 @@ scenarios:
       operatorVerified: false
       clientCount: below
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.narrowCap}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.narrowCap}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.defaultCap}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.defaultCap}',
+          ]
     request:
       json: { scope: 'openid profile email qauth:developer:write' }
     walks: [[REGISTER]]
@@ -327,11 +343,43 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unconfirmed}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.operatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.unconfirmed}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.operatorVerified}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.confirmed}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.notOperatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.confirmed}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.notOperatorVerified}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -363,11 +411,43 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.upstream}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.operatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.upstream}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.operatorVerified}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.notOperatorVerified}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.notOperatorVerified}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -544,7 +624,15 @@ scenarios:
       clientCount: below
     as: verified
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptShortLived}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptShortLived}',
+          ]
       - run:
           - node
           - scripts/graph-bindings/sign-in.mjs
@@ -559,7 +647,15 @@ scenarios:
         keep: { token: stdout }
       - run: [sleep, '4']
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptLifespan}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptLifespan}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -637,7 +733,15 @@ scenarios:
       clientCount: below
     as: verified
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.consent}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.consent}',
+          ]
       - run:
           - node
           - scripts/graph-bindings/sign-in.mjs
@@ -721,9 +825,25 @@ scenarios:
           - --scope=qauth:developer:read
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptOff}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptOff}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.scriptOn}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.scriptOn}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]
@@ -753,9 +873,25 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOff}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userOff}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.userOn}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.userOn}',
+          ]
       - run: [sleep, '2'] # a token of the second after the disabling is refused too, in whole seconds
     request:
       headers: { Authorization: 'Bearer {token}' }
@@ -816,9 +952,25 @@ scenarios:
       operatorVerified: false
       clientCount: below
     setup:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registrationOff}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.registrationOff}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.registrationOn}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.registrationOn}',
+          ]
     walks: [[REGISTER]]
 
   codeWithoutItsResponseType:
@@ -1043,7 +1195,11 @@ scenarios:
       operatorVerified: false
       clientCount: below
     request:
-      json: { grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'], response_types: [] }
+      json:
+        {
+          grant_types: ['urn:ietf:params:oauth:grant-type:token-exchange'],
+          response_types: [],
+        }
     walks: [[REGISTER]]
 
   logoutUriNotPublic:
@@ -1101,9 +1257,25 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unconfirmed}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.unconfirmed}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.confirmed}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.confirmed}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1134,9 +1306,25 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.uncheckedPasskey}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.uncheckedPasskey}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1167,9 +1355,25 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.upstream}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.upstream}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1200,9 +1404,25 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.unproved}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.unproved}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.password}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.password}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
       json: { is_agent: true }
@@ -1263,9 +1483,25 @@ scenarios:
           - --scope=qauth:developer:write
           - --resource=urn:qauth:aud:developer:v1-rc.1
         keep: { token: stdout }
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownedClients}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.ownedClients}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.noOwnedClients}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{sql.noOwnedClients}',
+          ]
     request:
       headers: { Authorization: 'Bearer {token}' }
     walks: [[REGISTER]]

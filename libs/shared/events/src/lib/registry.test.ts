@@ -25,7 +25,9 @@ import {
 const validate = (definitions: readonly EventTypeDefinition[]) =>
   validateRegistry(definitions, dataJsonSchema);
 
-const sample = (overrides: Partial<EventTypeDefinition> = {}): EventTypeDefinition => ({
+const sample = (
+  overrides: Partial<EventTypeDefinition> = {}
+): EventTypeDefinition => ({
   ...defineEventType({
     name: 'sample.happened',
     version: 1,
@@ -43,7 +45,9 @@ describe('the event type registry', () => {
   // The acceptance criterion of #456: every entry has a data schema, a
   // category, `since` and an identifier of the form urn:qauth:event:<name>:v<N>,
   // here with the release-candidate suffix -rc.<M>.
-  it.each(EVENT_TYPES.map((definition) => [definition.type, definition] as const))(
+  it.each(
+    EVENT_TYPES.map((definition) => [definition.type, definition] as const)
+  )(
     '%s has a data schema, a category, since and a well-formed identifier',
     (type, definition) => {
       expect(type).toMatch(EVENT_TYPE_PATTERN);
@@ -59,19 +63,21 @@ describe('the event type registry', () => {
   // The acceptance criterion of #706: every type has a readable title, which
   // the event viewers show beside the raw type. A type without one fails the
   // typecheck (the member is required) and this test.
-  it.each(EVENT_TYPES.map((definition) => [definition.type, definition] as const))(
-    '%s has a readable title',
-    (_type, definition) => {
-      expect(definition.title).toMatch(EVENT_TITLE_PATTERN);
-      expect(definition.title.length).toBeLessThanOrEqual(EVENT_TITLE_MAX);
-      expect(definition.title).not.toContain(definition.name);
-    }
-  );
+  it.each(
+    EVENT_TYPES.map((definition) => [definition.type, definition] as const)
+  )('%s has a readable title', (_type, definition) => {
+    expect(definition.title).toMatch(EVENT_TITLE_PATTERN);
+    expect(definition.title.length).toBeLessThanOrEqual(EVENT_TITLE_MAX);
+    expect(definition.title).not.toContain(definition.name);
+  });
 
   it('gives types of different names different titles', () => {
     const names = new Map<string, Set<string>>();
     for (const definition of EVENT_TYPES) {
-      names.set(definition.title, (names.get(definition.title) ?? new Set()).add(definition.name));
+      names.set(
+        definition.title,
+        (names.get(definition.title) ?? new Set()).add(definition.name)
+      );
     }
     expect([...names].filter(([, held]) => held.size > 1)).toEqual([]);
   });
@@ -79,7 +85,9 @@ describe('the event type registry', () => {
   // Nothing about a type is promised before QAuth 1.0.0 (ADR-018 §5). The
   // release that ships 1.0.0 drops the suffix from every type, and this test.
   it('keeps every type a release candidate until QAuth 1.0.0', () => {
-    expect(EVENT_TYPES.filter((definition) => definition.rc === undefined)).toEqual([]);
+    expect(
+      EVENT_TYPES.filter((definition) => definition.rc === undefined)
+    ).toEqual([]);
   });
 
   it('passes every registry rule, the payload rules included', () => {
@@ -92,21 +100,28 @@ describe('the event type registry', () => {
   });
 
   it('types each registered identifier and its data', () => {
-    expectTypeOf<EventDataOf<'urn:qauth:event:user.signed_in:v1-rc.0'>>().toEqualTypeOf<{
+    expectTypeOf<
+      EventDataOf<'urn:qauth:event:user.signed_in:v1-rc.0'>
+    >().toEqualTypeOf<{
       method: 'password' | 'wallet' | 'upstream' | 'passkey';
       verifierProfile?: string | undefined;
       sid?: string | undefined;
       authenticatedAt?: string | undefined;
     }>();
+    type NotHeld = 'urn:qauth:event:user.teleported:v1';
     // @ts-expect-error an identifier the registry does not hold
-    expectTypeOf<EventDataOf<'urn:qauth:event:user.teleported:v1'>>().toBeObject();
+    expectTypeOf<EventDataOf<NotHeld>>().toBeObject();
   });
 
   it('looks types up by identifier', () => {
-    expect(getEventType('urn:qauth:event:user.signed_in:v1-rc.0')?.name).toBe('user.signed_in');
+    expect(getEventType('urn:qauth:event:user.signed_in:v1-rc.0')?.name).toBe(
+      'user.signed_in'
+    );
     expect(getEventType('urn:qauth:event:user.signed_in:v1')).toBeUndefined();
     expect(getEventType('urn:qauth:event:user.signed_in:v9')).toBeUndefined();
-    expect(isRegisteredEventType('urn:qauth:event:token.issued:v1-rc.0')).toBe(true);
+    expect(isRegisteredEventType('urn:qauth:event:token.issued:v1-rc.0')).toBe(
+      true
+    );
     expect(isRegisteredEventType('user.signed_in')).toBe(false);
   });
 });
@@ -133,57 +148,104 @@ describe('the registry rules catch a bad entry', () => {
       'must be built from the name, the version and the candidate number',
     ],
     ['no data schema', { data: undefined }, 'must be a Zod object'],
-    ['an open data schema', { data: z.object({ count: z.int() }) }, 'must be closed'],
-    ['an unknown category', { category: 'system' }, 'the category must be one of'],
+    [
+      'an open data schema',
+      { data: z.object({ count: z.int() }) },
+      'must be closed',
+    ],
+    [
+      'an unknown category',
+      { category: 'system' },
+      'the category must be one of',
+    ],
     ['no category', { category: undefined }, 'the category must be one of'],
-    ['an unknown severity', { severity: 'debug' }, 'the severity must be one of'],
+    [
+      'an unknown severity',
+      { severity: 'debug' },
+      'the severity must be one of',
+    ],
     ['no since', { since: undefined }, 'since must be the release'],
-    ['a since that is not a release', { since: '0.2' }, 'since must be the release'],
+    [
+      'a since that is not a release',
+      { since: '0.2' },
+      'since must be the release',
+    ],
     ['no description', { description: ' ' }, 'the description must say'],
     ['no title', { title: undefined }, 'the title must say'],
     ['an empty title', { title: ' ' }, 'the title must say'],
-    ['a title that ends in a full stop', { title: 'A sample happened.' }, 'no full stop'],
-    ['a title in lower case', { title: 'a sample happened' }, 'a capital letter first'],
+    [
+      'a title that ends in a full stop',
+      { title: 'A sample happened.' },
+      'no full stop',
+    ],
+    [
+      'a title in lower case',
+      { title: 'a sample happened' },
+      'a capital letter first',
+    ],
     ['a title of two lines', { title: 'A sample\nhappened' }, 'one line'],
-    ['a title that is too long', { title: `A ${'very '.repeat(12)}long title` }, 'at most 60'],
+    [
+      'a title that is too long',
+      { title: `A ${'very '.repeat(12)}long title` },
+      'at most 60',
+    ],
     ['an unknown subject', { subject: 'realm' }, 'the subject must be one of'],
   ])('fails %s', (_label, overrides, message) => {
-    const problems = validate([sample(overrides as Partial<EventTypeDefinition>)]);
+    const problems = validate([
+      sample(overrides as Partial<EventTypeDefinition>),
+    ]);
     expect(problems.join('\n')).toContain(message);
   });
 
   // The acceptance criterion of #456: a registry test fails if a schema
   // declares a field named like a password, code, token, OTP, secret or link.
-  it.each(['password', 'code', 'accessToken', 'otp', 'clientSecret', 'resetLink'])(
-    'fails a data schema that declares %s',
-    (field) => {
-      const problems = validate([sample({ data: z.strictObject({ [field]: z.string() }) })]);
-      expect(problems).toEqual([
-        expect.stringContaining(`data/properties/${field}: "${field}" names a secret`),
-      ]);
-    }
-  );
+  it.each([
+    'password',
+    'code',
+    'accessToken',
+    'otp',
+    'clientSecret',
+    'resetLink',
+  ])('fails a data schema that declares %s', (field) => {
+    const problems = validate([
+      sample({ data: z.strictObject({ [field]: z.string() }) }),
+    ]);
+    expect(problems).toEqual([
+      expect.stringContaining(
+        `data/properties/${field}: "${field}" names a secret`
+      ),
+    ]);
+  });
 
   it('fails a nested secret field too', () => {
-    const data = z.strictObject({ list: z.array(z.strictObject({ refreshToken: z.string() })) });
+    const data = z.strictObject({
+      list: z.array(z.strictObject({ refreshToken: z.string() })),
+    });
     expect(validate([sample({ data })]).join('\n')).toContain('refreshToken');
   });
 
   it('fails undeclared personal data, and passes it once the type declares it', () => {
     const data = z.strictObject({ email: z.string() });
-    expect(validate([sample({ data })]).join('\n')).toContain('names personal data');
+    expect(validate([sample({ data })]).join('\n')).toContain(
+      'names personal data'
+    );
     expect(validate([sample({ data, personalData: ['email'] })])).toEqual([]);
   });
 
   it('fails a title that a type of another name holds', () => {
-    const other = sample({ name: 'sample.other', type: 'urn:qauth:event:sample.other:v1' });
+    const other = sample({
+      name: 'sample.other',
+      type: 'urn:qauth:event:sample.other:v1',
+    });
     expect(validate([sample(), other]).join('\n')).toContain(
       'the title "A sample happened" is sample.happened\'s already'
     );
   });
 
   it('fails a type registered twice', () => {
-    expect(validate([sample(), sample()]).join('\n')).toContain('registered twice');
+    expect(validate([sample(), sample()]).join('\n')).toContain(
+      'registered twice'
+    );
   });
 
   describe('the versioning rules', () => {
@@ -201,7 +263,10 @@ describe('the registry rules catch a bad entry', () => {
 
     it('accepts a deprecated v1 beside the v2 that replaces it', () => {
       const v1 = sample({
-        deprecated: { since: 'v1.3.0', replacedBy: 'urn:qauth:event:sample.happened:v2' },
+        deprecated: {
+          since: 'v1.3.0',
+          replacedBy: 'urn:qauth:event:sample.happened:v2',
+        },
       });
       expect(validate([v1, v2()])).toEqual([]);
     });
@@ -217,7 +282,10 @@ describe('the registry rules catch a bad entry', () => {
     });
 
     describe('release candidates', () => {
-      const candidate = (rc: number, overrides: Partial<EventTypeDefinition> = {}) =>
+      const candidate = (
+        rc: number,
+        overrides: Partial<EventTypeDefinition> = {}
+      ) =>
         sample({
           ...defineEventType({
             name: 'sample.happened',
@@ -234,7 +302,9 @@ describe('the registry rules catch a bad entry', () => {
         });
 
       it('builds the identifier with the suffix', () => {
-        expect(candidate(0).type).toBe('urn:qauth:event:sample.happened:v1-rc.0');
+        expect(candidate(0).type).toBe(
+          'urn:qauth:event:sample.happened:v1-rc.0'
+        );
         expect(validate([candidate(0)])).toEqual([]);
       });
 
@@ -244,10 +314,16 @@ describe('the registry rules catch a bad entry', () => {
 
       it('orders a candidate before the next one, and every candidate before the release', () => {
         const rc0 = candidate(0, {
-          deprecated: { since: 'v0.3.0', replacedBy: 'urn:qauth:event:sample.happened:v1-rc.1' },
+          deprecated: {
+            since: 'v0.3.0',
+            replacedBy: 'urn:qauth:event:sample.happened:v1-rc.1',
+          },
         });
         const rc1 = candidate(1, {
-          deprecated: { since: 'v1.0.0', replacedBy: 'urn:qauth:event:sample.happened:v1' },
+          deprecated: {
+            since: 'v1.0.0',
+            replacedBy: 'urn:qauth:event:sample.happened:v1',
+          },
         });
         expect(validate([sample(), rc1, rc0])).toEqual([]);
       });
@@ -260,7 +336,10 @@ describe('the registry rules catch a bad entry', () => {
 
       it('fails a deprecation that names an earlier candidate', () => {
         const rc1 = candidate(1, {
-          deprecated: { since: 'v0.3.0', replacedBy: 'urn:qauth:event:sample.happened:v1-rc.0' },
+          deprecated: {
+            since: 'v0.3.0',
+            replacedBy: 'urn:qauth:event:sample.happened:v1-rc.0',
+          },
         });
         expect(validate([candidate(0), rc1]).join('\n')).toContain(
           'replacedBy must name a later version'
@@ -270,7 +349,10 @@ describe('the registry rules catch a bad entry', () => {
 
     it('fails a deprecation that names no registered later version', () => {
       const v1 = sample({
-        deprecated: { since: 'v1.3.0', replacedBy: 'urn:qauth:event:sample.happened:v3' },
+        deprecated: {
+          since: 'v1.3.0',
+          replacedBy: 'urn:qauth:event:sample.happened:v3',
+        },
       });
       expect(validate([v1]).join('\n')).toContain(
         'replacedBy must name a registered later version'
@@ -291,17 +373,23 @@ describe('parseEvent', () => {
 
   it('accepts a minimal event: no actor, subject, client or request', () => {
     const { id, type, time, realm, category, data } = EXAMPLE_EVENT;
-    expect(() => parseEvent({ id, type, time, realm, category, data })).not.toThrow();
+    expect(() =>
+      parseEvent({ id, type, time, realm, category, data })
+    ).not.toThrow();
   });
 
   it('refuses an unknown type', () => {
-    expect(() => parseEvent(event({ type: 'urn:qauth:event:user.teleported:v1-rc.0' }))).toThrow(
-      /unknown event type/
-    );
+    expect(() =>
+      parseEvent(event({ type: 'urn:qauth:event:user.teleported:v1-rc.0' }))
+    ).toThrow(/unknown event type/);
   });
 
   it.each([
-    ['an id that is not a UUIDv7', { id: '6f1c2c4e-0f0a-4b1e-9c3d-2a1b0c9d8e7f' }, '/id'],
+    [
+      'an id that is not a UUIDv7',
+      { id: '6f1c2c4e-0f0a-4b1e-9c3d-2a1b0c9d8e7f' },
+      '/id',
+    ],
     ['a time with an offset', { time: '2026-10-22T11:30:00+02:00' }, '/time'],
     ['a time as a number', { time: 1_761_125_400_000 }, '/time'],
     ['a category the type does not have', { category: 'admin' }, '/category'],
@@ -313,7 +401,11 @@ describe('parseEvent', () => {
       { data: { method: 'password', email: 'a@b.test' } },
       'email',
     ],
-    ['data with a value outside a set', { data: { method: 'carrier_pigeon' } }, '/data/method'],
+    [
+      'data with a value outside a set',
+      { data: { method: 'carrier_pigeon' } },
+      '/data/method',
+    ],
     [
       'a subject of the wrong kind',
       { subject: { type: 'client', id: 'notes-app' } },
@@ -345,7 +437,9 @@ describe('parseEvent', () => {
     const sid = '0192f3a4-5b6c-7d8e-9f01-23456789abcd';
     expect(parseEvent(signedOut({ sid })).data).toEqual({ sid });
     expect(parseEvent(signedOut({})).data).toEqual({});
-    expect(() => parseEvent(signedOut({ sid: 'not-a-session' }))).toThrow('/data/sid');
+    expect(() => parseEvent(signedOut({ sid: 'not-a-session' }))).toThrow(
+      '/data/sid'
+    );
   });
 
   it('refuses a subject on a type that has none', () => {
@@ -360,9 +454,9 @@ describe('parseEvent', () => {
       data: { error: 'invalid_client' },
     };
     expect(() => parseEvent(revocation)).not.toThrow();
-    expect(() => parseEvent({ ...revocation, subject: { type: 'user', id: 'u-1' } })).toThrow(
-      '/subject: a token.revocation_failed event has no subject'
-    );
+    expect(() =>
+      parseEvent({ ...revocation, subject: { type: 'user', id: 'u-1' } })
+    ).toThrow('/subject: a token.revocation_failed event has no subject');
   });
 
   // A replayed grant's refusal names the refresh family it revoked (#627).
@@ -393,12 +487,22 @@ describe('parseEvent', () => {
         )
       ).not.toThrow();
       // A code that issued no refresh family: a count alone.
-      expect(() => parseEvent(replay({ revokedRefreshCount: 0 }))).not.toThrow();
+      expect(() =>
+        parseEvent(replay({ revokedRefreshCount: 0 }))
+      ).not.toThrow();
     });
 
     it.each([
-      ['a family that is not a UUID', { refreshFamilyId: 'family-1' }, '/data/refreshFamilyId'],
-      ['a negative count', { revokedRefreshCount: -1 }, '/data/revokedRefreshCount'],
+      [
+        'a family that is not a UUID',
+        { refreshFamilyId: 'family-1' },
+        '/data/refreshFamilyId',
+      ],
+      [
+        'a negative count',
+        { revokedRefreshCount: -1 },
+        '/data/revokedRefreshCount',
+      ],
     ])('refuses %s', (_label, data, where) => {
       expect(() => parseEvent(replay(data))).toThrow(where);
     });
@@ -406,16 +510,16 @@ describe('parseEvent', () => {
 
   it('refuses a token-shaped value outside data too', () => {
     const jwt = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
-    expect(() => parseEvent(event({ actor: { type: 'user', id: jwt } }))).toThrow(
-      '/actor/id: the value is shaped like a token'
-    );
+    expect(() =>
+      parseEvent(event({ actor: { type: 'user', id: jwt } }))
+    ).toThrow('/actor/id: the value is shaped like a token');
   });
 
   it('refuses a token-shaped value in a free-form member', () => {
     const jwt = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
-    expect(() => parseEvent(event({ data: { method: 'wallet', verifierProfile: jwt } }))).toThrow(
-      /shaped like a token/
-    );
+    expect(() =>
+      parseEvent(event({ data: { method: 'wallet', verifierProfile: jwt } }))
+    ).toThrow(/shaped like a token/);
   });
 });
 
@@ -442,19 +546,28 @@ describe('admin events (#459)', () => {
     expect(definition).toMatchObject({ category: 'admin', diff: 'diff' });
   });
 
-  it.each(['clients.update', 'upstreamProviders.mappers.create', 'users.recoveryCodes.delete'])(
+  it.each([
+    'clients.update',
+    'upstreamProviders.mappers.create',
+    'users.recoveryCodes.delete',
+  ])(
     'takes the operation id %s, as the permission catalog spells it',
     (operation) => {
-      expect(parseEvent(adminEvent({ operation }))).toMatchObject({ data: { operation } });
+      expect(parseEvent(adminEvent({ operation }))).toMatchObject({
+        data: { operation },
+      });
     }
   );
 
-  it.each(['Clients.update', 'clients.Update', 'clients..update', 'clients.', 'clients-update'])(
-    'refuses %s as an operation id',
-    (operation) => {
-      expect(() => parseEvent(adminEvent({ operation }))).toThrow();
-    }
-  );
+  it.each([
+    'Clients.update',
+    'clients.Update',
+    'clients..update',
+    'clients.',
+    'clients-update',
+  ])('refuses %s as an operation id', (operation) => {
+    expect(() => parseEvent(adminEvent({ operation }))).toThrow();
+  });
 
   // The acceptance criterion of #459: approvals with two credential ids are
   // stored and returned in the envelope.
@@ -469,7 +582,10 @@ describe('admin events (#459)', () => {
       {
         approverId: '0199f2b4-4d5e-7f6a-9b7c-8d9e0f1a2b3c',
         credentialId: 'cred-second-admin-passkey',
-        approverCreatedBy: { type: 'user', id: '0199f2b4-3c4d-7e5f-8a6b-7c8d9e0f1a2b' },
+        approverCreatedBy: {
+          type: 'user',
+          id: '0199f2b4-3c4d-7e5f-8a6b-7c8d9e0f1a2b',
+        },
       },
     ];
     const parsed = parseEvent(adminEvent({ approvals }));
@@ -481,9 +597,16 @@ describe('admin events (#459)', () => {
       parseEvent(
         adminEvent({
           diff: [
-            { path: '/email', before: 'a@example.test', after: 'b@example.test' },
+            {
+              path: '/email',
+              before: 'a@example.test',
+              after: 'b@example.test',
+            },
             { path: '/smtp/password', before: '***', after: '***' },
-            { path: '/webhooks', after: [{ url: '***', signingSecret: '***', name: 'ops' }] },
+            {
+              path: '/webhooks',
+              after: [{ url: '***', signingSecret: '***', name: 'ops' }],
+            },
           ],
         })
       )
@@ -491,33 +614,52 @@ describe('admin events (#459)', () => {
   });
 
   it.each([
-    ['a secret path holding a value', [{ path: '/smtpPassword', after: 'hunter2' }]],
-    ['a secret member inside a value', [{ path: '/hooks', after: [{ secret: 'whsec_a' }] }]],
+    [
+      'a secret path holding a value',
+      [{ path: '/smtpPassword', after: 'hunter2' }],
+    ],
+    [
+      'a secret member inside a value',
+      [{ path: '/hooks', after: [{ secret: 'whsec_a' }] }],
+    ],
     [
       'a value shaped like a token',
-      [{ path: '/note', after: 'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1In0.c2lnbmF0dXJl' }],
+      [
+        {
+          path: '/note',
+          after: 'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1In0.c2lnbmF0dXJl',
+        },
+      ],
     ],
   ])('refuses a diff with %s', (_label, diff) => {
-    expect(() => parseEvent(adminEvent({ diff }))).toThrow(EventValidationError);
+    expect(() => parseEvent(adminEvent({ diff }))).toThrow(
+      EventValidationError
+    );
   });
 
   it('still reads the names of the other members', () => {
-    expect(() => parseEvent(adminEvent({ resetLink: 'https://x.example' }))).toThrow(
-      EventValidationError
-    );
+    expect(() =>
+      parseEvent(adminEvent({ resetLink: 'https://x.example' }))
+    ).toThrow(EventValidationError);
   });
 
   it('refuses a diff on a type that is not admin, or a diff member of another schema', () => {
     const userType = sample({
       diff: 'diff',
-      data: z.strictObject({ diff: getEventType(ADMIN_TYPE)?.data.shape['diff'] as z.ZodType }),
+      data: z.strictObject({
+        diff: getEventType(ADMIN_TYPE)?.data.shape['diff'] as z.ZodType,
+      }),
     });
-    expect(validate([userType]).join('\n')).toContain('only an admin type carries a diff');
+    expect(validate([userType]).join('\n')).toContain(
+      'only an admin type carries a diff'
+    );
     const otherSchema = sample({
       category: 'admin',
       diff: 'diff',
       data: z.strictObject({ diff: z.array(z.string()) }),
     });
-    expect(validate([otherSchema]).join('\n')).toContain('must be adminDiffSchema');
+    expect(validate([otherSchema]).join('\n')).toContain(
+      'must be adminDiffSchema'
+    );
   });
 });

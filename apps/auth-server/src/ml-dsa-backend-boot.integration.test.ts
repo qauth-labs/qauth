@@ -30,10 +30,16 @@ import path from 'node:path';
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { generateJwtPem, type PemKeyPair, REQUIRED_TEST_ENVIRONMENT } from './testing/e2e-harness';
+import {
+  generateJwtPem,
+  type PemKeyPair,
+  REQUIRED_TEST_ENVIRONMENT,
+} from './testing/e2e-harness';
 
 const APP_ROOT = path.resolve(process.cwd(), 'apps/auth-server');
-const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve('tsx/cli');
+const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve(
+  'tsx/cli'
+);
 
 /** A loopback port nothing listens on: the server never reaches it here. */
 const UNREACHABLE = '127.0.0.1:9';
@@ -96,7 +102,9 @@ describe('the ML-DSA-65 backend of src/main.ts (#1197)', () => {
     }
   });
 
-  async function startServer(environment: Record<string, string>): Promise<StartedServer> {
+  async function startServer(
+    environment: Record<string, string>
+  ): Promise<StartedServer> {
     if (jwt === undefined) throw new Error('no key pair');
     const port = await freePort();
     let internalPort = await freePort();
@@ -166,11 +174,16 @@ describe('the ML-DSA-65 backend of src/main.ts (#1197)', () => {
 
   /** The boot line that names the backend, once there is one. */
   function backendLine(server: StartedServer): LogLine | undefined {
-    return server.lines().find((line) => line.msg.startsWith('ML-DSA-65 backend: '));
+    return server
+      .lines()
+      .find((line) => line.msg.startsWith('ML-DSA-65 backend: '));
   }
 
   /** Skip the case on a host where a native binding is built: the server signs with it. */
-  function skipWhereNative(server: StartedServer, ctx: { skip: (note?: string) => void }): void {
+  function skipWhereNative(
+    server: StartedServer,
+    ctx: { skip: (note?: string) => void }
+  ): void {
     if (backendLine(server)?.['mlDsaBackend'] === 'native') {
       ctx.skip('a native ML-DSA-65 binding is built on this host');
     }
@@ -185,7 +198,9 @@ describe('the ML-DSA-65 backend of src/main.ts (#1197)', () => {
     expect(await server.exited).toBe(1);
     const failure = server
       .lines()
-      .find((line) => line.level === ERROR && line.msg === 'Failed to start server');
+      .find(
+        (line) => line.level === ERROR && line.msg === 'Failed to start server'
+      );
     expect(failure?.err?.type).toBe('MlDsaBackendBootError');
     expect(failure?.err?.message).toContain('This process signs ML-DSA-65');
     expect(failure?.err?.message).toContain('set ML_DSA_BACKEND=typescript');
@@ -193,11 +208,21 @@ describe('the ML-DSA-65 backend of src/main.ts (#1197)', () => {
   }, 90_000);
 
   it('starts the same signer on the TypeScript backend when ML_DSA_BACKEND=typescript, with a warning', async (ctx) => {
-    const server = await startServer({ ...HYBRID, ML_DSA_BACKEND: 'typescript' });
+    const server = await startServer({
+      ...HYBRID,
+      ML_DSA_BACKEND: 'typescript',
+    });
 
     const warned = () =>
-      server.lines().some((line) => line.level === WARN && line['variable'] === 'ML_DSA_BACKEND');
-    await until(server, () => backendLine(server)?.['mlDsaBackend'] === 'native' || warned());
+      server
+        .lines()
+        .some(
+          (line) => line.level === WARN && line['variable'] === 'ML_DSA_BACKEND'
+        );
+    await until(
+      server,
+      () => backendLine(server)?.['mlDsaBackend'] === 'native' || warned()
+    );
     skipWhereNative(server, ctx);
 
     expect(backendLine(server)).toMatchObject({
@@ -207,6 +232,8 @@ describe('the ML-DSA-65 backend of src/main.ts (#1197)', () => {
       signs: true,
     });
     expect(warned()).toBe(true);
-    expect(server.lines().some((line) => line.err?.type === 'MlDsaBackendBootError')).toBe(false);
+    expect(
+      server.lines().some((line) => line.err?.type === 'MlDsaBackendBootError')
+    ).toBe(false);
   }, 90_000);
 });

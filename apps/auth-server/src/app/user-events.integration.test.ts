@@ -1,9 +1,22 @@
-import { type EventEnvelope, parseEvent, scanPayload } from '@qauth-labs/shared-events';
+import {
+  type EventEnvelope,
+  parseEvent,
+  scanPayload,
+} from '@qauth-labs/shared-events';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
 import {
@@ -29,7 +42,10 @@ import {
   startE2eInfrastructure,
   withoutProfileFields,
 } from '../testing/e2e-harness';
-import { API_FAMILY_AUDIENCES, API_FAMILY_SCOPES } from './api-conventions/families';
+import {
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_SCOPES,
+} from './api-conventions/families';
 
 /**
  * USER EVENTS THROUGH THE EVENT STORE (#458, ADR-019 Decision 8).
@@ -85,7 +101,9 @@ function envelopeOf(row: EventRow): EventEnvelope {
   const request = {
     ...(row.request_id === null ? {} : { traceId: row.request_id }),
     ...(row.request_ip === null ? {} : { ip: row.request_ip }),
-    ...(row.request_user_agent === null ? {} : { userAgent: row.request_user_agent }),
+    ...(row.request_user_agent === null
+      ? {}
+      : { userAgent: row.request_user_agent }),
   };
   return {
     id: row.id,
@@ -141,13 +159,18 @@ describe('user events go to the event store (real containers)', () => {
   async function withDeployment(
     body: (app: FastifyInstance, secrets: Set<string>) => Promise<void>
   ): Promise<void> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     let booted: BootedAuthServer | undefined;
     try {
       booted = await bootAuthServer(baseEnvironment(infra, jwt));
       await resetE2eState(booted.app);
       await withoutProfileFields(booted.app);
-      const secrets = new Set<string>([E2E_PASSWORD, REGISTERED_PASSWORD, AGENT_SECRET]);
+      const secrets = new Set<string>([
+        E2E_PASSWORD,
+        REGISTERED_PASSWORD,
+        AGENT_SECRET,
+      ]);
       await body(booted.app, secrets);
       await expectNoSecretInAnyEvent(booted.app, secrets);
     } finally {
@@ -165,7 +188,10 @@ describe('user events go to the event store (real containers)', () => {
     return rows.map(envelopeOf);
   }
 
-  async function eventsOfType(app: FastifyInstance, type: string): Promise<EventEnvelope[]> {
+  async function eventsOfType(
+    app: FastifyInstance,
+    type: string
+  ): Promise<EventEnvelope[]> {
     return (await storedEvents(app)).filter((event) => event.type === type);
   }
 
@@ -177,11 +203,17 @@ describe('user events go to the event store (real containers)', () => {
     const events = await storedEvents(app);
     expect(events.length).toBeGreaterThan(0);
     for (const event of events) {
-      expect(() => parseEvent(event), `${event.type}: ${JSON.stringify(event)}`).not.toThrow();
+      expect(
+        () => parseEvent(event),
+        `${event.type}: ${JSON.stringify(event)}`
+      ).not.toThrow();
       expect(scanPayload(event.data), event.type).toEqual([]);
       const text = JSON.stringify(event);
       for (const secret of secrets) {
-        expect(text.includes(secret), `${event.type} carries a secret of the run`).toBe(false);
+        expect(
+          text.includes(secret),
+          `${event.type} carries a secret of the run`
+        ).toBe(false);
       }
     }
   }
@@ -205,7 +237,11 @@ describe('user events go to the event store (real containers)', () => {
       scopes: string[];
       secret?: string;
       isAgent?: boolean;
-      grantTypes?: ('authorization_code' | 'refresh_token' | typeof TOKEN_EXCHANGE)[];
+      grantTypes?: (
+        | 'authorization_code'
+        | 'refresh_token'
+        | typeof TOKEN_EXCHANGE
+      )[];
     }
   ) {
     const realmId = await defaultRealmId(app);
@@ -216,7 +252,8 @@ describe('user events go to the event store (real containers)', () => {
         client.secret === undefined
           ? 'unused-public-client'
           : await app.passwordHasher.hashPassword(client.secret),
-      tokenEndpointAuthMethod: client.secret === undefined ? 'none' : 'client_secret_post',
+      tokenEndpointAuthMethod:
+        client.secret === undefined ? 'none' : 'client_secret_post',
       name: `E2E ${client.clientId}`,
       redirectUris: [client.redirectUri],
       scopes: client.scopes,
@@ -238,7 +275,12 @@ describe('user events go to the event store (real containers)', () => {
   async function codeFlowTokens(
     app: FastifyInstance,
     jar: CookieJar,
-    client: { clientId: string; redirectUri: string; scopes: string[]; secret?: string },
+    client: {
+      clientId: string;
+      redirectUri: string;
+      scopes: string[];
+      secret?: string;
+    },
     secrets: Set<string>
   ): Promise<{ access_token: string; refresh_token?: string }> {
     const pkce = pkcePair();
@@ -258,13 +300,15 @@ describe('user events go to the event store (real containers)', () => {
     });
     expect(authorize.statusCode).toBe(302);
     let location = authorize.headers['location'];
-    if (typeof location !== 'string') throw new Error('authorize did not redirect');
+    if (typeof location !== 'string')
+      throw new Error('authorize did not redirect');
     // An agent client never skips the consent step (ADR-015 Decision 11).
     if (leadsToCeremonyPage(authorize)) {
       location = await allowConsentStep(app, jar.header() as string, authorize);
     }
     const code = new URL(location).searchParams.get('code');
-    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    if (code === null)
+      throw new Error(`authorize returned no code: ${location}`);
     secrets.add(code);
 
     const token = await app.inject({
@@ -277,11 +321,16 @@ describe('user events go to the event store (real containers)', () => {
         redirect_uri: client.redirectUri,
         client_id: client.clientId,
         code_verifier: pkce.verifier,
-        ...(client.secret === undefined ? {} : { client_secret: client.secret }),
+        ...(client.secret === undefined
+          ? {}
+          : { client_secret: client.secret }),
       }).toString(),
     });
     expect(token.statusCode).toBe(200);
-    const tokens = token.json() as { access_token: string; refresh_token?: string };
+    const tokens = token.json() as {
+      access_token: string;
+      refresh_token?: string;
+    };
     secrets.add(tokens.access_token);
     if (tokens.refresh_token) secrets.add(tokens.refresh_token);
     return tokens;
@@ -293,7 +342,10 @@ describe('user events go to the event store (real containers)', () => {
     const current = await app.policyStore.get(realmId);
     await app.policyStore.update(
       realmId,
-      { accounts: { allowSignUp: true }, botChallenge: { requiredAtSignUp: false } },
+      {
+        accounts: { allowSignUp: true },
+        botChallenge: { requiredAtSignUp: false },
+      },
       { expectedVersion: current?.version ?? 0 }
     );
     app.realmHostCache.clear();
@@ -337,7 +389,9 @@ describe('user events go to the event store (real containers)', () => {
   ): Promise<LightMyRequestResponse> {
     registrations += 1;
     const remoteAddress = `198.51.100.${registrations}`;
-    const send: NonNullable<Parameters<typeof answerInteractionStep>[3]> = async (jar, request) => {
+    const send: NonNullable<
+      Parameters<typeof answerInteractionStep>[3]
+    > = async (jar, request) => {
       const response = await app.inject({
         ...request,
         remoteAddress,
@@ -350,7 +404,8 @@ describe('user events go to the event store (real containers)', () => {
     const { emailService } = app;
     const original = emailService.sendEngineMail;
     emailService.sendEngineMail = async (realmId, to, mail, context) => {
-      if (to === email && 'code' in mail && typeof mail.code === 'string') codes.push(mail.code);
+      if (to === email && 'code' in mail && typeof mail.code === 'string')
+        codes.push(mail.code);
       return original.call(emailService, realmId, to, mail, context);
     };
     try {
@@ -368,7 +423,10 @@ describe('user events go to the event store (real containers)', () => {
           prompt: 'create',
         }).toString()}`,
       });
-      const browser = { jar, interactionId: interactionIdOf(opened, 'the registration') };
+      const browser = {
+        jar,
+        interactionId: interactionIdOf(opened, 'the registration'),
+      };
       const identified = await answerInteractionStep(
         app,
         browser,
@@ -386,7 +444,11 @@ describe('user events go to the event store (real containers)', () => {
       );
       expect(coded.statusCode, coded.body).toBe(200);
       const next = coded.json<InteractionAnswerResult>();
-      if (next.result !== 'step' || next.interaction.step !== stepUrn('new_password')) return coded;
+      if (
+        next.result !== 'step' ||
+        next.interaction.step !== stepUrn('new_password')
+      )
+        return coded;
       return await answerInteractionStep(
         app,
         browser,
@@ -399,12 +461,16 @@ describe('user events go to the event store (real containers)', () => {
   }
 
   /** The password account of `email`. */
-  async function accountOf(app: FastifyInstance, email: string): Promise<string> {
-    const credential = await app.repositories.userCredentials.findByRealmProviderSub(
-      await defaultRealmId(app),
-      'password',
-      email
-    );
+  async function accountOf(
+    app: FastifyInstance,
+    email: string
+  ): Promise<string> {
+    const credential =
+      await app.repositories.userCredentials.findByRealmProviderSub(
+        await defaultRealmId(app),
+        'password',
+        email
+      );
     if (credential === undefined) throw new Error(`no account of ${email}`);
     return credential.userId;
   }
@@ -416,7 +482,10 @@ describe('user events go to the event store (real containers)', () => {
       await signInWithPassword(app, email);
       const realmId = await defaultRealmId(app);
 
-      const signIns = await eventsOfType(app, 'urn:qauth:event:user.signed_in:v1-rc.0');
+      const signIns = await eventsOfType(
+        app,
+        'urn:qauth:event:user.signed_in:v1-rc.0'
+      );
       expect(signIns).toHaveLength(1);
       const [signIn] = signIns;
       assert.isDefined(signIn);
@@ -446,7 +515,10 @@ describe('user events go to the event store (real containers)', () => {
         result: 'step',
         interaction: { error: 'invalid_credentials' },
       });
-      const failures = await eventsOfType(app, 'urn:qauth:event:user.sign_in_failed:v1-rc.0');
+      const failures = await eventsOfType(
+        app,
+        'urn:qauth:event:user.sign_in_failed:v1-rc.0'
+      );
       expect(failures).toHaveLength(1);
       expect(failures[0]).toMatchObject({
         realm: realmId,
@@ -476,7 +548,12 @@ describe('user events go to the event store (real containers)', () => {
 
       // The agent's own user token: its `aud` falls back to the agent's
       // client_id, which binds it to the agent (GATE 3c).
-      const { access_token: subjectToken } = await codeFlowTokens(app, jar, agent, secrets);
+      const { access_token: subjectToken } = await codeFlowTokens(
+        app,
+        jar,
+        agent,
+        secrets
+      );
 
       const exchange = await app.inject({
         method: 'POST',
@@ -494,9 +571,14 @@ describe('user events go to the event store (real containers)', () => {
       expect(exchange.statusCode).toBe(200);
       secrets.add((exchange.json() as { access_token: string }).access_token);
 
-      const issued = await eventsOfType(app, 'urn:qauth:event:token.issued:v1-rc.0');
+      const issued = await eventsOfType(
+        app,
+        'urn:qauth:event:token.issued:v1-rc.0'
+      );
       // The code redemption: the client acting for itself, no chain.
-      const redemption = issued.find((event) => event.data['grantType'] === 'authorization_code');
+      const redemption = issued.find(
+        (event) => event.data['grantType'] === 'authorization_code'
+      );
       expect(redemption).toMatchObject({
         realm: realmId,
         actor: { type: 'client', id: AGENT_CLIENT_ID },
@@ -506,14 +588,24 @@ describe('user events go to the event store (real containers)', () => {
       expect(redemption?.actor).not.toHaveProperty('delegationChain');
 
       // The exchange: the agent acted for the user, and the chain names it.
-      const delegated = issued.find((event) => event.data['grantType'] === TOKEN_EXCHANGE);
+      const delegated = issued.find(
+        (event) => event.data['grantType'] === TOKEN_EXCHANGE
+      );
       expect(delegated).toMatchObject({
         realm: realmId,
         category: 'user',
-        actor: { type: 'client', id: AGENT_CLIENT_ID, delegationChain: [AGENT_CLIENT_ID] },
+        actor: {
+          type: 'client',
+          id: AGENT_CLIENT_ID,
+          delegationChain: [AGENT_CLIENT_ID],
+        },
         subject: { type: 'user', id: userId },
         client: { id: AGENT_CLIENT_ID },
-        data: { grantType: TOKEN_EXCHANGE, scopes: ['notes:read'], delegationDepth: 1 },
+        data: {
+          grantType: TOKEN_EXCHANGE,
+          scopes: ['notes:read'],
+          delegationDepth: 1,
+        },
       });
 
       // A refused exchange is recorded as a failure, with the code it got.
@@ -530,7 +622,10 @@ describe('user events go to the event store (real containers)', () => {
         }).toString(),
       });
       expect(refused.statusCode).toBe(400);
-      const failed = await eventsOfType(app, 'urn:qauth:event:token.request_failed:v1-rc.0');
+      const failed = await eventsOfType(
+        app,
+        'urn:qauth:event:token.request_failed:v1-rc.0'
+      );
       expect(failed).toHaveLength(1);
       expect(failed[0]).toMatchObject({
         realm: realmId,
@@ -576,7 +671,10 @@ describe('user events go to the event store (real containers)', () => {
       });
       expect(revoke.statusCode, revoke.body).toBe(204);
 
-      const revoked = await eventsOfType(app, 'urn:qauth:event:consent.revoked:v1-rc.0');
+      const revoked = await eventsOfType(
+        app,
+        'urn:qauth:event:consent.revoked:v1-rc.0'
+      );
       expect(revoked).toHaveLength(1);
       expect(revoked[0]).toMatchObject({
         realm: realmId,
@@ -592,7 +690,10 @@ describe('user events go to the event store (real containers)', () => {
       // the revocation updated carries, as its row version's xmin, the 32-bit
       // id of the transaction that wrote the event (whose xid8 holds the epoch
       // above those 32 bits).
-      const { rows } = await app.dbPool.query<{ revoked: number; same: number }>(
+      const { rows } = await app.dbPool.query<{
+        revoked: number;
+        same: number;
+      }>(
         `SELECT count(*)::int AS revoked,
                 count(*) FILTER (
                   WHERE (e.xid::text::numeric % 4294967296) = t.xmin::text::numeric
@@ -602,7 +703,9 @@ describe('user events go to the event store (real containers)', () => {
       );
       expect(rows[0]?.revoked).toBeGreaterThan(0);
       expect(rows[0]?.same).toBe(defined(rows[0]).revoked);
-      expect(revoked[0]?.data['revokedRefreshCount']).toBe(defined(rows[0]).revoked);
+      expect(revoked[0]?.data['revokedRefreshCount']).toBe(
+        defined(rows[0]).revoked
+      );
     });
   }, 120_000);
 
@@ -614,7 +717,10 @@ describe('user events go to the event store (real containers)', () => {
       expect(done.json(), done.body).toMatchObject({ result: 'redirect' });
       const userId = await accountOf(app, email);
 
-      const registered = await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0');
+      const registered = await eventsOfType(
+        app,
+        'urn:qauth:event:user.registered:v1-rc.0'
+      );
       expect(registered).toHaveLength(1);
       expect(registered[0]).toMatchObject({
         realm: await defaultRealmId(app),
@@ -631,7 +737,9 @@ describe('user events go to the event store (real containers)', () => {
         result: 'step',
         interaction: { step: stepUrn('password') },
       });
-      expect(await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0')).toHaveLength(1);
+      expect(
+        await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0')
+      ).toHaveLength(1);
 
       // The event write itself fails: the account rolls back with it, so an
       // account and its event exist together or not at all.
@@ -646,7 +754,10 @@ describe('user events go to the event store (real containers)', () => {
         const { rows: before } = await app.dbPool.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM users`
         );
-        const refused = await registerOnHostedPages(app, 'events-register-rollback@example.test');
+        const refused = await registerOnHostedPages(
+          app,
+          'events-register-rollback@example.test'
+        );
         // The sign-in engine could not write: the page may try again.
         expect(refused.statusCode, refused.body).toBe(503);
         const { rows: after } = await app.dbPool.query<{ n: number }>(
@@ -663,7 +774,9 @@ describe('user events go to the event store (real containers)', () => {
           DROP FUNCTION e2e_refuse_event();
         `);
       }
-      expect(await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0')).toHaveLength(1);
+      expect(
+        await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0')
+      ).toHaveLength(1);
     });
   }, 120_000);
 
@@ -673,13 +786,22 @@ describe('user events go to the event store (real containers)', () => {
       // such a header would fail the registration's event, and so the
       // registration.
       await allowRegistration(app);
-      const done = await registerOnHostedPages(app, 'events-token-agent@example.test', {
-        headers: { 'user-agent': 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln' },
-      });
+      const done = await registerOnHostedPages(
+        app,
+        'events-token-agent@example.test',
+        {
+          headers: {
+            'user-agent': 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln',
+          },
+        }
+      );
       expect(done.statusCode, done.body).toBe(200);
       expect(done.json()).toMatchObject({ result: 'redirect' });
 
-      const registered = await eventsOfType(app, 'urn:qauth:event:user.registered:v1-rc.0');
+      const registered = await eventsOfType(
+        app,
+        'urn:qauth:event:user.registered:v1-rc.0'
+      );
       expect(registered).toHaveLength(1);
       expect(defined(registered[0]).request?.userAgent).toBeUndefined();
     });
@@ -721,7 +843,10 @@ describe('user events go to the event store (real containers)', () => {
           }).toString(),
         });
         expect(refreshed.statusCode).toBe(200);
-        const rotated = refreshed.json() as { access_token: string; refresh_token?: string };
+        const rotated = refreshed.json() as {
+          access_token: string;
+          refresh_token?: string;
+        };
         secrets.add(rotated.access_token);
         if (rotated.refresh_token) secrets.add(rotated.refresh_token);
 
@@ -744,7 +869,10 @@ describe('user events go to the event store (real containers)', () => {
       guesser.absorb(opened.headers['set-cookie']);
       const badLogin = await answerPasswordSignIn(
         app,
-        { jar: guesser, interactionId: interactionIdOf(opened, 'the device page') },
+        {
+          jar: guesser,
+          interactionId: interactionIdOf(opened, 'the device page'),
+        },
         email,
         'Not-The-Password-99!'
       );
@@ -755,10 +883,16 @@ describe('user events go to the event store (real containers)', () => {
       secrets.add('Not-The-Password-99!');
 
       await allowRegistration(app);
-      const registered = await registerOnHostedPages(app, 'events-run-new@example.test', {
-        secrets,
+      const registered = await registerOnHostedPages(
+        app,
+        'events-run-new@example.test',
+        {
+          secrets,
+        }
+      );
+      expect(registered.json(), registered.body).toMatchObject({
+        result: 'redirect',
       });
-      expect(registered.json(), registered.body).toMatchObject({ result: 'redirect' });
 
       // "Sign out everywhere", as the account console's backend asks for it.
       const accountToken = await signTestAccessToken(
@@ -779,7 +913,9 @@ describe('user events go to the event store (real containers)', () => {
       });
       expect(signedOut.statusCode, signedOut.body).toBe(204);
 
-      const types = new Set((await storedEvents(app)).map((event) => event.type));
+      const types = new Set(
+        (await storedEvents(app)).map((event) => event.type)
+      );
       for (const type of [
         'urn:qauth:event:user.registered:v1-rc.0',
         'urn:qauth:event:user.signed_in:v1-rc.0',
@@ -792,7 +928,9 @@ describe('user events go to the event store (real containers)', () => {
         expect(types.has(type), type).toBe(true);
       }
       // Nothing wrote the old table.
-      const { rows } = await app.dbPool.query(`SELECT count(*)::int AS n FROM audit_logs`);
+      const { rows } = await app.dbPool.query(
+        `SELECT count(*)::int AS n FROM audit_logs`
+      );
       expect(rows[0].n).toBe(0);
     });
   }, 180_000);

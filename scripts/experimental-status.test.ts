@@ -38,7 +38,11 @@ function run(args: readonly string[]) {
     encoding: 'utf8',
     env: { ...process.env, NODE_OPTIONS: '' },
   });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
 }
 
 /** Write `items` as a registry fixture and return its path. */
@@ -53,7 +57,9 @@ function fixture(items: unknown): string {
 const none = { evidence: [] };
 
 /** A built, stable item with evidence for every condition. */
-const stableItem = (conditions: Record<string, { evidence: string[] }> = {}) => ({
+const stableItem = (
+  conditions: Record<string, { evidence: string[] }> = {}
+) => ({
   id: 'sample-feature',
   title: 'A sample feature',
   description: 'A feature for this test.',
@@ -64,14 +70,20 @@ const stableItem = (conditions: Record<string, { evidence: string[] }> = {}) => 
   requires: [],
   discoveryMembers: [],
   docsPage: '/integrate/sample-feature/',
-  spec: { name: 'A sample RFC', url: 'https://www.rfc-editor.org/rfc/rfc9449', status: 'rfc' },
+  spec: {
+    name: 'A sample RFC',
+    url: 'https://www.rfc-editor.org/rfc/rfc9449',
+    status: 'rfc',
+  },
   built: true,
   stable: true,
   conditions: {
     'spec-final': { evidence: ['RFC 9449'] },
     'external-beta': { evidence: ['#900'] },
     'external-audit': {
-      evidence: ['docs/adr/018-1-0-scope-and-stability.md#8-assurance-before-10'],
+      evidence: [
+        'docs/adr/018-1-0-scope-and-stability.md#8-assurance-before-10',
+      ],
     },
     'conformance-tests': { evidence: ['scripts/experimental-status.test.ts'] },
     ...conditions,
@@ -92,11 +104,15 @@ describe('experimental-status on the registry', () => {
       'pass-through-leg',
       'plugin-api',
     ]) {
-      const block = result.stdout.split('\n\n').find((part) => part.startsWith(`${id}: `));
+      const block = result.stdout
+        .split('\n\n')
+        .find((part) => part.startsWith(`${id}: `));
       expect(block, id).toBeDefined();
       expect(block?.match(/^ {2}\[[ x]\] [1-4]\. /gm), id).toHaveLength(4);
     }
-    expect(result.stdout.trimEnd().split('\n').at(-1)).toBe('May become stable: none.');
+    expect(result.stdout.trimEnd().split('\n').at(-1)).toBe(
+      'May become stable: none.'
+    );
   });
 
   it('loads the TypeScript registry without a warning', () => {
@@ -116,29 +132,37 @@ describe('experimental-status on the registry', () => {
 describe('experimental-status --check-stable', () => {
   // The acceptance criteria of #476: it fails when `stable: true` and a
   // condition lacks evidence, and passes when all four have evidence.
-  it.each(['spec-final', 'external-beta', 'external-audit', 'conformance-tests'])(
-    'fails a stable item whose condition %s lacks evidence',
-    (condition) => {
-      const item = stableItem({ [condition]: none });
+  it.each([
+    'spec-final',
+    'external-beta',
+    'external-audit',
+    'conformance-tests',
+  ])('fails a stable item whose condition %s lacks evidence', (condition) => {
+    const item = stableItem({ [condition]: none });
 
-      const result = run(['--registry', fixture([item]), '--check-stable']);
+    const result = run(['--registry', fixture([item]), '--check-stable']);
 
-      expect(result.status).toBe(EXIT_FAILED);
-      expect(result.stderr).toContain(
-        `sample-feature: stable, but condition ${condition} has no evidence`
-      );
-    }
-  );
+    expect(result.status).toBe(EXIT_FAILED);
+    expect(result.stderr).toContain(
+      `sample-feature: stable, but condition ${condition} has no evidence`
+    );
+  });
 
   it('passes a stable item with evidence for all four conditions', () => {
-    const result = run(['--registry', fixture([stableItem()]), '--check-stable']);
+    const result = run([
+      '--registry',
+      fixture([stableItem()]),
+      '--check-stable',
+    ]);
 
     expect(result.stderr).toBe('');
     expect(result.status).toBe(EXIT_OK);
   });
 
   it('fails a stable item whose evidence names a path that does not exist', () => {
-    const item = stableItem({ 'conformance-tests': { evidence: ['scripts/no-such-test.ts'] } });
+    const item = stableItem({
+      'conformance-tests': { evidence: ['scripts/no-such-test.ts'] },
+    });
 
     const result = run(['--registry', fixture([item]), '--check-stable']);
 
@@ -149,7 +173,10 @@ describe('experimental-status --check-stable', () => {
   });
 
   it.each([
-    ['a section the file does not have', 'docs/adr/018-1-0-scope-and-stability.md#8-assurance'],
+    [
+      'a section the file does not have',
+      'docs/adr/018-1-0-scope-and-stability.md#8-assurance',
+    ],
     ['a directory', 'docs/adr'],
   ])('fails a stable item whose evidence names %s', (_label, evidence) => {
     const item = stableItem({ 'external-audit': { evidence: [evidence] } });
@@ -157,7 +184,9 @@ describe('experimental-status --check-stable', () => {
     const result = run(['--registry', fixture([item]), '--check-stable']);
 
     expect(result.status).toBe(EXIT_FAILED);
-    expect(result.stderr).toContain(`the evidence of external-audit: ${evidence} does not exist`);
+    expect(result.stderr).toContain(
+      `the evidence of external-audit: ${evidence} does not exist`
+    );
   });
 
   it('fails an item whose ADR link names a file that does not exist', () => {
@@ -172,10 +201,15 @@ describe('experimental-status --check-stable', () => {
   });
 
   it('only prints, and exits 0, without --check-stable', () => {
-    const result = run(['--registry', fixture([stableItem({ 'external-beta': none })])]);
+    const result = run([
+      '--registry',
+      fixture([stableItem({ 'external-beta': none })]),
+    ]);
 
     expect(result.status).toBe(EXIT_OK);
-    expect(result.stdout).toContain('  [ ] 2. It has seen external use in a beta.');
+    expect(result.stdout).toContain(
+      '  [ ] 2. It has seen external use in a beta.'
+    );
   });
 });
 
@@ -183,7 +217,10 @@ describe('experimental-status input errors', () => {
   it.each([
     ['an unknown argument', ['--check']],
     ['--registry with no file', ['--registry']],
-    ['a registry that does not exist', ['--registry', join(tmpdir(), 'no-such-registry.json')]],
+    [
+      'a registry that does not exist',
+      ['--registry', join(tmpdir(), 'no-such-registry.json')],
+    ],
   ])('exits 2 on %s', (_label, args) => {
     expect(run(args).status).toBe(EXIT_INPUT);
   });
@@ -201,12 +238,15 @@ describe('experimental-status input errors', () => {
       [{ ...stableItem(), stable: 'false' }],
       'sample-feature: stable must be true or false',
     ],
-  ])('exits 2 on %s, naming the problem, with or without --check-stable', (_label, items, line) => {
-    for (const args of [[], ['--check-stable']]) {
-      const result = run(['--registry', fixture(items), ...args]);
-      expect(result.status).toBe(EXIT_INPUT);
-      expect(result.stderr).toContain(line);
-      expect(result.stdout).toBe('');
+  ])(
+    'exits 2 on %s, naming the problem, with or without --check-stable',
+    (_label, items, line) => {
+      for (const args of [[], ['--check-stable']]) {
+        const result = run(['--registry', fixture(items), ...args]);
+        expect(result.status).toBe(EXIT_INPUT);
+        expect(result.stderr).toContain(line);
+        expect(result.stdout).toBe('');
+      }
     }
-  });
+  );
 });

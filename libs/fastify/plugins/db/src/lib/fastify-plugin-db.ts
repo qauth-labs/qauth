@@ -418,7 +418,10 @@ export const REPOSITORY_NAMES: readonly RepositoryName[] = Object.freeze(
  * Whether `fastify.repositories` holds the repository `name`: always, unless
  * the plugin was given a list that leaves it out (#495).
  */
-export function hasRepository(repositories: Repositories, name: RepositoryName): boolean {
+export function hasRepository(
+  repositories: Repositories,
+  name: RepositoryName
+): boolean {
   return name in repositories;
 }
 
@@ -485,8 +488,12 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       }));
     const builders: { [Name in RepositoryName]: () => Repositories[Name] } = {
       users: () => createUsersRepository(database.db),
-      realms: () => createRealmsRepository(database.db, { seeds: options.realmPolicySeeds }),
-      emailVerificationTokens: () => createEmailVerificationTokensRepository(database.db),
+      realms: () =>
+        createRealmsRepository(database.db, {
+          seeds: options.realmPolicySeeds,
+        }),
+      emailVerificationTokens: () =>
+        createEmailVerificationTokensRepository(database.db),
       oauthClients: () => createOAuthClientsRepository(database.db),
       oauthClientSecrets: () => createOAuthClientSecretsRepository(database.db),
       oauthClientLogos: () => createOAuthClientLogosRepository(database.db),
@@ -497,49 +504,68 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       apiKeys: () => createApiKeysRepository(database.db),
       userCredentials: () => createUserCredentialsRepository(database.db),
       userAttributes: () => createUserAttributesRepository(database.db),
-      userRequiredActions: () => createUserRequiredActionsRepository(database.db),
+      userRequiredActions: () =>
+        createUserRequiredActionsRepository(database.db),
       userRecoveryCodes: () => createUserRecoveryCodesRepository(database.db),
       userSessionEpochs: () => createUserSessionEpochsRepository(database.db),
       userDevices: () => createUserDevicesRepository(database.db),
-      oid4vpRequestStates: () => createOid4vpRequestStatesRepository(database.db),
+      oid4vpRequestStates: () =>
+        createOid4vpRequestStatesRepository(database.db),
       events: sharedEvents,
       eventDeliveries: () => createEventDeliveriesRepository(database.db),
       eventRetention: () => createEventRetentionRepository(database.db),
-      sessions: () => createSessionsRepository(database.db, { events: sharedEvents() }),
+      sessions: () =>
+        createSessionsRepository(database.db, { events: sharedEvents() }),
       ssfStreams: () => createSsfStreamsRepository(database.db),
-      backchannelLogoutClients: () => createBackchannelLogoutClientsRepository(database.db),
+      backchannelLogoutClients: () =>
+        createBackchannelLogoutClientsRepository(database.db),
       webhookDestinations: () =>
-        createWebhookDestinationsRepository(database.db, { events: sharedEvents() }),
+        createWebhookDestinationsRepository(database.db, {
+          events: sharedEvents(),
+        }),
       adminRoles: () =>
-        createAdminRolesRepository(database.db, { catalog: options.adminRoleCatalog }),
+        createAdminRolesRepository(database.db, {
+          catalog: options.adminRoleCatalog,
+        }),
       adminGrants: () =>
-        createAdminGrantsRepository(database.db, { catalog: options.adminRoleCatalog }),
+        createAdminGrantsRepository(database.db, {
+          catalog: options.adminRoleCatalog,
+        }),
       adminAuditLog: () => createAdminAuditLogRepository(database.db),
       adminEnrolments: () => createAdminEnrolmentsRepository(database.db),
       adminApprovals: () => createAdminApprovalsRepository(database.db),
       adminActSessions: () => createAdminActSessionsRepository(database.db),
       realmPublicKeys: () => createRealmPublicKeysRepository(database.db),
       realmSecrets: () => createRealmSecretsRepository(database.db),
-      realmSessionRevocations: () => createRealmSessionRevocationsRepository(database.db),
-      realmAuthMethodPlugins: () => createRealmAuthMethodPluginsRepository(database.db),
+      realmSessionRevocations: () =>
+        createRealmSessionRevocationsRepository(database.db),
+      realmAuthMethodPlugins: () =>
+        createRealmAuthMethodPluginsRepository(database.db),
       realmBrandLogos: () => createRealmBrandLogosRepository(database.db),
-      realmUpstreamProviders: () => createRealmUpstreamProvidersRepository(database.db),
+      realmUpstreamProviders: () =>
+        createRealmUpstreamProvidersRepository(database.db),
       deploymentNodes: () => createDeploymentNodesRepository(database.db),
       protectedResources: () => createProtectedResourcesRepository(database.db),
       realmScopes: () => createRealmScopesRepository(database.db),
       roles: () => createRolesRepository(database.db),
       groups: () => createGroupsRepository(database.db),
       tokenMappers: () => createTokenMappersRepository(database.db),
-      upstreamProviderMappers: () => createUpstreamProviderMappersRepository(database.db),
-      upstreamProviderIcons: () => createUpstreamProviderIconsRepository(database.db),
+      upstreamProviderMappers: () =>
+        createUpstreamProviderMappersRepository(database.db),
+      upstreamProviderIcons: () =>
+        createUpstreamProviderIconsRepository(database.db),
       serviceAccounts: () => createServiceAccountsRepository(database.db),
-      webhookSubscriptions: () => createWebhookSubscriptionsRepository(database.db),
+      webhookSubscriptions: () =>
+        createWebhookSubscriptionsRepository(database.db),
     };
     const loaded: Partial<Record<RepositoryName, unknown>> = {};
     for (const name of options.repositories ?? REPOSITORY_NAMES) {
       loaded[name] = builders[name]();
     }
-    fastify.decorate('repositories', repositoriesView(loaded as Partial<Repositories>));
+    fastify.decorate(
+      'repositories',
+      repositoriesView(loaded as Partial<Repositories>)
+    );
 
     fastify.addHook('onReady', async () => {
       const isConnected = await database.testConnection();

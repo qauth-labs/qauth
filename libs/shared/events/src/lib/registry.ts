@@ -8,7 +8,12 @@ import {
   type EventTypeDefinition,
   RELEASE_TAG_PATTERN,
 } from './definition';
-import { envelopeSchema, EVENT_CATEGORIES, SUBJECT_TYPES, typedEnvelopeSchema } from './envelope';
+import {
+  envelopeSchema,
+  EVENT_CATEGORIES,
+  SUBJECT_TYPES,
+  typedEnvelopeSchema,
+} from './envelope';
 import {
   compareEventVersions,
   EVENT_NAME_PATTERN,
@@ -16,7 +21,12 @@ import {
   eventVersionLabel,
   parseEventType,
 } from './identifier';
-import { type PayloadFinding, scanJsonSchema, scanPayload, scanValues } from './payload-rules';
+import {
+  type PayloadFinding,
+  scanJsonSchema,
+  scanPayload,
+  scanValues,
+} from './payload-rules';
 import { validateSsfMapping } from './ssf-mapping';
 import { ADMIN_EVENT_TYPES } from './types/admin';
 import { CLIENT_EVENT_TYPES } from './types/client';
@@ -56,7 +66,9 @@ export type EventTypeOf<Type extends RegisteredEventType> = Extract<
 >;
 
 /** The `data` of one registered type, as QAuth emits it. */
-export type EventDataOf<Type extends RegisteredEventType> = z.infer<EventTypeOf<Type>['data']>;
+export type EventDataOf<Type extends RegisteredEventType> = z.infer<
+  EventTypeOf<Type>['data']
+>;
 
 const BY_TYPE: ReadonlyMap<string, EventTypeDefinition> = new Map(
   EVENT_TYPES.map((definition) => [definition.type, definition])
@@ -68,7 +80,9 @@ export function getEventType(type: string): EventTypeDefinition | undefined {
 }
 
 /** Whether `type` is a registered event type. */
-export function isRegisteredEventType(type: string): type is RegisteredEventType {
+export function isRegisteredEventType(
+  type: string
+): type is RegisteredEventType {
   return BY_TYPE.has(type);
 }
 
@@ -95,13 +109,16 @@ export class EventValidationError extends Error {
 }
 
 const describeIssues = (issues: readonly z.core.$ZodIssue[]) =>
-  issues.map((issue) => `/${issue.path.map(String).join('/')}: ${issue.message}`);
+  issues.map(
+    (issue) => `/${issue.path.map(String).join('/')}: ${issue.message}`
+  );
 
 const describeFindings = (findings: readonly PayloadFinding[]) =>
   findings.map((finding) => `/data${finding.path}: ${finding.message}`);
 
 /** A member name as a JSON Pointer segment (RFC 6901). */
-const escapeMember = (member: string) => member.replace(/~/g, '~0').replace(/\//g, '~1');
+const escapeMember = (member: string) =>
+  member.replace(/~/g, '~0').replace(/\//g, '~1');
 
 /**
  * Check an event before it is stored or sent: its envelope, its type (which
@@ -115,7 +132,10 @@ const escapeMember = (member: string) => member.replace(/~/g, '~0').replace(/\//
 export function parseEvent(input: unknown) {
   const envelope = envelopeSchema.safeParse(input);
   if (!envelope.success) {
-    throw new EventValidationError('not an event', describeIssues(envelope.error.issues));
+    throw new EventValidationError(
+      'not an event',
+      describeIssues(envelope.error.issues)
+    );
   }
   const definition = getEventType(envelope.data.type);
   if (!definition) {
@@ -142,16 +162,26 @@ export function parseEvent(input: unknown) {
   const { data, ...members } = typed.data;
   const diffMembers = definition.diff === undefined ? [] : [definition.diff];
   problems.push(
-    ...scanValues(members).map((finding) => `${finding.path}: ${finding.message}`),
-    ...describeFindings(
-      scanPayload(data, { personalData: definition.personalData ?? [], valuesOnly: diffMembers })
+    ...scanValues(members).map(
+      (finding) => `${finding.path}: ${finding.message}`
     ),
     ...describeFindings(
-      diffMembers.flatMap((member) => scanAdminDiff(data[member], `/${escapeMember(member)}`))
+      scanPayload(data, {
+        personalData: definition.personalData ?? [],
+        valuesOnly: diffMembers,
+      })
+    ),
+    ...describeFindings(
+      diffMembers.flatMap((member) =>
+        scanAdminDiff(data[member], `/${escapeMember(member)}`)
+      )
     )
   );
   if (problems.length > 0) {
-    throw new EventValidationError(`not a valid ${definition.type} event`, problems);
+    throw new EventValidationError(
+      `not a valid ${definition.type} event`,
+      problems
+    );
   }
   return envelope.data;
 }
@@ -175,9 +205,14 @@ export function validateRegistry(
   const titles = new Map<string, string>();
   for (const definition of definitions) {
     const at = definition.type ?? '(no type)';
-    const parsed = typeof definition.type === 'string' ? parseEventType(definition.type) : null;
+    const parsed =
+      typeof definition.type === 'string'
+        ? parseEventType(definition.type)
+        : null;
     if (!parsed || !EVENT_TYPE_PATTERN.test(definition.type)) {
-      problems.push(`${at}: the identifier must match urn:qauth:event:<name>:v<N>[-rc.<M>]`);
+      problems.push(
+        `${at}: the identifier must match urn:qauth:event:<name>:v<N>[-rc.<M>]`
+      );
     } else if (
       parsed.name !== definition.name ||
       parsed.version !== definition.version ||
@@ -188,7 +223,9 @@ export function validateRegistry(
       );
     }
     if (!EVENT_NAME_PATTERN.test(definition.name ?? '')) {
-      problems.push(`${at}: the name must be snake_case segments joined by full stops`);
+      problems.push(
+        `${at}: the name must be snake_case segments joined by full stops`
+      );
     }
     if (seen.has(definition.type)) problems.push(`${at}: registered twice`);
     seen.add(definition.type);
@@ -197,21 +234,39 @@ export function validateRegistry(
     } else if (definition.data.def.catchall?._zod.def.type !== 'never') {
       problems.push(`${at}: the data schema must be closed (z.strictObject)`);
     }
-    if (!(EVENT_CATEGORIES as readonly string[]).includes(definition.category)) {
-      problems.push(`${at}: the category must be one of ${EVENT_CATEGORIES.join(', ')}`);
+    if (
+      !(EVENT_CATEGORIES as readonly string[]).includes(definition.category)
+    ) {
+      problems.push(
+        `${at}: the category must be one of ${EVENT_CATEGORIES.join(', ')}`
+      );
     }
-    if (!(EVENT_SEVERITIES as readonly string[]).includes(definition.severity)) {
-      problems.push(`${at}: the severity must be one of ${EVENT_SEVERITIES.join(', ')}`);
+    if (
+      !(EVENT_SEVERITIES as readonly string[]).includes(definition.severity)
+    ) {
+      problems.push(
+        `${at}: the severity must be one of ${EVENT_SEVERITIES.join(', ')}`
+      );
     }
     if (!RELEASE_TAG_PATTERN.test(definition.since ?? '')) {
-      problems.push(`${at}: since must be the release it appeared in, such as v0.2.0`);
+      problems.push(
+        `${at}: since must be the release it appeared in, such as v0.2.0`
+      );
     }
-    if (typeof definition.description !== 'string' || definition.description.trim() === '') {
+    if (
+      typeof definition.description !== 'string' ||
+      definition.description.trim() === ''
+    ) {
       problems.push(`${at}: the description must say when QAuth emits it`);
     }
     // The readable title an event viewer shows beside the type (#706).
-    if (typeof definition.title !== 'string' || definition.title.trim() === '') {
-      problems.push(`${at}: the title must say in a few readable words what happened`);
+    if (
+      typeof definition.title !== 'string' ||
+      definition.title.trim() === ''
+    ) {
+      problems.push(
+        `${at}: the title must say in a few readable words what happened`
+      );
     } else if (
       definition.title.length > EVENT_TITLE_MAX ||
       !EVENT_TITLE_PATTERN.test(definition.title)
@@ -222,7 +277,9 @@ export function validateRegistry(
     } else {
       const holder = titles.get(definition.title);
       if (holder !== undefined && holder !== definition.name) {
-        problems.push(`${at}: the title "${definition.title}" is ${holder}'s already`);
+        problems.push(
+          `${at}: the title "${definition.title}" is ${holder}'s already`
+        );
       } else {
         titles.set(definition.title, definition.name);
       }
@@ -231,7 +288,9 @@ export function validateRegistry(
       definition.subject !== undefined &&
       !(SUBJECT_TYPES as readonly string[]).includes(definition.subject)
     ) {
-      problems.push(`${at}: the subject must be one of ${SUBJECT_TYPES.join(', ')}`);
+      problems.push(
+        `${at}: the subject must be one of ${SUBJECT_TYPES.join(', ')}`
+      );
     }
     // Shared Signals (#540): a security type declares how it reaches SSF
     // streams, a mapping or 'none', so no area adds one and forgets SSF; and
@@ -240,20 +299,28 @@ export function validateRegistry(
       problems.push(`${at}: security is true or absent`);
     }
     if (definition.security === true && definition.ssf === undefined) {
-      problems.push(`${at}: a security type must declare its SSF mapping, or ssf: 'none'`);
+      problems.push(
+        `${at}: a security type must declare its SSF mapping, or ssf: 'none'`
+      );
     }
     if (definition.security !== true && definition.ssf !== undefined) {
       problems.push(`${at}: only a security type declares ssf`);
     }
-    problems.push(...validateSsfMapping(definition).map((problem) => `${at}: ${problem}`));
+    problems.push(
+      ...validateSsfMapping(definition).map((problem) => `${at}: ${problem}`)
+    );
     if (definition.diff !== undefined) {
       if (definition.category !== 'admin') {
         problems.push(`${at}: only an admin type carries a diff`);
       }
       const member =
-        definition.data instanceof z.ZodObject ? definition.data.shape[definition.diff] : undefined;
+        definition.data instanceof z.ZodObject
+          ? definition.data.shape[definition.diff]
+          : undefined;
       if (member !== adminDiffSchema) {
-        problems.push(`${at}: data.${definition.diff} must be adminDiffSchema, as it is`);
+        problems.push(
+          `${at}: data.${definition.diff} must be adminDiffSchema, as it is`
+        );
       }
     }
     if (definition.data instanceof z.ZodObject) {
@@ -278,16 +345,22 @@ export function validateRegistry(
   // removed. Each version of a type, in order, names the one after it.
   const byName = new Map<string, EventTypeDefinition[]>();
   for (const definition of definitions) {
-    byName.set(definition.name, [...(byName.get(definition.name) ?? []), definition]);
+    byName.set(definition.name, [
+      ...(byName.get(definition.name) ?? []),
+      definition,
+    ]);
   }
   for (const versions of byName.values()) {
     const ordered = [...versions].sort(compareEventVersions);
     ordered.slice(0, -1).forEach((definition, index) => {
       const next = ordered[index + 1];
       // The same version twice is already reported as registered twice.
-      if (next === undefined || compareEventVersions(definition, next) === 0) return;
+      if (next === undefined || compareEventVersions(definition, next) === 0)
+        return;
       if (definition.deprecated?.replacedBy !== next.type) {
-        problems.push(`${definition.type}: must be deprecated with replacedBy ${next.type}`);
+        problems.push(
+          `${definition.type}: must be deprecated with replacedBy ${next.type}`
+        );
       }
     });
   }
@@ -297,12 +370,16 @@ export function validateRegistry(
       const { replacedBy, since } = definition.deprecated;
       const replacement = parseEventType(replacedBy);
       if (!seen.has(replacedBy) || replacement?.name !== definition.name) {
-        problems.push(`${at}: replacedBy must name a registered later version of the same type`);
+        problems.push(
+          `${at}: replacedBy must name a registered later version of the same type`
+        );
       } else if (compareEventVersions(replacement, definition) <= 0) {
         problems.push(`${at}: replacedBy must name a later version`);
       }
       if (!RELEASE_TAG_PATTERN.test(since)) {
-        problems.push(`${at}: deprecated.since must be a release, such as v1.2.0`);
+        problems.push(
+          `${at}: deprecated.since must be a release, such as v1.2.0`
+        );
       }
     }
   }

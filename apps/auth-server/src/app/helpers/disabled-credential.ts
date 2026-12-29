@@ -14,7 +14,8 @@ import type { FastifyInstance } from 'fastify';
  */
 
 /** Sets the mark on a credential that holds none; the row when this call set it. */
-export type DisableCredential = FastifyInstance['repositories']['userCredentials']['setDisabledAt'];
+export type DisableCredential =
+  FastifyInstance['repositories']['userCredentials']['setDisabledAt'];
 
 /** The repository's `setDisabledAt`, recording the event of a credential of `type` it marks. */
 export function recordedDisable(
@@ -27,7 +28,13 @@ export function recordedDisable(
   disabledAt: number,
   expectedPasswordHash?: string
 ) => ReturnType<DisableCredential> {
-  return (realmId, providerType, externalSub, disabledAt, expectedPasswordHash) =>
+  return (
+    realmId,
+    providerType,
+    externalSub,
+    disabledAt,
+    expectedPasswordHash
+  ) =>
     fastify.db.transaction(async (tx) => {
       const marked = await fastify.repositories.userCredentials.setDisabledAt(
         realmId,
@@ -35,7 +42,9 @@ export function recordedDisable(
         externalSub,
         disabledAt,
         tx,
-        expectedPasswordHash === undefined ? undefined : { expectedPasswordHash }
+        expectedPasswordHash === undefined
+          ? undefined
+          : { expectedPasswordHash }
       );
       // Marked already, another password by now, or no such credential:
       // nothing happened now.

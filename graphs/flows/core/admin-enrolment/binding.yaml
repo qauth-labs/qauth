@@ -39,11 +39,19 @@ scenarios:
       ceremony: verified
       storing: stored
       result: enrolled
-    vars: { sentTo: 'code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=true' }
+    vars:
+      {
+        sentTo: 'code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=true',
+      }
     signIn: false
     open: '{passkeyApp}/ui/admin-enrolment#token=YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR'
     setup:
-      - run: [node, apps/ui-checks/scripts/new-passkey.mjs, dist/ui-checks/passkey.json]
+      - run:
+          [
+            node,
+            apps/ui-checks/scripts/new-passkey.mjs,
+            dist/ui-checks/passkey.json,
+          ]
   # A link no enrolment is behind.
   unknownLink:
     given:
@@ -75,7 +83,10 @@ scenarios:
       ceremony: verified
       storing: stored
       result: cancelled
-    vars: { sentTo: 'code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=false' }
+    vars:
+      {
+        sentTo: 'code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=false',
+      }
     signIn: false
     open: '{passkeyApp}/ui/admin-enrolment#token=YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR'
 
@@ -101,7 +112,15 @@ nodes:
   startPage: { role: main }
   stepPage: { role: main }
   endPage: { role: main }
-  noScriptNote: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
-  noScriptDetail: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
-  missingNote: { skip: 'only a link with no token shows it (apps/ui-checks/pages.json)' }
-  missingDetail: { skip: 'only a link with no token shows it (apps/ui-checks/pages.json)' }
+  noScriptNote:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }
+  noScriptDetail:
+    {
+      skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)',
+    }
+  missingNote:
+    { skip: 'only a link with no token shows it (apps/ui-checks/pages.json)' }
+  missingDetail:
+    { skip: 'only a link with no token shows it (apps/ui-checks/pages.json)' }

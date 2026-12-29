@@ -47,23 +47,34 @@ function statementsOf(tag: string): string[] {
 describe('migration 0099 (realm roles, client roles and flat groups)', () => {
   const statements = statementsOf(MIGRATION_TAG);
   const functionNamed = (name: string) =>
-    statements.find((statement) => statement.startsWith(`CREATE FUNCTION "${name}"`)) ?? '';
+    statements.find((statement) =>
+      statement.startsWith(`CREATE FUNCTION "${name}"`)
+    ) ?? '';
 
   it('is in the journal, after 0098', () => {
-    const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
+    const entry = journal.entries.find(
+      (candidate) => candidate.tag === MIGRATION_TAG
+    );
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0098_user_invitations');
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
+      '0098_user_invitations'
+    );
   });
 
   it('chains its snapshot from the one before, and comes after it in time', () => {
     const snapshotOf = (idx: number): { id: string; prevId: string } =>
       JSON.parse(
         readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          path.join(
+            DRIZZLE_DIR,
+            `meta/${String(idx).padStart(4, '0')}_snapshot.json`
+          ),
           'utf8'
         )
       );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(
+      snapshotOf(MIGRATION_IDX - 1).id
+    );
     const when = (idx: number) => journal.entries[idx]?.when ?? 0;
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
@@ -75,7 +86,9 @@ describe('migration 0099 (realm roles, client roles and flat groups)', () => {
       'DROP INDEX "idx_roles_realm_name_unique";',
     ]);
     for (const statement of statements) {
-      expect(statement, statement.slice(0, 80)).not.toMatch(/\b(DELETE FROM|UPDATE "|TRUNCATE)\b/);
+      expect(statement, statement.slice(0, 80)).not.toMatch(
+        /\b(DELETE FROM|UPDATE "|TRUNCATE)\b/
+      );
     }
   });
 
@@ -99,18 +112,25 @@ describe('migration 0099 (realm roles, client roles and flat groups)', () => {
     // No other foreign key on the client column: no SET NULL left behind.
     expect(
       getTableConfig(roles).foreignKeys.filter((fk) =>
-        fk.reference().columns.some((column) => column.name === 'oauth_client_id')
+        fk
+          .reference()
+          .columns.some((column) => column.name === 'oauth_client_id')
       )
     ).toHaveLength(1);
   });
 
   it("keeps a group's members and roles in the group's realm", () => {
     for (const [table, fks] of [
-      [groupMembers, ['group_members_group_realm_fk', 'group_members_user_realm_fk']],
+      [
+        groupMembers,
+        ['group_members_group_realm_fk', 'group_members_user_realm_fk'],
+      ],
       [groupRoles, ['group_roles_group_realm_fk', 'group_roles_role_realm_fk']],
     ] as const) {
       const config = getTableConfig(table);
-      expect(config.foreignKeys.map((fk) => fk.getName()).sort()).toEqual([...fks].sort());
+      expect(config.foreignKeys.map((fk) => fk.getName()).sort()).toEqual(
+        [...fks].sort()
+      );
       for (const fk of config.foreignKeys) {
         const columns = fk.reference().columns.map((column) => column.name);
         expect(columns, fk.getName()).toContain('realm_id');
@@ -129,10 +149,12 @@ describe('migration 0099 (realm roles, client roles and flat groups)', () => {
       }
     }
     // A group's roles name roles, a group's members accounts: no group in either.
-    expect(getTableConfig(groupRoles).columns.map((column) => column.name)).not.toContain(
-      'member_group_id'
+    expect(
+      getTableConfig(groupRoles).columns.map((column) => column.name)
+    ).not.toContain('member_group_id');
+    const roleTargets = getTableConfig(roles).foreignKeys.map(
+      (fk) => fk.reference().foreignTable
     );
-    const roleTargets = getTableConfig(roles).foreignKeys.map((fk) => fk.reference().foreignTable);
     expect(roleTargets).not.toContain(roles);
     const groupTargets = getTableConfig(groups).foreignKeys.map(
       (fk) => fk.reference().foreignTable
@@ -144,7 +166,9 @@ describe('migration 0099 (realm roles, client roles and flat groups)', () => {
     const body = functionNamed('user_roles_same_realm');
     expect(body).toContain('SECURITY DEFINER');
     expect(body).toContain('SET search_path = pg_catalog, pg_temp');
-    expect(body).toContain('JOIN public."roles" r ON r."realm_id" = u."realm_id"');
+    expect(body).toContain(
+      'JOIN public."roles" r ON r."realm_id" = u."realm_id"'
+    );
     expect(body).toContain("CONSTRAINT = 'user_roles_same_realm'");
     expect(statements).toContainEqual(
       expect.stringMatching(
@@ -156,21 +180,32 @@ describe('migration 0099 (realm roles, client roles and flat groups)', () => {
   it("puts every new account in its realm's default groups, on every path that creates one", () => {
     const body = functionNamed('users_join_default_groups');
     // A service account's joins none: an operator grants it its roles alone.
-    expect(body).toMatch(/IF NEW\."is_service_account" THEN\s+RETURN NULL;\s+END IF;/);
-    expect(body.indexOf('is_service_account')).toBeLessThan(body.indexOf('INSERT INTO'));
+    expect(body).toMatch(
+      /IF NEW\."is_service_account" THEN\s+RETURN NULL;\s+END IF;/
+    );
+    expect(body.indexOf('is_service_account')).toBeLessThan(
+      body.indexOf('INSERT INTO')
+    );
     expect(body).toContain('SECURITY DEFINER');
     expect(body).toContain('SET search_path = pg_catalog, pg_temp');
     expect(body).toContain('INSERT INTO public."group_members"');
     expect(body).toContain('g."realm_id" = NEW."realm_id"');
     expect(body).toContain('g."is_default"');
     expect(statements).toContainEqual(
-      expect.stringMatching(/^CREATE TRIGGER "users_join_default_groups"\s+AFTER INSERT ON "users"/)
+      expect.stringMatching(
+        /^CREATE TRIGGER "users_join_default_groups"\s+AFTER INSERT ON "users"/
+      )
     );
   });
 
   it('lets no role call its trigger functions', () => {
-    for (const signature of ['"user_roles_same_realm"()', '"users_join_default_groups"()']) {
-      expect(statements).toContain(`REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`);
+    for (const signature of [
+      '"user_roles_same_realm"()',
+      '"users_join_default_groups"()',
+    ]) {
+      expect(statements).toContain(
+        `REVOKE ALL ON FUNCTION ${signature} FROM PUBLIC;`
+      );
       expect(FUNCTION_GRANTS).not.toHaveProperty(signature);
     }
   });

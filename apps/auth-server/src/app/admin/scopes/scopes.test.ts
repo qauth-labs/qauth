@@ -3,12 +3,22 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import {
+  classifyRequest,
+  OPERATION_REGISTRY,
+} from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
-import { BUILT_IN_ROLES, effectivePermissions } from '../../helpers/admin-roles';
+import {
+  BUILT_IN_ROLES,
+  effectivePermissions,
+} from '../../helpers/admin-roles';
 import type { AdminRateLimitCheck } from '../pipeline';
 import { ANY_CLIENT_LINE } from '../resource-servers/approval-lines';
-import { scopeChangeLines, scopeCreateLines, UPDATE_HEADER_LINES } from './approval-lines';
+import {
+  scopeChangeLines,
+  scopeCreateLines,
+  UPDATE_HEADER_LINES,
+} from './approval-lines';
 import {
   applyScopePatch,
   assertScopeDeletable,
@@ -86,7 +96,10 @@ const operation = (id: string) => {
 function pipelineRequest(found: RealmScopeRecord | undefined) {
   const findById = vi.fn(async () => found);
   const request = {
-    adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: 'tx' },
+    adminPipeline: {
+      authority: { targetRealm: { id: REALM } },
+      transaction: 'tx',
+    },
     server: { repositories: { realmScopes: { findById } } },
   } as unknown as FastifyRequest;
   return { request, findById };
@@ -106,13 +119,19 @@ describe('the scope catalog operations in the registry (#702)', () => {
       ['scopes.preview', 'read', [], ['scopes.read']],
       ['scopes.delete', 'security', ['token-content'], ['scopes.security']],
     ]);
-    expect(OPERATION_REGISTRY.permissions.get('scopes.read')?.class).toBe('read');
-    expect(OPERATION_REGISTRY.permissions.get('scopes.security')?.class).toBe('security');
+    expect(OPERATION_REGISTRY.permissions.get('scopes.read')?.class).toBe(
+      'read'
+    );
+    expect(OPERATION_REGISTRY.permissions.get('scopes.security')?.class).toBe(
+      'security'
+    );
   });
 
   it('takes the reserved ids, none classifying: every request needs its declaration', () => {
     for (const id of ['scopes.create', 'scopes.update', 'scopes.delete']) {
-      const entry = RESERVED_OPERATIONS.find((candidate) => candidate.id === id);
+      const entry = RESERVED_OPERATIONS.find(
+        (candidate) => candidate.id === id
+      );
       expect(entry, id).toMatchObject({ effects: ['token-content'] });
       expect(entry?.requestDependent, id).toBeUndefined();
       expect(entry?.source, id).toContain('#702');
@@ -127,20 +146,32 @@ describe('the scope catalog operations in the registry (#702)', () => {
     for (const role of Object.values(BUILT_IN_ROLES)) {
       const held = new Set(role.permissionIds);
       expect(held.has('scopes.read'), role.name).toBe(held.has('clients.read'));
-      expect(held.has('scopes.security'), role.name).toBe(held.has('clients.security'));
+      expect(held.has('scopes.security'), role.name).toBe(
+        held.has('clients.security')
+      );
     }
   });
 
   it('keeps every change of the catalog from qauth:admin:write: only qauth:admin:security reaches it', () => {
     const all = BUILT_IN_ROLES['security-admin'].permissionIds;
-    expect([...effectivePermissions(all, ['qauth:admin:write'])]).not.toContain('scopes.security');
-    expect([...effectivePermissions(all, ['qauth:admin:read'])]).not.toContain('scopes.security');
-    expect([...effectivePermissions(all, ['qauth:admin:security'])]).toContain('scopes.security');
+    expect([...effectivePermissions(all, ['qauth:admin:write'])]).not.toContain(
+      'scopes.security'
+    );
+    expect([...effectivePermissions(all, ['qauth:admin:read'])]).not.toContain(
+      'scopes.security'
+    );
+    expect([...effectivePermissions(all, ['qauth:admin:security'])]).toContain(
+      'scopes.security'
+    );
   });
 
   it('classifies an update as a security change on every request, a narrowing too, bound to the version', () => {
     const state = scope();
-    for (const body of [{}, { text: { en: 'Read notes' } }, { clients: ['notes-app'] }]) {
+    for (const body of [
+      {},
+      { text: { en: 'Read notes' } },
+      { clients: ['notes-app'] },
+    ]) {
       expect(
         classifyRequest(
           OPERATION_REGISTRY,
@@ -176,7 +207,9 @@ describe('the scope representation (#702)', () => {
       updatedAt: '2026-11-02T00:00:00.000Z',
     });
     expect(adminScopeSchema.parse(shown)).toEqual(shown);
-    expect(scope({ anyClient: true, clientIds: [] }).clients).toBe('any_client');
+    expect(scope({ anyClient: true, clientIds: [] }).clients).toBe(
+      'any_client'
+    );
     expect(OPENID()).toMatchObject({ system: true, clients: 'any_client' });
   });
 
@@ -198,12 +231,16 @@ describe('a merge patch of a scope (#702)', () => {
       sensitive: false,
       clients: state.clients,
     });
-    expect(applyScopePatch(state, { clients: 'any_client', sensitive: true })).toEqual({
+    expect(
+      applyScopePatch(state, { clients: 'any_client', sensitive: true })
+    ).toEqual({
       text: state.text,
       sensitive: true,
       clients: 'any_client',
     });
-    expect(applyScopePatch(scope({ sensitive: true }), { sensitive: null }).sensitive).toBe(false);
+    expect(
+      applyScopePatch(scope({ sensitive: true }), { sensitive: null }).sensitive
+    ).toBe(false);
     expect(applyScopePatch(state, {})).toEqual({
       text: state.text,
       sensitive: false,
@@ -228,9 +265,15 @@ describe('a merge patch of a scope (#702)', () => {
 
   it('keeps a system scope’s meaning: its text alone changes', () => {
     const state = OPENID();
-    expect(scopePatchProblems(state, { text: { en: 'Prove who you are' } })).toEqual([]);
-    expect(scopePatchProblems(state, { clients: 'any_client', sensitive: false })).toEqual([]);
-    expect(scopePatchProblems(state, { sensitive: true, clients: ['notes-app'] })).toEqual([
+    expect(
+      scopePatchProblems(state, { text: { en: 'Prove who you are' } })
+    ).toEqual([]);
+    expect(
+      scopePatchProblems(state, { clients: 'any_client', sensitive: false })
+    ).toEqual([]);
+    expect(
+      scopePatchProblems(state, { sensitive: true, clients: ['notes-app'] })
+    ).toEqual([
       expect.objectContaining({ pointer: '/sensitive' }),
       expect.objectContaining({ pointer: '/clients' }),
     ]);
@@ -247,7 +290,11 @@ describe('a merge patch of a scope (#702)', () => {
   });
 
   it('takes the shared rules in its bodies: no QAuth scope, no pattern, English always', () => {
-    const ok = { scope: 'notes:write', text: { en: 'Change your notes' }, clients: 'any_client' };
+    const ok = {
+      scope: 'notes:write',
+      text: { en: 'Change your notes' },
+      clients: 'any_client',
+    };
     expect(scopeCreateBodySchema.safeParse(ok).success).toBe(true);
     for (const name of [
       'openid',
@@ -259,16 +306,34 @@ describe('a merge patch of a scope (#702)', () => {
       'two words',
       'x'.repeat(129),
     ]) {
-      expect(scopeCreateBodySchema.safeParse({ ...ok, scope: name }).success, name).toBe(false);
+      expect(
+        scopeCreateBodySchema.safeParse({ ...ok, scope: name }).success,
+        name
+      ).toBe(false);
     }
-    expect(scopeCreateBodySchema.safeParse({ ...ok, text: { de: 'Notizen' } }).success).toBe(false);
     expect(
-      scopeCreateBodySchema.safeParse({ ...ok, text: { en: 'Read <b>notes</b>' } }).success
+      scopeCreateBodySchema.safeParse({ ...ok, text: { de: 'Notizen' } })
+        .success
     ).toBe(false);
-    expect(scopeCreateBodySchema.safeParse({ ...ok, clients: [] }).success).toBe(false);
-    expect(scopeCreateBodySchema.safeParse({ ...ok, system: true }).success).toBe(false);
-    expect(scopePatchBodySchema.safeParse({ system: false }).success).toBe(false);
-    expect(scopePatchBodySchema.safeParse({ sensitive: null, clients: ['a'] }).success).toBe(true);
+    expect(
+      scopeCreateBodySchema.safeParse({
+        ...ok,
+        text: { en: 'Read <b>notes</b>' },
+      }).success
+    ).toBe(false);
+    expect(
+      scopeCreateBodySchema.safeParse({ ...ok, clients: [] }).success
+    ).toBe(false);
+    expect(
+      scopeCreateBodySchema.safeParse({ ...ok, system: true }).success
+    ).toBe(false);
+    expect(scopePatchBodySchema.safeParse({ system: false }).success).toBe(
+      false
+    );
+    expect(
+      scopePatchBodySchema.safeParse({ sensitive: null, clients: ['a'] })
+        .success
+    ).toBe(true);
   });
 });
 
@@ -296,7 +361,10 @@ describe('the state of a scope operation (#702)', () => {
       system: true,
     });
     await expect(
-      loadState(SCOPE_OPERATION_IDS.delete)(pipelineRequest(system).request, patch(null))
+      loadState(SCOPE_OPERATION_IDS.delete)(
+        pipelineRequest(system).request,
+        patch(null)
+      )
     ).rejects.toMatchObject({ statusCode: 422 });
     await expect(
       loadState(SCOPE_OPERATION_IDS.update)(
@@ -338,7 +406,10 @@ describe('what an approver is shown of a scope operation (#702)', () => {
     expect(shown.fields?.slice(1)).toEqual([
       { label: 'scope, sensitive', value: 'notes:delete' },
       { label: 'consent text (en)', value: 'notes:delete — Delete your notes' },
-      { label: 'consent text (de)', value: 'notes:delete — Deine Notizen löschen' },
+      {
+        label: 'consent text (de)',
+        value: 'notes:delete — Deine Notizen löschen',
+      },
       { label: 'open to client', value: 'notes-app' },
       { label: 'open to client', value: 'cli' },
     ]);
@@ -358,19 +429,38 @@ describe('what an approver is shown of a scope operation (#702)', () => {
     expect(shown.fields).toEqual([
       { label: 'scope', value: 'notes:read' },
       { label: 'sensitive', before: 'no', value: 'yes' },
-      { label: 'consent text removed (de)', value: 'notes:read — Deine Notizen lesen' },
+      {
+        label: 'consent text removed (de)',
+        value: 'notes:read — Deine Notizen lesen',
+      },
       {
         label: 'consent text (en)',
         before: 'notes:read — Read your notes',
         value: 'notes:read — Read all your notes',
       },
-      { label: 'consent text added (fr)', value: 'notes:read — Lire vos notes' },
-      { label: 'client removed', value: 'https://agent.example.com/client.json' },
+      {
+        label: 'consent text added (fr)',
+        value: 'notes:read — Lire vos notes',
+      },
+      {
+        label: 'client removed',
+        value: 'https://agent.example.com/client.json',
+      },
       { label: 'client added', value: 'cli' },
     ]);
     expect(
-      render(SCOPE_OPERATION_IDS.update, { clients: 'any_client' }, state).fields?.slice(1)
-    ).toEqual([{ label: 'open to', before: 'only the clients listed', value: ANY_CLIENT_LINE }]);
+      render(
+        SCOPE_OPERATION_IDS.update,
+        { clients: 'any_client' },
+        state
+      ).fields?.slice(1)
+    ).toEqual([
+      {
+        label: 'open to',
+        before: 'only the clients listed',
+        value: ANY_CLIENT_LINE,
+      },
+    ]);
     expect(
       render(
         SCOPE_OPERATION_IDS.update,
@@ -378,15 +468,24 @@ describe('what an approver is shown of a scope operation (#702)', () => {
         scope({ anyClient: true, clientIds: [] })
       ).fields?.slice(1)
     ).toEqual([
-      { label: 'open to', before: ANY_CLIENT_LINE, value: 'only the clients listed below' },
+      {
+        label: 'open to',
+        before: ANY_CLIENT_LINE,
+        value: 'only the clients listed below',
+      },
       { label: 'open to client', value: 'cli' },
     ]);
   });
 
   it('shows a deletion as the scope stood, and refuses an update or a deletion without it', () => {
-    expect(render(SCOPE_OPERATION_IDS.delete, null, scope()).fields?.slice(0, 2)).toEqual([
+    expect(
+      render(SCOPE_OPERATION_IDS.delete, null, scope()).fields?.slice(0, 2)
+    ).toEqual([
       { label: 'scope', value: 'notes:read' },
-      { label: 'open to', value: 'notes-app https://agent.example.com/client.json' },
+      {
+        label: 'open to',
+        value: 'notes-app https://agent.example.com/client.json',
+      },
     ]);
     expect(() => render(SCOPE_OPERATION_IDS.delete, null)).toThrow();
     expect(() => render(SCOPE_OPERATION_IDS.update, {})).toThrow();
@@ -395,17 +494,27 @@ describe('what an approver is shown of a scope operation (#702)', () => {
   it('refuses a change an approver could not be shown whole', () => {
     const many = Array.from({ length: 60 }, (_, index) => `client-${index}`);
     expect(
-      scopeChangeLines(scope(), { ...scope(), clients: many }, UPDATE_HEADER_LINES).problems
+      scopeChangeLines(
+        scope(),
+        { ...scope(), clients: many },
+        UPDATE_HEADER_LINES
+      ).problems
     ).toEqual([expect.objectContaining({ pointer: '' })]);
     expect(() => assertScopeUpdate(scope(), { clients: many })).toThrow(
       expect.objectContaining({ statusCode: 422 })
     );
     expect(
-      scopeCreateLines({ scope: 'notes:read', text: { en: 'a' }, clients: many }, 1).problems
+      scopeCreateLines(
+        { scope: 'notes:read', text: { en: 'a' }, clients: many },
+        1
+      ).problems
     ).toHaveLength(1);
     expect(
-      scopeCreateBodySchema.safeParse({ scope: 'notes:read', text: { en: 'a' }, clients: many })
-        .success
+      scopeCreateBodySchema.safeParse({
+        scope: 'notes:read',
+        text: { en: 'a' },
+        clients: many,
+      }).success
     ).toBe(false);
   });
 });
@@ -419,8 +528,13 @@ describe('the preview of a scope update (#702)', () => {
       { text: { en: 'Read notes' }, sensitive: true, clients: ['notes-app'] },
       state
     );
-    expect(preview.classification).toMatchObject({ class: 'security', stateVersion: '3' });
-    expect(preview.changes.map((change) => [change.path, change.direction])).toEqual([
+    expect(preview.classification).toMatchObject({
+      class: 'security',
+      stateVersion: '3',
+    });
+    expect(
+      preview.changes.map((change) => [change.path, change.direction])
+    ).toEqual([
       ['text', 'loosening'],
       ['sensitive', 'tightening'],
       ['clients', 'tightening'],
@@ -444,23 +558,33 @@ describe('the preview of a scope update (#702)', () => {
       ['clients', 'loosening'],
     ]);
     expect(
-      previewScopePatch(OPERATION_REGISTRY, { realmId: REALM, scopeId: SCOPE_ID }, {}, state)
-        .changes
+      previewScopePatch(
+        OPERATION_REGISTRY,
+        { realmId: REALM, scopeId: SCOPE_ID },
+        {},
+        state
+      ).changes
     ).toEqual([]);
   });
 });
 
 describe('the scope routes in the admin OpenAPI document (#702)', () => {
   it("pass the API conventions against the server's own registry", async () => {
-    const [{ default: Fastify }, { default: swagger }, zod, { adminOpenapiOptions }, pipeline] =
-      await Promise.all([
-        import('fastify'),
-        import('@fastify/swagger'),
-        import('fastify-type-provider-zod'),
-        import('../openapi-options'),
-        import('../pipeline'),
-      ]);
-    const { checkApiConventions } = await import('../../api-conventions/openapi-conventions');
+    const [
+      { default: Fastify },
+      { default: swagger },
+      zod,
+      { adminOpenapiOptions },
+      pipeline,
+    ] = await Promise.all([
+      import('fastify'),
+      import('@fastify/swagger'),
+      import('fastify-type-provider-zod'),
+      import('../openapi-options'),
+      import('../pipeline'),
+    ]);
+    const { checkApiConventions } =
+      await import('../../api-conventions/openapi-conventions');
     const { scopeRoutes } = await import('./routes');
 
     const app = Fastify({ logger: false });
@@ -468,7 +592,10 @@ describe('the scope routes in the admin OpenAPI document (#702)', () => {
       app.setValidatorCompiler(zod.validatorCompiler);
       app.setSerializerCompiler(zod.serializerCompiler);
       await app.register(swagger, adminOpenapiOptions);
-      const uncounted: AdminRateLimitCheck = async () => ({ isAllowed: true, key: 'uncounted' });
+      const uncounted: AdminRateLimitCheck = async () => ({
+        isAllowed: true,
+        key: 'uncounted',
+      });
       await app.register(pipeline.adminPipeline, {
         registry: OPERATION_REGISTRY,
         refusalsByAddress: uncounted,
@@ -487,15 +614,23 @@ describe('the scope routes in the admin OpenAPI document (#702)', () => {
         '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}',
         '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}/preview',
       ]);
-      const one = defined(document.paths['/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}']);
+      const one = defined(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}']
+      );
       expect(one['patch']).toMatchObject({
         operationId: 'scopes.update',
         'x-qauth-class': 'security',
         'x-qauth-effects': ['token-content'],
       });
-      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain('AdminScopePatch');
-      expect(JSON.stringify(defined(one['get'])['responses'])).toContain('AdminScope');
-      const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
+      expect(JSON.stringify(defined(one['patch'])['requestBody'])).toContain(
+        'AdminScopePatch'
+      );
+      expect(JSON.stringify(defined(one['get'])['responses'])).toContain(
+        'AdminScope'
+      );
+      const report = checkApiConventions(document, {
+        operations: OPERATION_REGISTRY,
+      });
       expect(report.violations).toEqual([]);
       expect(report.checkedOperations).toBe(6);
     } finally {
@@ -516,10 +651,13 @@ describe('the scope routes in the admin OpenAPI document (#702)', () => {
       ...fastify,
       adminApi: {
         registry: {
-          get: (id: string) => (id === SCOPE_OPERATION_IDS.list ? operation(id) : undefined),
+          get: (id: string) =>
+            id === SCOPE_OPERATION_IDS.list ? operation(id) : undefined,
         },
       },
     };
-    await expect(scopeRoutes(partial as never, {})).rejects.toThrow(/only some/);
+    await expect(scopeRoutes(partial as never, {})).rejects.toThrow(
+      /only some/
+    );
   });
 });

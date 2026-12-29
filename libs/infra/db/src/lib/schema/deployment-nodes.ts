@@ -1,5 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, jsonb, pgTable, text, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  jsonb,
+  pgTable,
+  text,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { EPOCH_MS_NOW } from './sql-helpers';
 
@@ -39,9 +47,13 @@ export const deploymentNodes = pgTable(
     /** The SHA-256 digest of each compared key's value, by key name. */
     configKeys: jsonb('config_keys').$type<Record<string, string>>().notNull(),
     /** When the node registered, in epoch ms. */
-    startedAt: bigint('started_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    startedAt: bigint('started_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /** When the node was last seen, in epoch ms. */
-    lastSeenAt: bigint('last_seen_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    lastSeenAt: bigint('last_seen_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /**
      * The database user that registered the node: only that user marks it
      * seen or removes it.
@@ -60,7 +72,10 @@ export const deploymentNodes = pgTable(
       'deployment_nodes_version_format',
       sql`${t.version} ~ '^[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.]+)?$'`
     ),
-    check('deployment_nodes_config_digest_hex', sql`${t.configDigest} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'deployment_nodes_config_digest_hex',
+      sql`${t.configDigest} ~ '^[0-9a-f]{64}$'`
+    ),
     // An object of at most 512 key digests, each a key name and a 64-hex
     // digest: the function migration 0077 creates before the table.
     check(

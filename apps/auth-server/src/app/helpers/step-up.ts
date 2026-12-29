@@ -39,7 +39,8 @@ export type PromptMode = 'login' | 'consent' | 'none';
 
 /** Parse the raw `prompt` query param into a known {@link PromptMode} or null. */
 export function parsePromptMode(value: string | undefined): PromptMode | null {
-  if (value === 'login' || value === 'consent' || value === 'none') return value;
+  if (value === 'login' || value === 'consent' || value === 'none')
+    return value;
   return null;
 }
 
@@ -264,7 +265,10 @@ export interface StepUpDecision {
  * applies.
  */
 export function evaluateStepUp(input: StepUpInput): StepUpDecision {
-  const elevated = elevatedScopes(input.requestedScopes, input.priorConsentScopes);
+  const elevated = elevatedScopes(
+    input.requestedScopes,
+    input.priorConsentScopes
+  );
   // Dangerous classification spans ALL requested scopes (rule 3), not only the
   // elevated subset — a remembered dangerous scope must still force fresh auth.
   const dangerous = input.requestedScopes.filter(isDangerousScope);
@@ -282,16 +286,26 @@ export function evaluateStepUp(input: StepUpInput): StepUpDecision {
   // `prompt=login` and dangerous scopes demand a *fresh* authentication, but
   // one performed within the freshness window counts — otherwise the post-login
   // return trip would re-trigger the same requirement and loop.
-  const authIsFresh = isFreshAuthentication(input.authTimeMs, input.nowMs, input.freshAuthWindowMs);
+  const authIsFresh = isFreshAuthentication(
+    input.authTimeMs,
+    input.nowMs,
+    input.freshAuthWindowMs
+  );
   const loginRequirement =
-    (dangerousForcesLogin || input.prompt === 'login' || input.forceFreshLogin === true) &&
+    (dangerousForcesLogin ||
+      input.prompt === 'login' ||
+      input.forceFreshLogin === true) &&
     !authIsFresh;
 
   // `max_age` is enforced exactly against the request value (not widened by the
   // freshness window) BUT at OIDC second-granularity: floor the age to whole
   // seconds so a just-completed login satisfies `max_age=0` (`0 > 0` is false)
   // and the re-auth round-trip terminates instead of looping forever.
-  const maxAgeExceeded = exceedsMaxAge(input.authTimeMs, input.nowMs, input.maxAgeSeconds);
+  const maxAgeExceeded = exceedsMaxAge(
+    input.authTimeMs,
+    input.nowMs,
+    input.maxAgeSeconds
+  );
 
   const requiresFreshLogin = loginRequirement || maxAgeExceeded;
 

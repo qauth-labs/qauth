@@ -21,20 +21,36 @@ describe('the step-read limit', () => {
 
   it('counts each browser apart, and starts a new window when one ends', () => {
     let time = 1_000;
-    const limit = createStepReadLimit({ limit: 1, windowMs: 10_000, now: () => time });
+    const limit = createStepReadLimit({
+      limit: 1,
+      windowMs: 10_000,
+      now: () => time,
+    });
     expect(limit('a').allowed).toBe(true);
     expect(limit('b').allowed).toBe(true);
     time = 4_000;
-    expect(limit('a')).toEqual({ allowed: false, retryAfterSeconds: 7, firstRefusal: true });
+    expect(limit('a')).toEqual({
+      allowed: false,
+      retryAfterSeconds: 7,
+      firstRefusal: true,
+    });
     time = 10_999;
-    expect(limit('a')).toEqual({ allowed: false, retryAfterSeconds: 1, firstRefusal: false });
+    expect(limit('a')).toEqual({
+      allowed: false,
+      retryAfterSeconds: 1,
+      firstRefusal: false,
+    });
     time = 11_000;
     expect(limit('a').allowed).toBe(true);
   });
 
   it('marks the first refusal of each window alone', () => {
     let time = 0;
-    const limit = createStepReadLimit({ limit: 0, windowMs: 1_000, now: () => time });
+    const limit = createStepReadLimit({
+      limit: 0,
+      windowMs: 1_000,
+      now: () => time,
+    });
     const firsts = [];
     for (let read = 0; read < 5; read += 1) {
       const decision = limit('a');
@@ -49,7 +65,9 @@ describe('the step-read limit', () => {
   it('counts an IPv6 client by its /64, so stepping through its addresses gains nothing', () => {
     const allow = createStepReadLimit({ limit: 2, maxBrowsers: 2 });
     expect(allow('2001:db8:1:2::1')).toEqual({ allowed: true });
-    expect(allow('2001:db8:1:2:ffff:ffff:ffff:fffe')).toEqual({ allowed: true });
+    expect(allow('2001:db8:1:2:ffff:ffff:ffff:fffe')).toEqual({
+      allowed: true,
+    });
     expect(allow('2001:0db8:0001:0002::3').allowed).toBe(false);
     // Another /64 is another browser.
     expect(allow('2001:db8:1:3::1')).toEqual({ allowed: true });
@@ -92,7 +110,11 @@ describe('the step-read limit', () => {
   it('holds a bounded number of browsers, forgetting the oldest window first', () => {
     expect(MAX_COUNTED_BROWSERS).toBe(10_000);
     let time = 0;
-    const limit = createStepReadLimit({ limit: 1, maxBrowsers: 2, now: () => time });
+    const limit = createStepReadLimit({
+      limit: 1,
+      maxBrowsers: 2,
+      now: () => time,
+    });
     expect(limit('a').allowed).toBe(true);
     time = 1;
     expect(limit('b').allowed).toBe(true);

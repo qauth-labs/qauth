@@ -1,4 +1,7 @@
-import { type BotChallengeProvider, checkedChallengeParams } from '../bot-challenge';
+import {
+  type BotChallengeProvider,
+  checkedChallengeParams,
+} from '../bot-challenge';
 import { fromStore, SignInStoreUnavailableError } from '../store';
 import type { StepHandler } from './handler';
 
@@ -14,7 +17,9 @@ import type { StepHandler } from './handler';
  * answer refuses the round (`unavailable`): the challenge is never passed for
  * it.
  */
-export function createCaptchaStep(provider: BotChallengeProvider): StepHandler<'captcha'> {
+export function createCaptchaStep(
+  provider: BotChallengeProvider
+): StepHandler<'captcha'> {
   const handler: StepHandler<'captcha'> = {
     step: 'captcha',
     role: 'challenge',
@@ -24,21 +29,34 @@ export function createCaptchaStep(provider: BotChallengeProvider): StepHandler<'
           provider.params({
             realmId,
             clientId,
-            ...(transaction.flow === undefined ? {} : { flow: transaction.flow }),
+            ...(transaction.flow === undefined
+              ? {}
+              : { flow: transaction.flow }),
           })
         )
       ),
     personal: () => ({}),
     async verify({ realmId }, read) {
       const solved: unknown = await fromStore('botChallenge', () =>
-        provider.verify({ realmId, params: read.params, token: read.answer.captcha_token })
+        provider.verify({
+          realmId,
+          params: read.params,
+          token: read.answer.captcha_token,
+        })
       );
       if (typeof solved !== 'boolean') {
-        throw new SignInStoreUnavailableError('botChallenge', new Error('not a verdict'));
+        throw new SignInStoreUnavailableError(
+          'botChallenge',
+          new Error('not a verdict')
+        );
       }
       return solved === true
         ? { kind: 'passed' }
-        : { kind: 'refused', error: 'captcha_failed', audit: { reason: 'captcha_failed' } };
+        : {
+            kind: 'refused',
+            error: 'captcha_failed',
+            audit: { reason: 'captcha_failed' },
+          };
     },
   };
   return Object.freeze(handler);

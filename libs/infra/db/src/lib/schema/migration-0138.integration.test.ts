@@ -43,13 +43,18 @@ describe('migration 0138 — an account claimed before its address changed', () 
 
   it('marks the accounts changed before it, and each proved one changed after it', async (testCtx) => {
     if (!pool || !container) return testCtx.skip();
-    const query = async <Row extends object>(sql: string, values: unknown[] = []) =>
-      (await defined(pool).query<Row>(sql, values)).rows;
+    const query = async <Row extends object>(
+      sql: string,
+      values: unknown[] = []
+    ) => (await defined(pool).query<Row>(sql, values)).rows;
     const [realm] = await query<{ id: string }>(
       `INSERT INTO realms (name) VALUES ('r') RETURNING id`
     );
     const realmId = defined(realm).id;
-    const account = async (address: string, proved: boolean): Promise<string> => {
+    const account = async (
+      address: string,
+      proved: boolean
+    ): Promise<string> => {
       const [user] = await query<{ id: string }>(
         `INSERT INTO users (realm_id) VALUES ($1) RETURNING id`,
         [realmId]
@@ -79,13 +84,19 @@ describe('migration 0138 — an account claimed before its address changed', () 
       ]);
     const claimedAt = async (userId: string) =>
       (
-        await query<{ claimed_at: string | null }>('SELECT claimed_at FROM users WHERE id = $1', [
-          userId,
-        ])
+        await query<{ claimed_at: string | null }>(
+          'SELECT claimed_at FROM users WHERE id = $1',
+          [userId]
+        )
       )[0]?.claimed_at;
     const endable = async (userId: string, address: string) =>
-      (await query('SELECT * FROM users_lock_unclaimed($1, $2, $3)', [realmId, userId, address]))
-        .length === 1;
+      (
+        await query('SELECT * FROM users_lock_unclaimed($1, $2, $3)', [
+          realmId,
+          userId,
+          address,
+        ])
+      ).length === 1;
 
     const changed = await account('changed@example.com', false);
     await changedEvent(changed);

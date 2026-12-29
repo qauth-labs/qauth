@@ -6,11 +6,15 @@ describe('kekEnvSchema', () => {
   it('selects the local provider when KEK_PROVIDER is unset or blank', () => {
     expect(kekEnvSchema.parse({}).KEK_PROVIDER).toBe('local');
     expect(kekEnvSchema.parse({ KEK_PROVIDER: '' }).KEK_PROVIDER).toBe('local');
-    expect(kekEnvSchema.parse({ KEK_PROVIDER: '  ' }).KEK_PROVIDER).toBe('local');
+    expect(kekEnvSchema.parse({ KEK_PROVIDER: '  ' }).KEK_PROVIDER).toBe(
+      'local'
+    );
   });
 
   it('keeps an adapter name as written, trimmed', () => {
-    expect(kekEnvSchema.parse({ KEK_PROVIDER: ' vault ' }).KEK_PROVIDER).toBe('vault');
+    expect(kekEnvSchema.parse({ KEK_PROVIDER: ' vault ' }).KEK_PROVIDER).toBe(
+      'vault'
+    );
   });
 
   it('passes the KEK variables through for the key library to read', () => {

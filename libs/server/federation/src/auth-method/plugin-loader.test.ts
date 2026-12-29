@@ -32,13 +32,18 @@ const THIRD_PARTY = '@example/qauth-plugin-corp-sso';
 function importerOf(modules: Record<string, unknown>) {
   return vi.fn<ImportAuthMethodPlugin>(async (name) => {
     if (Object.hasOwn(modules, name)) return modules[name];
-    const error = new Error(`Cannot find package '${name}' imported from /app/main.js`);
+    const error = new Error(
+      `Cannot find package '${name}' imported from /app/main.js`
+    );
     (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
     throw error;
   });
 }
 
-const sample = (type: string, id = type) => ({ ...createSampleAuthMethod({ type }), id });
+const sample = (type: string, id = type) => ({
+  ...createSampleAuthMethod({ type }),
+  id,
+});
 
 /**
  * The plugins of `modules` as their manifests describe them, every package
@@ -57,10 +62,14 @@ async function describedOf(
       const module = modules[name] as Record<string, unknown>;
       try {
         return JSON.stringify(
-          authMethodPluginManifest((module['default'] ?? module) as Record<string, unknown>)
+          authMethodPluginManifest(
+            (module['default'] ?? module) as Record<string, unknown>
+          )
         );
       } catch {
-        return JSON.stringify(authMethodPluginManifest({ authMethod: sample('corp_sso') }));
+        return JSON.stringify(
+          authMethodPluginManifest({ authMethod: sample('corp_sso') })
+        );
       }
     },
     ...options,
@@ -76,11 +85,15 @@ async function loadModules(
   return loadAuthMethodPlugins({
     described: await describedOf(modules),
     importPackage: importerOf(modules),
-    ...(buildUpstreamOidcPreset === undefined ? {} : { buildUpstreamOidcPreset }),
+    ...(buildUpstreamOidcPreset === undefined
+      ? {}
+      : { buildUpstreamOidcPreset }),
   });
 }
 
-async function refusal(promise: Promise<unknown>): Promise<AuthMethodPluginError> {
+async function refusal(
+  promise: Promise<unknown>
+): Promise<AuthMethodPluginError> {
   const error = await promise.then(
     () => undefined,
     (reason: unknown) => reason
@@ -94,7 +107,9 @@ async function refusal(promise: Promise<unknown>): Promise<AuthMethodPluginError
 describe('loadAuthMethodPlugins (#600)', () => {
   it('loads nothing when no plugin is described', async () => {
     const importPackage = importerOf({});
-    expect(await loadAuthMethodPlugins({ described: [], importPackage })).toEqual([]);
+    expect(
+      await loadAuthMethodPlugins({ described: [], importPackage })
+    ).toEqual([]);
     expect(importPackage).not.toHaveBeenCalled();
   });
 
@@ -131,7 +146,9 @@ describe('loadAuthMethodPlugins (#600)', () => {
 
   it('keeps a frozen snapshot of the method, not the object the package exported', async () => {
     const exported = sample('corp_sso');
-    const [plugin] = await loadModules({ [THIRD_PARTY]: { authMethod: exported } });
+    const [plugin] = await loadModules({
+      [THIRD_PARTY]: { authMethod: exported },
+    });
     assert.isDefined(plugin);
     expect(plugin.method).not.toBe(exported);
     expect(Object.isFrozen(plugin.method)).toBe(true);
@@ -152,7 +169,11 @@ describe('loadAuthMethodPlugins (#600)', () => {
       loadModules({
         // It breaks other rules too: the version is what it is told.
         [THIRD_PARTY]: {
-          authMethod: { ...sample('corp_sso'), contract: 'qauth-auth-method/0', routes: [] },
+          authMethod: {
+            ...sample('corp_sso'),
+            contract: 'qauth-auth-method/0',
+            routes: [],
+          },
         },
       })
     );
@@ -163,7 +184,11 @@ describe('loadAuthMethodPlugins (#600)', () => {
   });
 
   it.each<[string, unknown, RegExp]>([
-    ['exports no authMethod', { createAuthMethod: () => undefined }, /it exports no authMethod/],
+    [
+      'exports no authMethod',
+      { createAuthMethod: () => undefined },
+      /it exports no authMethod/,
+    ],
     [
       'exports a value that is not an object',
       { authMethod: 'corp_sso' },
@@ -189,7 +214,9 @@ describe('loadAuthMethodPlugins (#600)', () => {
       {
         authMethod: {
           ...sample('corp_sso'),
-          configSchema: z.object({ keys: z.array(z.string().meta({ writeOnly: true })) }),
+          configSchema: z.object({
+            keys: z.array(z.string().meta({ writeOnly: true })),
+          }),
         },
       },
       /cannot be kept write-only/,
@@ -201,7 +228,9 @@ describe('loadAuthMethodPlugins (#600)', () => {
   });
 
   it('refuses a package that is not installed, naming it', async () => {
-    const described = await describedOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
+    const described = await describedOf({
+      [THIRD_PARTY]: { authMethod: sample('corp_sso') },
+    });
     const error = await refusal(
       loadAuthMethodPlugins({ described, importPackage: importerOf({}) })
     );
@@ -220,7 +249,9 @@ describe('loadAuthMethodPlugins (#600)', () => {
   });
 
   it('refuses a package whose own code throws as it is imported, with its first line only', async () => {
-    const described = await describedOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
+    const described = await describedOf({
+      [THIRD_PARTY]: { authMethod: sample('corp_sso') },
+    });
     const error = await refusal(
       loadAuthMethodPlugins({
         described,
@@ -235,7 +266,9 @@ describe('loadAuthMethodPlugins (#600)', () => {
   // The admin side reads the manifest and sign-in runs the code (#950): two
   // that disagree would configure one plugin and run another.
   it('refuses code its manifest does not describe, naming the members', async () => {
-    const described = await describedOf({ [THIRD_PARTY]: { authMethod: sample('corp_sso') } });
+    const described = await describedOf({
+      [THIRD_PARTY]: { authMethod: sample('corp_sso') },
+    });
     const load = (authMethod: unknown) =>
       refusal(
         loadAuthMethodPlugins({
@@ -246,10 +279,19 @@ describe('loadAuthMethodPlugins (#600)', () => {
     const drift = (members: string) => [
       `its qauth-plugin.json does not describe its code (${members}): the admin API reads the manifest and sign-in runs the code, so build the package again and ship the manifest its build writes`,
     ];
-    expect((await load(sample('corp_sso', 'other'))).problems).toEqual(drift('id'));
-    expect((await load(sample('other_sso', 'corp_sso'))).problems).toEqual(drift('type'));
+    expect((await load(sample('corp_sso', 'other'))).problems).toEqual(
+      drift('id')
+    );
+    expect((await load(sample('other_sso', 'corp_sso'))).problems).toEqual(
+      drift('type')
+    );
     expect(
-      (await load({ ...sample('corp_sso'), secretDestinationMembers: ['issuer'] })).problems
+      (
+        await load({
+          ...sample('corp_sso'),
+          secretDestinationMembers: ['issuer'],
+        })
+      ).problems
     ).toEqual(drift('secretDestinationMembers'));
     // A secret the manifest does not mark would be sent, and shown, as a
     // plain member.
@@ -281,7 +323,10 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
     upstreamConfig: (config) => ({
       issuer: 'https://idp.example.com',
       clientId: config.clientId,
-      clientAuthentication: { method: 'client_secret_basic', clientSecret: config.clientSecret },
+      clientAuthentication: {
+        method: 'client_secret_basic',
+        clientSecret: config.clientSecret,
+      },
     }),
     responseMembers: { profile: (value) => value },
   });
@@ -318,13 +363,20 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
   });
 
   it('reads a CommonJS preset package under default too', async () => {
-    const installed = await load({ default: { upstreamOidcPreset: preset } }, builder());
-    expect(installed.map((plugin) => plugin.kind)).toEqual(['upstream-oidc-preset']);
+    const installed = await load(
+      { default: { upstreamOidcPreset: preset } },
+      builder()
+    );
+    expect(installed.map((plugin) => plugin.kind)).toEqual([
+      'upstream-oidc-preset',
+    ]);
   });
 
   // The signer signs for the client the manifest names (#1073).
   it('refuses a preset whose manifest names other client assertions than its code', async () => {
-    const described = await describedOf({ [THIRD_PARTY]: { upstreamOidcPreset: preset } });
+    const described = await describedOf({
+      [THIRD_PARTY]: { upstreamOidcPreset: preset },
+    });
     const error = await refusal(
       loadAuthMethodPlugins({
         described,
@@ -332,19 +384,26 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
           [THIRD_PARTY]: {
             upstreamOidcPreset: {
               ...preset,
-              clientAssertions: [{ clientIdMember: 'clientId', algorithm: 'RS256' }],
+              clientAssertions: [
+                { clientIdMember: 'clientId', algorithm: 'RS256' },
+              ],
             },
           },
         }),
         buildUpstreamOidcPreset: builder(),
       })
     );
-    expect(error.problems[0]).toContain('does not describe its code (clientAssertions)');
+    expect(error.problems[0]).toContain(
+      'does not describe its code (clientAssertions)'
+    );
   });
 
   it('refuses a package that exports both an authMethod and a preset', async () => {
     const error = await refusal(
-      load({ authMethod: sample('corp_sso'), upstreamOidcPreset: preset }, builder())
+      load(
+        { authMethod: sample('corp_sso'), upstreamOidcPreset: preset },
+        builder()
+      )
     );
     expect(error.problems).toEqual([
       'it exports both authMethod and upstreamOidcPreset: a plugin package exports one of them',
@@ -363,7 +422,11 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
     const error = await refusal(
       load(
         {
-          upstreamOidcPreset: { ...preset, type: 'oidc_corp', origins: ['http://idp.example.com'] },
+          upstreamOidcPreset: {
+            ...preset,
+            type: 'oidc_corp',
+            origins: ['http://idp.example.com'],
+          },
         },
         build
       )
@@ -375,20 +438,25 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
     expect(build).not.toHaveBeenCalled();
 
     const versioned = await refusal(
-      load({ upstreamOidcPreset: { ...preset, contract: 'qauth-auth-method/0' } }, build)
+      load(
+        { upstreamOidcPreset: { ...preset, contract: 'qauth-auth-method/0' } },
+        build
+      )
     );
     expect(versioned.problems).toEqual([
       `it is written against the contract qauth-auth-method/0, and this server implements ${AUTH_METHOD_CONTRACT}: install a version of the plugin built for ${AUTH_METHOD_CONTRACT}`,
     ]);
-    expect((await refusal(load({ upstreamOidcPreset: 'corp' }, build))).problems).toEqual([
-      expect.stringContaining('it exports no authMethod'),
-    ]);
+    expect(
+      (await refusal(load({ upstreamOidcPreset: 'corp' }, build))).problems
+    ).toEqual([expect.stringContaining('it exports no authMethod')]);
   });
 
   it("refuses a preset the builder cannot build, with each of the builder's reasons", async () => {
     const error = await refusal(
       load({ upstreamOidcPreset: preset }, () => {
-        throw new TypeError('The preset cannot be built:\n- one problem\n- another');
+        throw new TypeError(
+          'The preset cannot be built:\n- one problem\n- another'
+        );
       })
     );
     expect(error.problems).toEqual([
@@ -399,7 +467,10 @@ describe('loadAuthMethodPlugins: a package that exports an upstream OpenID Conne
 
   it('holds the built method to the whole contract, as a package-built one', async () => {
     const error = await refusal(
-      load({ upstreamOidcPreset: preset }, () => ({ ...sample('corp_idp'), type: 'Corp IdP' }))
+      load({ upstreamOidcPreset: preset }, () => ({
+        ...sample('corp_idp'),
+        type: 'Corp IdP',
+      }))
     );
     expect(error.problems.join('\n')).toMatch(/type must match/);
     const notAMethod = await refusal(

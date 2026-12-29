@@ -3,7 +3,10 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
-import { AddressChangePage, type AddressStep } from '../../components/address-change';
+import {
+  AddressChangePage,
+  type AddressStep,
+} from '../../components/address-change';
 import {
   ADDRESS_CHANGE_CONFIRM_ACTION,
   ADDRESS_CHANGE_START_ACTION,
@@ -64,10 +67,16 @@ const STEP_PREVIEWS = {
     },
   },
   throttled: {
-    step: { at: 'form', problem: refused(ADDRESS_CHANGE_START_ACTION, 429, 'too_many_requests') },
+    step: {
+      at: 'form',
+      problem: refused(ADDRESS_CHANGE_START_ACTION, 429, 'too_many_requests'),
+    },
   },
   'same-address': {
-    step: { at: 'form', problem: refused(ADDRESS_CHANGE_START_ACTION, 409, 'conflict') },
+    step: {
+      at: 'form',
+      problem: refused(ADDRESS_CHANGE_START_ACTION, 409, 'conflict'),
+    },
   },
   changed: {
     step: { at: 'done', addresses: PREVIEW_CHANGED, before: PREVIEW_CHANGED },
@@ -76,7 +85,10 @@ const STEP_PREVIEWS = {
     account: 'no-contact',
     step: {
       at: 'done',
-      addresses: { ...ADDRESSES_PREVIEWS['no-contact'], contactAddress: PREVIEW_NEW_ADDRESS },
+      addresses: {
+        ...ADDRESSES_PREVIEWS['no-contact'],
+        contactAddress: PREVIEW_NEW_ADDRESS,
+      },
       before: ADDRESSES_PREVIEWS['no-contact'],
     },
   },
@@ -98,23 +110,31 @@ const isStepPreview = (value: unknown): value is StepPreview =>
   typeof value === 'string' && Object.hasOwn(STEP_PREVIEWS, value);
 
 /** The page's search: `state` in the checks' build alone, nothing in any other. */
-function addressSearch(search: Record<string, unknown>): { state?: AddressState } {
+function addressSearch(search: Record<string, unknown>): {
+  state?: AddressState;
+} {
   if (!STATE_PREVIEW) return {};
   const state = search['state'];
-  return state === 'loading' || state === 'error' || isAccountPreview(state) || isStepPreview(state)
+  return state === 'loading' ||
+    state === 'error' ||
+    isAccountPreview(state) ||
+    isStepPreview(state)
     ? { state }
     : {};
 }
 
 /** The page's data, on the server alone: the account API's answer, or the account a state shows. */
 const addresses = createServerOnlyFn(
-  (state: AddressesPreview | StepPreview | undefined): Promise<ConsoleAddresses> => {
+  (
+    state: AddressesPreview | StepPreview | undefined
+  ): Promise<ConsoleAddresses> => {
     if (STATE_PREVIEW && isAccountPreview(state)) {
       return Promise.resolve(ADDRESSES_PREVIEWS[state]);
     }
     if (STATE_PREVIEW && isStepPreview(state)) {
       const shown: StepState = STEP_PREVIEWS[state];
-      if (shown.account !== undefined) return Promise.resolve(ADDRESSES_PREVIEWS[shown.account]);
+      if (shown.account !== undefined)
+        return Promise.resolve(ADDRESSES_PREVIEWS[shown.account]);
     }
     return loadAddresses();
   }
@@ -127,7 +147,11 @@ function addressHead({
   matches: readonly { routeId: string; loaderData?: unknown }[];
 }) {
   const translator = headTranslator(matches);
-  return { meta: [{ title: pageTitle(translator, translator.t('account.address.title')) }] };
+  return {
+    meta: [
+      { title: pageTitle(translator, translator.t('account.address.title')) },
+    ],
+  };
 }
 
 /**
@@ -158,7 +182,9 @@ export const Route = createFileRoute('/_signed-in/profile_/address')({
   validateSearch: addressSearch,
   loaderDeps: ({ search }) => ({
     preview:
-      isAccountPreview(search.state) || isStepPreview(search.state) ? search.state : undefined,
+      isAccountPreview(search.state) || isStepPreview(search.state)
+        ? search.state
+        : undefined,
   }),
   loader: ({ deps }) => addresses(deps.preview),
   shouldReload: false,
@@ -172,7 +198,8 @@ function AddressRoute() {
   const loaded = Route.useLoaderData();
   const { state } = Route.useSearch();
   const { csrf } = useConsoleView();
-  if (STATE_PREVIEW && state === 'loading') return <AddressState state="loading" />;
+  if (STATE_PREVIEW && state === 'loading')
+    return <AddressState state="loading" />;
   if (STATE_PREVIEW && state === 'error') return <AddressState state="error" />;
   const shown: StepState | undefined =
     STATE_PREVIEW && isStepPreview(state) ? STEP_PREVIEWS[state] : undefined;

@@ -17,7 +17,10 @@ import { rfc3339 } from '../../api-conventions/time';
 import { SecurityLogReportConflictError } from '../../helpers/account-operation-errors';
 import { accountOperation } from '../../helpers/account-operation-guard';
 import { ACCOUNT_ROUTE_CONFIG } from '../../helpers/account-request-counts';
-import { endAccountSession, shownClientName } from '../../helpers/account-sessions';
+import {
+  endAccountSession,
+  shownClientName,
+} from '../../helpers/account-sessions';
 import { clientDisplay } from '../../helpers/client-display';
 import { deviceLabelOf } from '../../helpers/device-label';
 import {
@@ -70,7 +73,8 @@ const REGION_MAX_LENGTH = 64;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A UUID, as a token's `sid` and an event's data name a session. */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SESSION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const SIGN_IN_REPORTED = 'urn:qauth:event:user.sign_in_reported:v1-rc.0';
 
@@ -78,11 +82,12 @@ const SIGN_IN_REPORTED = 'urn:qauth:event:user.sign_in_reported:v1-rc.0';
  * The data rule of each source the contract lists with `only`: the members
  * its events must hold to be entries of the kind.
  */
-const ONLY_DATA: Readonly<Partial<Record<SecurityLogKindName, Readonly<Record<string, string>>>>> =
-  {
-    // A wrong code at the TOTP step, as the sign-in engine records it.
-    second_factor_failed: WRONG_TOTP_CODE,
-  };
+const ONLY_DATA: Readonly<
+  Partial<Record<SecurityLogKindName, Readonly<Record<string, string>>>>
+> = {
+  // A wrong code at the TOTP step, as the sign-in engine records it.
+  second_factor_failed: WRONG_TOTP_CODE,
+};
 
 /** One event type of the log: its kind, and the data rule its events must meet. */
 interface LoggedType {
@@ -100,15 +105,24 @@ const LOGGED_TYPES: ReadonlyMap<string, LoggedType> = (() => {
   for (const kind of SECURITY_LOG_KIND_NAMES) {
     for (const source of SECURITY_LOG_KINDS[kind].sources) {
       if (source.status !== 'registered') continue;
-      const definition = EVENT_TYPES.find((candidate) => candidate.name === source.event);
+      const definition = EVENT_TYPES.find(
+        (candidate) => candidate.name === source.event
+      );
       if (definition === undefined) {
-        throw new Error(`security log: ${source.event} is not a registered event type`);
+        throw new Error(
+          `security log: ${source.event} is not a registered event type`
+        );
       }
       const data = ONLY_DATA[kind];
       if ('only' in source && source.only !== undefined && data === undefined) {
-        throw new Error(`security log: ${source.event} has an \`only\` rule this module lacks`);
+        throw new Error(
+          `security log: ${source.event} has an \`only\` rule this module lacks`
+        );
       }
-      types.set(definition.type, { kind, ...(data === undefined ? {} : { data }) });
+      types.set(definition.type, {
+        kind,
+        ...(data === undefined ? {} : { data }),
+      });
     }
   }
   return types;
@@ -126,7 +140,12 @@ const CREDENTIAL_KINDS: ReadonlySet<SecurityLogKindName> = new Set([
   'credential_disabled',
 ]);
 
-const CREDENTIAL_TYPES = ['password', 'passkey', 'totp', 'recovery_codes'] as const;
+const CREDENTIAL_TYPES = [
+  'password',
+  'passkey',
+  'totp',
+  'recovery_codes',
+] as const;
 
 type CredentialType = (typeof CREDENTIAL_TYPES)[number];
 
@@ -142,19 +161,26 @@ function matchesOf(kind: SecurityLogKindName | undefined) {
 
 /** An entry, as the contract's `SecurityLogEntry` states it. */
 const entrySchema = z.object({
-  id: z.uuid().meta({ description: 'The entry’s id: the id of the event it was built from.' }),
+  id: z.uuid().meta({
+    description: 'The entry’s id: the id of the event it was built from.',
+  }),
   kind: z.enum(SECURITY_LOG_KIND_NAMES).meta({ description: 'What happened.' }),
   occurredAt: z.iso.datetime().meta({ description: 'When it happened.' }),
   initiator: z.enum(['user', 'admin', 'policy', 'system']).meta({
-    description: 'Who caused it: the person, an admin, a realm policy, or QAuth itself.',
+    description:
+      'Who caused it: the person, an admin, a realm policy, or QAuth itself.',
   }),
   delegated: z.boolean().meta({
-    description: 'Whether it came through an act-chain token: an agent acting for the person.',
+    description:
+      'Whether it came through an act-chain token: an agent acting for the person.',
   }),
   device: z
     .object({ label: z.string().min(1).max(DEVICE_LABEL_MAX_LENGTH) })
     .optional()
-    .meta({ description: 'The device, labelled from the user agent the event recorded.' }),
+    .meta({
+      description:
+        'The device, labelled from the user agent the event recorded.',
+    }),
   location: z
     .object({
       country: z.string().regex(/^[A-Z]{2}$/),
@@ -166,14 +192,19 @@ const entrySchema = z.object({
         'An approximate location from an offline address database, absent when unknown. Never the address itself.',
     }),
   client: z
-    .object({ client_id: z.string().min(1), client_name: z.string().min(1).optional() })
+    .object({
+      client_id: z.string().min(1),
+      client_name: z.string().min(1).optional(),
+    })
     .optional()
     .meta({ description: 'The app the entry concerns.' }),
   credentialType: z.enum(CREDENTIAL_TYPES).optional().meta({
-    description: 'For `credential_added`, `credential_removed` and `credential_disabled`.',
+    description:
+      'For `credential_added`, `credential_removed` and `credential_disabled`.',
   }),
   reportable: z.boolean().meta({
-    description: 'Whether "this wasn’t me" may be reported on it: a sign-in not yet reported.',
+    description:
+      'Whether "this wasn’t me" may be reported on it: a sign-in not yet reported.',
   }),
 });
 
@@ -201,7 +232,9 @@ function logLocator(request: FastifyRequest): Promise<DeviceLocator> {
       ...(env.DEVICE_LOCATION_DB_PATH === undefined
         ? {}
         : { location: env.DEVICE_LOCATION_DB_PATH }),
-      ...(env.DEVICE_NETWORK_DB_PATH === undefined ? {} : { network: env.DEVICE_NETWORK_DB_PATH }),
+      ...(env.DEVICE_NETWORK_DB_PATH === undefined
+        ? {}
+        : { network: env.DEVICE_NETWORK_DB_PATH }),
     },
     request.log
   );
@@ -233,8 +266,11 @@ interface LoggedSignIn {
  */
 function signInOf(event: EventEnvelope): LoggedSignIn | undefined {
   const sid = sessionOf(event);
-  const authenticatedAt = (event.data as Record<string, unknown>)['authenticatedAt'];
-  if (sid === undefined || typeof authenticatedAt !== 'string') return undefined;
+  const authenticatedAt = (event.data as Record<string, unknown>)[
+    'authenticatedAt'
+  ];
+  if (sid === undefined || typeof authenticatedAt !== 'string')
+    return undefined;
   const authTime = Date.parse(authenticatedAt);
   return Number.isFinite(authTime) ? { sid, authTime } : undefined;
 }
@@ -265,7 +301,8 @@ function tokenSignInOf(request: FastifyRequest): TokenSignIn {
 function isTokenSignIn(token: TokenSignIn, signIn: LoggedSignIn): boolean {
   if (token.sid !== undefined) return signIn.sid === token.sid;
   return (
-    token.authTime !== undefined && Math.floor(signIn.authTime / 1000) * 1000 === token.authTime
+    token.authTime !== undefined &&
+    Math.floor(signIn.authTime / 1000) * 1000 === token.authTime
   );
 }
 
@@ -293,13 +330,15 @@ function initiatorOf(event: EventEnvelope, userId: string): Entry['initiator'] {
   const actor = event.actor;
   if (actor === undefined || actor.type === 'system') return 'system';
   if (actor.type === 'user' && actor.id === userId) return 'user';
-  if (actor.type === 'client' && (actor.delegationChain?.length ?? 0) > 0) return 'user';
+  if (actor.type === 'client' && (actor.delegationChain?.length ?? 0) > 0)
+    return 'user';
   return 'admin';
 }
 
 /** Which credential a credential entry concerns. */
 function credentialTypeOf(event: EventEnvelope): CredentialType | undefined {
-  if (event.type === 'urn:qauth:event:user.recovery_codes_removed:v1-rc.0') return 'recovery_codes';
+  if (event.type === 'urn:qauth:event:user.recovery_codes_removed:v1-rc.0')
+    return 'recovery_codes';
   const type = (event.data as Record<string, unknown>)['type'];
   return (CREDENTIAL_TYPES as readonly unknown[]).includes(type)
     ? (type as CredentialType)
@@ -335,14 +374,21 @@ function reportableIn(
  * person caused carries them: an admin's change names no admin's browser
  * or whereabouts to the account.
  */
-function entryOf(event: EventEnvelope, kind: SecurityLogKindName, context: PageContext): Entry {
+function entryOf(
+  event: EventEnvelope,
+  kind: SecurityLogKindName,
+  context: PageContext
+): Entry {
   const initiator = initiatorOf(event, context.userId);
   const request = initiator === 'user' ? event.request : undefined;
   const userAgent = request?.userAgent;
   const location = approximateLocationOf(context.locator, request?.ip ?? null);
   const clientId = event.client?.id;
-  const clientName = clientId === undefined ? undefined : context.clientNames.get(clientId);
-  const credentialType = CREDENTIAL_KINDS.has(kind) ? credentialTypeOf(event) : undefined;
+  const clientName =
+    clientId === undefined ? undefined : context.clientNames.get(clientId);
+  const credentialType = CREDENTIAL_KINDS.has(kind)
+    ? credentialTypeOf(event)
+    : undefined;
   return {
     id: event.id,
     kind,
@@ -351,7 +397,11 @@ function entryOf(event: EventEnvelope, kind: SecurityLogKindName, context: PageC
     delegated: (event.actor?.delegationChain?.length ?? 0) > 0,
     ...(userAgent === undefined
       ? {}
-      : { device: { label: deviceLabelOf(userAgent).slice(0, DEVICE_LABEL_MAX_LENGTH) } }),
+      : {
+          device: {
+            label: deviceLabelOf(userAgent).slice(0, DEVICE_LABEL_MAX_LENGTH),
+          },
+        }),
     ...(location === undefined ? {} : { location }),
     ...(clientId === undefined
       ? {}
@@ -377,10 +427,15 @@ async function clientNamesOf(
 ): Promise<ReadonlyMap<string, string>> {
   const named = new Map<string, string>();
   const ids = new Set(
-    events.flatMap((event) => (event.client === undefined ? [] : [event.client.id]))
+    events.flatMap((event) =>
+      event.client === undefined ? [] : [event.client.id]
+    )
   );
   for (const clientId of ids) {
-    const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+    const client = await fastify.repositories.oauthClients.findByClientId(
+      realmId,
+      clientId
+    );
     if (client === undefined) continue;
     named.set(
       clientId,
@@ -399,7 +454,9 @@ async function clientNamesOf(
   return named;
 }
 
-export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void {
+export function registerAccountSecurityLogRoutes(
+  fastify: FastifyInstance
+): void {
   const list = accountOperation({
     operationId: 'account.securityLog.list',
     operationClass: 'read',
@@ -438,17 +495,25 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
       const locator = await logLocator(request);
       const page = await readPage<EventEnvelope, EventEnvelope>(
         {
-          list: request.query.kind === undefined ? LIST : `${LIST}.${request.query.kind}`,
+          list:
+            request.query.kind === undefined
+              ? LIST
+              : `${LIST}.${request.query.kind}`,
           limit: request.query.limit,
           cursor: request.query.cursor,
-          position: (event): PagePosition => ({ at: Date.parse(event.time), id: event.id }),
+          position: (event): PagePosition => ({
+            at: Date.parse(event.time),
+            id: event.id,
+          }),
           item: (event) => event,
         },
         ({ limit, after }) =>
           fastify.repositories.events.readSecurityLog(realmId, userId, {
             matches,
             fromTime,
-            ...(after === undefined ? {} : { before: { time: after.at, id: after.id } }),
+            ...(after === undefined
+              ? {}
+              : { before: { time: after.at, id: after.id } }),
             limit,
           })
       );
@@ -520,7 +585,10 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
       );
       if (
         signIn === undefined ||
-        !reportableIn(kind, signIn, { token: tokenSignInOf(request), reported: before })
+        !reportableIn(kind, signIn, {
+          token: tokenSignInOf(request),
+          reported: before,
+        })
       ) {
         throw new SecurityLogReportConflictError('the entry is not reportable');
       }
@@ -573,7 +641,10 @@ export function registerAccountSecurityLogRoutes(fastify: FastifyInstance): void
         );
         return true;
       });
-      if (!recorded) throw new SecurityLogReportConflictError('the sign-in was reported already');
+      if (!recorded)
+        throw new SecurityLogReportConflictError(
+          'the sign-in was reported already'
+        );
       reply.code(204);
       return reply.send(null);
     },

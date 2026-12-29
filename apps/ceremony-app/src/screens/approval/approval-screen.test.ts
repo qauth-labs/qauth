@@ -53,13 +53,15 @@ async function page(body: unknown): Promise<string> {
 
 /** The forms of `html`: where each posts, the step it answers and its decision, in order. */
 function forms(html: string): string[] {
-  return [...html.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g)].map(
-    ([, action, inner]) => {
-      const step = /name="type" value="([^"]+)"/.exec(inner ?? '')?.[1];
-      const decision = /name="decision" value="([^"]+)"/.exec(inner ?? '')?.[1];
-      return [action, step, decision].filter((part) => part !== undefined).join(' ');
-    }
-  );
+  return [
+    ...html.matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/g),
+  ].map(([, action, inner]) => {
+    const step = /name="type" value="([^"]+)"/.exec(inner ?? '')?.[1];
+    const decision = /name="decision" value="([^"]+)"/.exec(inner ?? '')?.[1];
+    return [action, step, decision]
+      .filter((part) => part !== undefined)
+      .join(' ');
+  });
 }
 
 /** The scripts the page names, besides the theme's. */
@@ -102,13 +104,19 @@ describe('the approval page (#622)', () => {
 
   it('draws "Approve" disabled, for the script to enable once the operation is shown', async () => {
     const html = await page(approvalRead());
-    const approve = /<button[^>]*data-passkey-start=""[^>]*>Approve with/.exec(html)?.[0] ?? '';
+    const approve =
+      /<button[^>]*data-passkey-start=""[^>]*>Approve with/.exec(html)?.[0] ??
+      '';
     expect(approve).toContain('disabled=""');
     // The operation's part is drawn hidden, with the template its lines are made from.
-    expect(html).toMatch(/<section[^>]*data-approval-operation=""[^>]*hidden=""/);
+    expect(html).toMatch(
+      /<section[^>]*data-approval-operation=""[^>]*hidden=""/
+    );
     expect(html).toContain('<template data-approval-field="">');
     expect(html).toContain('What you are asked to approve');
-    expect(html).toContain('The details of the change show here with JavaScript on.');
+    expect(html).toContain(
+      'The details of the change show here with JavaScript on.'
+    );
   });
 
   it('holds nothing of the request: the operation, the note and the requester come from the personal read', async () => {
@@ -116,8 +124,12 @@ describe('the approval page (#622)', () => {
     expect(html).not.toContain('keys.rotate');
     expect(html).not.toContain('ownRequest');
     // Both lines of who asked are drawn hidden; the script shows the one the read names.
-    expect(html).toMatch(/data-approval-own="true" hidden="">You asked for this change/);
-    expect(html).toMatch(/data-approval-own="false" hidden="">Another admin, or a service account/);
+    expect(html).toMatch(
+      /data-approval-own="true" hidden="">You asked for this change/
+    );
+    expect(html).toMatch(
+      /data-approval-own="false" hidden="">Another admin, or a service account/
+    );
     expect(html).toMatch(/<figure[^>]*data-approval-note=""[^>]*hidden=""/);
     expect(html).toContain('<blockquote');
   });
@@ -142,7 +154,9 @@ describe('the approval page (#622)', () => {
   });
 
   it('shows the error page for a read without the step’s params', async () => {
-    const app = createTestApp(() => json(200, { ...approvalRead(), params: {} }));
+    const app = createTestApp(() =>
+      json(200, { ...approvalRead(), params: {} })
+    );
     const html = await (await app.fetch(START_PAGE)).text();
     expect(html).not.toContain('Review this request</h1>');
   });

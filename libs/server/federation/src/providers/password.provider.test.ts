@@ -50,8 +50,14 @@ describe('PasswordProvider (ADR-003)', () => {
       ['empty email', { email: '', passwordHash: 'h', emailVerified: false }],
       ['missing passwordHash', { email: 'a@b.co', emailVerified: false }],
       ['missing emailVerified', { email: 'a@b.co', passwordHash: 'h' }],
-      ['mistyped emailVerified', { email: 'a@b.co', passwordHash: 'h', emailVerified: 'yes' }],
-      ['unknown extra key', { email: 'a@b.co', passwordHash: 'h', emailVerified: false, x: 1 }],
+      [
+        'mistyped emailVerified',
+        { email: 'a@b.co', passwordHash: 'h', emailVerified: 'yes' },
+      ],
+      [
+        'unknown extra key',
+        { email: 'a@b.co', passwordHash: 'h', emailVerified: false, x: 1 },
+      ],
       ['non-object input', 'not-an-object'],
     ])('rejects malformed input: %s', async (_label, input) => {
       await expect(provider.verify(input)).rejects.toThrow(/malformed input/);
@@ -99,7 +105,14 @@ describe('PasswordProvider (ADR-003)', () => {
 
   describe('credential_data shape ownership', () => {
     it('buildPasswordCredentialData emits the exact snake_case shape', () => {
-      expect(buildPasswordCredentialData('$argon2id$h', true, null, 1_700_000_000_000)).toEqual({
+      expect(
+        buildPasswordCredentialData(
+          '$argon2id$h',
+          true,
+          null,
+          1_700_000_000_000
+        )
+      ).toEqual({
         password_hash: '$argon2id$h',
         email_verified: true,
         password_set_at: 1_700_000_000_000,
@@ -107,7 +120,12 @@ describe('PasswordProvider (ADR-003)', () => {
     });
 
     it('records the NFC marker of a password hashed under the policy (#634)', () => {
-      const data = buildPasswordCredentialData('$argon2id$h', false, 'nfc', 1_700_000_000_000);
+      const data = buildPasswordCredentialData(
+        '$argon2id$h',
+        false,
+        'nfc',
+        1_700_000_000_000
+      );
 
       expect(data).toEqual({
         password_hash: '$argon2id$h',
@@ -132,13 +150,24 @@ describe('PasswordProvider (ADR-003)', () => {
     it('records no set time for a password carried over from elsewhere (#648)', () => {
       const data = buildPasswordCredentialData('$argon2id$h', true, null, null);
 
-      expect(data).toStrictEqual({ password_hash: '$argon2id$h', email_verified: true });
+      expect(data).toStrictEqual({
+        password_hash: '$argon2id$h',
+        email_verified: true,
+      });
       expect(passwordSetAtOf(data)).toBe(undefined);
     });
 
     it('replaces the hash and its marker alone, for a password that stays the same (#1342)', () => {
-      const imported = buildPasswordCredentialData('$pbkdf2-sha256$h', false, null, null);
-      const replaced = { ...imported, ...buildReplacedPasswordHash('$argon2id$h', 'nfc') };
+      const imported = buildPasswordCredentialData(
+        '$pbkdf2-sha256$h',
+        false,
+        null,
+        null
+      );
+      const replaced = {
+        ...imported,
+        ...buildReplacedPasswordHash('$argon2id$h', 'nfc'),
+      };
 
       expect(replaced).toStrictEqual({
         password_hash: '$argon2id$h',
@@ -149,11 +178,20 @@ describe('PasswordProvider (ADR-003)', () => {
     });
 
     it('reads no set time from a credential written before #1107, or one that is no time', () => {
-      expect(passwordSetAtOf({ password_hash: '$argon2id$h', email_verified: true })).toBe(
-        undefined
-      );
-      for (const value of ['1700000000000', 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 2, null]) {
-        expect(passwordSetAtOf({ password_set_at: value }), String(value)).toBe(undefined);
+      expect(
+        passwordSetAtOf({ password_hash: '$argon2id$h', email_verified: true })
+      ).toBe(undefined);
+      for (const value of [
+        '1700000000000',
+        0,
+        -1,
+        1.5,
+        Number.MAX_SAFE_INTEGER + 2,
+        null,
+      ]) {
+        expect(passwordSetAtOf({ password_set_at: value }), String(value)).toBe(
+          undefined
+        );
       }
       expect(passwordSetAtOf(null)).toBe(undefined);
       expect(passwordSetAtOf('data')).toBe(undefined);
@@ -192,8 +230,12 @@ describe('PasswordProvider (ADR-003)', () => {
       const composed = 'caf\u00e9-terrace-at-night';
       const decomposed = 'cafe\u0301-terrace-at-night';
 
-      expect(presentedPasswordFor({ password_normalization: 'nfc' }, decomposed)).toBe(composed);
-      expect(presentedPasswordFor({ password_normalization: 'nfc' }, composed)).toBe(composed);
+      expect(
+        presentedPasswordFor({ password_normalization: 'nfc' }, decomposed)
+      ).toBe(composed);
+      expect(
+        presentedPasswordFor({ password_normalization: 'nfc' }, composed)
+      ).toBe(composed);
       expect(presentedPasswordFor({}, decomposed)).toBe(decomposed);
       expect(presentedPasswordFor({}, composed)).toBe(composed);
     });

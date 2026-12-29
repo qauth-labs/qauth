@@ -1,4 +1,7 @@
-import { MAIL_COLOR_TOKENS, MAIL_COLORS } from '@qauth-labs/fastify-plugin-email';
+import {
+  MAIL_COLOR_TOKENS,
+  MAIL_COLORS,
+} from '@qauth-labs/fastify-plugin-email';
 import { COLOR_TOKENS, oklchToRgb } from '@qauth-labs/ui';
 import { describe, expect, it } from 'vitest';
 
@@ -20,9 +23,17 @@ function hexOf({ r, g, b }: { r: number; g: number; b: number }): string {
 }
 
 describe('the mail colours', () => {
-  it.each(Object.entries(MAIL_COLOR_TOKENS))('%s is the light value of %s', (name, cssVar) => {
-    const token = COLOR_TOKENS.find((candidate) => candidate.cssVar === cssVar);
-    if (token === undefined) throw new Error(`${cssVar}: no such colour token`);
-    expect(MAIL_COLORS[name as keyof typeof MAIL_COLORS]).toBe(hexOf(oklchToRgb(token.light)));
-  });
+  it.each(Object.entries(MAIL_COLOR_TOKENS))(
+    '%s is the light value of %s',
+    (name, cssVar) => {
+      const token = COLOR_TOKENS.find(
+        (candidate) => candidate.cssVar === cssVar
+      );
+      if (token === undefined)
+        throw new Error(`${cssVar}: no such colour token`);
+      expect(MAIL_COLORS[name as keyof typeof MAIL_COLORS]).toBe(
+        hexOf(oklchToRgb(token.light))
+      );
+    }
+  );
 });

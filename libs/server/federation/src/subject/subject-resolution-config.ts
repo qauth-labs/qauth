@@ -2,7 +2,10 @@ import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 
 import { summarizeConfiguredValue } from '../trust/configured-value';
 import { canonicalizeIssuerIdentifier } from '../trust/issuer-identity';
-import { FORBIDDEN_BINDING_CLAIMS, MAX_BINDING_CLAIMS } from './subject-binding';
+import {
+  FORBIDDEN_BINDING_CLAIMS,
+  MAX_BINDING_CLAIMS,
+} from './subject-binding';
 
 /**
  * Operator configuration for the subject-resolution strategies (issue #300).
@@ -86,7 +89,11 @@ const MAX_ISSUER_SCOPED_ISSUERS = 64;
  * whitespace, or is one of {@link FORBIDDEN_BINDING_CLAIMS}.
  */
 export function normalizeClaimName(name: unknown, field: string): string {
-  if (typeof name !== 'string' || name.length === 0 || name.length > MAX_CLAIM_NAME_LENGTH) {
+  if (
+    typeof name !== 'string' ||
+    name.length === 0 ||
+    name.length > MAX_CLAIM_NAME_LENGTH
+  ) {
     throw new InvalidConfigurationError(
       `${field} must be a non-empty claim name (#300). See this error's "details" for the value.`,
       { field, value: summarizeConfiguredValue(name) }

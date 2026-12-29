@@ -41,7 +41,9 @@ export const SERVER_SETTINGS = ['PORT', 'HOST'] as const;
 export type CeremonySetting = (typeof CEREMONY_SETTINGS)[number];
 
 /** The environment as the app reads it: its settings only. */
-export type CeremonyEnvironment = Readonly<Partial<Record<CeremonySetting, string>>>;
+export type CeremonyEnvironment = Readonly<
+  Partial<Record<CeremonySetting, string>>
+>;
 
 export interface CeremonyConfig {
   /** The origin of the Interaction API: an `http` or `https` origin with no credentials. */

@@ -23,20 +23,26 @@ const READ: Interaction = {
   step: DEVICE_CONFIRM,
   alternatives: [],
   params: {
-    [DEVICE_CONFIRM]: { user_code: 'WDJB-MJHT', requested_at: '2030-01-01T10:00:00Z' },
+    [DEVICE_CONFIRM]: {
+      user_code: 'WDJB-MJHT',
+      requested_at: '2030-01-01T10:00:00Z',
+    },
   },
   csrf: 'csrf-1',
   brand: { font: 'inter', darkMode: 'disabled' },
   expiresAt: '2030-01-01T10:04:30Z',
 };
 
-const one = (name: string) => document.querySelector(`[data-device-${name}]`) as HTMLElement;
+const one = (name: string) =>
+  document.querySelector(`[data-device-${name}]`) as HTMLElement;
 const button = (decision: string) =>
   document.querySelector(`button[value="${decision}"]`) as HTMLButtonElement;
 /** The rows as a person reads them: the label, the value and, when it shows, who declared it. */
 const rows = () =>
   [...one('details').querySelectorAll('div')].map((row) =>
-    [...row.children].filter((cell) => !(cell as HTMLElement).hidden).map((c) => c.textContent)
+    [...row.children]
+      .filter((cell) => !(cell as HTMLElement).hidden)
+      .map((c) => c.textContent)
   );
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -46,7 +52,10 @@ function run(personal: unknown, lang = 'en'): void {
   document.body.innerHTML = renderToString(
     createElement(I18nProvider, {
       locale: 'en',
-      children: createElement(DeviceConfirmScreen, { interactionId: ID, interaction: READ }),
+      children: createElement(DeviceConfirmScreen, {
+        interactionId: ID,
+        interaction: READ,
+      }),
     })
   );
   (window as { qauthPersonal?: unknown }).qauthPersonal = personal;
@@ -65,8 +74,10 @@ beforeEach(() => {
   listeners = new AbortController();
   for (const target of [window, document]) {
     const add = target.addEventListener.bind(target);
-    vi.spyOn(target, 'addEventListener').mockImplementation(((type: string, listener: () => void) =>
-      add(type, listener, { signal: listeners.signal })) as never);
+    vi.spyOn(target, 'addEventListener').mockImplementation(((
+      type: string,
+      listener: () => void
+    ) => add(type, listener, { signal: listeners.signal })) as never);
   }
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
@@ -98,13 +109,26 @@ describe('the device confirmation script (#661)', () => {
     await settle();
 
     expect(rows()).toEqual([
-      ['Location', 'Bavaria, Germany', 'Approximate, from the device’s network address'],
-      ['Network', 'Example Broadband, AS64500', 'The name the network gives itself'],
-      ['Device', 'ExampleTV/4.2 (Linux; Android 14)', 'What the device says it is, not checked'],
+      [
+        'Location',
+        'Bavaria, Germany',
+        'Approximate, from the device’s network address',
+      ],
+      [
+        'Network',
+        'Example Broadband, AS64500',
+        'The name the network gives itself',
+      ],
+      [
+        'Device',
+        'ExampleTV/4.2 (Linux; Android 14)',
+        'What the device says it is, not checked',
+      ],
     ]);
     expect(button('confirm').disabled).toBe(false);
     expect(one('details').hidden).toBe(false);
-    for (const name of ['loading', 'failed', 'text']) expect(one(name).hidden, name).toBe(true);
+    for (const name of ['loading', 'failed', 'text'])
+      expect(one(name).hidden, name).toBe(true);
     // A screen reader hears that they came, in the region that said they were loading.
     const status = document.querySelector('[role="status"]') as HTMLElement;
     expect(status.contains(one('loading'))).toBe(true);
@@ -122,9 +146,15 @@ describe('the device confirmation script (#661)', () => {
     ]);
     expect(button('confirm').disabled).toBe(false);
 
-    run(Promise.resolve({ location: { country: 'NL' }, network: { asn: 64500 } }));
+    run(
+      Promise.resolve({ location: { country: 'NL' }, network: { asn: 64500 } })
+    );
     await settle();
-    expect(rows().map(([, value]) => value)).toEqual(['Netherlands', 'AS64500', 'Device unknown']);
+    expect(rows().map(([, value]) => value)).toEqual([
+      'Netherlands',
+      'AS64500',
+      'Device unknown',
+    ]);
   });
 
   it('names the country in the page’s language', async () => {
@@ -143,19 +173,22 @@ describe('the device confirmation script (#661)', () => {
   it.each([
     ['brought nothing', Promise.resolve(undefined)],
     ['was never made', undefined],
-  ])('holds Continue back when the read %s, with a way to try again', async (_, personal) => {
-    run(personal);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(one('failed').hidden).toBe(false);
-    for (const name of ['loading', 'loaded', 'details', 'text']) {
-      expect(one(name).hidden, name).toBe(true);
+  ])(
+    'holds Continue back when the read %s, with a way to try again',
+    async (_, personal) => {
+      run(personal);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(one('failed').hidden).toBe(false);
+      for (const name of ['loading', 'loaded', 'details', 'text']) {
+        expect(one(name).hidden, name).toBe(true);
+      }
+      expect(button('confirm').disabled).toBe(true);
+      expect(button('deny').disabled).toBe(false);
+      const again = one('failed').querySelector('a');
+      expect(again?.textContent).toBe('Try again');
+      expect(again?.getAttribute('href')).toBe(`/ui/interaction/${ID}`);
     }
-    expect(button('confirm').disabled).toBe(true);
-    expect(button('deny').disabled).toBe(false);
-    const again = one('failed').querySelector('a');
-    expect(again?.textContent).toBe('Try again');
-    expect(again?.getAttribute('href')).toBe(`/ui/interaction/${ID}`);
-  });
+  );
 
   it('holds Continue back when what the read brought cannot be drawn', async () => {
     run(Promise.resolve({ location: { country: 'not a country' } }));

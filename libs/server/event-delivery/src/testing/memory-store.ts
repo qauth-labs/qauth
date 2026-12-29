@@ -28,7 +28,9 @@ export interface MemoryRow {
   lastStatusCode: number | null;
   lastErrorClass: string | null;
   /** Every attempt recorded, oldest first: the delivery history. */
-  readonly history: Array<Exclude<DeliveryAttemptRecord, { result: 'hold' }> & { attempt: number }>;
+  readonly history: Array<
+    Exclude<DeliveryAttemptRecord, { result: 'hold' }> & { attempt: number }
+  >;
 }
 
 export interface MemoryStore extends DeliveryStore {
@@ -40,12 +42,17 @@ export interface MemoryStore extends DeliveryStore {
   readonly calls: { fanOut: number; claim: number; release: number };
 }
 
-function matches(destination: DeliveryDestination, event: EventEnvelope): boolean {
+function matches(
+  destination: DeliveryDestination,
+  event: EventEnvelope
+): boolean {
   const rule =
-    destination.typeRules !== undefined && Object.hasOwn(destination.typeRules, event.type)
+    destination.typeRules !== undefined &&
+    Object.hasOwn(destination.typeRules, event.type)
       ? destination.typeRules[event.type]
       : undefined;
-  if (rule?.clientId !== undefined && event.client?.id !== rule.clientId) return false;
+  if (rule?.clientId !== undefined && event.client?.id !== rule.clientId)
+    return false;
   const from = rule?.subjectFrom ?? 'subject';
   const about =
     from === 'client'
@@ -54,8 +61,10 @@ function matches(destination: DeliveryDestination, event: EventEnvelope): boolea
         : { type: 'client', id: event.client.id }
       : event.subject;
   return (
-    (destination.types === undefined || destination.types.includes(event.type)) &&
-    (destination.categories === undefined || destination.categories.includes(event.category)) &&
+    (destination.types === undefined ||
+      destination.types.includes(event.type)) &&
+    (destination.categories === undefined ||
+      destination.categories.includes(event.category)) &&
     (destination.subjects === undefined ||
       from === 'none' ||
       destination.subjects.some(
@@ -77,7 +86,10 @@ export function createMemoryStore(
   const calls = { fanOut: 0, claim: 0, release: 0 };
   let nextId = 1;
 
-  const holds = (row: MemoryRow, claim: { id: string; attempt: number }): boolean =>
+  const holds = (
+    row: MemoryRow,
+    claim: { id: string; attempt: number }
+  ): boolean =>
     row.id === claim.id &&
     row.attempt === claim.attempt &&
     row.status === 'pending' &&
@@ -97,7 +109,8 @@ export function createMemoryStore(
       calls.fanOut += 1;
       const pairs = new Map<string, { realm: string; kind: string }>();
       for (const destination of destinations) {
-        if (!kinds.includes(destination.kind)) throw new TypeError('a destination of another kind');
+        if (!kinds.includes(destination.kind))
+          throw new TypeError('a destination of another kind');
         pairs.set(`${destination.realmId}/${destination.kind}`, {
           realm: destination.realmId,
           kind: destination.kind,
@@ -115,7 +128,8 @@ export function createMemoryStore(
         if (position === undefined) continue;
         for (const event of stream.slice(position)) {
           for (const destination of destinations) {
-            if (destination.realmId !== realm || destination.kind !== kind) continue;
+            if (destination.realmId !== realm || destination.kind !== kind)
+              continue;
             if (!matches(destination, event)) continue;
             const exists = rows.some(
               (row) =>
@@ -147,9 +161,16 @@ export function createMemoryStore(
     },
 
     async dueDestinations(kinds, now) {
-      const due = new Map<string, { kind: string; id: string; owner?: string }>();
+      const due = new Map<
+        string,
+        { kind: string; id: string; owner?: string }
+      >();
       for (const row of rows) {
-        if (row.status !== 'pending' || row.nextAttemptAt > now || !kinds.includes(row.kind)) {
+        if (
+          row.status !== 'pending' ||
+          row.nextAttemptAt > now ||
+          !kinds.includes(row.kind)
+        ) {
           continue;
         }
         const owner = ownerOf(row);
@@ -218,7 +239,8 @@ export function createMemoryStore(
       row.lockedUntil = null;
       if (outcome.result === 'retry') row.nextAttemptAt = outcome.nextAttemptAt;
       row.lastStatusCode = outcome.statusCode ?? null;
-      row.lastErrorClass = outcome.result === 'delivered' ? null : outcome.errorClass;
+      row.lastErrorClass =
+        outcome.result === 'delivered' ? null : outcome.errorClass;
       return true;
     },
 

@@ -24,7 +24,12 @@ export interface MethodFormProps extends ScreenProps {
  * script reads from the personal read, so the manager knows which account the
  * password is for. Being unnamed, it is never posted. Pasting is allowed.
  */
-export function PasswordForm({ interactionId, interaction, idPrefix, errorId }: MethodFormProps) {
+export function PasswordForm({
+  interactionId,
+  interaction,
+  idPrefix,
+  errorId,
+}: MethodFormProps) {
   const { t } = useTranslator();
   const fieldId = `${idPrefix}password`;
   return (
@@ -34,7 +39,13 @@ export function PasswordForm({ interactionId, interaction, idPrefix, errorId }: 
       className="flex flex-col gap-4"
       data-answer=""
     >
-      <input type="text" autoComplete="username" readOnly hidden data-personal="identifier" />
+      <input
+        type="text"
+        autoComplete="username"
+        readOnly
+        hidden
+        data-personal="identifier"
+      />
       <FormField label={t('ceremony.sign-in.password.label')} htmlFor={fieldId}>
         <Input
           id={fieldId}
@@ -43,7 +54,9 @@ export function PasswordForm({ interactionId, interaction, idPrefix, errorId }: 
           autoComplete="current-password"
           required
           maxLength={256}
-          {...(errorId === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': errorId })}
+          {...(errorId === undefined
+            ? {}
+            : { 'aria-invalid': true, 'aria-describedby': errorId })}
         />
       </FormField>
       <AnswerAlerts />

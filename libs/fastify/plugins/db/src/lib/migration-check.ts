@@ -67,14 +67,20 @@ export async function awaitDatabaseMigrations(
       onBehind: ({ pending }) => {
         waited = true;
         options.log.warn(
-          { pendingMigrations: pending.map((entry) => entry.tag), waitMs: options.waitMs },
+          {
+            pendingMigrations: pending.map((entry) => entry.tag),
+            waitMs: options.waitMs,
+          },
           `The database lacks ${pending.length} migration${pending.length === 1 ? '' : 's'} ` +
             `this release needs: ${describePending(pending)}. Waiting up to ` +
             `${options.waitMs} ms for the migration runner.`
         );
       },
     });
-    if (waited) options.log.info('The database now has every migration this release needs.');
+    if (waited)
+      options.log.info(
+        'The database now has every migration this release needs.'
+      );
     if (status.unknownApplied > 0) {
       options.log.warn(
         { newerMigrations: status.unknownApplied },

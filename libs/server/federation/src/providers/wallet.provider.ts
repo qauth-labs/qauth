@@ -5,7 +5,10 @@ import type {
   CredentialClaimAdapterRegistry,
   CredentialClaimSet,
 } from '../claims/credential-claims.types';
-import type { CredentialValidityWindow, ValidatedCredential } from '../oid4vp/validated-credential';
+import type {
+  CredentialValidityWindow,
+  ValidatedCredential,
+} from '../oid4vp/validated-credential';
 import type { CredentialFormat } from '../profiles/verifier-profile.types';
 import { ValidatedIssuer } from '../trust/issuer-identity';
 import type {
@@ -317,7 +320,9 @@ export interface WalletCredentialDataInput {
  * @throws Error when the credential carries no validated issuer — an invariant
  * breach (only #234 produces these), never a wire error.
  */
-export function buildWalletCredentialData(input: WalletCredentialDataInput): WalletCredentialData {
+export function buildWalletCredentialData(
+  input: WalletCredentialDataInput
+): WalletCredentialData {
   const issuer: unknown = input?.credential?.issuer;
 
   if (!ValidatedIssuer.isValidated(issuer)) {
@@ -347,9 +352,15 @@ export function buildWalletCredentialData(input: WalletCredentialDataInput): Wal
  * `Invalid Date` in `user_attributes.expires_at` and an attribute that can never
  * be selected — silent claim loss rather than a loud failure.
  */
-function validityExpirySeconds(validity: CredentialValidityWindow | undefined): number | undefined {
+function validityExpirySeconds(
+  validity: CredentialValidityWindow | undefined
+): number | undefined {
   const expiresAt = validity?.expiresAt;
-  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= 0) {
+  if (
+    typeof expiresAt !== 'number' ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt <= 0
+  ) {
     return undefined;
   }
   return Math.floor(expiresAt);
@@ -432,7 +443,9 @@ export interface WalletAttributeSource extends CredentialClaimSet {
  * own `email_verified` claim (OIDC Core §5.1) whose value is exactly `false`.
  * A missing claim, or any other value, is not a denial.
  */
-export function issuerDeniesEmailVerification(source: WalletAttributeSource): boolean {
+export function issuerDeniesEmailVerification(
+  source: WalletAttributeSource
+): boolean {
   const claims: unknown = source.claims;
   if (claims === null || typeof claims !== 'object') return false;
   return (
@@ -446,7 +459,9 @@ export function issuerDeniesEmailVerification(source: WalletAttributeSource): bo
  * own claim whose value is exactly `true`. A missing claim, a string, `null` or
  * anything else is not an assertion (ANT-2026-BGP7XCR2).
  */
-export function issuerAssertsEmailVerified(source: WalletAttributeSource): boolean {
+export function issuerAssertsEmailVerified(
+  source: WalletAttributeSource
+): boolean {
   const claims: unknown = source.claims;
   if (claims === null || typeof claims !== 'object') return false;
   return (
@@ -517,14 +532,17 @@ export function extractWalletAttributes(
 
   const emailVerified =
     !issuerDeniesEmailVerification(source) &&
-    (issuerAssertsEmailVerified(source) || options.issuerVouchesForEmail === true);
+    (issuerAssertsEmailVerified(source) ||
+      options.issuerVouchesForEmail === true);
 
   return adapter.normalizeClaims(source).map((claim) => ({
     source: WALLET_SOURCE,
     attrKey: claim.attrKey,
     attrValue: claim.attrValue,
     verified: claim.attrKey !== EMAIL_ATTR_KEY || emailVerified,
-    ...(expiresAt === undefined ? {} : { expiresAt: new Date(expiresAt * 1000) }),
+    ...(expiresAt === undefined
+      ? {}
+      : { expiresAt: new Date(expiresAt * 1000) }),
   }));
 }
 
@@ -635,7 +653,10 @@ export function createWalletProvider(): CredentialProvider {
         format: envelope.credential_format as CredentialFormat,
         credentialType: envelope.credential_type,
         claims: envelope.claims,
-        validity: envelope.expires_at === undefined ? {} : { expiresAt: envelope.expires_at },
+        validity:
+          envelope.expires_at === undefined
+            ? {}
+            : { expiresAt: envelope.expires_at },
       });
     },
   };

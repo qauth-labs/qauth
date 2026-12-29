@@ -14,21 +14,36 @@
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
-import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
-import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import {
+  BadRequestError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { type AdminGrantsRepository, createAdminGrantsRepository } from './admin-grants.repository';
+import {
+  type AdminGrantsRepository,
+  createAdminGrantsRepository,
+} from './admin-grants.repository';
 import {
   type AdminRoleCatalog,
   type AdminRolesRepository,
   createAdminRolesRepository,
 } from './admin-roles.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
-import { createRealmsRepository, type RealmsRepository } from './realms.repository';
-import { createUsersRepository, type UsersRepository } from './users.repository';
+import {
+  createRealmsRepository,
+  type RealmsRepository,
+} from './realms.repository';
+import {
+  createUsersRepository,
+  type UsersRepository,
+} from './users.repository';
 
 const CATALOG_ORDER = [
   'realms.read',
@@ -50,12 +65,17 @@ const catalog: AdminRoleCatalog = {
         .replace(/[\s_]+/g, '-')
     ),
   validatePermissionIds(ids) {
-    const unknownIds = ids.filter((id) => !CATALOG_ORDER.includes(id) && !RETIRED.includes(id));
+    const unknownIds = ids.filter(
+      (id) => !CATALOG_ORDER.includes(id) && !RETIRED.includes(id)
+    );
     const retiredIds = ids.filter((id) => RETIRED.includes(id));
     if (unknownIds.length > 0 || retiredIds.length > 0) {
       return { valid: false, unknownIds, retiredIds };
     }
-    return { valid: true, permissionIds: CATALOG_ORDER.filter((id) => ids.includes(id)) };
+    return {
+      valid: true,
+      permissionIds: CATALOG_ORDER.filter((id) => ids.includes(id)),
+    };
   },
 };
 
@@ -111,7 +131,10 @@ describe('admin roles and grants (real Postgres)', () => {
     try {
       await promise;
     } catch (error) {
-      const { code, constraint } = error as { code?: string; constraint?: string };
+      const { code, constraint } = error as {
+        code?: string;
+        constraint?: string;
+      };
       return { code, constraint };
     }
     throw new Error('expected the statement to fail');
@@ -158,7 +181,11 @@ describe('admin roles and grants (real Postgres)', () => {
         targetRealmId: null,
         createdBy: null,
       });
-      expect(all).toMatchObject({ targetRealmId: null, builtInRole: 'viewer', revokedAt: null });
+      expect(all).toMatchObject({
+        targetRealmId: null,
+        builtInRole: 'viewer',
+        revokedAt: null,
+      });
       for (const target of [d.a, d.b, d.operator]) {
         await expect(
           grants.create({
@@ -167,7 +194,10 @@ describe('admin roles and grants (real Postgres)', () => {
             targetRealmId: target,
             createdBy: d.operatorAdmin,
           })
-        ).resolves.toMatchObject({ targetRealmId: target, createdBy: d.operatorAdmin });
+        ).resolves.toMatchObject({
+          targetRealmId: target,
+          createdBy: d.operatorAdmin,
+        });
       }
     });
 
@@ -215,12 +245,15 @@ describe('admin roles and grants (real Postgres)', () => {
       // An UPDATE that moves a grant to another realm meets the trigger too.
       await expect(
         pgError(
-          pool().query(`UPDATE admin_grants SET target_realm_id = $1 WHERE user_id = $2`, [
-            d.b,
-            d.adminOfA,
-          ])
+          pool().query(
+            `UPDATE admin_grants SET target_realm_id = $1 WHERE user_id = $2`,
+            [d.b, d.adminOfA]
+          )
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_grants_target_own_realm' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_grants_target_own_realm',
+      });
     });
 
     it('names a custom role only for an account of its realm or a grant on its realm', async () => {
@@ -274,7 +307,9 @@ describe('admin roles and grants (real Postgres)', () => {
             createdBy: null,
           })
         ).rejects.toThrow(/its realm/);
-        await expect(pgError(rawGrant(userId, target, { roleId }))).resolves.toEqual({
+        await expect(
+          pgError(rawGrant(userId, target, { roleId }))
+        ).resolves.toEqual({
           code: '23514',
           constraint: 'admin_grants_role_realm',
         });
@@ -315,8 +350,15 @@ describe('admin roles and grants (real Postgres)', () => {
     it('refuses a second is_operator realm in the database', async () => {
       await realm('operator', true);
       await expect(
-        pgError(pool().query(`INSERT INTO realms (name, is_operator) VALUES ('second', true)`))
-      ).resolves.toEqual({ code: '23505', constraint: 'idx_realms_one_operator' });
+        pgError(
+          pool().query(
+            `INSERT INTO realms (name, is_operator) VALUES ('second', true)`
+          )
+        )
+      ).resolves.toEqual({
+        code: '23505',
+        constraint: 'idx_realms_one_operator',
+      });
     });
   });
 
@@ -337,7 +379,11 @@ describe('admin roles and grants (real Postgres)', () => {
 
     it('holds exactly one role, by the CHECK', async () => {
       const d = await deployment();
-      const role = await roles.create({ realmId: d.a, name: 'ops', permissionIds: [] });
+      const role = await roles.create({
+        realmId: d.a,
+        name: 'ops',
+        permissionIds: [],
+      });
       await expect(
         pgError(
           pool().query(
@@ -346,15 +392,21 @@ describe('admin roles and grants (real Postgres)', () => {
             [d.adminOfA, role.id, d.a]
           )
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_grants_one_role' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_grants_one_role',
+      });
       await expect(
         pgError(
-          pool().query(`INSERT INTO admin_grants (user_id, target_realm_id) VALUES ($1, $2)`, [
-            d.adminOfA,
-            d.a,
-          ])
+          pool().query(
+            `INSERT INTO admin_grants (user_id, target_realm_id) VALUES ($1, $2)`,
+            [d.adminOfA, d.a]
+          )
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_grants_one_role' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_grants_one_role',
+      });
     });
 
     it('refuses a disabled custom role, and keeps a granted role from being deleted', async () => {
@@ -371,8 +423,13 @@ describe('admin roles and grants (real Postgres)', () => {
         createdBy: null,
       });
       await expect(
-        pgError(pool().query(`DELETE FROM admin_roles WHERE id = $1`, [role.id]))
-      ).resolves.toEqual({ code: '23503', constraint: 'admin_grants_role_id_admin_roles_id_fk' });
+        pgError(
+          pool().query(`DELETE FROM admin_roles WHERE id = $1`, [role.id])
+        )
+      ).resolves.toEqual({
+        code: '23503',
+        constraint: 'admin_grants_role_id_admin_roles_id_fk',
+      });
 
       await roles.update(d.a, role.id, { disabled: true });
       await expect(
@@ -397,17 +454,27 @@ describe('admin roles and grants (real Postgres)', () => {
             [d.adminOfA, d.a]
           )
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_grants_insert_live' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_grants_insert_live',
+      });
 
       const before = Math.floor(Date.now() / 1000) * 1000;
-      const { rows } = await pool().query<{ created_at: string; last_security_change_at: string }>(
+      const { rows } = await pool().query<{
+        created_at: string;
+        last_security_change_at: string;
+      }>(
         `INSERT INTO admin_grants (user_id, built_in_role, target_realm_id, created_at, last_security_change_at)
          VALUES ($1, 'viewer', $2, 1000, 1000)
          RETURNING created_at, last_security_change_at`,
         [d.adminOfA, d.a]
       );
-      expect(Number(defined(rows[0]).created_at)).toBeGreaterThanOrEqual(before);
-      expect(rows[0]?.last_security_change_at).toBe(defined(rows[0]).created_at);
+      expect(Number(defined(rows[0]).created_at)).toBeGreaterThanOrEqual(
+        before
+      );
+      expect(rows[0]?.last_security_change_at).toBe(
+        defined(rows[0]).created_at
+      );
     });
 
     it('refuses a revocation that leaves the security-change time before it', async () => {
@@ -425,8 +492,13 @@ describe('admin roles and grants (real Postgres)', () => {
             [created.id]
           )
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_grants_revoke_only' });
-      await expect(grants.revoke(d.a, created.id)).resolves.toMatchObject({ id: created.id });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_grants_revoke_only',
+      });
+      await expect(grants.revoke(d.a, created.id)).resolves.toMatchObject({
+        id: created.id,
+      });
     });
   });
 
@@ -447,7 +519,9 @@ describe('admin roles and grants (real Postgres)', () => {
         `UPDATE admin_grants SET last_security_change_at = last_security_change_at - 1 WHERE id = $1`,
       ];
       for (const statement of refused) {
-        await expect(pgError(pool().query(statement, [created.id]))).resolves.toEqual({
+        await expect(
+          pgError(pool().query(statement, [created.id]))
+        ).resolves.toEqual({
           code: '23514',
           constraint: 'admin_grants_revoke_only',
         });
@@ -458,12 +532,17 @@ describe('admin roles and grants (real Postgres)', () => {
         `UPDATE admin_grants SET revoked_at = NULL WHERE id = $1`,
         `UPDATE admin_grants SET revoked_at = revoked_at + 1 WHERE id = $1`,
       ]) {
-        await expect(pgError(pool().query(statement, [created.id]))).resolves.toEqual({
+        await expect(
+          pgError(pool().query(statement, [created.id]))
+        ).resolves.toEqual({
           code: '23514',
           constraint: 'admin_grants_revoke_only',
         });
       }
-      await pool().query(`UPDATE admin_grants SET created_by = NULL WHERE id = $1`, [created.id]);
+      await pool().query(
+        `UPDATE admin_grants SET created_by = NULL WHERE id = $1`,
+        [created.id]
+      );
       expect(await grants.findById(d.operator, created.id)).toEqual({
         ...revoked,
         createdBy: null,
@@ -496,7 +575,9 @@ describe('admin roles and grants (real Postgres)', () => {
       expect(await grants.listByUser(d.operator, d.operatorAdmin)).toEqual([
         { ...kept, createdBy: null },
       ]);
-      const { rows } = await pool().query(`SELECT count(*)::int AS n FROM admin_roles`);
+      const { rows } = await pool().query(
+        `SELECT count(*)::int AS n FROM admin_roles`
+      );
       expect(rows).toEqual([{ n: 0 }]);
     });
   });
@@ -513,7 +594,9 @@ describe('admin roles and grants (real Postgres)', () => {
       const first = await grants.create(input);
       const again = grants.create(input);
       await expect(again).rejects.toBeInstanceOf(UniqueConstraintError);
-      await expect(again).rejects.toMatchObject({ constraint: 'idx_admin_grants_live_unique' });
+      await expect(again).rejects.toMatchObject({
+        constraint: 'idx_admin_grants_live_unique',
+      });
       // The same role on every realm is another grant.
       await grants.create({ ...input, targetRealmId: null });
 
@@ -521,8 +604,12 @@ describe('admin roles and grants (real Postgres)', () => {
       expect(revoked?.revokedAt).toEqual(expect.any(Number));
       expect(revoked?.lastSecurityChangeAt).toBe(revoked?.revokedAt);
       expect(await grants.revoke(d.operator, first.id)).toBeUndefined();
-      await expect(grants.create(input)).resolves.toMatchObject({ revokedAt: null });
-      expect(await grants.listByUser(d.operator, d.operatorAdmin)).toHaveLength(3);
+      await expect(grants.create(input)).resolves.toMatchObject({
+        revokedAt: null,
+      });
+      expect(await grants.listByUser(d.operator, d.operatorAdmin)).toHaveLength(
+        3
+      );
     });
 
     it('lists only grants that give their role now: not revoked, and the custom role enabled', async () => {
@@ -546,21 +633,26 @@ describe('admin roles and grants (real Postgres)', () => {
       });
 
       const live = await grants.listLive(d.a, d.adminOfA);
-      expect(live.map(({ grant, role }) => [grant.id, role?.id ?? null])).toEqual([
+      expect(
+        live.map(({ grant, role }) => [grant.id, role?.id ?? null])
+      ).toEqual([
         [builtIn.id, null],
         [custom.id, ops.id],
       ]);
-      expect(live[1]?.role?.permissionIds).toEqual(['realms.read', 'realms.policies.write']);
+      expect(live[1]?.role?.permissionIds).toEqual([
+        'realms.read',
+        'realms.policies.write',
+      ]);
 
       await roles.update(d.a, ops.id, { disabled: true });
-      expect((await grants.listLive(d.a, d.adminOfA)).map(({ grant }) => grant.id)).toEqual([
-        builtIn.id,
-      ]);
+      expect(
+        (await grants.listLive(d.a, d.adminOfA)).map(({ grant }) => grant.id)
+      ).toEqual([builtIn.id]);
       await roles.update(d.a, ops.id, { disabled: false });
       await grants.revoke(d.a, builtIn.id);
-      expect((await grants.listLive(d.a, d.adminOfA)).map(({ grant }) => grant.id)).toEqual([
-        custom.id,
-      ]);
+      expect(
+        (await grants.listLive(d.a, d.adminOfA)).map(({ grant }) => grant.id)
+      ).toEqual([custom.id]);
       expect(await grants.listLive(d.a, 'not-a-uuid')).toEqual([]);
     });
 
@@ -593,13 +685,21 @@ describe('admin roles and grants (real Postgres)', () => {
         [d.a, onAll.id, d.operatorAdmin],
         [d.b, onAll.id, d.operatorAdmin],
       ]) {
-        expect(await grants.findById(defined(realmId), defined(grantId))).toBeUndefined();
-        expect(await grants.revoke(defined(realmId), defined(grantId))).toBeUndefined();
         expect(
-          (await grants.listByUser(defined(realmId), defined(userId))).map(({ id }) => id)
+          await grants.findById(defined(realmId), defined(grantId))
+        ).toBeUndefined();
+        expect(
+          await grants.revoke(defined(realmId), defined(grantId))
+        ).toBeUndefined();
+        expect(
+          (await grants.listByUser(defined(realmId), defined(userId))).map(
+            ({ id }) => id
+          )
         ).not.toContain(grantId);
         expect(
-          (await grants.listLive(defined(realmId), defined(userId))).map(({ grant }) => grant.id)
+          (await grants.listLive(defined(realmId), defined(userId))).map(
+            ({ grant }) => grant.id
+          )
         ).not.toContain(grantId);
       }
       expect(await grants.findById('not-a-uuid', ofA.id)).toBeUndefined();
@@ -607,19 +707,27 @@ describe('admin roles and grants (real Postgres)', () => {
       // The operator admin's grant on A: in A, which it covers, and in the
       // operator realm, which holds the account; the grant on every realm
       // only there.
-      expect((await grants.listLive(d.a, d.operatorAdmin)).map(({ grant }) => grant.id)).toEqual([
-        onA.id,
-      ]);
       expect(
-        (await grants.listLive(d.operator, d.operatorAdmin)).map(({ grant }) => grant.id)
+        (await grants.listLive(d.a, d.operatorAdmin)).map(
+          ({ grant }) => grant.id
+        )
+      ).toEqual([onA.id]);
+      expect(
+        (await grants.listLive(d.operator, d.operatorAdmin)).map(
+          ({ grant }) => grant.id
+        )
       ).toEqual([onA.id, onAll.id]);
       expect(await grants.findById(d.a, onA.id)).toMatchObject({ id: onA.id });
       expect(await grants.findById(d.a, ofA.id)).toMatchObject({ id: ofA.id });
       // A revocation only from the account's realm: A sees the operator
       // admin's grant on A but cannot revoke it; the operator realm can.
       expect(await grants.revoke(d.a, onA.id)).toBeUndefined();
-      expect(await grants.findById(d.a, onA.id)).toMatchObject({ revokedAt: null });
-      expect(await grants.revoke(d.operator, onA.id)).toMatchObject({ id: onA.id });
+      expect(await grants.findById(d.a, onA.id)).toMatchObject({
+        revokedAt: null,
+      });
+      expect(await grants.revoke(d.operator, onA.id)).toMatchObject({
+        id: onA.id,
+      });
       expect(await grants.revoke(d.a, ofA.id)).toMatchObject({ id: ofA.id });
     });
   });
@@ -664,27 +772,52 @@ describe('admin roles and grants (real Postgres)', () => {
       });
 
       const onTarget = await grants.listLiveOnTarget(d.a, d.a);
-      expect(onTarget.map(({ grant, role }) => [grant.id, role?.id ?? null])).toEqual([
+      expect(
+        onTarget.map(({ grant, role }) => [grant.id, role?.id ?? null])
+      ).toEqual([
         [ofA.id, null],
         [customOfA.id, ops.id],
         [onA.id, null],
       ]);
-      expect(onTarget.map(({ account: { createdAt: _, ...state } }) => state)).toEqual([
+      expect(
+        onTarget.map(({ account: { createdAt: _, ...state } }) => state)
+      ).toEqual([
         // No account here is a service account's (#522).
-        { realmId: d.a, enabled: true, notValidBefore: null, isServiceAccount: false },
-        { realmId: d.a, enabled: true, notValidBefore: null, isServiceAccount: false },
-        { realmId: d.operator, enabled: true, notValidBefore: null, isServiceAccount: false },
+        {
+          realmId: d.a,
+          enabled: true,
+          notValidBefore: null,
+          isServiceAccount: false,
+        },
+        {
+          realmId: d.a,
+          enabled: true,
+          notValidBefore: null,
+          isServiceAccount: false,
+        },
+        {
+          realmId: d.operator,
+          enabled: true,
+          notValidBefore: null,
+          isServiceAccount: false,
+        },
       ]);
       // When each account was created, which the two-admin rule reads (#521).
       const created = await users.findById(d.a, d.adminOfA);
       expect(onTarget[0]?.account.createdAt).toBe(created?.createdAt);
-      expect(onTarget.every(({ account }) => Number.isSafeInteger(account.createdAt))).toBe(true);
+      expect(
+        onTarget.every(({ account }) => Number.isSafeInteger(account.createdAt))
+      ).toBe(true);
       expect(onTarget.map(({ grant }) => grant.id)).not.toContain(onB.id);
 
       // A grant on every realm, only from the operator realm (#489).
-      expect((await grants.listLiveOnTarget(d.a, null)).map(({ grant }) => grant.id)).toEqual([]);
       expect(
-        (await grants.listLiveOnTarget(d.operator, null)).map(({ grant }) => grant.id)
+        (await grants.listLiveOnTarget(d.a, null)).map(({ grant }) => grant.id)
+      ).toEqual([]);
+      expect(
+        (await grants.listLiveOnTarget(d.operator, null)).map(
+          ({ grant }) => grant.id
+        )
       ).toEqual([onAll.id]);
       // Another realm sees only its own accounts' grants on A: none here.
       expect(await grants.listLiveOnTarget(d.b, d.a)).toEqual([]);
@@ -692,9 +825,9 @@ describe('admin roles and grants (real Postgres)', () => {
       // A revoked grant and a disabled custom role give nothing.
       await grants.revoke(d.a, ofA.id);
       await roles.update(d.a, ops.id, { disabled: true });
-      expect((await grants.listLiveOnTarget(d.a, d.a)).map(({ grant }) => grant.id)).toEqual([
-        onA.id,
-      ]);
+      expect(
+        (await grants.listLiveOnTarget(d.a, d.a)).map(({ grant }) => grant.id)
+      ).toEqual([onA.id]);
       expect(await grants.listLiveOnTarget('not-a-uuid', d.a)).toEqual([]);
       expect(await grants.listLiveOnTarget(d.a, 'not-a-uuid')).toEqual([]);
     });
@@ -744,7 +877,9 @@ describe('admin roles and grants (real Postgres)', () => {
       await setOld(d.adminOfA);
 
       const before = Math.floor(Date.now() / 1000) * 1000;
-      expect(await grants.recordSecurityChange(d.operator, d.operatorAdmin)).toBe(2);
+      expect(
+        await grants.recordSecurityChange(d.operator, d.operatorAdmin)
+      ).toBe(2);
       const read = (grantId: string) => grants.findById(d.operator, grantId);
       for (const id of [onA.id, onAll.id]) {
         const row = await read(id);
@@ -755,7 +890,9 @@ describe('admin roles and grants (real Postgres)', () => {
       }
       // A revoked grant, and another account's grant, are left alone.
       expect((await read(revoked.id))?.lastSecurityChangeAt).toBe(1000);
-      expect((await grants.findById(d.a, other.id))?.lastSecurityChangeAt).toBe(1000);
+      expect((await grants.findById(d.a, other.id))?.lastSecurityChangeAt).toBe(
+        1000
+      );
     });
 
     it('acts only on an account of the realm it names, and never moves the time back', async () => {
@@ -769,7 +906,9 @@ describe('admin roles and grants (real Postgres)', () => {
       await setOld(d.adminOfA);
       expect(await grants.recordSecurityChange(d.b, d.adminOfA)).toBe(0);
       expect(await grants.recordSecurityChange(d.operator, d.adminOfA)).toBe(0);
-      expect((await grants.findById(d.a, grant.id))?.lastSecurityChangeAt).toBe(1000);
+      expect((await grants.findById(d.a, grant.id))?.lastSecurityChangeAt).toBe(
+        1000
+      );
 
       // A time ahead of the database's clock stays where it is.
       const ahead = Date.now() + 3_600_000;
@@ -777,11 +916,17 @@ describe('admin roles and grants (real Postgres)', () => {
         `UPDATE admin_grants SET last_security_change_at = ${ahead} WHERE id = '${grant.id}'`
       );
       expect(await grants.recordSecurityChange(d.a, d.adminOfA)).toBe(1);
-      expect((await grants.findById(d.a, grant.id))?.lastSecurityChangeAt).toBe(ahead);
+      expect((await grants.findById(d.a, grant.id))?.lastSecurityChangeAt).toBe(
+        ahead
+      );
 
       // An account that administers nothing, and ids that are no UUID.
-      expect(await grants.recordSecurityChange(d.operator, d.operatorAdmin)).toBe(0);
-      expect(await grants.recordSecurityChange('not-a-uuid', d.adminOfA)).toBe(0);
+      expect(
+        await grants.recordSecurityChange(d.operator, d.operatorAdmin)
+      ).toBe(0);
+      expect(await grants.recordSecurityChange('not-a-uuid', d.adminOfA)).toBe(
+        0
+      );
       expect(await grants.recordSecurityChange(d.a, 'not-a-uuid')).toBe(0);
     });
   });
@@ -792,7 +937,11 @@ describe('admin roles and grants (real Postgres)', () => {
       const role = await roles.create({
         realmId,
         name: 'realm-auditor',
-        permissionIds: ['approvals.approve', 'realms.read', 'approvals.approve'],
+        permissionIds: [
+          'approvals.approve',
+          'realms.read',
+          'approvals.approve',
+        ],
       });
       expect(role).toMatchObject({
         name: 'realm-auditor',
@@ -806,9 +955,9 @@ describe('admin roles and grants (real Postgres)', () => {
     it('refuses unknown and retired permission ids, and writes nothing', async () => {
       const realmId = await realm('tenant');
       for (const permissionIds of [['realms.read', 'nope.read'], RETIRED]) {
-        await expect(roles.create({ realmId, name: 'ops', permissionIds })).rejects.toThrow(
-          BadRequestError
-        );
+        await expect(
+          roles.create({ realmId, name: 'ops', permissionIds })
+        ).rejects.toThrow(BadRequestError);
       }
       expect(await roles.listByRealm(realmId)).toEqual([]);
     });
@@ -827,21 +976,27 @@ describe('admin roles and grants (real Postgres)', () => {
         'a'.repeat(65),
         '',
       ]) {
-        await expect(roles.create({ realmId, name, permissionIds: [] })).rejects.toThrow(
-          /lower-case ASCII/
-        );
+        await expect(
+          roles.create({ realmId, name, permissionIds: [] })
+        ).rejects.toThrow(/lower-case ASCII/);
       }
       for (const name of BUILT_IN) {
-        await expect(roles.create({ realmId, name, permissionIds: [] })).rejects.toThrow(
-          /built-in admin role/
-        );
+        await expect(
+          roles.create({ realmId, name, permissionIds: [] })
+        ).rejects.toThrow(/built-in admin role/);
       }
       // The CHECK holds the grammar for a row written by hand.
       await expect(
         pgError(
-          pool().query(`INSERT INTO admin_roles (realm_id, name) VALUES ($1, 'Ops')`, [realmId])
+          pool().query(
+            `INSERT INTO admin_roles (realm_id, name) VALUES ($1, 'Ops')`,
+            [realmId]
+          )
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_roles_name_grammar' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_roles_name_grammar',
+      });
       await expect(
         pgError(
           pool().query(
@@ -849,7 +1004,10 @@ describe('admin roles and grants (real Postgres)', () => {
             [realmId]
           )
         )
-      ).resolves.toEqual({ code: '23514', constraint: 'admin_roles_permission_ids_strings' });
+      ).resolves.toEqual({
+        code: '23514',
+        constraint: 'admin_roles_permission_ids_strings',
+      });
     });
 
     it('keeps names unique per realm, not across realms', async () => {
@@ -867,9 +1025,15 @@ describe('admin roles and grants (real Postgres)', () => {
     it("finds and changes a role only through its own realm's id", async () => {
       const a = await realm('tenant-a');
       const b = await realm('tenant-b');
-      const role = await roles.create({ realmId: a, name: 'ops', permissionIds: [] });
+      const role = await roles.create({
+        realmId: a,
+        name: 'ops',
+        permissionIds: [],
+      });
       expect(await roles.findById(b, role.id)).toBeUndefined();
-      expect(await roles.update(b, role.id, { disabled: true })).toBeUndefined();
+      expect(
+        await roles.update(b, role.id, { disabled: true })
+      ).toBeUndefined();
       expect((await roles.findById(a, role.id))?.disabledAt).toBeNull();
     });
 
@@ -909,7 +1073,10 @@ describe('admin roles and grants (real Postgres)', () => {
 
       // No change: same ids in another order, the state it already has.
       await setOld();
-      await roles.update(d.a, role.id, { permissionIds: ['realms.read'], disabled: false });
+      await roles.update(d.a, role.id, {
+        permissionIds: ['realms.read'],
+        disabled: false,
+      });
       expect(await changedAt(live.id)).toBe(1000);
 
       for (const changes of [
@@ -920,7 +1087,9 @@ describe('admin roles and grants (real Postgres)', () => {
         await setOld();
         const before = Date.now();
         await roles.update(d.a, role.id, changes);
-        expect(await changedAt(live.id)).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+        expect(await changedAt(live.id)).toBeGreaterThanOrEqual(
+          Math.floor(before / 1000) * 1000
+        );
       }
       // A revoked grant keeps the time of its revocation.
       const revokedRow = await grants.findById(d.operator, revoked.id);
@@ -932,9 +1101,9 @@ describe('admin roles and grants (real Postgres)', () => {
       const bare = createAdminRolesRepository(ctx.database.db);
       const bareGrants = createAdminGrantsRepository(ctx.database.db);
       const d = await deployment();
-      await expect(bare.create({ realmId: d.a, name: 'ops', permissionIds: [] })).rejects.toThrow(
-        /No admin role catalog/
-      );
+      await expect(
+        bare.create({ realmId: d.a, name: 'ops', permissionIds: [] })
+      ).rejects.toThrow(/No admin role catalog/);
       await expect(
         bareGrants.create({
           userId: d.adminOfA,
@@ -943,11 +1112,15 @@ describe('admin roles and grants (real Postgres)', () => {
           createdBy: null,
         })
       ).rejects.toThrow(/No admin role catalog/);
-      const role = await roles.create({ realmId: d.a, name: 'ops', permissionIds: [] });
+      const role = await roles.create({
+        realmId: d.a,
+        name: 'ops',
+        permissionIds: [],
+      });
       expect(await bare.findById(d.a, role.id)).toEqual(role);
-      await expect(bare.update(d.a, role.id, { disabled: true })).rejects.toThrow(
-        /No admin role catalog/
-      );
+      await expect(
+        bare.update(d.a, role.id, { disabled: true })
+      ).rejects.toThrow(/No admin role catalog/);
     });
   });
 });

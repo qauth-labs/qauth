@@ -66,9 +66,24 @@ scenarios:
     given: { client: disabled, session: false }
     setup:
       - run:
-          [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{clients.disabled.disable}']
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{clients.disabled.disable}',
+          ]
     teardown:
-      - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{clients.disabled.enable}']
+      - run:
+          [
+            psql,
+            '{databaseUrl}',
+            --set,
+            ON_ERROR_STOP=1,
+            --command,
+            '{clients.disabled.enable}',
+          ]
     request:
       query:
         client_id: '{clients.disabled.id}'
@@ -94,7 +109,11 @@ scenarios:
     # client_secret_post
     given: { client: post, session: false }
     request:
-      form: { client_id: '{clients.post.id}', client_secret: '{clients.post.secret}' }
+      form:
+        {
+          client_id: '{clients.post.id}',
+          client_secret: '{clients.post.secret}',
+        }
     walks: [[INTROSPECT]]
 
   keyClient:

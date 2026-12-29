@@ -19,7 +19,10 @@ const closesByApp = new WeakMap<FastifyInstance, Array<() => Promise<void>>>();
  * database and cache close, at the same time as every other listener closed
  * this way. The first error, if any, is thrown once every close has settled.
  */
-export function closeWithApp(app: FastifyInstance, close: () => Promise<void>): void {
+export function closeWithApp(
+  app: FastifyInstance,
+  close: () => Promise<void>
+): void {
   const known = closesByApp.get(app);
   if (known !== undefined) {
     known.push(close);

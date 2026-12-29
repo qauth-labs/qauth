@@ -1,7 +1,18 @@
-import { stepUrn, walletStatusPath } from '@qauth-labs/shared-interaction-contract';
+import {
+  stepUrn,
+  walletStatusPath,
+} from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import type { CookieJar } from '../testing/e2e-harness';
 import {
@@ -110,7 +121,12 @@ const CREDENTIAL_CLAIMS = {
 const BINDING_CLAIMS = 'given_name,family_name';
 
 /** Indices into the published list, named so the tests read as intent. */
-const IDX = Object.freeze({ live: 0, revoked: 1, suspended: 2, unspecified: 3 });
+const IDX = Object.freeze({
+  live: 0,
+  revoked: 1,
+  suspended: 2,
+  unspecified: 3,
+});
 
 describe('credential revocation E2E (Token Status List, #297/#378)', () => {
   let infra: E2eInfrastructure | undefined;
@@ -155,7 +171,8 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
     issuers: readonly MockCredentialIssuer[],
     overrides: Record<string, string> = {}
   ): Record<string, string> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     return {
       ...baseEnvironment(infra, jwt),
       WALLET_FEDERATION_ENABLED: 'true',
@@ -174,7 +191,9 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
 
   // ---------------------------------------------------------------- helpers
 
-  async function seedClient(app: FastifyInstance): Promise<{ realmId: string; clientId: string }> {
+  async function seedClient(
+    app: FastifyInstance
+  ): Promise<{ realmId: string; clientId: string }> {
     const realm =
       (await app.repositories.realms.findByName(REALM)) ??
       (await app.repositories.realms.create({ name: REALM, enabled: true }));
@@ -221,7 +240,11 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
     identifier: string
   ): Promise<SignInObservation> {
     const flow = await startWalletLogin(app, identifier, {
-      client: { clientId: CLIENT_ID, redirectUri: REDIRECT_URI, scopes: SCOPES },
+      client: {
+        clientId: CLIENT_ID,
+        redirectUri: REDIRECT_URI,
+        scopes: SCOPES,
+      },
     });
     const response = await wallet.buildResponse(flow.invocationUri);
 
@@ -245,7 +268,10 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       directPostStatus: posted.statusCode,
       waited: waited.body,
       answerStatus: answered.statusCode,
-      answerBody: answered.body.replace(/"(csrf|expiresAt)":"[^"]*"/g, '"$1":""'),
+      answerBody: answered.body.replace(
+        /"(csrf|expiresAt)":"[^"]*"/g,
+        '"$1":""'
+      ),
       jar: flow.jar,
     };
   }
@@ -254,7 +280,10 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
   function statusOf(observation: SignInObservation): string {
     const answer = JSON.parse(observation.answerBody) as
       | { result: 'redirect' }
-      | { result: 'step'; interaction: { params: Record<string, { outcome?: string }> } };
+      | {
+          result: 'step';
+          interaction: { params: Record<string, { outcome?: string }> };
+        };
     if (answer.result === 'redirect') return 'complete';
     return String(answer.interaction.params[stepUrn('wallet_result')]?.outcome);
   }
@@ -266,7 +295,10 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
    * cookie is absent, but that the OAuth authorization endpoint will not mint a
    * code for whatever the browser is holding.
    */
-  async function canMintAuthorizationCode(app: FastifyInstance, jar: CookieJar): Promise<boolean> {
+  async function canMintAuthorizationCode(
+    app: FastifyInstance,
+    jar: CookieJar
+  ): Promise<boolean> {
     const pkce = pkcePair();
     const authorize = await app.inject({
       method: 'GET',
@@ -279,7 +311,11 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
         code_challenge_method: 'S256',
         state: 'e2e-state',
       }).toString()}`,
-      headers: { ...(jar.header() === undefined ? {} : { cookie: jar.header() as string }) },
+      headers: {
+        ...(jar.header() === undefined
+          ? {}
+          : { cookie: jar.header() as string }),
+      },
     });
 
     const location = authorize.headers['location'];
@@ -323,7 +359,8 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
     const { userId } = await linkWalletToNewAccount(
       app,
       email,
-      async (invocationUri) => (await wallet.buildResponse(invocationUri)).formBody
+      async (invocationUri) =>
+        (await wallet.buildResponse(invocationUri)).formBody
     );
     return userId;
   }
@@ -334,15 +371,19 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
     realmId: string,
     email: string
   ): Promise<string[]> {
-    const rows = await app.repositories.userCredentials.findAllByRealmAndExternalSub(
-      realmId,
-      email
-    );
+    const rows =
+      await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+        realmId,
+        email
+      );
     return rows.map((row) => row.providerType).sort();
   }
 
   /** A wallet holding one credential from `issuer`, at a given list index. */
-  async function walletHolding(issuer: MockCredentialIssuer, idx?: number): Promise<MockWallet> {
+  async function walletHolding(
+    issuer: MockCredentialIssuer,
+    idx?: number
+  ): Promise<MockWallet> {
     const credential = await issuer.issue({
       claims: { ...CREDENTIAL_CLAIMS },
       ...(idx === undefined ? {} : { status: statusList.statusClaimFor(idx) }),
@@ -366,57 +407,81 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       const untrusted = await walletHolding(rogue, IDX.live);
       const unchecked = await walletHolding(trusted);
 
-      await withDeployment(statusCheckingEnv([trusted, rogue]), async ({ app, ids }) => {
-        // The account both trusted credentials would sign in to, with consent
-        // granted so the code-mint checks below drive the real path.
-        const holder = 'holder@example.com';
-        const userId = await linkedAccount(app, unchecked, holder);
-        await app.repositories.oauthConsents.upsertGrant(ids.realmId, userId, ids.clientId, SCOPES);
-
-        // (1) The control: a live bit authenticates.
-        const good = await signInWithWallet(app, live, holder);
-        expect(statusOf(good)).toBe('complete');
-
-        // (2) The revoked credential on the SAME account — it differs from the
-        // live one only in its status index — and (3) a credential from an
-        // issuer this realm does not trust: the refusal #236 already produced.
-        const refusedForStatus = await signInWithWallet(app, revoked, holder);
-        const refusedForTrust = await signInWithWallet(app, untrusted, 'rogue@example.com');
-
-        expect(statusOf(refusedForStatus)).toBe('rejected');
-
-        // BYTE-IDENTICAL, not merely "both rejected". "Is my credential revoked
-        // yet?" must be unanswerable from the outside, and a difference in
-        // status code, body or shape would answer it.
-        expect(refusedForStatus.answerBody).toBe(refusedForTrust.answerBody);
-        expect(refusedForStatus.answerStatus).toBe(refusedForTrust.answerStatus);
-        expect(refusedForStatus.waited).toBe(refusedForTrust.waited);
-        expect(refusedForStatus.directPostStatus).toBe(refusedForTrust.directPostStatus);
-
-        // Neither refusal wrote a credential row.
-        expect(await providerTypesOn(app, ids.realmId, holder)).toEqual(['password', 'wallet']);
-        expect(
-          await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+      await withDeployment(
+        statusCheckingEnv([trusted, rogue]),
+        async ({ app, ids }) => {
+          // The account both trusted credentials would sign in to, with consent
+          // granted so the code-mint checks below drive the real path.
+          const holder = 'holder@example.com';
+          const userId = await linkedAccount(app, unchecked, holder);
+          await app.repositories.oauthConsents.upsertGrant(
             ids.realmId,
+            userId,
+            ids.clientId,
+            SCOPES
+          );
+
+          // (1) The control: a live bit authenticates.
+          const good = await signInWithWallet(app, live, holder);
+          expect(statusOf(good)).toBe('complete');
+
+          // (2) The revoked credential on the SAME account — it differs from the
+          // live one only in its status index — and (3) a credential from an
+          // issuer this realm does not trust: the refusal #236 already produced.
+          const refusedForStatus = await signInWithWallet(app, revoked, holder);
+          const refusedForTrust = await signInWithWallet(
+            app,
+            untrusted,
             'rogue@example.com'
-          )
-        ).toEqual([]);
+          );
 
-        // NO session: the browser that presented the revoked credential cannot
-        // obtain an authorization code, while the one that presented the live
-        // credential can.
-        expect(await canMintAuthorizationCode(app, refusedForStatus.jar)).toBe(false);
-        expect(await canMintAuthorizationCode(app, good.jar)).toBe(true);
+          expect(statusOf(refusedForStatus)).toBe('rejected');
 
-        // The status endpoint really was dialled — otherwise "rejected" could be
-        // any of a dozen unrelated refusals and this suite would prove nothing.
-        expect(statusList.requestCount).toBeGreaterThan(0);
-      });
+          // BYTE-IDENTICAL, not merely "both rejected". "Is my credential revoked
+          // yet?" must be unanswerable from the outside, and a difference in
+          // status code, body or shape would answer it.
+          expect(refusedForStatus.answerBody).toBe(refusedForTrust.answerBody);
+          expect(refusedForStatus.answerStatus).toBe(
+            refusedForTrust.answerStatus
+          );
+          expect(refusedForStatus.waited).toBe(refusedForTrust.waited);
+          expect(refusedForStatus.directPostStatus).toBe(
+            refusedForTrust.directPostStatus
+          );
+
+          // Neither refusal wrote a credential row.
+          expect(await providerTypesOn(app, ids.realmId, holder)).toEqual([
+            'password',
+            'wallet',
+          ]);
+          expect(
+            await app.repositories.userCredentials.findAllByRealmAndExternalSub(
+              ids.realmId,
+              'rogue@example.com'
+            )
+          ).toEqual([]);
+
+          // NO session: the browser that presented the revoked credential cannot
+          // obtain an authorization code, while the one that presented the live
+          // credential can.
+          expect(
+            await canMintAuthorizationCode(app, refusedForStatus.jar)
+          ).toBe(false);
+          expect(await canMintAuthorizationCode(app, good.jar)).toBe(true);
+
+          // The status endpoint really was dialled — otherwise "rejected" could be
+          // any of a dozen unrelated refusals and this suite would prove nothing.
+          expect(statusList.requestCount).toBeGreaterThan(0);
+        }
+      );
     }, 180_000);
 
     it.each([
       ['SUSPENDED', IDX.suspended],
-      ['an application-specific value this deployment has no meaning for', IDX.unspecified],
+      [
+        'an application-specific value this deployment has no meaning for',
+        IDX.unspecified,
+      ],
     ])(
       'refuses a credential whose bit is %s',
       async (_label, idx) => {
@@ -424,17 +489,23 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
         const wallet = await walletHolding(issuer, idx);
         const unchecked = await walletHolding(issuer);
 
-        await withDeployment(statusCheckingEnv([issuer]), async ({ app, ids }) => {
-          await linkedAccount(app, unchecked, 'suspended@example.com');
-          const outcome = await signInWithWallet(app, wallet, 'suspended@example.com');
+        await withDeployment(
+          statusCheckingEnv([issuer]),
+          async ({ app, ids }) => {
+            await linkedAccount(app, unchecked, 'suspended@example.com');
+            const outcome = await signInWithWallet(
+              app,
+              wallet,
+              'suspended@example.com'
+            );
 
-          expect(statusOf(outcome)).toBe('rejected');
-          expect(await providerTypesOn(app, ids.realmId, 'suspended@example.com')).toEqual([
-            'password',
-            'wallet',
-          ]);
-          expect(statusList.requestCount).toBeGreaterThan(0);
-        });
+            expect(statusOf(outcome)).toBe('rejected');
+            expect(
+              await providerTypesOn(app, ids.realmId, 'suspended@example.com')
+            ).toEqual(['password', 'wallet']);
+            expect(statusList.requestCount).toBeGreaterThan(0);
+          }
+        );
       },
       180_000
     );
@@ -446,23 +517,34 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const credential = await issuer.issue({
         claims: { ...CREDENTIAL_CLAIMS },
-        status: { some_other_mechanism: { list: 'https://elsewhere.example/crl', index: 4 } },
+        status: {
+          some_other_mechanism: {
+            list: 'https://elsewhere.example/crl',
+            index: 4,
+          },
+        },
       });
       const wallet = createMockWallet([credential]);
       const unchecked = await walletHolding(issuer);
 
-      await withDeployment(statusCheckingEnv([issuer]), async ({ app, ids }) => {
-        await linkedAccount(app, unchecked, 'unusable@example.com');
-        const outcome = await signInWithWallet(app, wallet, 'unusable@example.com');
+      await withDeployment(
+        statusCheckingEnv([issuer]),
+        async ({ app, ids }) => {
+          await linkedAccount(app, unchecked, 'unusable@example.com');
+          const outcome = await signInWithWallet(
+            app,
+            wallet,
+            'unusable@example.com'
+          );
 
-        expect(statusOf(outcome)).toBe('rejected');
-        expect(await providerTypesOn(app, ids.realmId, 'unusable@example.com')).toEqual([
-          'password',
-          'wallet',
-        ]);
-        // Nothing was dialled: the claim is unusable before any URI exists.
-        expect(statusList.requestCount).toBe(0);
-      });
+          expect(statusOf(outcome)).toBe('rejected');
+          expect(
+            await providerTypesOn(app, ids.realmId, 'unusable@example.com')
+          ).toEqual(['password', 'wallet']);
+          // Nothing was dialled: the claim is unusable before any URI exists.
+          expect(statusList.requestCount).toBe(0);
+        }
+      );
     }, 180_000);
 
     it('refuses a status list URI outside the operator allowlist, without dialling it', async () => {
@@ -470,8 +552,13 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       // ISSUER chose; the allowlist is the only thing between it and whatever
       // host it names.
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
-      const elsewhere = createMockStatusList({ host: 'status.elsewhere.example' });
-      const restoreElsewhere = await installMockStatusEndpoints([statusList, elsewhere]);
+      const elsewhere = createMockStatusList({
+        host: 'status.elsewhere.example',
+      });
+      const restoreElsewhere = await installMockStatusEndpoints([
+        statusList,
+        elsewhere,
+      ]);
 
       try {
         const credential = await issuer.issue({
@@ -481,19 +568,25 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
         const wallet = createMockWallet([credential]);
         const unchecked = await walletHolding(issuer);
 
-        await withDeployment(statusCheckingEnv([issuer]), async ({ app, ids }) => {
-          await linkedAccount(app, unchecked, 'ssrf@example.com');
-          const outcome = await signInWithWallet(app, wallet, 'ssrf@example.com');
+        await withDeployment(
+          statusCheckingEnv([issuer]),
+          async ({ app, ids }) => {
+            await linkedAccount(app, unchecked, 'ssrf@example.com');
+            const outcome = await signInWithWallet(
+              app,
+              wallet,
+              'ssrf@example.com'
+            );
 
-          expect(statusOf(outcome)).toBe('rejected');
-          expect(await providerTypesOn(app, ids.realmId, 'ssrf@example.com')).toEqual([
-            'password',
-            'wallet',
-          ]);
-          // The point: refused BEFORE a socket was opened to the host the
-          // credential named.
-          expect(elsewhere.requestCount).toBe(0);
-        });
+            expect(statusOf(outcome)).toBe('rejected');
+            expect(
+              await providerTypesOn(app, ids.realmId, 'ssrf@example.com')
+            ).toEqual(['password', 'wallet']);
+            // The point: refused BEFORE a socket was opened to the host the
+            // credential named.
+            expect(elsewhere.requestCount).toBe(0);
+          }
+        );
       } finally {
         await restoreElsewhere();
       }
@@ -511,10 +604,22 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
      * party's availability un-revoke credentials.
      */
     it.each([
-      ['500s', { kind: 'http-error', status: 500 } as MockStatusEndpointBehaviour],
-      ['404s', { kind: 'http-error', status: 404 } as MockStatusEndpointBehaviour],
-      ['serves the wrong media type', { kind: 'wrong-media-type' } as MockStatusEndpointBehaviour],
-      ['is unreachable', { kind: 'unreachable' } as MockStatusEndpointBehaviour],
+      [
+        '500s',
+        { kind: 'http-error', status: 500 } as MockStatusEndpointBehaviour,
+      ],
+      [
+        '404s',
+        { kind: 'http-error', status: 404 } as MockStatusEndpointBehaviour,
+      ],
+      [
+        'serves the wrong media type',
+        { kind: 'wrong-media-type' } as MockStatusEndpointBehaviour,
+      ],
+      [
+        'is unreachable',
+        { kind: 'unreachable' } as MockStatusEndpointBehaviour,
+      ],
     ])(
       'refuses the login when the status endpoint %s',
       async (_label, behaviour) => {
@@ -523,26 +628,38 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
         const unchecked = await walletHolding(issuer);
         statusList.setBehaviour(behaviour);
 
-        await withDeployment(statusCheckingEnv([issuer]), async ({ app, ids }) => {
-          const userId = await linkedAccount(app, unchecked, 'outage@example.com');
-          await app.repositories.oauthConsents.upsertGrant(
-            ids.realmId,
-            userId,
-            ids.clientId,
-            SCOPES
-          );
-          const outcome = await signInWithWallet(app, wallet, 'outage@example.com');
+        await withDeployment(
+          statusCheckingEnv([issuer]),
+          async ({ app, ids }) => {
+            const userId = await linkedAccount(
+              app,
+              unchecked,
+              'outage@example.com'
+            );
+            await app.repositories.oauthConsents.upsertGrant(
+              ids.realmId,
+              userId,
+              ids.clientId,
+              SCOPES
+            );
+            const outcome = await signInWithWallet(
+              app,
+              wallet,
+              'outage@example.com'
+            );
 
-          expect(statusOf(outcome)).toBe('rejected');
-          expect(await providerTypesOn(app, ids.realmId, 'outage@example.com')).toEqual([
-            'password',
-            'wallet',
-          ]);
-          expect(await canMintAuthorizationCode(app, outcome.jar)).toBe(false);
-          // It was attempted — the refusal is the endpoint's answer, not a
-          // configuration mistake that skipped the fetch.
-          expect(statusList.requestCount).toBeGreaterThan(0);
-        });
+            expect(statusOf(outcome)).toBe('rejected');
+            expect(
+              await providerTypesOn(app, ids.realmId, 'outage@example.com')
+            ).toEqual(['password', 'wallet']);
+            expect(await canMintAuthorizationCode(app, outcome.jar)).toBe(
+              false
+            );
+            // It was attempted — the refusal is the endpoint's answer, not a
+            // configuration mistake that skipped the fetch.
+            expect(statusList.requestCount).toBeGreaterThan(0);
+          }
+        );
       },
       180_000
     );
@@ -554,19 +671,26 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const wallet = await walletHolding(issuer, IDX.live);
       const unchecked = await walletHolding(issuer);
-      const strangerAnchor = createMockStatusList({ host: 'unrelated.example' }).anchorPem;
+      const strangerAnchor = createMockStatusList({
+        host: 'unrelated.example',
+      }).anchorPem;
 
       await withDeployment(
-        statusCheckingEnv([issuer], { OID4VP_STATUS_LIST_TRUST_ANCHORS: strangerAnchor }),
+        statusCheckingEnv([issuer], {
+          OID4VP_STATUS_LIST_TRUST_ANCHORS: strangerAnchor,
+        }),
         async ({ app, ids }) => {
           await linkedAccount(app, unchecked, 'unanchored@example.com');
-          const outcome = await signInWithWallet(app, wallet, 'unanchored@example.com');
+          const outcome = await signInWithWallet(
+            app,
+            wallet,
+            'unanchored@example.com'
+          );
 
           expect(statusOf(outcome)).toBe('rejected');
-          expect(await providerTypesOn(app, ids.realmId, 'unanchored@example.com')).toEqual([
-            'password',
-            'wallet',
-          ]);
+          expect(
+            await providerTypesOn(app, ids.realmId, 'unanchored@example.com')
+          ).toEqual(['password', 'wallet']);
         }
       );
     }, 180_000);
@@ -583,18 +707,24 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
       const wallet = await walletHolding(issuer);
 
-      await withDeployment(statusCheckingEnv([issuer]), async ({ app, ids }) => {
-        await linkedAccount(app, wallet, 'no-status@example.com');
-        const outcome = await signInWithWallet(app, wallet, 'no-status@example.com');
+      await withDeployment(
+        statusCheckingEnv([issuer]),
+        async ({ app, ids }) => {
+          await linkedAccount(app, wallet, 'no-status@example.com');
+          const outcome = await signInWithWallet(
+            app,
+            wallet,
+            'no-status@example.com'
+          );
 
-        expect(statusOf(outcome)).toBe('complete');
-        expect(await providerTypesOn(app, ids.realmId, 'no-status@example.com')).toEqual([
-          'password',
-          'wallet',
-        ]);
-        // Nothing to consult, so nothing was dialled.
-        expect(statusList.requestCount).toBe(0);
-      });
+          expect(statusOf(outcome)).toBe('complete');
+          expect(
+            await providerTypesOn(app, ids.realmId, 'no-status@example.com')
+          ).toEqual(['password', 'wallet']);
+          // Nothing to consult, so nothing was dialled.
+          expect(statusList.requestCount).toBe(0);
+        }
+      );
     }, 180_000);
 
     it('signs in twice with a live bit, adding no account and fetching the list once', async () => {
@@ -603,24 +733,30 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       // Linked without a status claim, so the count below is the sign-ins' own.
       const unchecked = await walletHolding(issuer);
 
-      await withDeployment(statusCheckingEnv([issuer]), async ({ app, ids }) => {
-        await linkedAccount(app, unchecked, 'live-twice@example.com');
-        expect(statusOf(await signInWithWallet(app, wallet, 'live-twice@example.com'))).toBe(
-          'complete'
-        );
-        expect(statusOf(await signInWithWallet(app, wallet, 'live-twice@example.com'))).toBe(
-          'complete'
-        );
+      await withDeployment(
+        statusCheckingEnv([issuer]),
+        async ({ app, ids }) => {
+          await linkedAccount(app, unchecked, 'live-twice@example.com');
+          expect(
+            statusOf(
+              await signInWithWallet(app, wallet, 'live-twice@example.com')
+            )
+          ).toBe('complete');
+          expect(
+            statusOf(
+              await signInWithWallet(app, wallet, 'live-twice@example.com')
+            )
+          ).toBe('complete');
 
-        expect(await providerTypesOn(app, ids.realmId, 'live-twice@example.com')).toEqual([
-          'password',
-          'wallet',
-        ]);
-        // The verified list is cached on the checker INSTANCE, which is a
-        // per-process singleton — so two logins cost one outbound request. This
-        // is why it is built at bootstrap and never per request.
-        expect(statusList.requestCount).toBe(1);
-      });
+          expect(
+            await providerTypesOn(app, ids.realmId, 'live-twice@example.com')
+          ).toEqual(['password', 'wallet']);
+          // The verified list is cached on the checker INSTANCE, which is a
+          // per-process singleton — so two logins cost one outbound request. This
+          // is why it is built at bootstrap and never per request.
+          expect(statusList.requestCount).toBe(1);
+        }
+      );
     }, 180_000);
   });
 
@@ -628,7 +764,8 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
 
   describe('a half-configured status path refuses to START (#297)', () => {
     it('refuses anchors with no URI allowlist, naming what is missing', async () => {
-      if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+      if (infra === undefined || jwt === undefined)
+        throw new Error('infrastructure not started');
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
 
       // The control: the same deployment with BOTH halves boots. Without it this
@@ -649,7 +786,9 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       const environment = statusCheckingEnv([issuer]);
       delete environment['OID4VP_STATUS_LIST_TRUST_ANCHORS'];
 
-      await expect(bootAuthServer(environment)).rejects.toThrow(/OID4VP_STATUS_LIST_TRUST_ANCHORS/);
+      await expect(bootAuthServer(environment)).rejects.toThrow(
+        /OID4VP_STATUS_LIST_TRUST_ANCHORS/
+      );
     }, 180_000);
 
     it('refuses an anchor that will not parse, rather than rejecting every login', async () => {
@@ -674,14 +813,16 @@ describe('credential revocation E2E (Token Status List, #297/#378)', () => {
       await expect(
         bootAuthServer(
           statusCheckingEnv([issuer], {
-            OID4VP_STATUS_LIST_URI_ALLOWLIST: 'http://status.issuer.example/lists',
+            OID4VP_STATUS_LIST_URI_ALLOWLIST:
+              'http://status.issuer.example/lists',
           })
         )
       ).rejects.toThrow();
     }, 180_000);
 
     it('still boots a deployment that configured neither half', async () => {
-      if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+      if (infra === undefined || jwt === undefined)
+        throw new Error('infrastructure not started');
       const issuer = await createMockIssuer(TRUSTED_ISSUER, 'k1');
 
       const environment = statusCheckingEnv([issuer]);

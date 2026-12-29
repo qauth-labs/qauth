@@ -36,10 +36,22 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'populate', include: ['src/suites/populate.upgrade.test.ts'] },
+        test: {
+          name: 'populate',
+          include: ['src/suites/populate.upgrade.test.ts'],
+        },
       },
-      { extends: true, test: { name: 'verify', include: ['src/suites/verify.upgrade.test.ts'] } },
-      { extends: true, test: { name: 'smoke', include: ['src/suites/smoke.upgrade.test.ts'] } },
+      {
+        extends: true,
+        test: {
+          name: 'verify',
+          include: ['src/suites/verify.upgrade.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: { name: 'smoke', include: ['src/suites/smoke.upgrade.test.ts'] },
+      },
     ],
   },
 });

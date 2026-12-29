@@ -4,3 +4,7 @@
 
 # style: format with Oxfmt (the one-time reformat when Oxfmt replaced Prettier)
 965e3dfb1e278e275c27a370796df3b5b2efe481
+
+# style: format at 80 columns (the one-time reformat when the print width went
+# from 100 to 80, #1561)
+5072613970ee01b46c80ea82024b1d88ee9a3ce3

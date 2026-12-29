@@ -99,41 +99,68 @@ const LIMITS: RealmClientLimits = {
 };
 
 async function mount(node: ReactNode) {
-  const { container } = await render(<I18nProvider locale="en">{node}</I18nProvider>);
+  const { container } = await render(
+    <I18nProvider locale="en">{node}</I18nProvider>
+  );
   return container;
 }
 
 // By role: a setting's row is a group of the same name as its control.
-const textbox = (name: string) => page.getByRole('textbox', { name, exact: true });
+const textbox = (name: string) =>
+  page.getByRole('textbox', { name, exact: true });
 
 const review = () =>
-  userEvent.click(page.getByRole('button', { name: en.t('admin.clients.review') }));
+  userEvent.click(
+    page.getByRole('button', { name: en.t('admin.clients.review') })
+  );
 
 describe('the Settings form', () => {
   it('blocks a token lifetime longer than the realm’s before anything is asked', async () => {
     const onReview = vi.fn(() => true);
     const container = await mount(
-      <ClientSettingsForm client={CLIENT} limits={LIMITS} locked={false} onReview={onReview} />
+      <ClientSettingsForm
+        client={CLIENT}
+        limits={LIMITS}
+        locked={false}
+        onReview={onReview}
+      />
     );
-    await userEvent.fill(textbox(en.t('admin.clients.field.access-lifetime')), '1200');
+    await userEvent.fill(
+      textbox(en.t('admin.clients.field.access-lifetime')),
+      '1200'
+    );
     await review();
     await expect
       .poll(() => container.textContent)
-      .toContain(en.t('admin.clients.problem.longer-than-realm', { seconds: '900' }));
+      .toContain(
+        en.t('admin.clients.problem.longer-than-realm', { seconds: '900' })
+      );
     expect(onReview).not.toHaveBeenCalled();
-    expect(container.textContent).toContain(en.t('admin.clients.problem.summary'));
+    expect(container.textContent).toContain(
+      en.t('admin.clients.problem.summary')
+    );
   });
 
   it('holds a development client to the realm’s development lifetime', async () => {
     const onReview = vi.fn(() => true);
     await mount(
-      <ClientSettingsForm client={CLIENT} limits={LIMITS} locked={false} onReview={onReview} />
+      <ClientSettingsForm
+        client={CLIENT}
+        limits={LIMITS}
+        locked={false}
+        onReview={onReview}
+      />
     );
     await userEvent.selectOptions(
-      page.getByRole('combobox', { name: en.t('admin.clients.field.environment') }),
+      page.getByRole('combobox', {
+        name: en.t('admin.clients.field.environment'),
+      }),
       'development'
     );
-    await userEvent.fill(textbox(en.t('admin.clients.field.access-lifetime')), '1200');
+    await userEvent.fill(
+      textbox(en.t('admin.clients.field.access-lifetime')),
+      '1200'
+    );
     await review();
     expect(onReview).toHaveBeenCalledWith({
       environment: 'development',
@@ -147,21 +174,38 @@ describe('the Settings form', () => {
         { ...settingsDraftOf(CLIENT), refreshTokenLifespanSeconds: '90000' },
         LIMITS
       )
-    ).toEqual({ refreshTokenLifespanSeconds: { kind: 'longer-than-realm', seconds: 86_400 } });
+    ).toEqual({
+      refreshTokenLifespanSeconds: {
+        kind: 'longer-than-realm',
+        seconds: 86_400,
+      },
+    });
     expect(
-      settingsProblemsOf({ ...settingsDraftOf(CLIENT), accessTokenLifespanSeconds: '1.5' }, LIMITS)
+      settingsProblemsOf(
+        { ...settingsDraftOf(CLIENT), accessTokenLifespanSeconds: '1.5' },
+        LIMITS
+      )
     ).toEqual({ accessTokenLifespanSeconds: { kind: 'whole-number' } });
-    expect(settingsProblemsOf({ ...settingsDraftOf(CLIENT), name: ' ' }, LIMITS)).toEqual({
+    expect(
+      settingsProblemsOf({ ...settingsDraftOf(CLIENT), name: ' ' }, LIMITS)
+    ).toEqual({
       name: { kind: 'required' },
     });
     // Without the realm's limits, the lifetimes are the admin API's to check.
     expect(
-      settingsProblemsOf({ ...settingsDraftOf(CLIENT), accessTokenLifespanSeconds: '1200' }, null)
+      settingsProblemsOf(
+        { ...settingsDraftOf(CLIENT), accessTokenLifespanSeconds: '1200' },
+        null
+      )
     ).toEqual({});
   });
 
   it('sends only what changed, an emptied field as null', () => {
-    const client = { ...CLIENT, description: 'Old', accessTokenLifespanSeconds: 600 };
+    const client = {
+      ...CLIENT,
+      description: 'Old',
+      accessTokenLifespanSeconds: 600,
+    };
     expect(settingsPatchOf(client, settingsDraftOf(client))).toEqual({});
     expect(
       settingsPatchOf(client, {
@@ -170,7 +214,11 @@ describe('the Settings form', () => {
         accessTokenLifespanSeconds: '',
         name: ' Docs ',
       })
-    ).toEqual({ name: 'Docs', description: null, accessTokenLifespanSeconds: null });
+    ).toEqual({
+      name: 'Docs',
+      description: null,
+      accessTokenLifespanSeconds: null,
+    });
   });
 
   it('gives every field an explanation and a docs.qauth.dev link', async () => {
@@ -178,9 +226,16 @@ describe('the Settings form', () => {
       expect(docs, field).toMatch(/^https:\/\/docs\.qauth\.dev\/\S+$/);
     }
     const container = await mount(
-      <ClientSettingsForm client={CLIENT} limits={LIMITS} locked={false} onReview={() => true} />
+      <ClientSettingsForm
+        client={CLIENT}
+        limits={LIMITS}
+        locked={false}
+        onReview={() => true}
+      />
     );
-    const links = [...container.querySelectorAll('a[href^="https://docs.qauth.dev/"]')];
+    const links = [
+      ...container.querySelectorAll('a[href^="https://docs.qauth.dev/"]'),
+    ];
     expect(links.length).toBeGreaterThanOrEqual(10);
   });
 });
@@ -190,13 +245,24 @@ describe('the Access form', () => {
     const none = { deviceCode: false, idJag: false };
     expect(offeredGrants(CLIENT.grantTypes, none)).not.toContain(DEVICE);
     expect(offeredGrants(CLIENT.grantTypes, none)).not.toContain(ID_JAG);
-    expect(offeredGrants(CLIENT.grantTypes, { deviceCode: true, idJag: false })).toContain(DEVICE);
+    expect(
+      offeredGrants(CLIENT.grantTypes, { deviceCode: true, idJag: false })
+    ).toContain(DEVICE);
     // A grant the client holds stays, so it can be taken away.
-    expect(offeredGrants([...CLIENT.grantTypes, ID_JAG], none)).toContain(ID_JAG);
-    const container = await mount(
-      <ClientAccessForm client={CLIENT} grants={none} locked={false} onReview={() => true} />
+    expect(offeredGrants([...CLIENT.grantTypes, ID_JAG], none)).toContain(
+      ID_JAG
     );
-    expect(container.textContent).not.toContain(en.t('admin.clients.grant.device'));
+    const container = await mount(
+      <ClientAccessForm
+        client={CLIENT}
+        grants={none}
+        locked={false}
+        onReview={() => true}
+      />
+    );
+    expect(container.textContent).not.toContain(
+      en.t('admin.clients.grant.device')
+    );
   });
 
   it('sends a redirect URI added, each once, and nothing for an unchanged form', () => {
@@ -208,14 +274,19 @@ describe('the Access form', () => {
         redirectUris: `${draft.redirectUris}\n https://docs.example.com/other \nhttps://docs.example.com/other`,
       })
     ).toEqual({
-      redirectUris: ['https://docs.example.com/callback', 'https://docs.example.com/other'],
+      redirectUris: [
+        'https://docs.example.com/callback',
+        'https://docs.example.com/other',
+      ],
     });
   });
 
   it('sends the code response type with the authorization code grant, both ways', () => {
     const draft = accessDraftOf(CLIENT);
     // A machine client: the code flow, and with it its response type, taken away.
-    expect(accessPatchOf(CLIENT, { ...draft, grantTypes: ['client_credentials'] })).toEqual({
+    expect(
+      accessPatchOf(CLIENT, { ...draft, grantTypes: ['client_credentials'] })
+    ).toEqual({
       grantTypes: ['client_credentials'],
       responseTypes: [],
     });
@@ -258,10 +329,15 @@ describe('the Access form', () => {
 
 describe('DPoP and the first-party profile (#716)', () => {
   it('ticks DPoP for a native app’s backend, and says so when the admin unticks it', () => {
-    const native = withFirstPartyProfile(accessDraftOf(CLIENT), 'native_backend');
+    const native = withFirstPartyProfile(
+      accessDraftOf(CLIENT),
+      'native_backend'
+    );
     expect(native.dpopBoundAccessTokens).toBe(true);
     // Named although the client holds the same value: the server's default is on.
-    expect(accessPatchOf(CLIENT, { ...native, dpopBoundAccessTokens: false })).toMatchObject({
+    expect(
+      accessPatchOf(CLIENT, { ...native, dpopBoundAccessTokens: false })
+    ).toMatchObject({
       firstPartyProfile: 'native_backend',
       dpopBoundAccessTokens: false,
     });
@@ -269,21 +345,39 @@ describe('DPoP and the first-party profile (#716)', () => {
 
   it('leaves DPoP as it is for any other profile, and for a client that has the profile', () => {
     const draft = accessDraftOf(CLIENT);
-    expect(withFirstPartyProfile(draft, 'web_redirect').dpopBoundAccessTokens).toBe(false);
+    expect(
+      withFirstPartyProfile(draft, 'web_redirect').dpopBoundAccessTokens
+    ).toBe(false);
     const native = { ...draft, firstPartyProfile: 'native_backend' };
-    expect(withFirstPartyProfile(native, 'native_backend').dpopBoundAccessTokens).toBe(false);
+    expect(
+      withFirstPartyProfile(native, 'native_backend').dpopBoundAccessTokens
+    ).toBe(false);
   });
 });
 
 describe('the key form', () => {
   it('sends public keys, and refuses a key set with a private member', () => {
     const publicKey = { kty: 'OKP', crv: 'Ed25519', x: 'abc', kid: 'k1' };
-    const draft = { ...keysDraftOf(CLIENT), tokenEndpointAuthMethod: 'private_key_jwt' as const };
-    expect(keysPatchOf(CLIENT, { ...draft, jwks: JSON.stringify({ keys: [publicKey] }) })).toEqual({
-      patch: { tokenEndpointAuthMethod: 'private_key_jwt', jwks: { keys: [publicKey] } },
+    const draft = {
+      ...keysDraftOf(CLIENT),
+      tokenEndpointAuthMethod: 'private_key_jwt' as const,
+    };
+    expect(
+      keysPatchOf(CLIENT, {
+        ...draft,
+        jwks: JSON.stringify({ keys: [publicKey] }),
+      })
+    ).toEqual({
+      patch: {
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwks: { keys: [publicKey] },
+      },
     });
     expect(
-      keysPatchOf(CLIENT, { ...draft, jwks: JSON.stringify({ keys: [{ ...publicKey, d: 'x' }] }) })
+      keysPatchOf(CLIENT, {
+        ...draft,
+        jwks: JSON.stringify({ keys: [{ ...publicKey, d: 'x' }] }),
+      })
     ).toEqual({ problem: 'keys' });
   });
 });
@@ -306,7 +400,8 @@ describe('the full new-client form', () => {
     description: '',
     tokenEndpointAuthMethod: 'client_secret_basic',
     grantTypes: ['authorization_code', 'refresh_token'],
-    redirectUris: 'https://ledger.example.com/callback\nhttps://ledger.example.com/callback',
+    redirectUris:
+      'https://ledger.example.com/callback\nhttps://ledger.example.com/callback',
     scopes: 'openid profile',
     environment: 'production',
     jwksUri: 'https://stray.example.com/jwks.json',
@@ -314,12 +409,18 @@ describe('the full new-client form', () => {
 
   it('needs a name, a flow, and a key set for a client that signs its tokens', () => {
     expect(newClientProblemsOf(draft)).toEqual({});
-    expect(newClientProblemsOf({ ...draft, name: ' ', grantTypes: [] })).toEqual({
+    expect(
+      newClientProblemsOf({ ...draft, name: ' ', grantTypes: [] })
+    ).toEqual({
       name: { kind: 'required' },
       grantTypes: { kind: 'required' },
     });
     expect(
-      newClientProblemsOf({ ...draft, tokenEndpointAuthMethod: 'private_key_jwt', jwksUri: ' ' })
+      newClientProblemsOf({
+        ...draft,
+        tokenEndpointAuthMethod: 'private_key_jwt',
+        jwksUri: ' ',
+      })
     ).toEqual({ jwksUri: { kind: 'required' } });
   });
 
@@ -359,7 +460,10 @@ describe('a refused change', () => {
             code: 'unprocessable_content',
             issues: [
               { pointer: '/notAField', message: 'is not a member of a client' },
-              { pointer: '/redirectUris', message: 'a redirect URI must be absolute' },
+              {
+                pointer: '/redirectUris',
+                message: 'a redirect URI must be absolute',
+              },
             ],
           }}
           labelOf={(pointer) => label(pointer.split('/')[1] ?? '')}
@@ -367,9 +471,9 @@ describe('a refused change', () => {
       );
     }
     const container = await mount(<Refusal />);
-    const items = [...container.querySelectorAll('[data-refusal-issues] li')].map(
-      (item) => item.textContent
-    );
+    const items = [
+      ...container.querySelectorAll('[data-refusal-issues] li'),
+    ].map((item) => item.textContent);
     expect(items).toEqual([
       '/notAField is not a member of a client',
       `${en.t('admin.clients.field.redirect-uris')} a redirect URI must be absolute`,

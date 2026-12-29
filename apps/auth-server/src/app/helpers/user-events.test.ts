@@ -26,7 +26,11 @@ const REQUEST_REALM_ID = '7d1e2f3a-4b5c-4d6e-8f70-819203a4b5c6';
 const USER_ID = '3f6c2a1b-9d8e-4f7a-b6c5-d4e3f2a1b0c9';
 
 function createRequest(
-  overrides: { headers?: Record<string, string>; ip?: string; realm?: { id: string } | null } = {}
+  overrides: {
+    headers?: Record<string, string>;
+    ip?: string;
+    realm?: { id: string } | null;
+  } = {}
 ) {
   const events = {
     emit: vi.fn().mockResolvedValue('event-in-tx'),
@@ -39,7 +43,9 @@ function createRequest(
     headers: overrides.headers ?? { 'user-agent': 'vitest-agent' },
     // The realm the resolver found through the request's host (#486).
     realm:
-      overrides.realm === undefined ? { id: REQUEST_REALM_ID, name: 'tenant' } : overrides.realm,
+      overrides.realm === undefined
+        ? { id: REQUEST_REALM_ID, name: 'tenant' }
+        : overrides.realm,
     routeOptions: { url: '/probe' },
     server: { repositories: { events } },
   } as unknown as FastifyRequest;
@@ -65,7 +71,11 @@ describe('emitUserEvent', () => {
       actor: { type: 'user', id: USER_ID },
       subject: { type: 'user', id: USER_ID },
       client: { id: 'portal' },
-      request: { traceId: 'req-42', ip: '203.0.113.7', userAgent: 'vitest-agent' },
+      request: {
+        traceId: 'req-42',
+        ip: '203.0.113.7',
+        userAgent: 'vitest-agent',
+      },
       data: { method: 'password' },
     });
   });
@@ -85,7 +95,10 @@ describe('emitUserEvent', () => {
     expect(events.emitInOwnTransaction).not.toHaveBeenCalled();
     expect(events.emit).toHaveBeenCalledWith(
       tx,
-      expect.objectContaining({ type: 'urn:qauth:event:user.registered:v1-rc.0', realm: REALM_ID })
+      expect.objectContaining({
+        type: 'urn:qauth:event:user.registered:v1-rc.0',
+        realm: REALM_ID,
+      })
     );
   });
 
@@ -123,7 +136,12 @@ describe('emitUserEvent', () => {
     const { request, events } = createRequest({ realm: null });
 
     await expect(
-      emitUserEvent(request, 'urn:qauth:event:userinfo.served:v1-rc.0', {}, { userId: USER_ID })
+      emitUserEvent(
+        request,
+        'urn:qauth:event:userinfo.served:v1-rc.0',
+        {},
+        { userId: USER_ID }
+      )
     ).rejects.toThrow('has no resolved realm');
     expect(events.emitInOwnTransaction).not.toHaveBeenCalled();
   });
@@ -134,7 +152,10 @@ describe('emitUserEvent', () => {
     await emitUserEvent(
       request,
       'urn:qauth:event:token.issued:v1-rc.0',
-      { grantType: 'urn:ietf:params:oauth:grant-type:token-exchange', scopeMode: 'exec' },
+      {
+        grantType: 'urn:ietf:params:oauth:grant-type:token-exchange',
+        scopeMode: 'exec',
+      },
       {
         realmId: REALM_ID,
         userId: USER_ID,
@@ -170,7 +191,11 @@ describe('emitUserEvent', () => {
         userId: USER_ID,
         clientId: 'admin-console',
         actor: 'user',
-        act: { sub: adminId, iss: 'https://operator.example.test', client_id: 'admin-console' },
+        act: {
+          sub: adminId,
+          iss: 'https://operator.example.test',
+          client_id: 'admin-console',
+        },
       }
     );
 
@@ -231,7 +256,11 @@ describe('emitUserEvent', () => {
       request,
       'urn:qauth:event:api_key.created:v1-rc.0',
       {},
-      { realmId: REALM_ID, subject: { type: 'api_key', id: 'key-1' }, clientId: 'portal' }
+      {
+        realmId: REALM_ID,
+        subject: { type: 'api_key', id: 'key-1' },
+        clientId: 'portal',
+      }
     );
 
     const [event] = defined(events.emitInOwnTransaction.mock.calls[0]);
@@ -240,10 +269,17 @@ describe('emitUserEvent', () => {
 
   it('fails the request when the write fails', async () => {
     const { request, events } = createRequest();
-    events.emitInOwnTransaction.mockRejectedValueOnce(new Error('connection refused'));
+    events.emitInOwnTransaction.mockRejectedValueOnce(
+      new Error('connection refused')
+    );
 
     await expect(
-      emitUserEvent(request, 'urn:qauth:event:userinfo.served:v1-rc.0', {}, { realmId: REALM_ID })
+      emitUserEvent(
+        request,
+        'urn:qauth:event:userinfo.served:v1-rc.0',
+        {},
+        { realmId: REALM_ID }
+      )
     ).rejects.toThrow('connection refused');
   });
 });
@@ -276,7 +312,10 @@ describe('userEventFor', () => {
     const event = userEventFor(
       request,
       'urn:qauth:event:consent.revoked:v1-rc.0',
-      { consentId: '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d', revokedRefreshCount: 2 },
+      {
+        consentId: '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d',
+        revokedRefreshCount: 2,
+      },
       { userId: USER_ID, clientId: 'portal', actor: 'user' },
       REALM_ID
     );
@@ -299,7 +338,10 @@ describe('oauthErrorCode', () => {
     [new InvalidScopeError(), 'invalid_scope'],
     [new UnauthorizedClientError(), 'unauthorized_client'],
     [new UnsupportedGrantTypeError(), 'unsupported_grant_type'],
-    [new InvalidClientMetadataError('scope is not a string'), 'invalid_client_metadata'],
+    [
+      new InvalidClientMetadataError('scope is not a string'),
+      'invalid_client_metadata',
+    ],
     [
       new InvalidRedirectUriError('redirect_uri must not include a fragment'),
       'invalid_redirect_uri',

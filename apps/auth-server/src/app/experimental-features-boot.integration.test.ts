@@ -38,7 +38,8 @@ interface LogLine {
   readonly [key: string]: unknown;
 }
 
-const DOCS_LINK = 'https://docs.qauth.dev/reference/experimental-features/#oid4vp-10-base';
+const DOCS_LINK =
+  'https://docs.qauth.dev/reference/experimental-features/#oid4vp-10-base';
 
 describe('the experimental-feature boot warning (real containers)', () => {
   let infra: E2eInfrastructure | undefined;
@@ -61,14 +62,19 @@ describe('the experimental-feature boot warning (real containers)', () => {
   });
 
   /** Boot a deployment, collect what it logs at `warn` and up while booting, and close it. */
-  async function bootLog(overrides: Record<string, string>): Promise<readonly LogLine[]> {
-    if (infra === undefined || jwt === undefined) throw new Error('infrastructure not started');
+  async function bootLog(
+    overrides: Record<string, string>
+  ): Promise<readonly LogLine[]> {
+    if (infra === undefined || jwt === undefined)
+      throw new Error('infrastructure not started');
     const log: LogLine[] = [];
     let booted: BootedAuthServer | undefined;
     try {
       booted = await bootAuthServer(
         { ...baseEnvironment(infra, jwt), ...overrides },
-        { logStream: { write: (line) => log.push(JSON.parse(line) as LogLine) } }
+        {
+          logStream: { write: (line) => log.push(JSON.parse(line) as LogLine) },
+        }
       );
       return log;
     } finally {
@@ -102,7 +108,8 @@ describe('the experimental-feature boot warning (real containers)', () => {
   // An acceptance criterion of #666: the first-party login switch boots, and
   // says it is experimental.
   it('boots with FIRST_PARTY_LOGIN_ENABLED=true and warns once that the authorization challenge endpoint is experimental', async () => {
-    const docs = 'https://docs.qauth.dev/reference/experimental-features/#fipa-challenge-endpoint';
+    const docs =
+      'https://docs.qauth.dev/reference/experimental-features/#fipa-challenge-endpoint';
     const log = await bootLog({ FIRST_PARTY_LOGIN_ENABLED: 'true' });
 
     expect(experimentalLines(log)).toEqual([

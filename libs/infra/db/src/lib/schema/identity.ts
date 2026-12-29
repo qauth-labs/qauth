@@ -82,8 +82,12 @@ export const userCredentials = pgTable(
       .notNull()
       .default(JSONB_EMPTY_OBJECT)
       .$type<Record<string, unknown>>(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
     /**
      * When the per-account failure ladder's hard action disabled this
      * authenticator, in epoch ms (ADR-017 Decision 7, #615); NULL while it is
@@ -209,11 +213,19 @@ export const userAttributes = pgTable(
      * `{ "addressProved": true }` (`ADDRESS_PROVED_PROVENANCE`).
      */
     provenance: jsonb('provenance'),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
+    updatedAt: bigint('updated_at', { mode: 'number' })
+      .notNull()
+      .default(EPOCH_MS_NOW),
   },
   (t) => [
-    uniqueIndex('idx_user_attributes_user_source_key_unique').on(t.userId, t.source, t.attrKey),
+    uniqueIndex('idx_user_attributes_user_source_key_unique').on(
+      t.userId,
+      t.source,
+      t.attrKey
+    ),
     index('idx_user_attributes_user_id').on(t.userId),
     check(
       'user_attributes_provenance_is_object',
@@ -222,10 +234,19 @@ export const userAttributes = pgTable(
   ]
 );
 
-export const userCredentialsRelations = relations(userCredentials, ({ one }) => ({
-  user: one(users, { fields: [userCredentials.userId], references: [users.id] }),
-  realm: one(realms, { fields: [userCredentials.realmId], references: [realms.id] }),
-}));
+export const userCredentialsRelations = relations(
+  userCredentials,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [userCredentials.userId],
+      references: [users.id],
+    }),
+    realm: one(realms, {
+      fields: [userCredentials.realmId],
+      references: [realms.id],
+    }),
+  })
+);
 
 export const userAttributesRelations = relations(userAttributes, ({ one }) => ({
   user: one(users, { fields: [userAttributes.userId], references: [users.id] }),

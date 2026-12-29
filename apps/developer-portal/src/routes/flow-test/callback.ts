@@ -11,7 +11,8 @@ export const Route = createFileRoute('/flow-test/callback')({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { answerFlowTestCallback } = await import('../../server/actions/flow-test.server');
+        const { answerFlowTestCallback } =
+          await import('../../server/actions/flow-test.server');
         return answerFlowTestCallback(request);
       },
     },

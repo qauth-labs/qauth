@@ -27,7 +27,10 @@ const schemaSchema: z.ZodType<Schema> = z.lazy(() =>
   })
 );
 
-const contentSchema = z.record(z.string(), z.looseObject({ schema: schemaSchema }));
+const contentSchema = z.record(
+  z.string(),
+  z.looseObject({ schema: schemaSchema })
+);
 
 const documentSchema = z.looseObject({
   paths: z.record(
@@ -36,7 +39,10 @@ const documentSchema = z.looseObject({
       z.string(),
       z.looseObject({
         operationId: z.string(),
-        responses: z.record(z.string(), z.looseObject({ content: contentSchema.optional() })),
+        responses: z.record(
+          z.string(),
+          z.looseObject({ content: contentSchema.optional() })
+        ),
       })
     )
   ),
@@ -73,7 +79,10 @@ export interface Domain {
 const SCHEMA_REF = '#/components/schemas/';
 
 /** The value a schema's own examples give; a list of one, or an object, where only its parts have them. */
-function exampleOf(schema: Schema, entities: Readonly<Record<string, Schema>>): unknown {
+function exampleOf(
+  schema: Schema,
+  entities: Readonly<Record<string, Schema>>
+): unknown {
   if (schema.$ref !== undefined) {
     return entities[schema.$ref.slice(SCHEMA_REF.length)]?.examples?.[0];
   }
@@ -86,7 +95,9 @@ function exampleOf(schema: Schema, entities: Readonly<Record<string, Schema>>): 
   const members = Object.entries(schema.properties).map(
     ([name, member]) => [name, exampleOf(member, entities)] as const
   );
-  return members.some(([, value]) => value === undefined) ? undefined : Object.fromEntries(members);
+  return members.some(([, value]) => value === undefined)
+    ? undefined
+    : Object.fromEntries(members);
 }
 
 function operationOf(
@@ -105,12 +116,20 @@ function operationOf(
       const codes = body?.properties?.['type']?.enum ?? [];
       for (const code of codes) refusals.set(String(code), answer);
     } else if (answer < 400) {
-      const example = body === undefined ? undefined : exampleOf(body, entities);
+      const example =
+        body === undefined ? undefined : exampleOf(body, entities);
       if (body === undefined) success = { status: answer };
-      else if (example !== undefined) success = { status: answer, body: example };
+      else if (example !== undefined)
+        success = { status: answer, body: example };
     }
   }
-  return { id: operation.operationId, method: method.toUpperCase(), path, success, refusals };
+  return {
+    id: operation.operationId,
+    method: method.toUpperCase(),
+    path,
+    success,
+    refusals,
+  };
 }
 
 /** The actions and the examples of an OpenAPI document `delurio openapi` wrote. */
@@ -133,7 +152,9 @@ export function domainOf(document: unknown): Domain {
 /** Reads the domain graph in `folder` through the pinned delurio. */
 export function readDomain(folder: string): Domain {
   const cli = join(
-    dirname(createRequire(import.meta.url).resolve('@delurio/cli/package.json')),
+    dirname(
+      createRequire(import.meta.url).resolve('@delurio/cli/package.json')
+    ),
     'js/cli.js'
   );
   const run = spawnSync(process.execPath, [cli, 'openapi', folder], {
@@ -141,7 +162,9 @@ export function readDomain(folder: string): Domain {
     maxBuffer: 64 * 1024 * 1024,
   });
   if (run.status !== 0) {
-    throw new Error(`delurio openapi ${folder} exited with ${run.status}: ${run.stderr}`);
+    throw new Error(
+      `delurio openapi ${folder} exited with ${run.status}: ${run.stderr}`
+    );
   }
   return domainOf(JSON.parse(run.stdout));
 }

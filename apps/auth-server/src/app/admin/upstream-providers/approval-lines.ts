@@ -50,14 +50,26 @@ function linesOf(input: UpstreamMapperLineInput): Line[] {
     lines.push({ label: 'name', value: shown(input.name), pointer: '/name' });
   }
   const { definition } = input;
-  if (typeof definition !== 'object' || definition === null || Array.isArray(definition)) {
+  if (
+    typeof definition !== 'object' ||
+    definition === null ||
+    Array.isArray(definition)
+  ) {
     return lines;
   }
   const document = definition as Record<string, unknown>;
   return [
     ...lines,
-    { label: 'claim', value: shown(document['claim']), pointer: '/definition/claim' },
-    { label: 'attribute', value: shown(document['attribute']), pointer: '/definition/attribute' },
+    {
+      label: 'claim',
+      value: shown(document['claim']),
+      pointer: '/definition/claim',
+    },
+    {
+      label: 'attribute',
+      value: shown(document['attribute']),
+      pointer: '/definition/attribute',
+    },
     {
       label: 'transform',
       value: shown(document['transform'] ?? 'none'),
@@ -77,7 +89,9 @@ const problemsOf = (lines: readonly Line[]): MapperLineProblem[] =>
 
 /** What an approver is shown of an addition: the mapper as the body names it. */
 export function upstreamMapperCreateLines(body: unknown): MapperLines {
-  const input = (typeof body === 'object' && body !== null ? body : {}) as UpstreamMapperLineInput;
+  const input = (
+    typeof body === 'object' && body !== null ? body : {}
+  ) as UpstreamMapperLineInput;
   const lines = linesOf(input);
   return {
     fields: lines.map(({ label, value }) => ({ label, value })),
@@ -97,12 +111,18 @@ export function upstreamMapperChangeLines(
   const old = new Map(linesOf(state).map((line) => [line.label, line.value]));
   const next = linesOf(after);
   return {
-    fields: next.map(({ label, value }) => ({ label, value, before: old.get(label) ?? 'none' })),
+    fields: next.map(({ label, value }) => ({
+      label,
+      value,
+      before: old.get(label) ?? 'none',
+    })),
     problems: problemsOf(next),
   };
 }
 
 /** What an approver is shown of a deletion: the mapper as it stood. */
-export function upstreamMapperDeleteLines(state: AdminUpstreamMapper): readonly RenderedField[] {
+export function upstreamMapperDeleteLines(
+  state: AdminUpstreamMapper
+): readonly RenderedField[] {
   return linesOf(state).map(({ label, value }) => ({ label, value }));
 }

@@ -87,10 +87,17 @@ describe('a classical-only server', () => {
     expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.info).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith(
-      { purpose: 'webhook', source: 'client', host: 'localhost', keyExchange: 'X25519' },
+      {
+        purpose: 'webhook',
+        source: 'client',
+        host: 'localhost',
+        keyExchange: 'X25519',
+      },
       'egress TLS key exchange is classical only: the server offers no X25519MLKEM768'
     );
-    expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(/s3cr3t|hooks|token/);
+    expect(JSON.stringify(logger.info.mock.calls)).not.toMatch(
+      /s3cr3t|hooks|token/
+    );
 
     vi.setSystemTime(new Date('2026-12-04T10:00:01Z'));
     await call();
@@ -101,7 +108,12 @@ describe('a classical-only server', () => {
     const fixture = await server({ ecdhCurve: 'P-256', maxVersion: 'TLSv1.2' });
     const egress = createTestEgressClient();
 
-    await egress.request({ method: 'GET', url: fixture.origin, purpose: 'oidc', source: 'client' });
+    await egress.request({
+      method: 'GET',
+      url: fixture.origin,
+      purpose: 'oidc',
+      source: 'client',
+    });
 
     expect(egress.keyExchanges()).toEqual({ oidc: { prime256v1: 1 } });
   });

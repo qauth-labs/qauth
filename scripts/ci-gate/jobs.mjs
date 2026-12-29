@@ -25,7 +25,9 @@ function main(args) {
   // name of the event that started the workflow.
   const { NEEDS, GITHUB_JOB, GITHUB_EVENT_NAME } = process.env;
   if (args.length !== 1 || !NEEDS || !GITHUB_JOB || !GITHUB_EVENT_NAME) {
-    console.error('ci-gate: usage: NEEDS=<json> node scripts/ci-gate/jobs.mjs <workflow file>');
+    console.error(
+      'ci-gate: usage: NEEDS=<json> node scripts/ci-gate/jobs.mjs <workflow file>'
+    );
     return EXIT_INPUT;
   }
   let needs;
@@ -42,11 +44,17 @@ function main(args) {
   if (problems.length > 0) return EXIT_REFUSED;
   // GitHub may call a failed job with `continue-on-error` a success here; then nothing is said, and
   // the job's own check shows it.
-  const reported = REPORTED_ONLY.filter((job) => needs[job]?.result === 'failure');
+  const reported = REPORTED_ONLY.filter(
+    (job) => needs[job]?.result === 'failure'
+  );
   for (const job of reported) {
-    console.log(`::warning::\`${job}\` failed; the gate reports it and does not count it`);
+    console.log(
+      `::warning::\`${job}\` failed; the gate reports it and does not count it`
+    );
   }
-  console.log(`ci-gate: every ${reported.length > 0 ? 'other ' : ''}job passed`);
+  console.log(
+    `ci-gate: every ${reported.length > 0 ? 'other ' : ''}job passed`
+  );
   return EXIT_OK;
 }
 

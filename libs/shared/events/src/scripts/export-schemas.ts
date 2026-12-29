@@ -16,7 +16,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { eventArtifacts, GENERATED_PAGE_PATHS, SCHEMA_DIR } from '../lib/artifacts';
+import {
+  eventArtifacts,
+  GENERATED_PAGE_PATHS,
+  SCHEMA_DIR,
+} from '../lib/artifacts';
 
 const repoRoot = resolve(__dirname, '..', '..', '..', '..', '..');
 const artifacts = eventArtifacts();
@@ -25,7 +29,8 @@ mkdirSync(join(repoRoot, SCHEMA_DIR), { recursive: true });
 const published = new Set(artifacts.map((artifact) => artifact.path));
 for (const name of readdirSync(join(repoRoot, SCHEMA_DIR))) {
   const path = `${SCHEMA_DIR}/${name}`;
-  if (name.endsWith('.json') && !published.has(path)) rmSync(join(repoRoot, path));
+  if (name.endsWith('.json') && !published.has(path))
+    rmSync(join(repoRoot, path));
 }
 
 for (const artifact of artifacts) {

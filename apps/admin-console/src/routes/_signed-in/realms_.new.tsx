@@ -13,7 +13,11 @@ import {
   type RefusedResult,
   ScreenHeading,
 } from '../../components/administration';
-import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import {
+  ConsoleShell,
+  headTranslator,
+  pageTitle,
+} from '../../components/console-shell';
 import {
   NO_REALM,
   type RealmDraft,
@@ -48,7 +52,16 @@ export const Route = createFileRoute('/_signed-in/realms_/new')({
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
-    return { meta: [{ title: pageTitle(translator, translator.t('admin.realms.create.title')) }] };
+    return {
+      meta: [
+        {
+          title: pageTitle(
+            translator,
+            translator.t('admin.realms.create.title')
+          ),
+        },
+      ],
+    };
   },
   component: NewRealmPage,
 });
@@ -61,9 +74,14 @@ function NewRealmPage() {
     <ConsoleShell view={view} current="realms">
       <div className="flex flex-col gap-6">
         <p>
-          <Link href={usersHref(view, '/realms')}>{t('admin.realms.back')}</Link>
+          <Link href={usersHref(view, '/realms')}>
+            {t('admin.realms.back')}
+          </Link>
         </p>
-        <section aria-labelledby="new-realm-heading" className="flex flex-col gap-6">
+        <section
+          aria-labelledby="new-realm-heading"
+          className="flex flex-col gap-6"
+        >
           <ScreenHeading
             id="new-realm-heading"
             heading={t('admin.realms.create.title')}
@@ -85,7 +103,10 @@ function NewRealmPage() {
           ) : data.kind === 'operator-only' ? (
             <RealmsOperatorOnly />
           ) : (
-            <ListFailureNotice failure={data} refused={t('admin.realms.refused')} />
+            <ListFailureNotice
+              failure={data}
+              refused={t('admin.realms.refused')}
+            />
           )}
         </section>
       </div>
@@ -94,8 +115,16 @@ function NewRealmPage() {
 }
 
 type Editing =
-  | { readonly kind: 'form'; readonly draft: RealmDraft; readonly refusal: RealmRefusal }
-  | { readonly kind: 'review'; readonly draft: RealmDraft; readonly change: ProposedChange };
+  | {
+      readonly kind: 'form';
+      readonly draft: RealmDraft;
+      readonly refusal: RealmRefusal;
+    }
+  | {
+      readonly kind: 'review';
+      readonly draft: RealmDraft;
+      readonly change: ProposedChange;
+    };
 
 const NOTHING_REFUSED: RealmRefusal = { problems: {} };
 
@@ -162,7 +191,8 @@ function NewRealm({
     );
   }
   const { draft, change } = editing;
-  const back = (refusal: RealmRefusal) => setEditing({ kind: 'form', draft, refusal });
+  const back = (refusal: RealmRefusal) =>
+    setEditing({ kind: 'form', draft, refusal });
   const refused = (result: RefusedResult) => {
     const refusal = refusalOf(result, draft);
     if (refusal !== undefined) back(refusal);

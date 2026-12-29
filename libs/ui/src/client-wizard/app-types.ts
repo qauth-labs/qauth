@@ -7,12 +7,23 @@
  */
 
 /** The answers to "What are you building?", in the order the wizard shows them. */
-export const APP_TYPES = ['web', 'spa', 'native', 'mcp-server', 'agent', 'machine'] as const;
+export const APP_TYPES = [
+  'web',
+  'spa',
+  'native',
+  'mcp-server',
+  'agent',
+  'machine',
+] as const;
 
 export type AppType = (typeof APP_TYPES)[number];
 
 /** A client's deployment environment (ADR-008), laxest first. */
-export const CLIENT_ENVIRONMENTS = ['development', 'staging', 'production'] as const;
+export const CLIENT_ENVIRONMENTS = [
+  'development',
+  'staging',
+  'production',
+] as const;
 
 export type ClientEnvironment = (typeof CLIENT_ENVIRONMENTS)[number];
 
@@ -31,7 +42,8 @@ export type WizardGrantType =
   | 'urn:ietf:params:oauth:grant-type:token-exchange';
 
 /** The RFC 8693 token exchange grant: an agent acts for the user who signed in to it. */
-export const TOKEN_EXCHANGE_GRANT = 'urn:ietf:params:oauth:grant-type:token-exchange';
+export const TOKEN_EXCHANGE_GRANT =
+  'urn:ietf:params:oauth:grant-type:token-exchange';
 
 /**
  * The form a client's redirect URIs take:
@@ -74,65 +86,74 @@ export interface ClientProfile {
  * What each answer makes. An MCP server is not a client: it is registered as a resource server
  * (DEV-03), so its answer makes none, and the wizard hands it on.
  */
-export const APP_PROFILES: Readonly<Record<AppType, ClientProfile | null>> = Object.freeze({
-  web: {
-    kind: 'confidential',
-    authMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'],
-    grantTypes: ['authorization_code', 'refresh_token'],
-    redirectForm: 'web',
-    pkce: true,
-    dpop: 'off',
-    agent: false,
-    scopes: ['openid', 'profile', 'email'],
-    bffNote: false,
-  },
-  spa: {
-    kind: 'public',
-    authMethods: ['none'],
-    grantTypes: ['authorization_code', 'refresh_token'],
-    redirectForm: 'web',
-    pkce: true,
-    dpop: 'recommended',
-    agent: false,
-    scopes: ['openid', 'profile', 'email'],
-    bffNote: true,
-  },
-  native: {
-    kind: 'public',
-    authMethods: ['none'],
-    grantTypes: ['authorization_code', 'refresh_token'],
-    redirectForm: 'native',
-    pkce: true,
-    dpop: 'recommended',
-    agent: false,
-    scopes: ['openid', 'profile', 'email'],
-    bffNote: false,
-  },
-  'mcp-server': null,
-  agent: {
-    kind: 'confidential',
-    // A signed key only: an agent never holds a shared secret.
-    authMethods: ['private_key_jwt'],
-    grantTypes: ['authorization_code', 'refresh_token', TOKEN_EXCHANGE_GRANT],
-    redirectForm: 'web',
-    pkce: true,
-    dpop: 'on',
-    agent: true,
-    scopes: ['openid', 'profile'],
-    bffNote: false,
-  },
-  machine: {
-    kind: 'confidential',
-    authMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt'],
-    grantTypes: ['client_credentials'],
-    redirectForm: 'none',
-    pkce: false,
-    dpop: 'off',
-    agent: false,
-    scopes: [],
-    bffNote: false,
-  },
-});
+export const APP_PROFILES: Readonly<Record<AppType, ClientProfile | null>> =
+  Object.freeze({
+    web: {
+      kind: 'confidential',
+      authMethods: [
+        'client_secret_basic',
+        'client_secret_post',
+        'private_key_jwt',
+      ],
+      grantTypes: ['authorization_code', 'refresh_token'],
+      redirectForm: 'web',
+      pkce: true,
+      dpop: 'off',
+      agent: false,
+      scopes: ['openid', 'profile', 'email'],
+      bffNote: false,
+    },
+    spa: {
+      kind: 'public',
+      authMethods: ['none'],
+      grantTypes: ['authorization_code', 'refresh_token'],
+      redirectForm: 'web',
+      pkce: true,
+      dpop: 'recommended',
+      agent: false,
+      scopes: ['openid', 'profile', 'email'],
+      bffNote: true,
+    },
+    native: {
+      kind: 'public',
+      authMethods: ['none'],
+      grantTypes: ['authorization_code', 'refresh_token'],
+      redirectForm: 'native',
+      pkce: true,
+      dpop: 'recommended',
+      agent: false,
+      scopes: ['openid', 'profile', 'email'],
+      bffNote: false,
+    },
+    'mcp-server': null,
+    agent: {
+      kind: 'confidential',
+      // A signed key only: an agent never holds a shared secret.
+      authMethods: ['private_key_jwt'],
+      grantTypes: ['authorization_code', 'refresh_token', TOKEN_EXCHANGE_GRANT],
+      redirectForm: 'web',
+      pkce: true,
+      dpop: 'on',
+      agent: true,
+      scopes: ['openid', 'profile'],
+      bffNote: false,
+    },
+    machine: {
+      kind: 'confidential',
+      authMethods: [
+        'client_secret_basic',
+        'client_secret_post',
+        'private_key_jwt',
+      ],
+      grantTypes: ['client_credentials'],
+      redirectForm: 'none',
+      pkce: false,
+      dpop: 'off',
+      agent: false,
+      scopes: [],
+      bffNote: false,
+    },
+  });
 
 /** The client an answer makes, or `null` for an answer that makes none (an MCP server). */
 export function profileOf(type: AppType): ClientProfile | null {
@@ -141,7 +162,10 @@ export function profileOf(type: AppType): ClientProfile | null {
 
 /** Whether `value` is one of the answers, such as a `?type=` query value. */
 export function isAppType(value: unknown): value is AppType {
-  return typeof value === 'string' && (APP_TYPES as readonly string[]).includes(value);
+  return (
+    typeof value === 'string' &&
+    (APP_TYPES as readonly string[]).includes(value)
+  );
 }
 
 /** Whether a method authenticates with a shared secret. */
@@ -154,6 +178,8 @@ export function isSecretMethod(method: TokenEndpointAuthMethod): boolean {
  * (`max_environment_laxity`, ADR-008 §2), laxest first. A realm pinned to `production` allows
  * production alone.
  */
-export function environmentsWithin(ceiling: ClientEnvironment): readonly ClientEnvironment[] {
+export function environmentsWithin(
+  ceiling: ClientEnvironment
+): readonly ClientEnvironment[] {
   return CLIENT_ENVIRONMENTS.slice(CLIENT_ENVIRONMENTS.indexOf(ceiling));
 }

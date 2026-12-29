@@ -58,18 +58,26 @@ export interface ReadOffer {
     readonly params: unknown;
     readonly error?: StepErrorCode;
   };
-  readonly alternatives: readonly { readonly step: StepName; readonly params: unknown }[];
+  readonly alternatives: readonly {
+    readonly step: StepName;
+    readonly params: unknown;
+  }[];
   /** Whether the current step is required: `true` unless the offer said `false`. */
   readonly required: boolean;
 }
 
 /** Refuse a member `allowed` does not name: no prose can ride along on an undeclared member. */
-export function refuseUnknownMembers(value: unknown, allowed: readonly string[], at: string): void {
+export function refuseUnknownMembers(
+  value: unknown,
+  allowed: readonly string[],
+  at: string
+): void {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new StepMappingError('unknown_member', `${at} is not an object`);
   }
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) throw new StepMappingError('unknown_member', `${at}.${key}`);
+    if (!allowed.includes(key))
+      throw new StepMappingError('unknown_member', `${at}.${key}`);
   }
 }
 
@@ -78,10 +86,16 @@ export function refuseUnknownMembers(value: unknown, allowed: readonly string[],
  * undeclared member is refused. The mappers run it on the engine's params
  * and again on what each transport's per-step mapper returns.
  */
-export function checkParams(name: StepName, params: unknown, at: string): unknown {
+export function checkParams(
+  name: StepName,
+  params: unknown,
+  at: string
+): unknown {
   const parsed = grammarStep(name).params.safeParse(params);
   if (!parsed.success) {
-    const paths = parsed.error.issues.map((issue) => issue.path.join('.') || '(root)');
+    const paths = parsed.error.issues.map(
+      (issue) => issue.path.join('.') || '(root)'
+    );
     throw new StepMappingError(
       'invalid_params',
       `${at} ${name}: ${[...new Set(paths)].join(', ')}`
@@ -91,15 +105,25 @@ export function checkParams(name: StepName, params: unknown, at: string): unknow
 }
 
 function readStep(value: unknown, at: string, allowError: boolean) {
-  refuseUnknownMembers(value, allowError ? ['step', 'params', 'error'] : ['step', 'params'], at);
+  refuseUnknownMembers(
+    value,
+    allowError ? ['step', 'params', 'error'] : ['step', 'params'],
+    at
+  );
   const { step: name, params, error } = value as Record<string, unknown>;
   if (typeof name !== 'string' || !isStepName(name)) {
     throw new StepMappingError('unknown_step', `${at}.step`);
   }
   const step = grammarStep(name);
   const parsed = checkParams(name, params, at);
-  if (error !== undefined && !(typeof error === 'string' && step.errors.includes(error))) {
-    throw new StepMappingError('invalid_error', `${name}: not one of its errors`);
+  if (
+    error !== undefined &&
+    !(typeof error === 'string' && step.errors.includes(error))
+  ) {
+    throw new StepMappingError(
+      'invalid_error',
+      `${name}: not one of its errors`
+    );
   }
   return { name, params: parsed, error: error as StepErrorCode | undefined };
 }
@@ -111,8 +135,13 @@ function readStep(value: unknown, at: string, allowError: boolean) {
  * registration (Decision 8), 6 after a correct password on an account not yet
  * verified (Decision 3's example).
  */
-const EMAIL_CODE_LENGTHS: Readonly<Record<StepParams<'email_code'>['purpose'], readonly number[]>> =
-  Object.freeze({ verify_account: [6, 8], recovery: [8], confirm_sign_in: [6] });
+const EMAIL_CODE_LENGTHS: Readonly<
+  Record<StepParams<'email_code'>['purpose'], readonly number[]>
+> = Object.freeze({
+  verify_account: [6, 8],
+  recovery: [8],
+  confirm_sign_in: [6],
+});
 
 /** An email code is valid 10 minutes (ADR-017 Decision 5). */
 const EMAIL_CODE_MAX_EXPIRES_IN = 600;
@@ -128,28 +157,52 @@ const EMAIL_CODE_MAX_EXPIRES_IN = 600;
  * The published schema is wider on purpose: it describes every value a page
  * may meet, and the server's offers keep to these.
  */
-function checkStepRules(name: StepName, params: unknown, error: StepErrorCode | undefined): void {
+function checkStepRules(
+  name: StepName,
+  params: unknown,
+  error: StepErrorCode | undefined
+): void {
   if (name === 'email_code') {
-    const { purpose, length, expires_in: expiresIn } = params as StepParams<'email_code'>;
+    const {
+      purpose,
+      length,
+      expires_in: expiresIn,
+    } = params as StepParams<'email_code'>;
     if (!EMAIL_CODE_LENGTHS[purpose].includes(length)) {
-      throw new StepMappingError('invalid_params', `email_code: length for purpose ${purpose}`);
+      throw new StepMappingError(
+        'invalid_params',
+        `email_code: length for purpose ${purpose}`
+      );
     }
     if (expiresIn > EMAIL_CODE_MAX_EXPIRES_IN) {
-      throw new StepMappingError('invalid_params', 'email_code: expires_in above 600');
+      throw new StepMappingError(
+        'invalid_params',
+        'email_code: expires_in above 600'
+      );
     }
     return;
   }
   if (name === 'profile') {
     const { rejected } = params as StepParams<'profile'>;
     if ((rejected !== undefined) !== (error === 'profile_rejected')) {
-      throw new StepMappingError('invalid_error', 'profile: rejected goes with profile_rejected');
+      throw new StepMappingError(
+        'invalid_error',
+        'profile: rejected goes with profile_rejected'
+      );
     }
     return;
   }
   if (name !== 'new_password') return;
-  const { min_length: min, max_length: max, reasons } = params as StepParams<'new_password'>;
+  const {
+    min_length: min,
+    max_length: max,
+    reasons,
+  } = params as StepParams<'new_password'>;
   if (min > max)
-    throw new StepMappingError('invalid_params', 'new_password: min_length above max_length');
+    throw new StepMappingError(
+      'invalid_params',
+      'new_password: min_length above max_length'
+    );
   if ((reasons !== undefined) !== (error === 'password_rejected')) {
     throw new StepMappingError(
       'invalid_error',
@@ -172,10 +225,16 @@ const BOT_CHALLENGE: StepName = 'captcha';
 export function readOffer(offer: StepOffer): ReadOffer {
   refuseUnknownMembers(offer, ['current', 'alternatives', 'required'], 'offer');
   if (!Array.isArray(offer.alternatives)) {
-    throw new StepMappingError('unknown_member', 'offer.alternatives is not an array');
+    throw new StepMappingError(
+      'unknown_member',
+      'offer.alternatives is not an array'
+    );
   }
   if (offer.required !== undefined && typeof offer.required !== 'boolean') {
-    throw new StepMappingError('unknown_member', 'offer.required is not a boolean');
+    throw new StepMappingError(
+      'unknown_member',
+      'offer.required is not a boolean'
+    );
   }
   const current = readStep(offer.current, 'offer.current', true);
   checkStepRules(current.name, current.params, current.error);
@@ -186,9 +245,13 @@ export function readOffer(offer: StepOffer): ReadOffer {
   const alternatives = offer.alternatives.map((alternative, index) => {
     const read = readStep(alternative, `offer.alternatives.${index}`, false);
     if (read.name === BOT_CHALLENGE) {
-      throw new StepMappingError('bot_challenge_not_alone', `offer.alternatives.${index}`);
+      throw new StepMappingError(
+        'bot_challenge_not_alone',
+        `offer.alternatives.${index}`
+      );
     }
-    if (seen.has(read.name)) throw new StepMappingError('duplicate_step', read.name);
+    if (seen.has(read.name))
+      throw new StepMappingError('duplicate_step', read.name);
     seen.add(read.name);
     checkStepRules(read.name, read.params, undefined);
     return { step: read.name, params: read.params };
@@ -222,7 +285,8 @@ export type ReadAnswer = {
 /** The members of a step's answer, which is always a closed object. */
 function answerShape(name: StepName): Readonly<Record<string, z.ZodType>> {
   const schema = grammarStep(name).answer;
-  if (!(schema instanceof z.ZodObject)) throw new Error(`${name}: the answer is not an object`);
+  if (!(schema instanceof z.ZodObject))
+    throw new Error(`${name}: the answer is not an object`);
   return schema.shape as Record<string, z.ZodType>;
 }
 
@@ -239,12 +303,16 @@ function isMap(member: z.ZodType): boolean {
  * value is left out: the page of a plain form cannot show what the person's
  * account already has, which only a script reads, so a blank says nothing.
  */
-function formMap(form: object, key: string): Record<string, unknown> | undefined {
+function formMap(
+  form: object,
+  key: string
+): Record<string, unknown> | undefined {
   const prefix = `${key}.`;
   const entries = Object.entries(form)
     .filter(
       ([name, value]) =>
-        name.startsWith(prefix) && !(typeof value === 'string' && value.trim() === '')
+        name.startsWith(prefix) &&
+        !(typeof value === 'string' && value.trim() === '')
     )
     .map(([name, value]) => [name.slice(prefix.length), value] as const);
   return entries.length === 0 ? undefined : Object.fromEntries(entries);
@@ -264,7 +332,9 @@ export function declaresAnswerMember(
   encoding: AnswerEncoding
 ): boolean {
   return Object.entries(answerShape(name)).some(([key, schema]) =>
-    encoding === 'form' && isMap(schema) ? member.startsWith(`${key}.`) : member === key
+    encoding === 'form' && isMap(schema)
+      ? member.startsWith(`${key}.`)
+      : member === key
   );
 }
 
@@ -284,7 +354,11 @@ function formValue(member: z.ZodType, value: unknown): unknown {
  * carries an assertion when, and only when, it approves, and a wallet
  * sign-in names the account and the wallet's device together, or neither.
  */
-function checkAnswerRules(name: StepName, params: unknown, answer: unknown): void {
+function checkAnswerRules(
+  name: StepName,
+  params: unknown,
+  answer: unknown
+): void {
   const digitsOffered = (otp: string | undefined, digits: number) => {
     if (otp !== undefined && otp.length !== digits) {
       throw new StepAnswerError('invalid_answer', `${name}: otp length`);
@@ -307,17 +381,25 @@ function checkAnswerRules(name: StepName, params: unknown, answer: unknown): voi
     case 'webauthn_create':
       if (
         !(params as StepParams<'webauthn_create'>).optional &&
-        (answer as StepAnswer<'webauthn_create'>).webauthn_response === undefined
+        (answer as StepAnswer<'webauthn_create'>).webauthn_response ===
+          undefined
       ) {
-        throw new StepAnswerError('invalid_answer', 'webauthn_create: webauthn_response');
+        throw new StepAnswerError(
+          'invalid_answer',
+          'webauthn_create: webauthn_response'
+        );
       }
       return;
     case 'approval': {
       // An approval carries the passkey's assertion; a decline carries none,
       // so no assertion is ever sent where nothing verifies it (#617).
-      const { decision, webauthn_response: response } = answer as StepAnswer<'approval'>;
+      const { decision, webauthn_response: response } =
+        answer as StepAnswer<'approval'>;
       if ((decision === 'approve') !== (response !== undefined)) {
-        throw new StepAnswerError('invalid_answer', 'approval: webauthn_response');
+        throw new StepAnswerError(
+          'invalid_answer',
+          'approval: webauthn_response'
+        );
       }
       return;
     }
@@ -325,7 +407,10 @@ function checkAnswerRules(name: StepName, params: unknown, answer: unknown): voi
       // With neither the answer is the path marker to the step itself (#620).
       const { login_hint: hint, device } = answer as StepAnswer<'wallet'>;
       if ((hint === undefined) !== (device === undefined)) {
-        throw new StepAnswerError('invalid_answer', 'wallet: login_hint goes with device');
+        throw new StepAnswerError(
+          'invalid_answer',
+          'wallet: login_hint goes with device'
+        );
       }
       return;
     }
@@ -355,7 +440,9 @@ export function readAnswer(
 ): ReadAnswer {
   const read = readOffer(lastOffer);
   const name = typeof stepUrn === 'string' ? stepNameOfUrn(stepUrn) : undefined;
-  const offered = [read.current, ...read.alternatives].find((step) => step.step === name);
+  const offered = [read.current, ...read.alternatives].find(
+    (step) => step.step === name
+  );
   if (name === undefined || offered === undefined) {
     throw new StepAnswerError('not_offered', 'the answered step');
   }
@@ -377,9 +464,18 @@ export function readAnswer(
   const parsed = grammarStep(name).answer.safeParse(picked);
   if (!parsed.success) {
     // Paths only: an answer holds passwords and codes.
-    const paths = parsed.error.issues.map((issue) => issue.path.join('.') || '(root)');
-    throw new StepAnswerError('invalid_answer', `${name}: ${[...new Set(paths)].join(', ')}`);
+    const paths = parsed.error.issues.map(
+      (issue) => issue.path.join('.') || '(root)'
+    );
+    throw new StepAnswerError(
+      'invalid_answer',
+      `${name}: ${[...new Set(paths)].join(', ')}`
+    );
   }
   checkAnswerRules(name, offered.params, parsed.data);
-  return { step: name, params: offered.params, answer: parsed.data } as ReadAnswer;
+  return {
+    step: name,
+    params: offered.params,
+    answer: parsed.data,
+  } as ReadAnswer;
 }

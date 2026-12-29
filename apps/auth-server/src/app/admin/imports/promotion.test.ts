@@ -23,7 +23,12 @@ import {
   promotionSelection,
   sandboxPointer,
 } from './promotion';
-import { changePath, type ImportState, promotionPath, promotionPathSegments } from './section';
+import {
+  changePath,
+  type ImportState,
+  promotionPath,
+  promotionPathSegments,
+} from './section';
 
 /**
  * A promotion's plan (#555, ADR-019 Decision 11), without a listener: the
@@ -39,7 +44,9 @@ const SANDBOX = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70';
 type Document = Record<string, Record<string, unknown>>;
 
 /** The policies of an empty environment, edited. */
-function policiesOf(edit: (document: Document) => void = () => undefined): Document {
+function policiesOf(
+  edit: (document: Document) => void = () => undefined
+): Document {
   const document = structuredClone(defaultsFromEnv({})) as unknown as Document;
   edit(document);
   return document;
@@ -91,7 +98,10 @@ function liveState(edit: Partial<ImportState> = {}): ImportState {
 }
 
 /** The sandbox's file: the `staging` ceiling, the mock transport, and the clients given. */
-const sandboxFile = (clients: Record<string, unknown>[], edit?: (document: Document) => void) =>
+const sandboxFile = (
+  clients: Record<string, unknown>[],
+  edit?: (document: Document) => void
+) =>
   parseRealmFile({
     realm: 'acme-sandbox',
     policies: policiesOf((document) => {
@@ -121,9 +131,9 @@ describe('the environment-bound values of a sandbox file (#555)', () => {
     const file = sandboxFile([APP, NATIVE], (document) => {
       defined(document['mail'])['provider'] = 'smtp';
       defined(document['mail'])['fromAddress'] = 'sandbox@example.com';
-      (defined(document['registration'])['cimd'] as Record<string, unknown>)['trustedDomains'] = [
-        'example.com',
-      ];
+      (defined(document['registration'])['cimd'] as Record<string, unknown>)[
+        'trustedDomains'
+      ] = ['example.com'];
       defined(document['admin'])['workloadIssuers'] = [
         {
           issuer: 'https://ci.example.com',
@@ -134,7 +144,9 @@ describe('the environment-bound values of a sandbox file (#555)', () => {
       ];
       defined(document['password'])['minScore'] = 4;
     });
-    const paths = environmentBoundPaths(liveState(), file).map((entry) => entry.path);
+    const paths = environmentBoundPaths(liveState(), file).map(
+      (entry) => entry.path
+    );
     expect(paths).toEqual(
       expect.arrayContaining([
         '/policies/posture/maxEnvironmentLaxity',
@@ -144,7 +156,9 @@ describe('the environment-bound values of a sandbox file (#555)', () => {
         '/policies/admin/workloadIssuers',
       ])
     );
-    expect(paths.filter((path) => path.startsWith('/policies/'))).toHaveLength(5);
+    expect(paths.filter((path) => path.startsWith('/policies/'))).toHaveLength(
+      5
+    );
     expect(paths).not.toContain('/policies/password/minScore');
   });
 
@@ -171,11 +185,13 @@ describe('the environment-bound values of a sandbox file (#555)', () => {
       '/clients/app/environment',
       '/clients/dev-tool',
     ]);
-    expect(bound.find((entry) => entry.path === '/clients/dev-tool')?.reason).toContain(
-      'its environment is development'
-    );
+    expect(
+      bound.find((entry) => entry.path === '/clients/dev-tool')?.reason
+    ).toContain('its environment is development');
     // The new https URI is no environment's: it is promoted as it is.
-    expect(bound.map((entry) => entry.path).join('\n')).not.toContain('app.example.com~1new');
+    expect(bound.map((entry) => entry.path).join('\n')).not.toContain(
+      'app.example.com~1new'
+    );
   });
 
   it('reads a URI as environment-bound when it uses http or a loopback host', () => {
@@ -183,7 +199,9 @@ describe('the environment-bound values of a sandbox file (#555)', () => {
     expect(isEnvironmentBoundUri('https://127.0.0.2/callback')).toBe(true);
     expect(isEnvironmentBoundUri('https://[::1]:8443/callback')).toBe(true);
     expect(isEnvironmentBoundUri('https://dev.localhost/callback')).toBe(true);
-    expect(isEnvironmentBoundUri('https://app.example.com/callback')).toBe(false);
+    expect(isEnvironmentBoundUri('https://app.example.com/callback')).toBe(
+      false
+    );
     expect(isEnvironmentBoundUri('com.example.app:/callback')).toBe(false);
   });
 });
@@ -195,7 +213,12 @@ describe('the withheld input of the planner (#555)', () => {
     const state = liveState();
     const unwithheld = planImport(state, file, { prune: true });
     expect(
-      unwithheld.changes.map(({ section, key, path, op }) => [section, key, path, op])
+      unwithheld.changes.map(({ section, key, path, op }) => [
+        section,
+        key,
+        path,
+        op,
+      ])
     ).toEqual([
       ['policies', null, 'posture.maxEnvironmentLaxity', 'update'],
       ['clients', 'native', '', 'delete'],
@@ -205,10 +228,17 @@ describe('the withheld input of the planner (#555)', () => {
       { path: '/policies/posture/maxEnvironmentLaxity', reason: 'the ceiling' },
       { path: '/clients/native', reason: 'a loopback native app' },
     ];
-    const plan = planImport(state, file, { prune: true, source: promotion(), withheld });
+    const plan = planImport(state, file, {
+      prune: true,
+      source: promotion(),
+      withheld,
+    });
     expect(plan.changes).toEqual([]);
     expect(plan.withheld).toEqual(withheld);
-    expect(withheldFile(state, file, new Set(withheld.map((entry) => entry.path))).clients).toEqual(
+    expect(
+      withheldFile(state, file, new Set(withheld.map((entry) => entry.path)))
+        .clients
+    ).toEqual(
       expect.arrayContaining([expect.objectContaining({ client_id: 'native' })])
     );
   });
@@ -216,15 +246,29 @@ describe('the withheld input of the planner (#555)', () => {
   it('keeps a withheld redirect URI the live realm has, and promotes the others of the same change', () => {
     const state = liveState({
       clients: [
-        client({ ...APP, redirect_uris: [...APP.redirect_uris, 'http://localhost:9000/callback'] }),
+        client({
+          ...APP,
+          redirect_uris: [
+            ...APP.redirect_uris,
+            'http://localhost:9000/callback',
+          ],
+        }),
       ],
     });
     const file = sandboxFile([
-      { ...APP, redirect_uris: [...APP.redirect_uris, 'https://app.example.com/new'] },
+      {
+        ...APP,
+        redirect_uris: [...APP.redirect_uris, 'https://app.example.com/new'],
+      },
     ]);
     const withheld = [
       {
-        path: promotionPath('clients', 'app', 'redirect_uris', 'http://localhost:9000/callback'),
+        path: promotionPath(
+          'clients',
+          'app',
+          'redirect_uris',
+          'http://localhost:9000/callback'
+        ),
         reason: 'a loopback URI',
       },
       { path: '/policies/posture/maxEnvironmentLaxity', reason: 'the ceiling' },
@@ -234,7 +278,10 @@ describe('the withheld input of the planner (#555)', () => {
     expect(plan.changes[0]).toMatchObject({
       key: 'app',
       path: 'redirect_uris',
-      before: ['http://localhost:9000/callback', 'https://app.example.com/callback'],
+      before: [
+        'http://localhost:9000/callback',
+        'https://app.example.com/callback',
+      ],
       after: [
         'http://localhost:9000/callback',
         'https://app.example.com/callback',
@@ -247,11 +294,17 @@ describe('the withheld input of the planner (#555)', () => {
   });
 
   it("keeps the live realm's value of a withheld field and leaves a withheld new client out", () => {
-    const file = sandboxFile([{ ...APP, environment: 'staging', name: 'The App' }, DEV_CLIENT]);
+    const file = sandboxFile([
+      { ...APP, environment: 'staging', name: 'The App' },
+      DEV_CLIENT,
+    ]);
     const plan = planImport(liveState(), file, {
       source: promotion(),
       withheld: [
-        { path: '/policies/posture/maxEnvironmentLaxity', reason: 'the ceiling' },
+        {
+          path: '/policies/posture/maxEnvironmentLaxity',
+          reason: 'the ceiling',
+        },
         { path: '/clients/app/environment', reason: 'the environment' },
         { path: '/clients/dev-tool', reason: 'a development client' },
       ],
@@ -275,11 +328,16 @@ describe('the withheld input of the planner (#555)', () => {
       };
     });
     const bound = environmentBoundPaths(state, file);
-    const mail = bound.filter((entry) => entry.path.startsWith('/policies/mail/'));
+    const mail = bound.filter((entry) =>
+      entry.path.startsWith('/policies/mail/')
+    );
     expect(mail.length).toBeGreaterThan(0);
 
     // Withheld: no change, and no secret the sandbox's choice would need.
-    const withheld = planImport(state, file, { source: promotion(), withheld: bound });
+    const withheld = planImport(state, file, {
+      source: promotion(),
+      withheld: bound,
+    });
     expect(withheld.changes).toEqual([]);
     expect(withheld.secretsToSet).toEqual([]);
 
@@ -305,7 +363,12 @@ describe('the selected mark (#555)', () => {
       },
     ]);
     const state = liveState();
-    const uri = promotionPath('clients', 'app', 'redirect_uris', 'http://localhost:3000/callback');
+    const uri = promotionPath(
+      'clients',
+      'app',
+      'redirect_uris',
+      'http://localhost:3000/callback'
+    );
     const selection = promotionSelection(state, file, [uri], { prune: false });
     expect(selection.select).toEqual([uri]);
     expect(selection.withheld.map((entry) => entry.path)).toEqual([
@@ -315,9 +378,17 @@ describe('the selected mark (#555)', () => {
       source: promotion(selection.select),
       withheld: selection.withheld,
     });
-    expect(plan.source).toEqual({ type: 'sandbox', realmId: SANDBOX, select: [uri] });
+    expect(plan.source).toEqual({
+      type: 'sandbox',
+      realmId: SANDBOX,
+      select: [uri],
+    });
     expect(
-      plan.changes.map(({ path, environmentBound, selected }) => [path, environmentBound, selected])
+      plan.changes.map(({ path, environmentBound, selected }) => [
+        path,
+        environmentBound,
+        selected,
+      ])
     ).toEqual([
       ['name', false, false],
       ['redirect_uris', true, true],
@@ -337,7 +408,9 @@ describe('the selected mark (#555)', () => {
     const file = sandboxFile([{ ...APP, environment: 'staging' }]);
     const state = liveState();
     const bound = environmentBoundPaths(state, file);
-    const withheld = bound.filter((entry) => entry.path !== '/clients/app/environment');
+    const withheld = bound.filter(
+      (entry) => entry.path !== '/clients/app/environment'
+    );
     const selected = planImport(state, file, {
       source: promotion(['/clients/app/environment']),
       withheld,
@@ -374,10 +447,11 @@ describe('the selection of a promotion (#555)', () => {
       refused = error;
     }
     expect(refused).toBeInstanceOf(UnprocessableContentError);
-    expect((refused as UnprocessableContentError).fields.map((field) => field.pointer)).toEqual([
-      '/source/select/1',
-      '/source/select/2',
-    ]);
+    expect(
+      (refused as UnprocessableContentError).fields.map(
+        (field) => field.pointer
+      )
+    ).toEqual(['/source/select/1', '/source/select/2']);
   });
 
   it('leaves a path it no longer offers to the digest when applying, not refusing it', () => {
@@ -395,7 +469,9 @@ describe('the selection of a promotion (#555)', () => {
 
   it('withholds everything when nothing is selected', () => {
     const file = sandboxFile([APP, NATIVE, DEV_CLIENT]);
-    const selection = promotionSelection(liveState(), file, [], { prune: false });
+    const selection = promotionSelection(liveState(), file, [], {
+      prune: false,
+    });
     expect(selection.select).toEqual([]);
     expect(selection.withheld.map((entry) => entry.path)).toEqual([
       '/policies/posture/maxEnvironmentLaxity',
@@ -406,7 +482,12 @@ describe('the selection of a promotion (#555)', () => {
 
 describe('promotion paths (#555)', () => {
   it('names a client by its client_id and a URI by itself, escaped as a JSON Pointer', () => {
-    const path = promotionPath('clients', 'a/b~c', 'redirect_uris', 'http://x/~y');
+    const path = promotionPath(
+      'clients',
+      'a/b~c',
+      'redirect_uris',
+      'http://x/~y'
+    );
     expect(path).toBe('/clients/a~1b~0c/redirect_uris/http:~1~1x~1~0y');
     expect(promotionPathSegments(path)).toEqual([
       'clients',
@@ -417,21 +498,34 @@ describe('promotion paths (#555)', () => {
     expect(promotionPathSegments('clients/app')).toBeUndefined();
     expect(promotionPathSegments('/clients/a~2b')).toBeUndefined();
     expect(
-      changePath({ section: 'policies', key: null, path: 'posture.maxEnvironmentLaxity' })
+      changePath({
+        section: 'policies',
+        key: null,
+        path: 'posture.maxEnvironmentLaxity',
+      })
     ).toBe('/policies/posture/maxEnvironmentLaxity');
-    expect(changePath({ section: 'clients', key: 'app', path: '' })).toBe('/clients/app');
+    expect(changePath({ section: 'clients', key: 'app', path: '' })).toBe(
+      '/clients/app'
+    );
   });
 
   it("masks a URL's credentials in a path the audit row records, and keeps the plan's selection as given", () => {
     // A URI the live realm stored before the realm file's rule (#515): the
     // path of its removal names its user name and password.
-    const stored = promotionPath('clients', 'app', 'redirect_uris', 'http://user:pw@localhost/old');
+    const stored = promotionPath(
+      'clients',
+      'app',
+      'redirect_uris',
+      'http://user:pw@localhost/old'
+    );
     expect(maskPathCredentials(stored)).toBe(
       '/clients/app/redirect_uris/http:~1~1***@localhost~1old'
     );
     // A form only a URL parser reads as user information is masked whole.
     expect(
-      maskPathCredentials(promotionPath('clients', 'app', 'redirect_uris', 'https:/u@h/x'))
+      maskPathCredentials(
+        promotionPath('clients', 'app', 'redirect_uris', 'https:/u@h/x')
+      )
     ).toBe('/clients/app/redirect_uris/***');
     const plain = '/clients/app/redirect_uris/http:~1~1localhost~1cb';
     expect(maskPathCredentials(plain)).toBe(plain);
@@ -447,12 +541,22 @@ describe('promotion paths (#555)', () => {
   });
 
   it("points a refusal of the sandbox's export under /source, a client by its client_id", () => {
-    const clients = [{ client_id: 'app' }, { client_id: 'a/b' }, { client_id: 'https://u:p@x' }];
-    expect(sandboxPointer('/clients/1/jwks_uri', clients)).toBe('/source/clients/a~1b/jwks_uri');
+    const clients = [
+      { client_id: 'app' },
+      { client_id: 'a/b' },
+      { client_id: 'https://u:p@x' },
+    ];
+    expect(sandboxPointer('/clients/1/jwks_uri', clients)).toBe(
+      '/source/clients/a~1b/jwks_uri'
+    );
     expect(sandboxPointer('/clients/0', clients)).toBe('/source/clients/app');
     // A client_id that holds a credential is named by its place, never quoted.
-    expect(sandboxPointer('/clients/2/name', clients)).toBe('/source/clients/2/name');
-    expect(sandboxPointer('/clients/9/name', clients)).toBe('/source/clients/9/name');
+    expect(sandboxPointer('/clients/2/name', clients)).toBe(
+      '/source/clients/2/name'
+    );
+    expect(sandboxPointer('/clients/9/name', clients)).toBe(
+      '/source/clients/9/name'
+    );
     expect(sandboxPointer('/policies/mail/smtp/host', clients)).toBe(
       '/source/policies/mail/smtp/host'
     );
@@ -467,7 +571,9 @@ describe('promotion paths (#555)', () => {
       '/source/policies/mail/provider'
     );
     expect(promotionPointer('/file', planned)).toBe('/source');
-    expect(promotionPointer('/source/select/0', planned)).toBe('/source/select/0');
+    expect(promotionPointer('/source/select/0', planned)).toBe(
+      '/source/select/0'
+    );
     const mapped = promotionRefusal(
       new UnprocessableContentError(
         [{ pointer: '/file/clients/0/name', message: 'no' }],
@@ -475,7 +581,9 @@ describe('promotion paths (#555)', () => {
       ),
       planned
     ) as UnprocessableContentError;
-    expect(mapped.fields).toEqual([{ pointer: '/source/clients/app/name', message: 'no' }]);
+    expect(mapped.fields).toEqual([
+      { pointer: '/source/clients/app/name', message: 'no' },
+    ]);
     expect(mapped.message).toBe('refused');
   });
 });

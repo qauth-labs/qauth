@@ -1,4 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 
 import { encodeKeyAad, KEY_AAD_VERSION, keyAad, type KeyIdentity } from './aad';
 import { KeyDecryptionError } from './errors';
@@ -59,7 +64,9 @@ export async function sealKeyMaterial(
 
   try {
     const iv = randomBytes(IV_BYTES);
-    const cipher = createCipheriv(CIPHER, dek, iv, { authTagLength: TAG_BYTES });
+    const cipher = createCipheriv(CIPHER, dek, iv, {
+      authTagLength: TAG_BYTES,
+    });
     cipher.setAAD(aadBytes);
     const ciphertext = Buffer.concat([
       cipher.update(material),
@@ -102,7 +109,10 @@ export async function openKeyMaterial(
   try {
     aadBytes = encodeKeyAad(aad);
   } catch (error) {
-    throw new KeyDecryptionError({ detail: 'unusable associated data', cause: error });
+    throw new KeyDecryptionError({
+      detail: 'unusable associated data',
+      cause: error,
+    });
   }
 
   if (sealed.iv.length !== IV_BYTES || sealed.ciphertext.length < TAG_BYTES) {
@@ -112,21 +122,41 @@ export async function openKeyMaterial(
   // A view, not a copy, so the `fill(0)` below clears the bytes the provider
   // returned rather than a duplicate of them. They belong to this caller (see
   // `KekProvider.unwrap`).
-  const unwrapped = await provider.unwrap(sealed.wrappedDek, aad, sealed.kekRef);
-  const dek = Buffer.from(unwrapped.buffer, unwrapped.byteOffset, unwrapped.byteLength);
+  const unwrapped = await provider.unwrap(
+    sealed.wrappedDek,
+    aad,
+    sealed.kekRef
+  );
+  const dek = Buffer.from(
+    unwrapped.buffer,
+    unwrapped.byteOffset,
+    unwrapped.byteLength
+  );
   try {
     if (dek.length !== DATA_KEY_BYTES) {
-      throw new KeyDecryptionError({ detail: 'unwrapped data key has the wrong length' });
+      throw new KeyDecryptionError({
+        detail: 'unwrapped data key has the wrong length',
+      });
     }
-    const body = sealed.ciphertext.subarray(0, sealed.ciphertext.length - TAG_BYTES);
-    const tag = sealed.ciphertext.subarray(sealed.ciphertext.length - TAG_BYTES);
-    const decipher = createDecipheriv(CIPHER, dek, sealed.iv, { authTagLength: TAG_BYTES });
+    const body = sealed.ciphertext.subarray(
+      0,
+      sealed.ciphertext.length - TAG_BYTES
+    );
+    const tag = sealed.ciphertext.subarray(
+      sealed.ciphertext.length - TAG_BYTES
+    );
+    const decipher = createDecipheriv(CIPHER, dek, sealed.iv, {
+      authTagLength: TAG_BYTES,
+    });
     decipher.setAAD(aadBytes);
     decipher.setAuthTag(tag);
     try {
       return finishGcmDecryption(decipher, body);
     } catch (error) {
-      throw new KeyDecryptionError({ detail: 'material did not authenticate', cause: error });
+      throw new KeyDecryptionError({
+        detail: 'material did not authenticate',
+        cause: error,
+      });
     }
   } finally {
     dek.fill(0);
@@ -153,15 +183,28 @@ export async function unwrapDataKey(
   try {
     encodeKeyAad(aad);
   } catch (error) {
-    throw new KeyDecryptionError({ detail: 'unusable associated data', cause: error });
+    throw new KeyDecryptionError({
+      detail: 'unusable associated data',
+      cause: error,
+    });
   }
   // A view, not a copy, so the caller's `fill(0)` clears the bytes the
   // provider returned (see `KekProvider.unwrap`).
-  const unwrapped = await provider.unwrap(sealed.wrappedDek, aad, sealed.kekRef);
-  const dek = Buffer.from(unwrapped.buffer, unwrapped.byteOffset, unwrapped.byteLength);
+  const unwrapped = await provider.unwrap(
+    sealed.wrappedDek,
+    aad,
+    sealed.kekRef
+  );
+  const dek = Buffer.from(
+    unwrapped.buffer,
+    unwrapped.byteOffset,
+    unwrapped.byteLength
+  );
   if (dek.length !== DATA_KEY_BYTES) {
     dek.fill(0);
-    throw new KeyDecryptionError({ detail: 'unwrapped data key has the wrong length' });
+    throw new KeyDecryptionError({
+      detail: 'unwrapped data key has the wrong length',
+    });
   }
   return dek;
 }
@@ -195,12 +238,18 @@ export async function rewrapDataKey(
     const wrapped = Buffer.from(rewrapped.wrapped);
     const back = await unwrapDataKey(
       provider,
-      { wrappedDek: wrapped, kekRef: rewrapped.kekRef, aadVersion: sealed.aadVersion },
+      {
+        wrappedDek: wrapped,
+        kekRef: rewrapped.kekRef,
+        aadVersion: sealed.aadVersion,
+      },
       identity
     );
     try {
       if (!timingSafeEqual(back, dek)) {
-        throw new KeyDecryptionError({ detail: 're-wrapped data key opens to another key' });
+        throw new KeyDecryptionError({
+          detail: 're-wrapped data key opens to another key',
+        });
       }
     } finally {
       back.fill(0);

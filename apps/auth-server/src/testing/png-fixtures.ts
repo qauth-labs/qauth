@@ -7,7 +7,9 @@ import { crc32, deflateSync } from 'node:zlib';
  * meets exactly the file it is about.
  */
 
-export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+export const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
 
 /** One chunk: its length, type, data and CRC. */
 export function pngChunk(type: string, data: Buffer = Buffer.alloc(0)): Buffer {
@@ -60,10 +62,15 @@ export interface PngFixture {
 
 /** A non-interlaced PNG of `rows`, each with filter type 0. */
 export function buildPng(fixture: PngFixture): Buffer {
-  const filtered = Buffer.concat(fixture.rows.map((row) => Buffer.concat([Buffer.from([0]), row])));
+  const filtered = Buffer.concat(
+    fixture.rows.map((row) => Buffer.concat([Buffer.from([0]), row]))
+  );
   return Buffer.concat([
     PNG_SIGNATURE,
-    ihdr(fixture.width, fixture.height, { depth: fixture.depth, colorType: fixture.colorType }),
+    ihdr(fixture.width, fixture.height, {
+      depth: fixture.depth,
+      colorType: fixture.colorType,
+    }),
     ...(fixture.before ?? []),
     ...(fixture.palette ? [pngChunk('PLTE', fixture.palette)] : []),
     ...(fixture.transparency ? [pngChunk('tRNS', fixture.transparency)] : []),
@@ -74,7 +81,11 @@ export function buildPng(fixture: PngFixture): Buffer {
 }
 
 /** An 8-bit RGBA picture of `width` by `height`, each pixel a colour of its place. */
-export function rgbaPng(width: number, height: number, extra: Partial<PngFixture> = {}): Buffer {
+export function rgbaPng(
+  width: number,
+  height: number,
+  extra: Partial<PngFixture> = {}
+): Buffer {
   const rows: Buffer[] = [];
   for (let y = 0; y < height; y++) {
     const row = Buffer.alloc(width * 4);
@@ -93,7 +104,11 @@ export function rgbaPng(width: number, height: number, extra: Partial<PngFixture
 export function textChunk(keyword: string, text: string): Buffer {
   return pngChunk(
     'tEXt',
-    Buffer.concat([Buffer.from(keyword, 'latin1'), Buffer.from([0]), Buffer.from(text, 'latin1')])
+    Buffer.concat([
+      Buffer.from(keyword, 'latin1'),
+      Buffer.from([0]),
+      Buffer.from(text, 'latin1'),
+    ])
   );
 }
 
@@ -116,7 +131,10 @@ export const OTHER_FORMATS = {
   'image/jpeg': Buffer.from([
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
   ]),
-  'image/gif': Buffer.concat([Buffer.from('GIF89a', 'latin1'), Buffer.from([1, 0, 1, 0, 0, 0, 0])]),
+  'image/gif': Buffer.concat([
+    Buffer.from('GIF89a', 'latin1'),
+    Buffer.from([1, 0, 1, 0, 0, 0, 0]),
+  ]),
   'image/webp': Buffer.concat([
     Buffer.from('RIFF', 'latin1'),
     Buffer.from([0x1a, 0, 0, 0]),

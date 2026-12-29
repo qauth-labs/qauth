@@ -5,7 +5,10 @@ vi.mock('../../config/env', () => ({ env: { SYSTEM_CLIENT_ID: 'system' } }));
 
 import { defined } from '@qauth-labs/shared-testing/defined';
 
-import { getOrCreateSystemClient, SYSTEM_CLIENT_AUDIENCE } from './oauth-client';
+import {
+  getOrCreateSystemClient,
+  SYSTEM_CLIENT_AUDIENCE,
+} from './oauth-client';
 import { giveSystemClientsTheDeveloperAudience } from './system-client-boot';
 
 const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.1';
@@ -15,12 +18,21 @@ function makeFastify(existing: unknown) {
     repositories: {
       oauthClients: {
         findByClientId: vi.fn(async () => existing),
-        create: vi.fn(async (data: Record<string, unknown>) => ({ id: 'row-1', ...data })),
-        update: vi.fn(async (_realmId: string, id: string, data: Record<string, unknown>) => ({
-          ...(existing as Record<string, unknown>),
-          id,
+        create: vi.fn(async (data: Record<string, unknown>) => ({
+          id: 'row-1',
           ...data,
         })),
+        update: vi.fn(
+          async (
+            _realmId: string,
+            id: string,
+            data: Record<string, unknown>
+          ) => ({
+            ...(existing as Record<string, unknown>),
+            id,
+            ...data,
+          })
+        ),
       },
     },
     passwordHasher: { hashPassword: vi.fn(async () => 'argon2id$hash') },
@@ -39,7 +51,8 @@ describe('getOrCreateSystemClient', () => {
     await getOrCreateSystemClient('realm-1', fastify);
 
     const row = defined(
-      (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0]
+      (fastify.repositories.oauthClients.create as unknown as Mock).mock
+        .calls[0]
     )[0];
     expect(row.tokenEndpointAuthMethod).toBe('private_key_jwt');
     expect(row.jwks).toBeNull();
@@ -62,8 +75,10 @@ describe('getOrCreateSystemClient', () => {
     await getOrCreateSystemClient('realm-2', second);
 
     const hashOf = (fastify: FastifyInstance) =>
-      defined((fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0])[0]
-        .clientSecretHash;
+      defined(
+        (fastify.repositories.oauthClients.create as unknown as Mock).mock
+          .calls[0]
+      )[0].clientSecretHash;
     expect(hashOf(first)).not.toBe(hashOf(second));
   });
 
@@ -93,10 +108,16 @@ describe('getOrCreateSystemClient', () => {
   });
 
   it('returns an existing system client that has the developer audience without writing', async () => {
-    const existing = { id: 'row-0', clientId: 'system', audience: [DEVELOPER_AUDIENCE] };
+    const existing = {
+      id: 'row-0',
+      clientId: 'system',
+      audience: [DEVELOPER_AUDIENCE],
+    };
     const fastify = makeFastify(existing);
 
-    await expect(getOrCreateSystemClient('realm-1', fastify)).resolves.toBe(existing);
+    await expect(getOrCreateSystemClient('realm-1', fastify)).resolves.toBe(
+      existing
+    );
     expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
     expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
   });
@@ -105,25 +126,38 @@ describe('getOrCreateSystemClient', () => {
     ['no audience, as created before #524', null],
     ['an audience an operator set by hand', ['https://portal.example.com']],
     ['the developer audience beside another', [DEVELOPER_AUDIENCE, 'system']],
-  ])('gives an existing system client with %s the developer audience', async (_label, audience) => {
-    const fastify = makeFastify({ id: 'row-0', clientId: 'system', audience });
+  ])(
+    'gives an existing system client with %s the developer audience',
+    async (_label, audience) => {
+      const fastify = makeFastify({
+        id: 'row-0',
+        clientId: 'system',
+        audience,
+      });
 
-    const client = await getOrCreateSystemClient('realm-1', fastify);
+      const client = await getOrCreateSystemClient('realm-1', fastify);
 
-    expect(fastify.repositories.oauthClients.update).toHaveBeenCalledExactlyOnceWith(
-      'realm-1',
-      'row-0',
-      { audience: [DEVELOPER_AUDIENCE] }
-    );
-    expect(client).toMatchObject({ id: 'row-0', audience: [DEVELOPER_AUDIENCE] });
-  });
+      expect(
+        fastify.repositories.oauthClients.update
+      ).toHaveBeenCalledExactlyOnceWith('realm-1', 'row-0', {
+        audience: [DEVELOPER_AUDIENCE],
+      });
+      expect(client).toMatchObject({
+        id: 'row-0',
+        audience: [DEVELOPER_AUDIENCE],
+      });
+    }
+  );
 
   // #631 and #524 together: an existing row is the operator's, read as it
   // is; the developer audience is the one column this writes.
   it.each([
     [
       'the secret-based shape an earlier release created',
-      { tokenEndpointAuthMethod: 'client_secret_post', firstPartyProfile: null },
+      {
+        tokenEndpointAuthMethod: 'client_secret_post',
+        firstPartyProfile: null,
+      },
     ],
     [
       'the shape the operator provisioned (#631)',
@@ -136,18 +170,26 @@ describe('getOrCreateSystemClient', () => {
   ])(
     'keeps an existing system client with %s, writing only the developer audience',
     async (_l, columns) => {
-      const existing = { id: 'row-0', clientId: 'system', audience: null, ...columns };
+      const existing = {
+        id: 'row-0',
+        clientId: 'system',
+        audience: null,
+        ...columns,
+      };
       const fastify = makeFastify(existing);
 
       const client = await getOrCreateSystemClient('realm-1', fastify);
 
       expect(fastify.repositories.oauthClients.create).not.toHaveBeenCalled();
-      expect(fastify.repositories.oauthClients.update).toHaveBeenCalledExactlyOnceWith(
-        'realm-1',
-        'row-0',
-        { audience: [DEVELOPER_AUDIENCE] }
-      );
-      expect(client).toMatchObject({ ...columns, audience: [DEVELOPER_AUDIENCE] });
+      expect(
+        fastify.repositories.oauthClients.update
+      ).toHaveBeenCalledExactlyOnceWith('realm-1', 'row-0', {
+        audience: [DEVELOPER_AUDIENCE],
+      });
+      expect(client).toMatchObject({
+        ...columns,
+        audience: [DEVELOPER_AUDIENCE],
+      });
       expect(fastify.log.warn).not.toHaveBeenCalled();
     }
   );
@@ -160,8 +202,12 @@ describe('giveSystemClientsTheDeveloperAudience (the boot step of #524)', () => 
       repositories: { oauthClients: { setAudienceInEveryRealm } },
     } as unknown as FastifyInstance;
 
-    await expect(giveSystemClientsTheDeveloperAudience(fastify)).resolves.toBe(2);
+    await expect(giveSystemClientsTheDeveloperAudience(fastify)).resolves.toBe(
+      2
+    );
 
-    expect(setAudienceInEveryRealm).toHaveBeenCalledExactlyOnceWith('system', [DEVELOPER_AUDIENCE]);
+    expect(setAudienceInEveryRealm).toHaveBeenCalledExactlyOnceWith('system', [
+      DEVELOPER_AUDIENCE,
+    ]);
   });
 });

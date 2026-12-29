@@ -95,7 +95,10 @@ import {
   UNSIGNED_CLIENT_ID_PREFIX,
   X509_HASH_CLIENT_ID_PREFIX,
 } from './client-identifier';
-import { type CredentialRequestSpec, resolveCredentialFormatAdapter } from './credential-format';
+import {
+  type CredentialRequestSpec,
+  resolveCredentialFormatAdapter,
+} from './credential-format';
 import { assertValidDcqlQuery, type DcqlQuery } from './dcql';
 import { OID4VP_ENCRYPTED_RESPONSE_ENC_VALUES } from './response-encryption';
 
@@ -111,7 +114,8 @@ export const DIRECT_POST_RESPONSE_MODE = 'direct_post' satisfies ResponseMode;
  * The wallet's whole Authorization Response travels as one JWE in a single
  * `response` parameter, encrypted to a key QAuth published for THIS request.
  */
-export const DIRECT_POST_JWT_RESPONSE_MODE = 'direct_post.jwt' satisfies ResponseMode;
+export const DIRECT_POST_JWT_RESPONSE_MODE =
+  'direct_post.jwt' satisfies ResponseMode;
 
 /**
  * The Client Identifier Prefixes this builder can actually render.
@@ -136,7 +140,9 @@ export type RenderableClientIdPrefix =
  */
 export interface VerifierClientMetadata {
   /** Per-format algorithm support, keyed by Credential Format identifier. */
-  readonly vp_formats_supported: Readonly<Record<string, Readonly<Record<string, string[]>>>>;
+  readonly vp_formats_supported: Readonly<
+    Record<string, Readonly<Record<string, string[]>>>
+  >;
   /** Human-readable Verifier name, when the deployment configured one. */
   readonly client_name?: string;
   /**
@@ -178,7 +184,9 @@ export interface Oid4vpAuthorizationRequest {
    * persist the request state store THIS value, so the intake can refuse a
    * submission that arrives in the other mode.
    */
-  readonly response_mode: typeof DIRECT_POST_RESPONSE_MODE | typeof DIRECT_POST_JWT_RESPONSE_MODE;
+  readonly response_mode:
+    | typeof DIRECT_POST_RESPONSE_MODE
+    | typeof DIRECT_POST_JWT_RESPONSE_MODE;
   readonly response_uri: string;
   readonly nonce: string;
   readonly state: string;
@@ -263,14 +271,19 @@ export function assertValidResponseUri(responseUri: string): void {
     parsed.hostname === '127.0.0.1' ||
     parsed.hostname === '[::1]';
 
-  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+  if (
+    parsed.protocol !== 'https:' &&
+    !(parsed.protocol === 'http:' && isLoopback)
+  ) {
     throw new Error(
       `'response_uri' must use https (loopback http is allowed for local development); received '${responseUri}'.`
     );
   }
 
   if (parsed.hash !== '') {
-    throw new Error(`'response_uri' must not contain a fragment; received '${responseUri}'.`);
+    throw new Error(
+      `'response_uri' must not contain a fragment; received '${responseUri}'.`
+    );
   }
 }
 
@@ -355,7 +368,8 @@ function buildVpFormatsSupported(
 export function selectOid4vpResponseMode(
   profile: VerifierProfile
 ): typeof DIRECT_POST_RESPONSE_MODE | typeof DIRECT_POST_JWT_RESPONSE_MODE {
-  const permitted = (mode: ResponseMode): boolean => profile.responseModes.includes(mode);
+  const permitted = (mode: ResponseMode): boolean =>
+    profile.responseModes.includes(mode);
 
   if (profile.responseEncryption === 'required') {
     if (!permitted(DIRECT_POST_JWT_RESPONSE_MODE)) {
@@ -423,7 +437,10 @@ function assertResponseEncryptionKeyPosture(
     );
   }
 
-  if (key !== undefined && (typeof key.kid !== 'string' || key.kid.length === 0)) {
+  if (
+    key !== undefined &&
+    (typeof key.kid !== 'string' || key.kid.length === 0)
+  ) {
     // OID4VP 1.0 §5.1: "Each JWK in the set MUST have a kid". It is also the
     // ONLY thing the intake has to find the private half with (§8.3), so a key
     // published without one produces a response QAuth cannot correlate.
@@ -432,7 +449,8 @@ function assertResponseEncryptionKeyPosture(
     );
   }
 
-  const privateMember = key === undefined ? undefined : findPrivateJwkMember(key);
+  const privateMember =
+    key === undefined ? undefined : findPrivateJwkMember(key);
 
   if (privateMember !== undefined) {
     // The key goes into `client_metadata.jwks` EXACTLY as passed, inside a
@@ -546,7 +564,11 @@ export function buildOid4vpAuthorizationRequest(
   // response QAuth could not open, and the plain mode with a key would publish
   // an invitation the profile forbids. No profile is named; the data decides.
   const responseMode = selectOid4vpResponseMode(profile);
-  assertResponseEncryptionKeyPosture(profile, responseMode, options.responseEncryptionKey);
+  assertResponseEncryptionKeyPosture(
+    profile,
+    responseMode,
+    options.responseEncryptionKey
+  );
 
   // Verifier identity. Called for its refusals AND its answer: it narrows to the
   // prefixes this build can render, and every other outcome is a throw.
@@ -563,7 +585,9 @@ export function buildOid4vpAuthorizationRequest(
   // `requestSigning: 'required'` refuses an unsigned request here rather than
   // having its posture quietly ignored, and so a profile that FORBIDS signing
   // refuses a signed one.
-  assertRequestSigningPosture(profile, { signed: prefix !== UNSIGNED_CLIENT_ID_PREFIX });
+  assertRequestSigningPosture(profile, {
+    signed: prefix !== UNSIGNED_CLIENT_ID_PREFIX,
+  });
 
   if (credentials.length === 0) {
     throw new Error(
@@ -573,9 +597,10 @@ export function buildOid4vpAuthorizationRequest(
 
   const dcqlQuery: DcqlQuery = {
     credentials: credentials.map((spec) =>
-      resolveCredentialFormatAdapter(spec.format, profile.credentialFormats).buildCredentialQuery(
-        spec
-      )
+      resolveCredentialFormatAdapter(
+        spec.format,
+        profile.credentialFormats
+      ).buildCredentialQuery(spec)
     ),
   };
 
@@ -597,7 +622,9 @@ export function buildOid4vpAuthorizationRequest(
         ? buildRedirectUriClientId(responseUri)
         : // `selectClientIdPrefix` throws when the signed prefix has no material,
           // so this is a narrowing rather than an assumption.
-          buildX509HashClientId((options.signingMaterial as VerifierSigningMaterial).leafDer),
+          buildX509HashClientId(
+            (options.signingMaterial as VerifierSigningMaterial).leafDer
+          ),
     response_type: OID4VP_RESPONSE_TYPE,
     response_mode: responseMode,
     response_uri: responseUri,
@@ -609,7 +636,9 @@ export function buildOid4vpAuthorizationRequest(
         profile,
         dcqlQuery.credentials.map((credential) => credential.format)
       ),
-      ...(options.clientName === undefined ? {} : { client_name: options.clientName }),
+      ...(options.clientName === undefined
+        ? {}
+        : { client_name: options.clientName }),
       // The encryption key set and the `enc` allowlist (OID4VP 1.0 §5.1), only
       // when the mode calls for them — `assertResponseEncryptionKeyPosture`
       // has already made "key present" and "mode is direct_post.jwt" the same
@@ -620,7 +649,9 @@ export function buildOid4vpAuthorizationRequest(
         ? {}
         : {
             jwks: { keys: [options.responseEncryptionKey] },
-            encrypted_response_enc_values_supported: [...OID4VP_ENCRYPTED_RESPONSE_ENC_VALUES],
+            encrypted_response_enc_values_supported: [
+              ...OID4VP_ENCRYPTED_RESPONSE_ENC_VALUES,
+            ],
           }),
     },
   };
@@ -670,13 +701,17 @@ export const QUERY_PARAMETER_DELIVERY: Oid4vpRequestDelivery = Object.freeze({
  *
  * @param request - the built request.
  */
-export function isSignedOid4vpRequest(request: Oid4vpAuthorizationRequest): boolean {
+export function isSignedOid4vpRequest(
+  request: Oid4vpAuthorizationRequest
+): boolean {
   return !isUnsignedClientId(request.client_id);
 }
 
 /** Whether a `client_id` names the one prefix that is never signed (§5.9.3). */
 function isUnsignedClientId(clientId: string): boolean {
-  return clientId.startsWith(`${UNSIGNED_CLIENT_ID_PREFIX}${CLIENT_ID_PREFIX_SEPARATOR}`);
+  return clientId.startsWith(
+    `${UNSIGNED_CLIENT_ID_PREFIX}${CLIENT_ID_PREFIX_SEPARATOR}`
+  );
 }
 
 /**

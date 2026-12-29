@@ -2,7 +2,11 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client } from 'pg';
 
-import { type MigrationEntry, QAUTH_MIGRATIONS_FOLDER, readMigrationJournal } from './journal';
+import {
+  type MigrationEntry,
+  QAUTH_MIGRATIONS_FOLDER,
+  readMigrationJournal,
+} from './journal';
 import { DEFAULT_MIGRATION_LIMITS, type MigrationLimits } from './limits';
 import {
   describePending,
@@ -55,14 +59,20 @@ export async function acquireMigrationLock(
   onWait?.();
   await db.query('SET statement_timeout = 0');
   await db.query('SET lock_timeout = 0');
-  await db.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
+  await db.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [
+    MIGRATION_LOCK_NAME,
+  ]);
   await db.query('RESET statement_timeout');
   await db.query('RESET lock_timeout');
 }
 
 /** Release the migration lock a session holds. Closing the session releases it too. */
-export async function releaseMigrationLock(db: MigrationQueryable): Promise<void> {
-  await db.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [MIGRATION_LOCK_NAME]);
+export async function releaseMigrationLock(
+  db: MigrationQueryable
+): Promise<void> {
+  await db.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [
+    MIGRATION_LOCK_NAME,
+  ]);
 }
 
 /** Where to connect and what to apply. */
@@ -109,7 +119,11 @@ export class MigrationRunError extends Error {
   /** The migration that failed, when one did; not when the run failed around them. */
   readonly tag: string | undefined;
 
-  constructor(message: string, tag: string | undefined, options?: { cause?: unknown }) {
+  constructor(
+    message: string,
+    tag: string | undefined,
+    options?: { cause?: unknown }
+  ) {
     super(message, options);
     this.tag = tag;
     this.name = 'MigrationRunError';
@@ -124,25 +138,30 @@ export class MigrationRunError extends Error {
  */
 export function describeDatabaseError(error: unknown): string {
   let current: unknown = error;
-  while (current instanceof Error && current.cause instanceof Error) current = current.cause;
+  while (current instanceof Error && current.cause instanceof Error)
+    current = current.cause;
   if (current instanceof AggregateError && current.errors[0] instanceof Error) {
     current = current.errors[0];
   }
   if (!(current instanceof Error)) return String(current);
   const code = (current as { code?: unknown }).code;
   const message = current.message !== '' ? current.message : current.name;
-  return typeof code === 'string' && !message.includes(code) ? `${message} (${code})` : message;
+  return typeof code === 'string' && !message.includes(code)
+    ? `${message} (${code})`
+    : message;
 }
 
 async function connect(target: MigrationTarget): Promise<Client> {
   const limits = target.limits ?? DEFAULT_MIGRATION_LIMITS;
   const client = new Client({
     connectionString: target.connectionString,
-    connectionTimeoutMillis: target.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
+    connectionTimeoutMillis:
+      target.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
     // Sent as the session starts; pg sends no limit of 0.
     statement_timeout: limits.statementTimeoutMs,
     lock_timeout: limits.lockTimeoutMs,
-    idle_in_transaction_session_timeout: limits.idleInTransactionSessionTimeoutMs,
+    idle_in_transaction_session_timeout:
+      limits.idleInTransactionSessionTimeoutMs,
     application_name: APPLICATION_NAME,
   });
   // A connection Postgres ends between two statements emits on the client,
@@ -164,10 +183,15 @@ async function connect(target: MigrationTarget): Promise<Client> {
 export async function checkMigrations(
   target: MigrationTarget
 ): Promise<MigrationStatus & { readonly known: number }> {
-  const entries = readMigrationJournal(target.migrationsFolder ?? QAUTH_MIGRATIONS_FOLDER);
+  const entries = readMigrationJournal(
+    target.migrationsFolder ?? QAUTH_MIGRATIONS_FOLDER
+  );
   const client = await connect(target);
   try {
-    return { known: entries.length, ...(await readMigrationStatus(client, entries)) };
+    return {
+      known: entries.length,
+      ...(await readMigrationStatus(client, entries)),
+    };
   } finally {
     await client.end().catch(() => undefined);
   }
@@ -183,7 +207,9 @@ export async function checkMigrations(
  *   transaction rolled back, so the database is as it was. An error from
  *   reading the folder or from connecting is thrown as it is.
  */
-export async function runMigrations(options: RunMigrationsOptions): Promise<MigrationRunReport> {
+export async function runMigrations(
+  options: RunMigrationsOptions
+): Promise<MigrationRunReport> {
   const log = options.log ?? (() => undefined);
   const now = options.now ?? (() => performance.now());
   const migrationsFolder = options.migrationsFolder ?? QAUTH_MIGRATIONS_FOLDER;
@@ -194,7 +220,9 @@ export async function runMigrations(options: RunMigrationsOptions): Promise<Migr
     let waitedForLock = false;
     await acquireMigrationLock(client, () => {
       waitedForLock = true;
-      log('Another migration runner holds the migration lock. Waiting for it to finish.');
+      log(
+        'Another migration runner holds the migration lock. Waiting for it to finish.'
+      );
     });
     try {
       const status = await readMigrationStatus(client, entries);
@@ -210,7 +238,13 @@ export async function runMigrations(options: RunMigrationsOptions): Promise<Migr
         `Applying ${count} migration${count === 1 ? '' : 's'} in one transaction: ` +
           `${describePending(status.pending)}.`
       );
-      const applied = await applyPending(client, migrationsFolder, status.pending, log, now);
+      const applied = await applyPending(
+        client,
+        migrationsFolder,
+        status.pending,
+        log,
+        now
+      );
       return { ...report, applied };
     } finally {
       // A failed migration leaves the session usable (the transaction rolled
@@ -247,7 +281,8 @@ async function applyPending(
         mark = now();
         return;
       }
-      if (!began || params.length !== 2 || !query.includes(MIGRATIONS_TABLE)) return;
+      if (!began || params.length !== 2 || !query.includes(MIGRATIONS_TABLE))
+        return;
       const entry = byWhen.get(Number(params[1]));
       if (entry === undefined) return;
       const at = now();

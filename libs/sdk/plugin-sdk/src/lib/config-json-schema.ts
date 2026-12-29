@@ -87,7 +87,8 @@ function patternOf(source: string): RegExp | undefined {
   return undefined;
 }
 
-const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
+const isCount = (value: unknown): boolean =>
+  Number.isInteger(value) && (value as number) >= 0;
 const isFiniteNumber = (value: unknown): boolean => Number.isFinite(value);
 
 /** What the value of each keyword that holds no schema must be. */
@@ -96,15 +97,19 @@ const PLAIN_KEYWORDS: Readonly<Record<string, (value: unknown) => boolean>> = {
     const types = Array.isArray(value) ? value : [value];
     return (
       types.length > 0 &&
-      types.every((type) => typeof type === 'string' && Object.hasOwn(TYPES, type))
+      types.every(
+        (type) => typeof type === 'string' && Object.hasOwn(TYPES, type)
+      )
     );
   },
   enum: (value) => Array.isArray(value) && value.length > 0,
   const: () => true,
-  required: (value) => Array.isArray(value) && value.every((name) => typeof name === 'string'),
+  required: (value) =>
+    Array.isArray(value) && value.every((name) => typeof name === 'string'),
   minLength: isCount,
   maxLength: isCount,
-  pattern: (value) => typeof value === 'string' && patternOf(value) !== undefined,
+  pattern: (value) =>
+    typeof value === 'string' && patternOf(value) !== undefined,
   minimum: isFiniteNumber,
   maximum: isFiniteNumber,
   exclusiveMinimum: isFiniteNumber,
@@ -127,7 +132,10 @@ const SCHEMA_LIST_KEYWORDS: ReadonlySet<string> = new Set([
   'oneOf',
   'prefixItems',
 ]);
-const SCHEMA_MAP_KEYWORDS: ReadonlySet<string> = new Set(['properties', '$defs']);
+const SCHEMA_MAP_KEYWORDS: ReadonlySet<string> = new Set([
+  'properties',
+  '$defs',
+]);
 
 /**
  * The schema a local `$ref` names (`#`, `#/$defs/<name>`), or `undefined`.
@@ -174,10 +182,13 @@ export function configJsonSchemaProblems(schema: unknown): string[] {
     for (const [keyword, value] of Object.entries(node)) {
       const place = `${at}/${keyword}`;
       if (keyword === '$schema') {
-        if (value !== DIALECT) problems.push(`configSchema is not JSON Schema 2020-12 at ${at}`);
+        if (value !== DIALECT)
+          problems.push(`configSchema is not JSON Schema 2020-12 at ${at}`);
       } else if (keyword === '$ref') {
         if (resolveRef(root, value) === undefined) {
-          problems.push(`configSchema refers to a part it does not hold at ${at}`);
+          problems.push(
+            `configSchema refers to a part it does not hold at ${at}`
+          );
         }
       } else if (keyword === 'format') {
         if (!formatIsChecked(node)) {
@@ -187,19 +198,30 @@ export function configJsonSchemaProblems(schema: unknown): string[] {
         }
       } else if (Object.hasOwn(PLAIN_KEYWORDS, keyword)) {
         if (!PLAIN_KEYWORDS[keyword]?.(value)) {
-          problems.push(`configSchema holds a ${keyword} the server cannot read at ${at}`);
+          problems.push(
+            `configSchema holds a ${keyword} the server cannot read at ${at}`
+          );
         }
       } else if (SCHEMA_KEYWORDS.has(keyword)) {
         walk(value, place, depth + 1);
       } else if (SCHEMA_LIST_KEYWORDS.has(keyword)) {
         if (!Array.isArray(value) || value.length === 0) {
-          problems.push(`configSchema holds a ${keyword} the server cannot read at ${at}`);
+          problems.push(
+            `configSchema holds a ${keyword} the server cannot read at ${at}`
+          );
         } else {
-          value.forEach((item, index) => walk(item, `${place}/${index}`, depth + 1));
+          value.forEach((item, index) =>
+            walk(item, `${place}/${index}`, depth + 1)
+          );
         }
-      } else if (SCHEMA_MAP_KEYWORDS.has(keyword) && (keyword !== '$defs' || node === root)) {
+      } else if (
+        SCHEMA_MAP_KEYWORDS.has(keyword) &&
+        (keyword !== '$defs' || node === root)
+      ) {
         if (!isNode(value)) {
-          problems.push(`configSchema holds a ${keyword} the server cannot read at ${at}`);
+          problems.push(
+            `configSchema holds a ${keyword} the server cannot read at ${at}`
+          );
         } else {
           for (const [name, item] of Object.entries(value)) {
             walk(item, `${place}/${name}`, depth + 1);
@@ -221,7 +243,10 @@ function formatIsChecked(node: SchemaNode): boolean {
   const { format, allOf } = node;
   if (typeof format !== 'string') return false;
   if (Object.hasOwn(FORMATS, format) || 'pattern' in node) return true;
-  return Array.isArray(allOf) && allOf.some((item) => isNode(item) && 'pattern' in item);
+  return (
+    Array.isArray(allOf) &&
+    allOf.some((item) => isNode(item) && 'pattern' in item)
+  );
 }
 
 /**
@@ -235,7 +260,10 @@ function formatIsChecked(node: SchemaNode): boolean {
  *
  * @experimental
  */
-export function configJsonSchemaIssues(schema: SchemaNode, config: unknown): string[] {
+export function configJsonSchemaIssues(
+  schema: SchemaNode,
+  config: unknown
+): string[] {
   return issuesOf(schema, schema, config);
 }
 
@@ -260,36 +288,47 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
       `${at.join('.') || '(root)'}: ${code}`,
     ];
     if (node === true) return [];
-    if (depth > MAX_DEPTH || (visits += 1) > MAX_VISITS) throw new UnfinishedCheck();
+    if (depth > MAX_DEPTH || (visits += 1) > MAX_VISITS)
+      throw new UnfinishedCheck();
     // `false`, and a reference that names nothing, take no value.
     if (!isNode(node)) return issue('invalid_type');
-    const passes = (part: unknown) => check(part, value, path, depth + 1).length === 0;
+    const passes = (part: unknown) =>
+      check(part, value, path, depth + 1).length === 0;
 
     const { type } = node;
     if (type !== undefined) {
       const types = (Array.isArray(type) ? type : [type]) as string[];
-      if (!types.some((name) => TYPES[name]?.(value))) return issue('invalid_type');
+      if (!types.some((name) => TYPES[name]?.(value)))
+        return issue('invalid_type');
     }
 
     const issues: string[] = [];
     if ('$ref' in node) {
-      issues.push(...check(resolveRef(root, node['$ref']), value, path, depth + 1));
+      issues.push(
+        ...check(resolveRef(root, node['$ref']), value, path, depth + 1)
+      );
     }
     if (
       ('const' in node && !isDeepStrictEqual(value, node['const'])) ||
-      (Array.isArray(node['enum']) && !node['enum'].some((item) => isDeepStrictEqual(value, item)))
+      (Array.isArray(node['enum']) &&
+        !node['enum'].some((item) => isDeepStrictEqual(value, item)))
     ) {
       issues.push(...issue('invalid_value'));
     }
 
     if (typeof value === 'string') {
       const { length } = Array.from(value);
-      if (length < limit(node, 'minLength', 0)) issues.push(...issue('too_small'));
-      if (length > limit(node, 'maxLength', Infinity)) issues.push(...issue('too_big'));
+      if (length < limit(node, 'minLength', 0))
+        issues.push(...issue('too_small'));
+      if (length > limit(node, 'maxLength', Infinity))
+        issues.push(...issue('too_big'));
       const { pattern, format } = node;
       if (
-        (typeof pattern === 'string' && patternOf(pattern)?.test(value) !== true) ||
-        (typeof format === 'string' && Object.hasOwn(FORMATS, format) && !FORMATS[format]?.(value))
+        (typeof pattern === 'string' &&
+          patternOf(pattern)?.test(value) !== true) ||
+        (typeof format === 'string' &&
+          Object.hasOwn(FORMATS, format) &&
+          !FORMATS[format]?.(value))
       ) {
         issues.push(...issue('invalid_format'));
       }
@@ -308,23 +347,30 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
       ) {
         issues.push(...issue('too_big'));
       }
-      if ('multipleOf' in node && !isMultipleOf(value, node['multipleOf'] as number)) {
+      if (
+        'multipleOf' in node &&
+        !isMultipleOf(value, node['multipleOf'] as number)
+      ) {
         issues.push(...issue('not_multiple_of'));
       }
     }
 
     if (Array.isArray(value)) {
-      if (value.length < limit(node, 'minItems', 0)) issues.push(...issue('too_small'));
-      if (value.length > limit(node, 'maxItems', Infinity)) issues.push(...issue('too_big'));
+      if (value.length < limit(node, 'minItems', 0))
+        issues.push(...issue('too_small'));
+      if (value.length > limit(node, 'maxItems', Infinity))
+        issues.push(...issue('too_big'));
       const prefix = (node['prefixItems'] ?? []) as unknown[];
       value.forEach((item: unknown, index) => {
-        const part = index < prefix.length ? prefix[index] : (node['items'] ?? true);
+        const part =
+          index < prefix.length ? prefix[index] : (node['items'] ?? true);
         issues.push(...check(part, item, [...path, String(index)], depth + 1));
       });
     } else if (isNode(value)) {
       const properties = (node['properties'] ?? {}) as SchemaNode;
       for (const name of (node['required'] ?? []) as string[]) {
-        if (!Object.hasOwn(value, name)) issues.push(...issue('invalid_type', [...path, name]));
+        if (!Object.hasOwn(value, name))
+          issues.push(...issue('invalid_type', [...path, name]));
       }
       let unrecognized = false;
       for (const [name, item] of Object.entries(value)) {
@@ -333,7 +379,9 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
           if (names.length > 0) issues.push(...issue('invalid_key'));
         }
         if (Object.hasOwn(properties, name)) {
-          issues.push(...check(properties[name], item, [...path, name], depth + 1));
+          issues.push(
+            ...check(properties[name], item, [...path, name], depth + 1)
+          );
         } else if (node['additionalProperties'] === false) {
           unrecognized = true;
         } else {
@@ -356,12 +404,17 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
       // The branch a discriminated union names by its constants says which
       // member is wrong; any other union only that none fits.
       const named =
-        passed === 0 ? branches.filter((branch) => namesBranch(root, branch, value)) : [];
+        passed === 0
+          ? branches.filter((branch) => namesBranch(root, branch, value))
+          : [];
       issues.push(
-        ...(named.length === 1 ? check(named[0], value, path, depth + 1) : issue('invalid_union'))
+        ...(named.length === 1
+          ? check(named[0], value, path, depth + 1)
+          : issue('invalid_union'))
       );
     }
-    if ('not' in node && passes(node['not'])) issues.push(...issue('invalid_type'));
+    if ('not' in node && passes(node['not']))
+      issues.push(...issue('invalid_type'));
     return issues;
   };
 
@@ -382,7 +435,10 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
  * @param config a config without {@link configJsonSchemaIssues}
  * @experimental
  */
-export function configWithSchemaDefaults(schema: SchemaNode, config: unknown): unknown {
+export function configWithSchemaDefaults(
+  schema: SchemaNode,
+  config: unknown
+): unknown {
   /** The default of a member left out: its own, or of the part that takes no value. */
   const defaultOf = (node: unknown, depth: number): unknown => {
     if (!isNode(node) || depth > MAX_DEPTH) return undefined;
@@ -407,18 +463,24 @@ export function configWithSchemaDefaults(schema: SchemaNode, config: unknown): u
       ...((node['allOf'] ?? []) as unknown[]),
       ...(['anyOf', 'oneOf'] as const).flatMap((keyword) => {
         const branches = (node[keyword] ?? []) as unknown[];
-        const taken = branches.find((branch) => issuesOf(schema, branch, value).length === 0);
+        const taken = branches.find(
+          (branch) => issuesOf(schema, branch, value).length === 0
+        );
         return taken === undefined ? [] : [taken];
       }),
     ];
-    for (const part of parts) filled = fill(part, filled, depth + 1) as SchemaNode;
+    for (const part of parts)
+      filled = fill(part, filled, depth + 1) as SchemaNode;
     const properties = node['properties'];
     if (!isNode(properties)) return filled;
     const entries = new Map(Object.entries(filled));
     for (const [name, member] of Object.entries(properties)) {
-      const value = entries.has(name) ? entries.get(name) : defaultOf(member, 0);
+      const value = entries.has(name)
+        ? entries.get(name)
+        : defaultOf(member, 0);
       // A default is filled in too: an object's may leave its own members out.
-      if (value !== undefined) entries.set(name, fill(member, value, depth + 1));
+      if (value !== undefined)
+        entries.set(name, fill(member, value, depth + 1));
     }
     return Object.fromEntries(entries);
   };
@@ -440,16 +502,27 @@ function isMultipleOf(value: number, step: number): boolean {
 }
 
 /** Whether `value` holds every constant member of an object branch that has one. */
-function namesBranch(root: SchemaNode, branch: unknown, value: unknown): boolean {
-  const target = isNode(branch) && '$ref' in branch ? resolveRef(root, branch['$ref']) : branch;
-  if (!isNode(target) || !isNode(target['properties']) || !isNode(value)) return false;
+function namesBranch(
+  root: SchemaNode,
+  branch: unknown,
+  value: unknown
+): boolean {
+  const target =
+    isNode(branch) && '$ref' in branch
+      ? resolveRef(root, branch['$ref'])
+      : branch;
+  if (!isNode(target) || !isNode(target['properties']) || !isNode(value))
+    return false;
   const constants = Object.entries(target['properties']).filter(
-    (entry): entry is [string, SchemaNode] => isNode(entry[1]) && 'const' in entry[1]
+    (entry): entry is [string, SchemaNode] =>
+      isNode(entry[1]) && 'const' in entry[1]
   );
   return (
     constants.length > 0 &&
     constants.every(
-      ([name, part]) => Object.hasOwn(value, name) && isDeepStrictEqual(value[name], part['const'])
+      ([name, part]) =>
+        Object.hasOwn(value, name) &&
+        isDeepStrictEqual(value[name], part['const'])
     )
   );
 }

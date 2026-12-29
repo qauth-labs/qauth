@@ -42,8 +42,14 @@ const { envMock } = vi.hoisted(() => ({
 
 vi.mock('../../config/env', () => ({ env: envMock }));
 
-import { createMockVerifierPki, type MockVerifierPki } from '../../testing/mock-verifier-pki';
-import { parseOid4vpRequestReference, verifyOid4vpRequestObject } from '../../testing/mock-wallet';
+import {
+  createMockVerifierPki,
+  type MockVerifierPki,
+} from '../../testing/mock-verifier-pki';
+import {
+  parseOid4vpRequestReference,
+  verifyOid4vpRequestObject,
+} from '../../testing/mock-wallet';
 import { dataAtRestKidOf, openOid4vpResponseKey } from './oid4vp-response-key';
 import {
   buildWalletLoginInvocation,
@@ -76,8 +82,14 @@ const PKI_B = createMockVerifierPki({ name: 'b-verifier.example' });
 const TEST_SIGNER = createTestSigner();
 
 beforeAll(async () => {
-  await TEST_SIGNER.addRealm({ ...REALM, oid4vpRequestSigningKey: PKI.signingKeyPem });
-  await TEST_SIGNER.addRealm({ ...REALM_B, oid4vpRequestSigningKey: PKI_B.signingKeyPem });
+  await TEST_SIGNER.addRealm({
+    ...REALM,
+    oid4vpRequestSigningKey: PKI.signingKeyPem,
+  });
+  await TEST_SIGNER.addRealm({
+    ...REALM_B,
+    oid4vpRequestSigningKey: PKI_B.signingKeyPem,
+  });
   await TEST_SIGNER.addRealm(REALM_KEYLESS);
 });
 
@@ -86,12 +98,16 @@ type Signer = FastifyInstance['signer'];
 /** The response-key columns an invocation hands back for its row. */
 function storedOf(invocation: WalletLoginInvocation) {
   const stored = invocation.responseEncryption;
-  if (stored === undefined) throw new Error('the invocation stored no response key');
+  if (stored === undefined)
+    throw new Error('the invocation stored no response key');
   return stored;
 }
 
 /** Open the response key an invocation stored, as the response endpoint does. */
-function openStored(invocation: WalletLoginInvocation, realm: { readonly id: string } = REALM) {
+function openStored(
+  invocation: WalletLoginInvocation,
+  realm: { readonly id: string } = REALM
+) {
   const stored = storedOf(invocation);
   return openOid4vpResponseKey(TEST_SIGNER.signer, {
     realmId: realm.id,
@@ -131,8 +147,9 @@ function fakeFastify() {
       encrypt: vi.fn<Signer['encrypt']>((caller, input) =>
         TEST_SIGNER.signer.encrypt(caller, input)
       ),
-      getVerificationKeys: vi.fn<Signer['getVerificationKeys']>((caller, realmId, purpose) =>
-        TEST_SIGNER.signer.getVerificationKeys(caller, realmId, purpose)
+      getVerificationKeys: vi.fn<Signer['getVerificationKeys']>(
+        (caller, realmId, purpose) =>
+          TEST_SIGNER.signer.getVerificationKeys(caller, realmId, purpose)
       ),
     },
     sessionUtils: {
@@ -149,9 +166,11 @@ function fakeFastify() {
 
 /** Split a concatenated PEM bundle the way the env schema does. */
 function blocks(bundle: string): readonly string[] {
-  return (bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? []).map(
-    (pem) => pem.trim()
-  );
+  return (
+    bundle.match(
+      /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g
+    ) ?? []
+  ).map((pem) => pem.trim());
 }
 
 beforeEach(() => {
@@ -172,7 +191,9 @@ describe('resolveWalletLoginCapability', () => {
   });
 
   it('carries no signing material for a deployment that provisioned none', () => {
-    expect(resolveWalletLoginCapability(fakeFastify())?.signingMaterial).toBeUndefined();
+    expect(
+      resolveWalletLoginCapability(fakeFastify())?.signingMaterial
+    ).toBeUndefined();
   });
 
   it('refuses when wallet federation is switched off', () => {
@@ -206,12 +227,15 @@ describe('resolveWalletLoginCapability', () => {
     const fastify = fakeFastify();
     const contradictory: WalletLoginCapability = {
       ...defined(resolveWalletLoginCapability(fastify)),
-      profile: { ...VERIFIER_PROFILES['oid4vp-1.0-base'], responseEncryption: 'required' },
+      profile: {
+        ...VERIFIER_PROFILES['oid4vp-1.0-base'],
+        responseEncryption: 'required',
+      },
     };
 
-    return expect(buildWalletLoginInvocation(fastify, contradictory, REALM)).rejects.toThrow(
-      /does not permit the 'direct_post.jwt' Response Mode/
-    );
+    return expect(
+      buildWalletLoginInvocation(fastify, contradictory, REALM)
+    ).rejects.toThrow(/does not permit the 'direct_post.jwt' Response Mode/);
   });
 
   it('does not throw when the selected profile is not provisioned', () => {
@@ -227,8 +251,12 @@ describe('walletLoginCapabilityInRealm — an unsigned profile (#546)', () => {
     const capability = resolveWalletLoginCapability(fastify);
 
     expect(capability?.profile.id).toBe('oid4vp-1.0-base');
-    expect(await walletLoginCapabilityInRealm(fastify, capability, REALM_KEYLESS)).toBe(capability);
-    expect(await walletLoginCapabilityInRealm(fastify, undefined, REALM)).toBeUndefined();
+    expect(
+      await walletLoginCapabilityInRealm(fastify, capability, REALM_KEYLESS)
+    ).toBe(capability);
+    expect(
+      await walletLoginCapabilityInRealm(fastify, undefined, REALM)
+    ).toBeUndefined();
     expect(fastify.signer.getVerificationKeys).not.toHaveBeenCalled();
   });
 });
@@ -237,25 +265,39 @@ describe('buildWalletLoginInvocation — the unsigned base path', () => {
   it('builds a direct_post request and encodes it as an opaque invocation URI', async () => {
     const fastify = fakeFastify();
     const capability = defined(resolveWalletLoginCapability(fastify));
-    const invocation = await buildWalletLoginInvocation(fastify, capability, REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      capability,
+      REALM
+    );
 
     expect(invocation.request.response_type).toBe('vp_token');
     expect(invocation.request.response_mode).toBe('direct_post');
-    expect(invocation.request.response_uri).toBe(`https://auth.example.com${OID4VP_RESPONSE_PATH}`);
+    expect(invocation.request.response_uri).toBe(
+      `https://auth.example.com${OID4VP_RESPONSE_PATH}`
+    );
     expect(invocation.request.response_uri).toBe(walletLoginResponseUri(REALM));
     // OID4VP 1.0 §8.2: `redirect_uri` MUST NOT be a parameter of a direct_post
     // request. It survives only as the Client Identifier Prefix.
     expect(Object.keys(invocation.request)).not.toContain('redirect_uri');
-    expect(invocation.request.client_id).toBe(`redirect_uri:${walletLoginResponseUri(REALM)}`);
+    expect(invocation.request.client_id).toBe(
+      `redirect_uri:${walletLoginResponseUri(REALM)}`
+    );
 
     expect(invocation.invocationUri.startsWith('openid4vp://?')).toBe(true);
-    expect(invocation.invocationUri).toContain(`state=${invocation.request.state}`);
+    expect(invocation.invocationUri).toContain(
+      `state=${invocation.request.state}`
+    );
   });
 
   it('parks no request object — there is nothing to sign', async () => {
     const fastify = fakeFastify();
     const capability = defined(resolveWalletLoginCapability(fastify));
-    const invocation = await buildWalletLoginInvocation(fastify, capability, REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      capability,
+      REALM
+    );
 
     expect(invocation.requestObjectHandle).toBeUndefined();
     expect(fastify.sessionUtils.setSession).not.toHaveBeenCalled();
@@ -264,7 +306,11 @@ describe('buildWalletLoginInvocation — the unsigned base path', () => {
   it('stores only the digest of the state, and the nonce verbatim', async () => {
     const fastify = fakeFastify();
     const capability = defined(resolveWalletLoginCapability(fastify));
-    const invocation = await buildWalletLoginInvocation(fastify, capability, REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      capability,
+      REALM
+    );
 
     expect(invocation.stateHash).toMatch(/^[0-9a-f]{64}$/);
     expect(invocation.stateHash).not.toContain(invocation.request.state);
@@ -284,10 +330,16 @@ describe('buildWalletLoginInvocation — the unsigned base path', () => {
   it('bounds the request lifetime', async () => {
     const fastify = fakeFastify();
     const capability = defined(resolveWalletLoginCapability(fastify));
-    const invocation = await buildWalletLoginInvocation(fastify, capability, REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      capability,
+      REALM
+    );
 
     expect(invocation.expiresAt).toBeGreaterThan(Date.now());
-    expect(invocation.expiresAt).toBeLessThanOrEqual(Date.now() + 15 * 60 * 1000);
+    expect(invocation.expiresAt).toBeLessThanOrEqual(
+      Date.now() + 15 * 60 * 1000
+    );
   });
 
   // The regression this suite exists for. A deployment may run
@@ -309,7 +361,11 @@ describe('buildWalletLoginInvocation — the unsigned base path', () => {
 
     expect(capability.profile.id).toBe('oid4vp-1.0-base');
 
-    const invocation = await buildWalletLoginInvocation(fastify, capability, REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      capability,
+      REALM
+    );
 
     expect(invocation.request.client_id.startsWith('redirect_uri:')).toBe(true);
     expect(invocation.invocationUri.startsWith('openid4vp://?')).toBe(true);
@@ -320,12 +376,21 @@ describe('buildWalletLoginInvocation — the unsigned base path', () => {
   });
 
   it('honours a custom wallet invocation endpoint', async () => {
-    envMock.OID4VP_WALLET_INVOCATION_ENDPOINT = 'https://wallet.example/authorize?v=1';
+    envMock.OID4VP_WALLET_INVOCATION_ENDPOINT =
+      'https://wallet.example/authorize?v=1';
     const fastify = fakeFastify();
     const capability = defined(resolveWalletLoginCapability(fastify));
-    const invocation = await buildWalletLoginInvocation(fastify, capability, REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      capability,
+      REALM
+    );
 
-    expect(invocation.invocationUri.startsWith('https://wallet.example/authorize?v=1&')).toBe(true);
+    expect(
+      invocation.invocationUri.startsWith(
+        'https://wallet.example/authorize?v=1&'
+      )
+    ).toBe(true);
   });
 });
 
@@ -354,7 +419,9 @@ describe("buildWalletLoginInvocation — the request realm's issuer (ADR-019 Dec
       REALM_B
     );
 
-    expect(invocation.request.response_uri).toBe(`https://b.example.com${OID4VP_RESPONSE_PATH}`);
+    expect(invocation.request.response_uri).toBe(
+      `https://b.example.com${OID4VP_RESPONSE_PATH}`
+    );
     expect(invocation.request.client_id).toBe(
       `redirect_uri:https://b.example.com${OID4VP_RESPONSE_PATH}`
     );
@@ -371,7 +438,11 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
       profile: HAIP_SIGNING_POSTURE,
       walletInvocationEndpoint: 'openid4vp://',
       credentials: [
-        { id: 'qauth_wallet_login', format: 'dc+sd-jwt', typeValues: ['urn:example:pid'] },
+        {
+          id: 'qauth_wallet_login',
+          format: 'dc+sd-jwt',
+          typeValues: ['urn:example:pid'],
+        },
       ],
       signingMaterial: createVerifierSigningMaterial({
         certificateChainPems: blocks(of.certificateChainPem),
@@ -382,25 +453,39 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
 
   it("parks the request object under the request realm's issuer (#490)", async () => {
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, signingCapability(PKI_B), REALM_B);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      signingCapability(PKI_B),
+      REALM_B
+    );
     const reference = parseOid4vpRequestReference(invocation.invocationUri);
 
     expect(reference.requestUri).toBe(
       `https://b.example.com${OID4VP_REQUEST_OBJECT_PATH_PREFIX}${invocation.requestObjectHandle}`
     );
-    expect(invocation.request.response_uri).toBe(`https://b.example.com${OID4VP_RESPONSE_PATH}`);
+    expect(invocation.request.response_uri).toBe(
+      `https://b.example.com${OID4VP_RESPONSE_PATH}`
+    );
   });
 
   it('identifies the Verifier by x509_hash', async () => {
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, signingCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      signingCapability(),
+      REALM
+    );
 
     expect(invocation.request.client_id.startsWith('x509_hash:')).toBe(true);
   });
 
   it('delivers a request_uri reference, never the inline parameters', async () => {
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, signingCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      signingCapability(),
+      REALM
+    );
     const reference = parseOid4vpRequestReference(invocation.invocationUri);
 
     expect(reference.clientId).toBe(invocation.request.client_id);
@@ -414,21 +499,33 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
 
   it('parks the signed object under the handle the reference names', async () => {
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, signingCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      signingCapability(),
+      REALM
+    );
     const reference = parseOid4vpRequestReference(invocation.invocationUri);
 
     expect(invocation.requestObjectHandle).toBeDefined();
-    expect(reference.requestUri.endsWith(invocation.requestObjectHandle as string)).toBe(true);
+    expect(
+      reference.requestUri.endsWith(invocation.requestObjectHandle as string)
+    ).toBe(true);
     expect(fastify.sessionUtils.setSession).toHaveBeenCalledTimes(1);
   });
 
   // The #377 acceptance criterion, end to end through the app's own builder.
   it('produces an object an INDEPENDENT wallet validates against an out-of-band anchor', async () => {
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, signingCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      signingCapability(),
+      REALM
+    );
     const reference = parseOid4vpRequestReference(invocation.invocationUri);
 
-    const stored = (await fastify.sessionUtils.getSession<{ requestObject: string }>(
+    const stored = (await fastify.sessionUtils.getSession<{
+      requestObject: string;
+    }>(
       `wallet-request-object:${invocation.requestObjectHandle as string}`
     )) as { requestObject: string };
 
@@ -447,8 +544,14 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
 
   it('ships leaf + intermediate in x5c and NOT the anchor', async () => {
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, signingCapability(), REALM);
-    const stored = (await fastify.sessionUtils.getSession<{ requestObject: string }>(
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      signingCapability(),
+      REALM
+    );
+    const stored = (await fastify.sessionUtils.getSession<{
+      requestObject: string;
+    }>(
       `wallet-request-object:${invocation.requestObjectHandle as string}`
     )) as { requestObject: string };
 
@@ -464,14 +567,21 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
     // The control that makes the assertion above mean something: the chain check
     // is real, not a shape check that any anchor would satisfy.
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, signingCapability(), REALM);
-    const stored = (await fastify.sessionUtils.getSession<{ requestObject: string }>(
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      signingCapability(),
+      REALM
+    );
+    const stored = (await fastify.sessionUtils.getSession<{
+      requestObject: string;
+    }>(
       `wallet-request-object:${invocation.requestObjectHandle as string}`
     )) as { requestObject: string };
 
     await expect(
       verifyOid4vpRequestObject(stored.requestObject, {
-        trustAnchorPem: createMockVerifierPki({ name: 'stranger.example' }).walletTrustAnchorPem,
+        trustAnchorPem: createMockVerifierPki({ name: 'stranger.example' })
+          .walletTrustAnchorPem,
       })
     ).rejects.toThrow(/does not terminate at the trust anchor/);
   });
@@ -482,10 +592,15 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
 
     const sign = vi.mocked(fastify.signer.signRequestObject);
     expect(sign).toHaveBeenCalledTimes(1);
-    const [caller, input] = sign.mock.calls[0] as Parameters<Signer['signRequestObject']>;
+    const [caller, input] = sign.mock.calls[0] as Parameters<
+      Signer['signRequestObject']
+    >;
     expect(caller).toBe('web');
     expect(input.realmId).toBe(REALM.id);
-    expect(input.certificateChain).toEqual([pki.leaf.x5c, pki.intermediate.x5c]);
+    expect(input.certificateChain).toEqual([
+      pki.leaf.x5c,
+      pki.intermediate.x5c,
+    ]);
     // The signer sets `iss` from the claims' `client_id`; the caller cannot.
     expect(input.claims).not.toHaveProperty('iss');
   });
@@ -506,10 +621,16 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
     const fastify = fakeFastify();
     const capability = signingCapability();
 
-    expect(await walletLoginCapabilityInRealm(fastify, capability, REALM)).toBe(capability);
-    expect(await walletLoginCapabilityInRealm(fastify, capability, REALM_KEYLESS)).toBeUndefined();
+    expect(await walletLoginCapabilityInRealm(fastify, capability, REALM)).toBe(
+      capability
+    );
+    expect(
+      await walletLoginCapabilityInRealm(fastify, capability, REALM_KEYLESS)
+    ).toBeUndefined();
     // REALM_B holds a key, but not the one this chain's leaf names.
-    expect(await walletLoginCapabilityInRealm(fastify, capability, REALM_B)).toBeUndefined();
+    expect(
+      await walletLoginCapabilityInRealm(fastify, capability, REALM_B)
+    ).toBeUndefined();
     expect(fastify.signer.getVerificationKeys).toHaveBeenCalledWith(
       'web',
       REALM_KEYLESS.id,
@@ -522,12 +643,18 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
     // retirement below is what the gate sees.
     const signer = createTestSigner({ refreshIntervalMs: 0 });
     const realm = { issuer: 'https://retired.example.com', id: randomUUID() };
-    await signer.addRealm({ ...realm, oid4vpRequestSigningKey: PKI.signingKeyPem });
+    await signer.addRealm({
+      ...realm,
+      oid4vpRequestSigningKey: PKI.signingKeyPem,
+    });
     const fastify = fakeFastify();
-    vi.mocked(fastify.signer.getVerificationKeys).mockImplementation((caller, realmId, purpose) =>
-      signer.signer.getVerificationKeys(caller, realmId, purpose)
+    vi.mocked(fastify.signer.getVerificationKeys).mockImplementation(
+      (caller, realmId, purpose) =>
+        signer.signer.getVerificationKeys(caller, realmId, purpose)
     );
-    expect(await walletLoginCapabilityInRealm(fastify, signingCapability(), realm)).toBeDefined();
+    expect(
+      await walletLoginCapabilityInRealm(fastify, signingCapability(), realm)
+    ).toBeDefined();
 
     const [key] = await signer.signer.getVerificationKeys(
       'web',
@@ -537,14 +664,20 @@ describe('buildWalletLoginInvocation — the signed request_uri path (#377)', ()
     if (key === undefined) throw new Error('the realm holds no request key');
     signer.setKeyStatus(realm.id, key.kid, 'retired');
 
-    expect(await walletLoginCapabilityInRealm(fastify, signingCapability(), realm)).toBeUndefined();
+    expect(
+      await walletLoginCapabilityInRealm(fastify, signingCapability(), realm)
+    ).toBeUndefined();
   });
 
   it('answers undefined, logged, when the key list cannot be read', async () => {
     const fastify = fakeFastify();
-    vi.mocked(fastify.signer.getVerificationKeys).mockRejectedValueOnce(new Error('unreachable'));
+    vi.mocked(fastify.signer.getVerificationKeys).mockRejectedValueOnce(
+      new Error('unreachable')
+    );
 
-    expect(await walletLoginCapabilityInRealm(fastify, signingCapability(), REALM)).toBeUndefined();
+    expect(
+      await walletLoginCapabilityInRealm(fastify, signingCapability(), REALM)
+    ).toBeUndefined();
     expect(fastify.log.error).toHaveBeenCalledWith(
       expect.objectContaining({ realmId: REALM.id }),
       expect.stringContaining('could not be read')
@@ -579,7 +712,11 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
       profile: VERIFIER_PROFILES['haip-1.0'],
       walletInvocationEndpoint: 'openid4vp://',
       credentials: [
-        { id: 'qauth_wallet_login', format: 'dc+sd-jwt', typeValues: ['urn:example:pid'] },
+        {
+          id: 'qauth_wallet_login',
+          format: 'dc+sd-jwt',
+          typeValues: ['urn:example:pid'],
+        },
       ],
       signingMaterial: createVerifierSigningMaterial({
         certificateChainPems: blocks(pki.certificateChainPem),
@@ -589,13 +726,21 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
   }
 
   it('asks for direct_post.jwt under haip-1.0', async () => {
-    const invocation = await buildWalletLoginInvocation(fakeFastify(), haipCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fakeFastify(),
+      haipCapability(),
+      REALM
+    );
 
     expect(invocation.request.response_mode).toBe('direct_post.jwt');
   });
 
   it('publishes ONE per-request key in client_metadata, and hands back its private half for the row', async () => {
-    const invocation = await buildWalletLoginInvocation(fakeFastify(), haipCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fakeFastify(),
+      haipCapability(),
+      REALM
+    );
     const keys = invocation.request.client_metadata.jwks?.keys ?? [];
 
     expect(keys).toHaveLength(1);
@@ -613,14 +758,18 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
     expect(invocation.responseEncryption?.sealingKid).toBe(
       dataAtRestKidOf(invocation.responseEncryption?.privateJwk as string)
     );
-    expect(invocation.request.client_metadata.encrypted_response_enc_values_supported).toContain(
-      'A128GCM'
-    );
+    expect(
+      invocation.request.client_metadata.encrypted_response_enc_values_supported
+    ).toContain('A128GCM');
   });
 
   it("stores the private half sealed by the signer with the realm's key, never in the clear (#546)", async () => {
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, haipCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      haipCapability(),
+      REALM
+    );
     const stored = storedOf(invocation);
 
     expect(stored.privateJwk.startsWith(`v1.${stored.sealingKid}.`)).toBe(true);
@@ -628,7 +777,10 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
     expect(() => JSON.parse(stored.privateJwk) as unknown).toThrow();
     expect(fastify.signer.encrypt).toHaveBeenCalledWith(
       'web',
-      expect.objectContaining({ realmId: REALM.id, context: `oid4vp-response-key:${stored.kid}` })
+      expect.objectContaining({
+        realmId: REALM.id,
+        context: `oid4vp-response-key:${stored.kid}`,
+      })
     );
 
     const opened = await openStored(invocation);
@@ -638,7 +790,11 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
   });
 
   it("does not open in another realm, nor as another row's key (#546)", async () => {
-    const invocation = await buildWalletLoginInvocation(fakeFastify(), haipCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fakeFastify(),
+      haipCapability(),
+      REALM
+    );
     const stored = storedOf(invocation);
 
     await expect(openStored(invocation, REALM_B)).rejects.toThrow();
@@ -657,30 +813,54 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
     // The round trip, with the WALLET side written against `jose` directly —
     // no import of the code under test — and the VERIFIER side using the
     // crypto layer's own pinned decrypt.
-    const invocation = await buildWalletLoginInvocation(fakeFastify(), haipCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fakeFastify(),
+      haipCapability(),
+      REALM
+    );
     const published = invocation.request.client_metadata.jwks?.keys[0] as JWK;
     const stored = await openStored(invocation);
 
     const jwe = await new CompactEncrypt(
-      new TextEncoder().encode(JSON.stringify({ state: invocation.request.state, vp_token: {} }))
+      new TextEncoder().encode(
+        JSON.stringify({ state: invocation.request.state, vp_token: {} })
+      )
     )
-      .setProtectedHeader({ alg: 'ECDH-ES', enc: 'A128GCM', kid: published.kid as string })
+      .setProtectedHeader({
+        alg: 'ECDH-ES',
+        enc: 'A128GCM',
+        kid: published.kid as string,
+      })
       .encrypt(await importJWK(published, 'ECDH-ES'));
 
-    const { payload } = await decryptJwe(jwe, await importEncryptionPrivateJwk(stored), {
-      keyManagementAlgorithms: JWE_KEY_AGREEMENT_ALGORITHMS,
-      contentEncryptionAlgorithms: JWE_CONTENT_ENCRYPTION_ALGORITHMS,
-    });
+    const { payload } = await decryptJwe(
+      jwe,
+      await importEncryptionPrivateJwk(stored),
+      {
+        keyManagementAlgorithms: JWE_KEY_AGREEMENT_ALGORITHMS,
+        contentEncryptionAlgorithms: JWE_CONTENT_ENCRYPTION_ALGORITHMS,
+      }
+    );
 
     expect(payload['state']).toBe(invocation.request.state);
   });
 
   it('mints a fresh pair and kid for every request (HAIP §5: specific to each request)', async () => {
     const fastify = fakeFastify();
-    const first = await buildWalletLoginInvocation(fastify, haipCapability(), REALM);
-    const second = await buildWalletLoginInvocation(fastify, haipCapability(), REALM);
+    const first = await buildWalletLoginInvocation(
+      fastify,
+      haipCapability(),
+      REALM
+    );
+    const second = await buildWalletLoginInvocation(
+      fastify,
+      haipCapability(),
+      REALM
+    );
 
-    expect(first.responseEncryption?.kid).not.toBe(second.responseEncryption?.kid);
+    expect(first.responseEncryption?.kid).not.toBe(
+      second.responseEncryption?.kid
+    );
     expect(first.request.client_metadata.jwks?.keys[0]?.x).not.toBe(
       second.request.client_metadata.jwks?.keys[0]?.x
     );
@@ -691,9 +871,15 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
     // `client_metadata` — key set included — out of the JAR it fetched and
     // verified. The invocation URI itself carries neither.
     const fastify = fakeFastify();
-    const invocation = await buildWalletLoginInvocation(fastify, haipCapability(), REALM);
+    const invocation = await buildWalletLoginInvocation(
+      fastify,
+      haipCapability(),
+      REALM
+    );
     const reference = parseOid4vpRequestReference(invocation.invocationUri);
-    const stored = (await fastify.sessionUtils.getSession<{ requestObject: string }>(
+    const stored = (await fastify.sessionUtils.getSession<{
+      requestObject: string;
+    }>(
       `wallet-request-object:${invocation.requestObjectHandle as string}`
     )) as { requestObject: string };
 
@@ -704,9 +890,9 @@ describe('buildWalletLoginInvocation — the encrypted direct_post.jwt path (#37
     expect(reference.requestUri).toContain(invocation.requestObjectHandle);
     expect(invocation.invocationUri).not.toContain('jwks');
     expect(verified.request.responseMode).toBe('direct_post.jwt');
-    expect((verified.request.clientMetadata['jwks'] as { keys: JWK[] }).keys[0]?.kid).toBe(
-      invocation.responseEncryption?.kid
-    );
+    expect(
+      (verified.request.clientMetadata['jwks'] as { keys: JWK[] }).keys[0]?.kid
+    ).toBe(invocation.responseEncryption?.kid);
   });
 
   it('mints nothing for the base profile, whose posture forbids encryption', async () => {
@@ -733,9 +919,11 @@ describe('buildWalletLoginReturnUri — the same-device redirect_uri (#405)', ()
     expect(buildWalletLoginReturnUri(REALM, code)).toBe(
       `https://auth.example.com${WALLET_LOGIN_RETURN_PATH}?response_code=${code}`
     );
-    expect(new URL(buildWalletLoginReturnUri(REALM, code)).searchParams.get('response_code')).toBe(
-      code
-    );
+    expect(
+      new URL(buildWalletLoginReturnUri(REALM, code)).searchParams.get(
+        'response_code'
+      )
+    ).toBe(code);
   });
 
   it("is built on the request realm's issuer, not JWT_ISSUER (ADR-019 Decision 1, #490)", () => {

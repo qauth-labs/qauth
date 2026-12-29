@@ -15,10 +15,21 @@ import {
   PQC_PARALLEL_HYBRID_ID,
   PQC_SIGNATURE_MEMBER,
 } from '@qauth-labs/core-crypto';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -145,8 +156,13 @@ describe('hybrid signing on by default (#1195)', () => {
   }
 
   /** A deployment that sets no PQC setting and no key variable, plus `extra`. */
-  function noPqcSettings(extra: Record<string, string> = {}): Record<string, string> {
-    const environment: Record<string, string> = baseEnvironment(requireInfra(), requireJwt());
+  function noPqcSettings(
+    extra: Record<string, string> = {}
+  ): Record<string, string> {
+    const environment: Record<string, string> = baseEnvironment(
+      requireInfra(),
+      requireJwt()
+    );
     for (const name of PQC_SETTINGS) delete environment[name];
     return { ...environment, ...extra };
   }
@@ -171,7 +187,9 @@ describe('hybrid signing on by default (#1195)', () => {
   ): BootAuthServerOptions {
     return {
       logLevel: level,
-      logStream: { write: (line: string) => lines.push(JSON.parse(line) as LogLine) },
+      logStream: {
+        write: (line: string) => lines.push(JSON.parse(line) as LogLine),
+      },
     };
   }
 
@@ -181,7 +199,9 @@ describe('hybrid signing on by default (#1195)', () => {
     return realm.id;
   }
 
-  async function storedTokenKeys(app: FastifyInstance): Promise<StoredTokenKey[]> {
+  async function storedTokenKeys(
+    app: FastifyInstance
+  ): Promise<StoredTokenKey[]> {
     const { rows } = await app.dbPool.query<StoredTokenKey>(
       `SELECT kid, algorithm, status, pair_id, activate_at FROM realm_keys
         WHERE realm_id = $1 AND purpose = 'token_signing' ORDER BY algorithm, kid`,
@@ -190,8 +210,14 @@ describe('hybrid signing on by default (#1195)', () => {
     return rows;
   }
 
-  function keyOf(keys: readonly StoredTokenKey[], algorithm: string, status: string) {
-    const key = keys.find((row) => row.algorithm === algorithm && row.status === status);
+  function keyOf(
+    keys: readonly StoredTokenKey[],
+    algorithm: string,
+    status: string
+  ) {
+    const key = keys.find(
+      (row) => row.algorithm === algorithm && row.status === status
+    );
     if (!key) throw new Error(`no ${status} ${algorithm} token key`);
     return key;
   }
@@ -211,7 +237,9 @@ describe('hybrid signing on by default (#1195)', () => {
   }
 
   /** The client credentials grant's token response body. */
-  async function machineTokenResponse(app: FastifyInstance): Promise<Record<string, unknown>> {
+  async function machineTokenResponse(
+    app: FastifyInstance
+  ): Promise<Record<string, unknown>> {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/token',
@@ -228,7 +256,10 @@ describe('hybrid signing on by default (#1195)', () => {
   }
 
   /** RFC 7662 introspection by the machine client, which every token here was issued to. */
-  async function introspect(app: FastifyInstance, token: string): Promise<Record<string, unknown>> {
+  async function introspect(
+    app: FastifyInstance,
+    token: string
+  ): Promise<Record<string, unknown>> {
     const response = await app.inject({
       method: 'POST',
       url: '/oauth/introspect',
@@ -244,8 +275,13 @@ describe('hybrid signing on by default (#1195)', () => {
   }
 
   /** The realm's JWKS, by `kid`, as any verifier fetches it. */
-  async function jwksByKid(app: FastifyInstance): Promise<Map<string, Record<string, unknown>>> {
-    const response = await app.inject({ method: 'GET', url: '/.well-known/jwks.json' });
+  async function jwksByKid(
+    app: FastifyInstance
+  ): Promise<Map<string, Record<string, unknown>>> {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
     expect(response.statusCode).toBe(200);
     const { keys } = response.json<{ keys: Record<string, unknown>[] }>();
     return new Map(keys.map((key) => [String(key['kid']), key]));
@@ -281,7 +317,10 @@ describe('hybrid signing on by default (#1195)', () => {
     const mlDsaKey = jwks.get(String(header[PQC_HEADER_KID_MEMBER]));
     expect(mlDsaKey).toMatchObject({ kty: 'AKP', alg: PQC_ALG_ML_DSA_87 });
     const slhDsaKey = jwks.get(String(header[PQC_HBS_HEADER_KID_MEMBER]));
-    expect(slhDsaKey).toMatchObject({ kty: 'AKP', alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F });
+    expect(slhDsaKey).toMatchObject({
+      kty: 'AKP',
+      alg: PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+    });
 
     const signingInput = extractJwsSigningInput(token);
     const signature = body[ACCESS_TOKEN_SIGNATURE];
@@ -302,7 +341,9 @@ describe('hybrid signing on by default (#1195)', () => {
     expect(reference.statusCode, reference.body).toBe(200);
     const published = reference.json<Record<string, unknown>>();
     expect(published[PQC_SIGNATURE_MEMBER]).toBe(signature);
-    expect(published[PQC_HBS_HEADER_ALG_MEMBER]).toBe(PQC_HBS_ALG_SLH_DSA_SHA2_128F);
+    expect(published[PQC_HBS_HEADER_ALG_MEMBER]).toBe(
+      PQC_HBS_ALG_SLH_DSA_SHA2_128F
+    );
     const slhDsa = getSignatureBackend(PQC_HBS_ALG_SLH_DSA_SHA2_128F, [
       PQC_HBS_ALG_SLH_DSA_SHA2_128F,
     ]);
@@ -311,7 +352,12 @@ describe('hybrid signing on by default (#1195)', () => {
         slhDsa.verify(
           slhDsa.importKey(String(slhDsaKey?.['pub']), 'public'),
           signingInput,
-          new Uint8Array(Buffer.from(String(published[PQC_HBS_SIGNATURE_MEMBER]), 'base64url'))
+          new Uint8Array(
+            Buffer.from(
+              String(published[PQC_HBS_SIGNATURE_MEMBER]),
+              'base64url'
+            )
+          )
         )
       )
     ).resolves.toBeUndefined();
@@ -322,21 +368,33 @@ describe('hybrid signing on by default (#1195)', () => {
   }
 
   /** Check that `body` hands out a classical access token, with nothing post-quantum beside it. */
-  function expectClassicalToken(body: Record<string, unknown>, alg: string): string {
+  function expectClassicalToken(
+    body: Record<string, unknown>,
+    alg: string
+  ): string {
     const token = String(body['access_token']);
     const header = decodeProtectedHeader(token);
     expect(header['alg']).toBe(alg);
-    expect(Object.keys(header).filter((name) => name.startsWith('pqc_'))).toEqual([]);
-    expect(Object.keys(body).filter((name) => name.includes('pqc'))).toEqual([]);
+    expect(
+      Object.keys(header).filter((name) => name.startsWith('pqc_'))
+    ).toEqual([]);
+    expect(Object.keys(body).filter((name) => name.includes('pqc'))).toEqual(
+      []
+    );
     return token;
   }
 
   /** The warning the key boot step logs when it plans a realm's move (#1195). */
-  function plannedMoves(lines: readonly LogLine[], purpose = 'token_signing'): LogLine[] {
+  function plannedMoves(
+    lines: readonly LogLine[],
+    purpose = 'token_signing'
+  ): LogLine[] {
     // The event key moves to a set of its own as well (#1235), logged apart.
     return lines.filter(
       (line) =>
-        line['purpose'] === purpose && line['fromKid'] !== undefined && Array.isArray(line['keys'])
+        line['purpose'] === purpose &&
+        line['fromKid'] !== undefined &&
+        Array.isArray(line['keys'])
     );
   }
 
@@ -345,17 +403,28 @@ describe('hybrid signing on by default (#1195)', () => {
     expect(app.jwtUtils.isHybridSigningEnabled()).toBe(true);
     await seedMachineClient(app);
 
-    const header = await expectDefaultHybridToken(app, await machineTokenResponse(app));
+    const header = await expectDefaultHybridToken(
+      app,
+      await machineTokenResponse(app)
+    );
 
     // One set, made at the first boot: its three keys sign under one pair_id.
     const keys = await storedTokenKeys(app);
     const lead = keyOf(keys, 'ES384', 'active');
-    const set = keys.filter((key) => key.status === 'active' && key.pair_id === lead.pair_id);
-    expect(set.map((key) => key.algorithm).sort()).toEqual([...DEFAULT_SET].sort());
+    const set = keys.filter(
+      (key) => key.status === 'active' && key.pair_id === lead.pair_id
+    );
+    expect(set.map((key) => key.algorithm).sort()).toEqual(
+      [...DEFAULT_SET].sort()
+    );
     expect(new Set(set.map((key) => key.pair_id)).size).toBe(1);
     expect(set[0]?.pair_id).not.toBeNull();
     expect(set.map((key) => key.kid).sort()).toEqual(
-      [header['kid'], header[PQC_HEADER_KID_MEMBER], header[PQC_HBS_HEADER_KID_MEMBER]]
+      [
+        header['kid'],
+        header[PQC_HEADER_KID_MEMBER],
+        header[PQC_HBS_HEADER_KID_MEMBER],
+      ]
         .map(String)
         .sort()
     );
@@ -366,7 +435,9 @@ describe('hybrid signing on by default (#1195)', () => {
     expect(rs256.pair_id).not.toBe(lead.pair_id);
     expect(
       keys
-        .filter((key) => key.status === 'active' && key.pair_id === rs256.pair_id)
+        .filter(
+          (key) => key.status === 'active' && key.pair_id === rs256.pair_id
+        )
         .map((key) => key.algorithm)
         .sort()
     ).toEqual(['ML-DSA-87', 'RS256', 'SLH-DSA-SHA2-128f']);
@@ -377,7 +448,10 @@ describe('hybrid signing on by default (#1195)', () => {
     // JWT_PRIVATE_KEY, which the first boot imports into the key store.
     const old = await boot(baseEnvironment(requireInfra(), requireJwt()));
     await seedMachineClient(old);
-    const oldToken = expectClassicalToken(await machineTokenResponse(old), 'EdDSA');
+    const oldToken = expectClassicalToken(
+      await machineTokenResponse(old),
+      'EdDSA'
+    );
     const edKey = keyOf(await storedTokenKeys(old), 'EdDSA', 'active');
     expect(edKey.pair_id).toBeNull();
     const edKid = edKey.kid;
@@ -396,7 +470,9 @@ describe('hybrid signing on by default (#1195)', () => {
     const before = await storedTokenKeys(upgraded);
     expect(keyOf(before, 'EdDSA', 'active').kid).toBe(edKid);
     const next = before.filter((key) => key.status === 'next');
-    expect(next.map((key) => key.algorithm).sort()).toEqual([...DEFAULT_SET].sort());
+    expect(next.map((key) => key.algorithm).sort()).toEqual(
+      [...DEFAULT_SET].sort()
+    );
     const [pairId] = new Set(next.map((key) => key.pair_id));
     expect(new Set(next.map((key) => key.pair_id)).size).toBe(1);
     expect(pairId).not.toBeNull();
@@ -404,8 +480,12 @@ describe('hybrid signing on by default (#1195)', () => {
     const { prepublishMs } = rotation.settings;
     expect(prepublishMs).toBe(7 * DAY_MS);
     for (const key of next) {
-      expect(Number(key.activate_at)).toBeGreaterThanOrEqual(bootedAt + prepublishMs);
-      expect(Number(key.activate_at)).toBeLessThanOrEqual(plannedBy + prepublishMs);
+      expect(Number(key.activate_at)).toBeGreaterThanOrEqual(
+        bootedAt + prepublishMs
+      );
+      expect(Number(key.activate_at)).toBeLessThanOrEqual(
+        plannedBy + prepublishMs
+      );
     }
     expect(plannedMoves(lines)).toEqual([
       expect.objectContaining({
@@ -413,14 +493,19 @@ describe('hybrid signing on by default (#1195)', () => {
         fromAlgorithm: 'EdDSA',
         keys: next
           .map((key) => ({ kid: key.kid, algorithm: key.algorithm }))
-          .sort((a, b) => DEFAULT_SET.indexOf(a.algorithm) - DEFAULT_SET.indexOf(b.algorithm)),
+          .sort(
+            (a, b) =>
+              DEFAULT_SET.indexOf(a.algorithm) -
+              DEFAULT_SET.indexOf(b.algorithm)
+          ),
       }),
     ]);
 
     // Published at once: the JWKS has the new set beside the old key, and
     // marks each classical key with the post-quantum algorithms of its set.
     const prepublished = await jwksByKid(upgraded);
-    for (const key of next) expect(prepublished.has(key.kid), key.algorithm).toBe(true);
+    for (const key of next)
+      expect(prepublished.has(key.kid), key.algorithm).toBe(true);
     expect(prepublished.get(edKid)?.[PQC_ALGS]).toEqual([]);
     expect(prepublished.get(keyOf(next, 'ES384', 'next').kid)).toMatchObject({
       kty: 'EC',
@@ -430,10 +515,17 @@ describe('hybrid signing on by default (#1195)', () => {
 
     // Until the switch the old key signs classical tokens, and the server's
     // own check accepts them: the old key has no set to require signatures of.
-    const beforeSwitchToken = expectClassicalToken(await machineTokenResponse(upgraded), 'EdDSA');
+    const beforeSwitchToken = expectClassicalToken(
+      await machineTokenResponse(upgraded),
+      'EdDSA'
+    );
     expect(decodeProtectedHeader(beforeSwitchToken)['kid']).toBe(edKid);
-    expect(await introspect(upgraded, beforeSwitchToken)).toMatchObject({ active: true });
-    expect(await introspect(upgraded, oldToken)).toMatchObject({ active: true });
+    expect(await introspect(upgraded, beforeSwitchToken)).toMatchObject({
+      active: true,
+    });
+    expect(await introspect(upgraded, oldToken)).toMatchObject({
+      active: true,
+    });
 
     // The window has run: the realm's token keys were made a window and a
     // day earlier. The scheduled rotation, on a clock one activation delay
@@ -448,9 +540,14 @@ describe('hybrid signing on by default (#1195)', () => {
       [await realmId(upgraded), shiftMs]
     );
     const rotatedAt = Date.now() - rotation.settings.activationDelayMs - 1_000;
-    const report = await rotation.run({ now: () => rotatedAt, lifetimeOf: async () => DAY_MS });
+    const report = await rotation.run({
+      now: () => rotatedAt,
+      lifetimeOf: async () => DAY_MS,
+    });
     expect(report.failures).toEqual([]);
-    const tokenSteps = report.steps.filter((step) => step.purpose === 'token_signing');
+    const tokenSteps = report.steps.filter(
+      (step) => step.purpose === 'token_signing'
+    );
     expect(tokenSteps).toEqual([
       expect.objectContaining({
         kind: 'rotated',
@@ -459,17 +556,24 @@ describe('hybrid signing on by default (#1195)', () => {
     ]);
     const [switched] = tokenSteps;
     expect(
-      switched?.kind === 'rotated' ? switched.activated.map((key) => key.kid).sort() : []
+      switched?.kind === 'rotated'
+        ? switched.activated.map((key) => key.kid).sort()
+        : []
     ).toEqual(next.map((key) => key.kid).sort());
     await closeAll();
 
     // A node that starts after the switch signs with the new set.
     const after = await boot(noPqcSettings());
-    const header = await expectDefaultHybridToken(after, await machineTokenResponse(after));
+    const header = await expectDefaultHybridToken(
+      after,
+      await machineTokenResponse(after)
+    );
     const set = new Map(next.map((key) => [key.algorithm, key.kid]));
     expect(header['kid']).toBe(set.get('ES384'));
     expect(header[PQC_HEADER_KID_MEMBER]).toBe(set.get(PQC_ALG_ML_DSA_87));
-    expect(header[PQC_HBS_HEADER_KID_MEMBER]).toBe(set.get(PQC_HBS_ALG_SLH_DSA_SHA2_128F));
+    expect(header[PQC_HBS_HEADER_KID_MEMBER]).toBe(
+      set.get(PQC_HBS_ALG_SLH_DSA_SHA2_128F)
+    );
 
     // The old key retired like a rotated key: published, and its tokens
     // verifying, for as long as its tokens live (a day: it is outside any
@@ -477,11 +581,15 @@ describe('hybrid signing on by default (#1195)', () => {
     const switchedKeys = await storedTokenKeys(after);
     expect(keyOf(switchedKeys, 'EdDSA', 'retired').kid).toBe(edKid);
     for (const key of next) {
-      expect(switchedKeys.find((row) => row.kid === key.kid)?.status).toBe('active');
+      expect(switchedKeys.find((row) => row.kid === key.kid)?.status).toBe(
+        'active'
+      );
     }
     expect((await jwksByKid(after)).get(edKid)?.[PQC_ALGS]).toEqual([]);
     expect(await introspect(after, oldToken)).toMatchObject({ active: true });
-    expect(await introspect(after, beforeSwitchToken)).toMatchObject({ active: true });
+    expect(await introspect(after, beforeSwitchToken)).toMatchObject({
+      active: true,
+    });
   }, 240_000);
 
   it('moves a realm on an Ed25519 and ML-DSA-65 pair to a new P-384, ML-DSA-87 and SLH-DSA-SHA2-128f set, once, and keeps the pair tokens verifying', async () => {
@@ -516,7 +624,9 @@ describe('hybrid signing on by default (#1195)', () => {
     const planned = await storedTokenKeys(upgraded);
     expect(planned.filter((key) => key.status === 'active')).toEqual(imported);
     const next = planned.filter((key) => key.status === 'next');
-    expect(next.map((key) => key.algorithm).sort()).toEqual([...DEFAULT_SET].sort());
+    expect(next.map((key) => key.algorithm).sort()).toEqual(
+      [...DEFAULT_SET].sort()
+    );
     expect(new Set(next.map((key) => key.pair_id)).size).toBe(1);
     expect(next[0]?.pair_id).not.toBeNull();
     expect(next[0]?.pair_id).not.toBe(oldPairId);
@@ -528,7 +638,9 @@ describe('hybrid signing on by default (#1195)', () => {
     ]);
     const jwks = await jwksByKid(upgraded);
     for (const key of next) expect(jwks.has(key.kid), key.algorithm).toBe(true);
-    expect(jwks.get(keyOf(imported, 'EdDSA', 'active').kid)?.[PQC_ALGS]).toEqual(['ML-DSA-65']);
+    expect(
+      jwks.get(keyOf(imported, 'EdDSA', 'active').kid)?.[PQC_ALGS]
+    ).toEqual(['ML-DSA-65']);
     await closeAll();
 
     // Another boot finds the set waiting for its switch, and plans nothing more.
@@ -548,8 +660,13 @@ describe('hybrid signing on by default (#1195)', () => {
     const edKid = keyOf(imported, 'EdDSA', 'active').kid;
     const mlDsaKid = keyOf(imported, 'ML-DSA-65', 'active').kid;
     await seedMachineClient(third);
-    const pairToken = String((await machineTokenResponse(third))['access_token']);
-    const pairHeader = decodeProtectedHeader(pairToken) as Record<string, unknown>;
+    const pairToken = String(
+      (await machineTokenResponse(third))['access_token']
+    );
+    const pairHeader = decodeProtectedHeader(pairToken) as Record<
+      string,
+      unknown
+    >;
     expect(pairHeader).toMatchObject({
       alg: 'EdDSA',
       kid: edKid,
@@ -571,19 +688,29 @@ describe('hybrid signing on by default (#1195)', () => {
       [await realmId(third), rotation.settings.prepublishMs + DAY_MS]
     );
     const rotatedAt = Date.now() - rotation.settings.activationDelayMs - 1_000;
-    const report = await rotation.run({ now: () => rotatedAt, lifetimeOf: async () => DAY_MS });
+    const report = await rotation.run({
+      now: () => rotatedAt,
+      lifetimeOf: async () => DAY_MS,
+    });
     expect(report.failures).toEqual([]);
-    const tokenSteps = report.steps.filter((step) => step.purpose === 'token_signing');
+    const tokenSteps = report.steps.filter(
+      (step) => step.purpose === 'token_signing'
+    );
     expect(tokenSteps.map((step) => step.kind)).toEqual(['rotated']);
     const [switched] = tokenSteps;
     expect(
-      switched?.kind === 'rotated' ? switched.activated.map((key) => key.kid).sort() : []
+      switched?.kind === 'rotated'
+        ? switched.activated.map((key) => key.kid).sort()
+        : []
     ).toEqual(next.map((key) => key.kid).sort());
     await closeAll();
 
     // A node that starts after the switch signs with the new set.
     const after = await boot(noPqcSettings());
-    const header = await expectDefaultHybridToken(after, await machineTokenResponse(after));
+    const header = await expectDefaultHybridToken(
+      after,
+      await machineTokenResponse(after)
+    );
     expect(header['kid']).toBe(keyOf(next, 'ES384', 'next').kid);
 
     // Both keys of the pair retired like a rotated set: still published, the
@@ -608,7 +735,10 @@ describe('hybrid signing on by default (#1195)', () => {
     await seedMachineClient(app);
 
     // The classical key a new realm gets is P-384 since #1195, alone.
-    const token = expectClassicalToken(await machineTokenResponse(app), 'ES384');
+    const token = expectClassicalToken(
+      await machineTokenResponse(app),
+      'ES384'
+    );
     expect(await introspect(app, token)).toMatchObject({ active: true });
     const keys = await storedTokenKeys(app);
     expect(keys.map((key) => `${key.algorithm}/${key.status}`)).toEqual([

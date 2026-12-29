@@ -25,7 +25,10 @@ const { envMock } = vi.hoisted(() => ({
   envMock: {
     WALLET_FEDERATION_ENABLED: true,
     OID4VP_TRUSTED_ISSUERS: {} as Record<string, readonly string[]>,
-    OID4VP_ISSUER_JWKS: {} as Record<string, readonly Record<string, unknown>[]>,
+    OID4VP_ISSUER_JWKS: {} as Record<
+      string,
+      readonly Record<string, unknown>[]
+    >,
     OID4VP_ISSUER_ASSURANCE: {} as Record<string, Record<string, unknown>>,
   },
 }));
@@ -33,7 +36,10 @@ const { envMock } = vi.hoisted(() => ({
 vi.mock('../../config/env', () => ({ env: envMock }));
 
 vi.mock('@qauth-labs/fastify-plugin-federation', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@qauth-labs/fastify-plugin-federation')>();
+  const actual =
+    await importOriginal<
+      typeof import('@qauth-labs/fastify-plugin-federation')
+    >();
   return {
     ...actual,
     verifyWalletPresentations: vi.fn(),
@@ -44,12 +50,16 @@ vi.mock('@qauth-labs/fastify-plugin-federation', async (importOriginal) => {
 
 vi.mock('./wallet-verification', () => ({
   resolveWalletVerificationSetup: vi.fn(),
-  resolveRealmTrustRegistry: vi.fn().mockResolvedValue({ isTrusted: () => true }),
+  resolveRealmTrustRegistry: vi
+    .fn()
+    .mockResolvedValue({ isTrusted: () => true }),
   // The status audit correlation (#378) is real behaviour under test elsewhere;
   // here it must simply be transparent, so the runner invokes its callback and
   // reports no ambient scope.
   hasCredentialStatusAuditContext: vi.fn().mockReturnValue(false),
-  runWithCredentialStatusAuditContext: vi.fn((_scope: unknown, fn: () => unknown) => fn()),
+  runWithCredentialStatusAuditContext: vi.fn(
+    (_scope: unknown, fn: () => unknown) => fn()
+  ),
 }));
 
 import {
@@ -59,7 +69,10 @@ import {
   ValidatedIssuer,
   verifyWalletPresentations,
 } from '@qauth-labs/fastify-plugin-federation';
-import { InvalidConfigurationError, UniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  InvalidConfigurationError,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
 
 import type { createWalletAccountLookup } from './wallet-account-lookup';
 import {
@@ -73,13 +86,19 @@ const CREDENTIAL = {
   queryId: 'qauth_wallet_login',
   format: 'dc+sd-jwt',
   credentialType: 'https://credentials.example.com/pid',
-  issuer: { identifier: 'https://issuer.example.com', keyResolution: 'issuer-metadata' },
+  issuer: {
+    identifier: 'https://issuer.example.com',
+    keyResolution: 'issuer-metadata',
+  },
   claims: { given_name: 'Alice' },
   // Carried even by the minimal stand-in, because the assurance step reads it
   // for real now (#379): `translateKeyStorageAssurance` turns #308's evidence
   // into `AssuranceEvidence.keyStorage`, so a fixture without an `assurance`
   // block would be testing a shape no adapter can produce.
-  assurance: { keyStorageAssurance: { assurance: 'none' }, statusChecked: 'not-required' },
+  assurance: {
+    keyStorageAssurance: { assurance: 'none' },
+    statusChecked: 'not-required',
+  },
 } as never;
 
 /**
@@ -160,8 +179,11 @@ function createCredentialStore(seed: CredentialRow[] = []) {
   return {
     rows,
     repository: {
-      findAllByRealmAndExternalSub: vi.fn(async (realmId: string, externalSub: string) =>
-        rows.filter((row) => row.realmId === realmId && row.externalSub === externalSub)
+      findAllByRealmAndExternalSub: vi.fn(
+        async (realmId: string, externalSub: string) =>
+          rows.filter(
+            (row) => row.realmId === realmId && row.externalSub === externalSub
+          )
       ),
       findByRealmProviderSub: vi.fn(
         async (realmId: string, providerType: string, externalSub: string) =>
@@ -173,7 +195,9 @@ function createCredentialStore(seed: CredentialRow[] = []) {
           )
       ),
       findByUserIdAndType: vi.fn(async (userId: string, providerType: string) =>
-        rows.find((row) => row.userId === userId && row.providerType === providerType)
+        rows.find(
+          (row) => row.userId === userId && row.providerType === providerType
+        )
       ),
       create: vi.fn(async (data: Omit<CredentialRow, 'id'>) => {
         const clash = rows.find(
@@ -183,17 +207,21 @@ function createCredentialStore(seed: CredentialRow[] = []) {
             row.externalSub === data.externalSub
         );
         if (clash)
-          throw new UniqueConstraintError('idx_user_credentials_realm_provider_sub_unique');
+          throw new UniqueConstraintError(
+            'idx_user_credentials_realm_provider_sub_unique'
+          );
         const created = { id: `cred-${nextId++}`, ...data };
         rows.push(created);
         return created;
       }),
-      updateCredentialData: vi.fn(async (id: string, credentialData: Record<string, unknown>) => {
-        const row = rows.find((candidate) => candidate.id === id);
-        if (!row) throw new Error('not found');
-        row.credentialData = credentialData;
-        return row;
-      }),
+      updateCredentialData: vi.fn(
+        async (id: string, credentialData: Record<string, unknown>) => {
+          const row = rows.find((candidate) => candidate.id === id);
+          if (!row) throw new Error('not found');
+          row.credentialData = credentialData;
+          return row;
+        }
+      ),
     },
   };
 }
@@ -210,21 +238,34 @@ function makeFastify(store = createCredentialStore()) {
         // attributes. `users.create` is here so a test can prove sign-in never
         // calls it (ADR-009 §1, amended 2026-10-19). None of this existed when
         // this harness was written for #238 alone.
-        realms: { findById: vi.fn(async () => ({ id: 'realm-1', name: 'master' })) },
+        realms: {
+          findById: vi.fn(async () => ({ id: 'realm-1', name: 'master' })),
+        },
         userAttributes: {
           upsertMany: vi.fn(async () => []),
           findByUserIdAndSource: vi.fn(async () => []),
           setVerified: vi.fn(async () => undefined),
         },
         users: {
-          create: vi.fn(async () => ({ id: `enrolled-${nextUserId++}`, realmId: 'realm-1' })),
+          create: vi.fn(async () => ({
+            id: `enrolled-${nextUserId++}`,
+            realmId: 'realm-1',
+          })),
         },
       },
-      db: { transaction: vi.fn(async (run: (tx: unknown) => unknown) => run(undefined)) },
+      db: {
+        transaction: vi.fn(async (run: (tx: unknown) => unknown) =>
+          run(undefined)
+        ),
+      },
       sessionUtils: {
         getSession: vi.fn().mockResolvedValue({
           presentations: [
-            { queryId: 'qauth_wallet_login', format: 'dc+sd-jwt', presentation: 'opaque' },
+            {
+              queryId: 'qauth_wallet_login',
+              format: 'dc+sd-jwt',
+              presentation: 'opaque',
+            },
           ],
           at: Date.now(),
         }),
@@ -249,8 +290,10 @@ function makeFastify(store = createCredentialStore()) {
 function assertedLookupStub(binding: string) {
   return {
     id: 'asserted-lookup' as const,
-    deriveExternalSub: (_credential: unknown, context: { assertedIdentifier?: string }) =>
-      context.assertedIdentifier ?? null,
+    deriveExternalSub: (
+      _credential: unknown,
+      context: { assertedIdentifier?: string }
+    ) => context.assertedIdentifier ?? null,
     resolve: vi.fn(
       async (
         _credential: unknown,
@@ -265,7 +308,9 @@ function assertedLookupStub(binding: string) {
           context.assertedIdentifier ?? ''
         );
         if (candidates.length === 0) return { kind: 'no-match' as const };
-        const entitled = candidates.find((candidate) => candidate.walletBinding === binding);
+        const entitled = candidates.find(
+          (candidate) => candidate.walletBinding === binding
+        );
         return entitled === undefined
           ? { kind: 'rejected' as const }
           : { kind: 'matched' as const, userId: entitled.userId };
@@ -281,12 +326,23 @@ beforeEach(() => {
   // to every case that follows.
   envMock.OID4VP_ISSUER_ASSURANCE = {};
   (resolveWalletVerificationSetup as unknown as Mock).mockReturnValue({
-    profile: { id: 'oid4vp-1.0-base', credentialFormats: ['dc+sd-jwt'], signingAlgs: ['ES256'] },
-    subjectResolution: { strategy: 'asserted-lookup', bindingClaims: ['given_name'] },
+    profile: {
+      id: 'oid4vp-1.0-base',
+      credentialFormats: ['dc+sd-jwt'],
+      signingAlgs: ['ES256'],
+    },
+    subjectResolution: {
+      strategy: 'asserted-lookup',
+      bindingClaims: ['given_name'],
+    },
     resolveIssuerKey: async () => undefined,
   });
-  (verifyWalletPresentations as unknown as Mock).mockResolvedValue([CREDENTIAL]);
-  (createSubjectResolutionStrategy as unknown as Mock).mockReturnValue(assertedLookupStub(BINDING));
+  (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
+    CREDENTIAL,
+  ]);
+  (createSubjectResolutionStrategy as unknown as Mock).mockReturnValue(
+    assertedLookupStub(BINDING)
+  );
 });
 
 describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)', () => {
@@ -298,14 +354,23 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
         realmId: 'realm-1',
         providerType: 'wallet',
         externalSub: 'alice@example.com',
-        credentialData: { wallet_binding: BINDING, issuer: 'https://issuer.example.com', vct: 'v' },
+        credentialData: {
+          wallet_binding: BINDING,
+          issuer: 'https://issuer.example.com',
+          vct: 'v',
+        },
       },
     ]);
     const { fastify } = makeFastify(store);
-    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([BRANDED_CREDENTIAL]);
+    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
+      BRANDED_CREDENTIAL,
+    ]);
 
     await expect(
-      resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+      resolveWalletPresentation(fastify, {
+        ...REQUEST,
+        assertedIdentifier: 'alice@example.com',
+      })
     ).resolves.toEqual({
       status: 'authenticated',
       userId: 'user-1',
@@ -326,10 +391,8 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
       assertedIdentifier: 'alice@example.com',
     });
 
-    const options = (verifyWalletPresentations as unknown as Mock).mock.calls[0]?.[1] as Record<
-      string,
-      unknown
-    >;
+    const options = (verifyWalletPresentations as unknown as Mock).mock
+      .calls[0]?.[1] as Record<string, unknown>;
 
     expect(Object.keys(options)).toEqual(
       expect.arrayContaining(['credentialStatus', 'keyStorageAssurance'])
@@ -346,7 +409,10 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
       {
         ...(CREDENTIAL as unknown as Record<string, unknown>),
         assurance: {
-          keyStorageAssurance: { assurance: 'issuer-attested', keyStorage: 'iso_18045_high' },
+          keyStorageAssurance: {
+            assurance: 'issuer-attested',
+            keyStorage: 'iso_18045_high',
+          },
           statusChecked: 'not-required',
         },
       },
@@ -359,7 +425,11 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
         realmId: 'realm-1',
         providerType: 'wallet',
         externalSub: 'alice@example.com',
-        credentialData: { wallet_binding: BINDING, issuer: 'https://issuer.example.com', vct: 'v' },
+        credentialData: {
+          wallet_binding: BINDING,
+          issuer: 'https://issuer.example.com',
+          vct: 'v',
+        },
       },
     ]);
     const { fastify } = makeFastify(store);
@@ -370,7 +440,10 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
     });
 
     expect(fastify.log.info).toHaveBeenCalledWith(
-      expect.objectContaining({ keyStorageSource: 'issuer-attested', keyStorage: 'hardware' }),
+      expect.objectContaining({
+        keyStorageSource: 'issuer-attested',
+        keyStorage: 'hardware',
+      }),
       'wallet presentation carried key-storage assurance'
     );
   });
@@ -464,7 +537,10 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
 
     it('GRANTS the demanded level when a source established storage at the strict floor', async () => {
       demandHardware();
-      withEvidence({ assurance: 'issuer-attested', keyStorage: 'iso_18045_high' });
+      withEvidence({
+        assurance: 'issuer-attested',
+        keyStorage: 'iso_18045_high',
+      });
 
       await expect(authenticate()).resolves.toEqual({
         status: 'authenticated',
@@ -497,10 +573,17 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
       // entry stating a lower floor re-reads the grade. Dropping
       // `keyStorageAttackPotential` here would silently make every
       // operator-stated floor inert.
-      withEvidence({ assurance: 'issuer-attested', keyStorage: 'iso_18045_moderate' });
+      withEvidence({
+        assurance: 'issuer-attested',
+        keyStorage: 'iso_18045_moderate',
+      });
 
-      demandHardware({ requiresKeyStorageAttackPotential: 'iso_18045_moderate' });
-      await expect(authenticate()).resolves.toMatchObject({ assuranceLevel: 'high' });
+      demandHardware({
+        requiresKeyStorageAttackPotential: 'iso_18045_moderate',
+      });
+      await expect(authenticate()).resolves.toMatchObject({
+        assuranceLevel: 'high',
+      });
 
       // The control: the SAME evidence read by an entry that states no floor.
       // A stated floor lowers the bar; it does not remove it.
@@ -515,34 +598,49 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
 
   it('refuses when no presentation was parked — the transport signal is not a credential', async () => {
     const { fastify } = makeFastify();
-    (fastify.sessionUtils.getSession as unknown as Mock).mockResolvedValue(null);
+    (fastify.sessionUtils.getSession as unknown as Mock).mockResolvedValue(
+      null
+    );
 
     await expect(
-      resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+      resolveWalletPresentation(fastify, {
+        ...REQUEST,
+        assertedIdentifier: 'alice@example.com',
+      })
     ).resolves.toEqual({ status: 'rejected' });
     expect(verifyWalletPresentations).not.toHaveBeenCalled();
   });
 
   it('refuses when the deployment serves no wallet flows', async () => {
-    (resolveWalletVerificationSetup as unknown as Mock).mockReturnValue(undefined);
+    (resolveWalletVerificationSetup as unknown as Mock).mockReturnValue(
+      undefined
+    );
     const { fastify } = makeFastify();
 
     await expect(
-      resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+      resolveWalletPresentation(fastify, {
+        ...REQUEST,
+        assertedIdentifier: 'alice@example.com',
+      })
     ).resolves.toEqual({ status: 'rejected' });
   });
 
   it('refuses — rather than 500s — when the deployment is HALF-configured', async () => {
     // A distinct status here would be a signal an anonymous caller can drive.
-    (resolveWalletVerificationSetup as unknown as Mock).mockImplementation(() => {
-      throw new InvalidConfigurationError(
-        'OID4VP_SUBJECT_BINDING_CLAIMS must list at least one credential claim'
-      );
-    });
+    (resolveWalletVerificationSetup as unknown as Mock).mockImplementation(
+      () => {
+        throw new InvalidConfigurationError(
+          'OID4VP_SUBJECT_BINDING_CLAIMS must list at least one credential claim'
+        );
+      }
+    );
     const { fastify } = makeFastify();
 
     await expect(
-      resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+      resolveWalletPresentation(fastify, {
+        ...REQUEST,
+        assertedIdentifier: 'alice@example.com',
+      })
     ).resolves.toEqual({ status: 'rejected' });
     expect(fastify.log.error).toHaveBeenCalled();
   });
@@ -555,17 +653,21 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
     // process, or a per-realm strategy once `realms.subject_resolution` exists —
     // must still be unable to tell a misconfiguration from a rejection.
     const { fastify: forgedServer } = makeFastify();
-    (verifyWalletPresentations as unknown as Mock).mockRejectedValueOnce(new Error('refused'));
+    (verifyWalletPresentations as unknown as Mock).mockRejectedValueOnce(
+      new Error('refused')
+    );
     const forged = await resolveWalletPresentation(forgedServer, {
       ...REQUEST,
       assertedIdentifier: 'alice@example.com',
     });
 
-    (resolveWalletVerificationSetup as unknown as Mock).mockImplementation(() => {
-      throw new InvalidConfigurationError(
-        'OID4VP_SUBJECT_BINDING_CLAIMS must list at least one credential claim'
-      );
-    });
+    (resolveWalletVerificationSetup as unknown as Mock).mockImplementation(
+      () => {
+        throw new InvalidConfigurationError(
+          'OID4VP_SUBJECT_BINDING_CLAIMS must list at least one credential claim'
+        );
+      }
+    );
     const { fastify: brokenServer } = makeFastify();
     const misconfigured = await resolveWalletPresentation(brokenServer, {
       ...REQUEST,
@@ -583,33 +685,50 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
   });
 
   it('refuses when validation or issuer trust refuses', async () => {
-    (verifyWalletPresentations as unknown as Mock).mockRejectedValue(new Error('refused'));
+    (verifyWalletPresentations as unknown as Mock).mockRejectedValue(
+      new Error('refused')
+    );
     const { fastify } = makeFastify();
 
     await expect(
-      resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+      resolveWalletPresentation(fastify, {
+        ...REQUEST,
+        assertedIdentifier: 'alice@example.com',
+      })
     ).resolves.toEqual({ status: 'rejected' });
     expect(createSubjectResolutionStrategy).not.toHaveBeenCalled();
   });
 
   it('checks the presentation against the REQUEST’s nonce and client_id, not the wallet’s', async () => {
     const { fastify } = makeFastify();
-    await resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'a@example.com' });
+    await resolveWalletPresentation(fastify, {
+      ...REQUEST,
+      assertedIdentifier: 'a@example.com',
+    });
 
     expect(verifyWalletPresentations).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ nonce: REQUEST.nonce, clientId: REQUEST.clientId })
+      expect.objectContaining({
+        nonce: REQUEST.nonce,
+        clientId: REQUEST.clientId,
+      })
     );
   });
 
   it('refuses when the response carries more than one credential', async () => {
     // QAuth requests exactly one Credential Query, so picking one of several
     // would make WHICH credential authenticates depend on wallet-chosen order.
-    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([CREDENTIAL, CREDENTIAL]);
+    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
+      CREDENTIAL,
+      CREDENTIAL,
+    ]);
     const { fastify } = makeFastify();
 
     await expect(
-      resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+      resolveWalletPresentation(fastify, {
+        ...REQUEST,
+        assertedIdentifier: 'alice@example.com',
+      })
     ).resolves.toEqual({ status: 'rejected' });
   });
 
@@ -628,16 +747,23 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
         deriveExternalSub: () => 'alice@example.com',
         resolve: async () => ({ kind }),
       });
-      (verifyWalletPresentations as unknown as Mock).mockResolvedValue([BRANDED_CREDENTIAL]);
+      (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
+        BRANDED_CREDENTIAL,
+      ]);
       const { fastify, store } = makeFastify();
 
       await expect(
-        resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+        resolveWalletPresentation(fastify, {
+          ...REQUEST,
+          assertedIdentifier: 'alice@example.com',
+        })
       ).resolves.toEqual({ status: 'rejected' });
 
       expect(fastify.repositories.users.create).not.toHaveBeenCalled();
       expect(store.repository.create).not.toHaveBeenCalled();
-      expect(fastify.repositories.userAttributes.upsertMany).not.toHaveBeenCalled();
+      expect(
+        fastify.repositories.userAttributes.upsertMany
+      ).not.toHaveBeenCalled();
       expect(fastify.db.transaction).not.toHaveBeenCalled();
     }
   );
@@ -647,7 +773,9 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
     // wallet account is bound to someone else, and on one with no account at
     // all. The stub answers `rejected` for the first and `no-match` for the
     // second, as the real strategy does.
-    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([BRANDED_CREDENTIAL]);
+    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
+      BRANDED_CREDENTIAL,
+    ]);
     const store = createCredentialStore([
       {
         id: 'cred-w',
@@ -655,7 +783,11 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
         realmId: 'realm-1',
         providerType: 'wallet',
         externalSub: 'alice@example.com',
-        credentialData: { wallet_binding: 'wb1:other', issuer: 'https://i', vct: 'v' },
+        credentialData: {
+          wallet_binding: 'wb1:other',
+          issuer: 'https://i',
+          vct: 'v',
+        },
       },
     ]);
     const { fastify } = makeFastify(store);
@@ -675,7 +807,9 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
     // Nothing was created for the unknown identifier.
     expect(store.rows).toHaveLength(1);
     expect(fastify.repositories.users.create).not.toHaveBeenCalled();
-    expect(fastify.repositories.userAttributes.upsertMany).not.toHaveBeenCalled();
+    expect(
+      fastify.repositories.userAttributes.upsertMany
+    ).not.toHaveBeenCalled();
   });
 
   it('refuses an account that exists with only a password credential (ADR-009 bootstrap 2)', async () => {
@@ -692,7 +826,10 @@ describe('resolveWalletPresentation — the gates run, in order (#234/#236/#300)
     const { fastify } = makeFastify(store);
 
     await expect(
-      resolveWalletPresentation(fastify, { ...REQUEST, assertedIdentifier: 'alice@example.com' })
+      resolveWalletPresentation(fastify, {
+        ...REQUEST,
+        assertedIdentifier: 'alice@example.com',
+      })
     ).resolves.toEqual({ status: 'rejected' });
   });
 });
@@ -709,7 +846,11 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
 
   beforeEach(() => {
     (prepareWalletLink as unknown as Mock).mockImplementation(
-      async (_credential: unknown, _config: unknown, context: { accountIdentifier: string }) => ({
+      async (
+        _credential: unknown,
+        _config: unknown,
+        context: { accountIdentifier: string }
+      ) => ({
         kind: 'linkable',
         userId: 'user-1',
         externalSub: context.accountIdentifier,
@@ -749,7 +890,11 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
     const { fastify } = makeFastify(store);
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, sameDevice: false, authenticatedUserId: 'user-1' })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        sameDevice: false,
+        authenticatedUserId: 'user-1',
+      })
     ).resolves.toEqual({ status: 'rejected' });
 
     expect(verifyWalletPresentations).not.toHaveBeenCalled();
@@ -784,7 +929,13 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
       (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
         {
           ...(CREDENTIAL as object),
-          claims: { given_name: 'Alice', exp: 1, iat: 1, vct: 'v', status: { status_list: {} } },
+          claims: {
+            given_name: 'Alice',
+            exp: 1,
+            iat: 1,
+            vct: 'v',
+            status: { status_list: {} },
+          },
         },
       ]);
       const store = createCredentialStore([PASSWORD_ROW]);
@@ -800,7 +951,9 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
       expect(prepareWalletLink).not.toHaveBeenCalled();
 
       // The presentation is still parked: the link validates it again.
-      await expect(linkWalletPresentation(fastify, input)).resolves.toMatchObject({
+      await expect(
+        linkWalletPresentation(fastify, input)
+      ).resolves.toMatchObject({
         status: 'linked',
       });
     });
@@ -813,9 +966,13 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
       expect(verifyWalletPresentations).not.toHaveBeenCalled();
 
       const { fastify: noIdentifier } = makeFastify(createCredentialStore());
-      await expect(previewWalletLink(noIdentifier, input)).resolves.toBeUndefined();
+      await expect(
+        previewWalletLink(noIdentifier, input)
+      ).resolves.toBeUndefined();
 
-      (verifyWalletPresentations as unknown as Mock).mockRejectedValue(new Error('refused'));
+      (verifyWalletPresentations as unknown as Mock).mockRejectedValue(
+        new Error('refused')
+      );
       await expect(previewWalletLink(fastify, input)).resolves.toBeUndefined();
     });
   });
@@ -827,7 +984,10 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
     const store = createCredentialStore([PASSWORD_ROW]);
     const { fastify } = makeFastify(store);
 
-    await linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' });
+    await linkWalletPresentation(fastify, {
+      ...LINK,
+      authenticatedUserId: 'user-1',
+    });
 
     expect(prepareWalletLink).toHaveBeenCalledWith(
       CREDENTIAL,
@@ -843,29 +1003,42 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
     const { fastify } = makeFastify(createCredentialStore());
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+      })
     ).resolves.toEqual({ status: 'rejected' });
     expect(prepareWalletLink).not.toHaveBeenCalled();
   });
 
   it('refuses when validation or issuer trust refuses, before touching the account', async () => {
-    (verifyWalletPresentations as unknown as Mock).mockRejectedValue(new Error('refused'));
+    (verifyWalletPresentations as unknown as Mock).mockRejectedValue(
+      new Error('refused')
+    );
     const store = createCredentialStore([PASSWORD_ROW]);
     const { fastify } = makeFastify(store);
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+      })
     ).resolves.toEqual({ status: 'rejected' });
     expect(store.rows).toHaveLength(1);
   });
 
   it('reports a conflict — and writes nothing — when the plan says so', async () => {
-    (prepareWalletLink as unknown as Mock).mockResolvedValue({ kind: 'conflict' });
+    (prepareWalletLink as unknown as Mock).mockResolvedValue({
+      kind: 'conflict',
+    });
     const store = createCredentialStore([PASSWORD_ROW]);
     const { fastify } = makeFastify(store);
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+      })
     ).resolves.toEqual({ status: 'conflict' });
     expect(store.rows).toHaveLength(1);
   });
@@ -879,15 +1052,24 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
         realmId: 'realm-1',
         providerType: 'wallet',
         externalSub: 'alice@example.com',
-        credentialData: { wallet_binding: 'wb1:someone-else', issuer: 'https://i', vct: 'v' },
+        credentialData: {
+          wallet_binding: 'wb1:someone-else',
+          issuer: 'https://i',
+          vct: 'v',
+        },
       },
     ]);
     const { fastify } = makeFastify(store);
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+      })
     ).resolves.toEqual({ status: 'conflict' });
-    expect(store.rows[1]?.credentialData['wallet_binding']).toBe('wb1:someone-else');
+    expect(store.rows[1]?.credentialData['wallet_binding']).toBe(
+      'wb1:someone-else'
+    );
   });
 
   it('re-binds the caller’s OWN wallet row instead of failing on the unique index', async () => {
@@ -902,14 +1084,25 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
         realmId: 'realm-1',
         providerType: 'wallet',
         externalSub: 'alice@example.com',
-        credentialData: { wallet_binding: 'wb1:stale', issuer: 'https://i', vct: 'v' },
+        credentialData: {
+          wallet_binding: 'wb1:stale',
+          issuer: 'https://i',
+          vct: 'v',
+        },
       },
     ]);
     const { fastify } = makeFastify(store);
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' })
-    ).resolves.toMatchObject({ status: 'linked', rebound: true, credentialId: 'cred-w' });
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+      })
+    ).resolves.toMatchObject({
+      status: 'linked',
+      rebound: true,
+      credentialId: 'cred-w',
+    });
     expect(store.rows).toHaveLength(2);
     expect(store.rows[1]?.credentialData['wallet_binding']).toBe(BINDING);
   });
@@ -918,12 +1111,17 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
     const store = createCredentialStore([PASSWORD_ROW]);
     store.repository.findByRealmProviderSub.mockResolvedValue(undefined);
     store.repository.create.mockRejectedValue(
-      new UniqueConstraintError('idx_user_credentials_realm_provider_sub_unique')
+      new UniqueConstraintError(
+        'idx_user_credentials_realm_provider_sub_unique'
+      )
     );
     const { fastify } = makeFastify(store);
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+      })
     ).resolves.toEqual({ status: 'conflict' });
   });
 
@@ -934,7 +1132,10 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
     const { fastify } = makeFastify(store);
 
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1' })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+      })
     ).rejects.toBe(boom);
   });
 
@@ -965,7 +1166,9 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
       throw new Error('event refused');
     });
 
-    (prepareWalletLink as unknown as Mock).mockResolvedValueOnce({ kind: 'conflict' });
+    (prepareWalletLink as unknown as Mock).mockResolvedValueOnce({
+      kind: 'conflict',
+    });
     const conflict = makeFastify(createCredentialStore([PASSWORD_ROW]));
     await expect(
       linkWalletPresentation(conflict.fastify, {
@@ -979,7 +1182,11 @@ describe('linkWalletPresentation — bound to the session, never to the presenta
     // Thrown inside the transaction, so the real one rolls the row back.
     const { fastify } = makeFastify(createCredentialStore([PASSWORD_ROW]));
     await expect(
-      linkWalletPresentation(fastify, { ...LINK, authenticatedUserId: 'user-1', onLinked })
+      linkWalletPresentation(fastify, {
+        ...LINK,
+        authenticatedUserId: 'user-1',
+        onLinked,
+      })
     ).rejects.toThrow('event refused');
     expect(onLinked).toHaveBeenCalledTimes(1);
   });
@@ -1003,10 +1210,16 @@ describe('#238 AC3 — after linking, both credentials name the same users.id', 
       },
     ]);
     const { fastify } = makeFastify(store);
-    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([BRANDED_CREDENTIAL]);
+    (verifyWalletPresentations as unknown as Mock).mockResolvedValue([
+      BRANDED_CREDENTIAL,
+    ]);
 
     (prepareWalletLink as unknown as Mock).mockImplementation(
-      async (_credential: unknown, _config: unknown, context: { accountIdentifier: string }) => ({
+      async (
+        _credential: unknown,
+        _config: unknown,
+        context: { accountIdentifier: string }
+      ) => ({
         kind: 'linkable',
         userId: 'user-1',
         externalSub: context.accountIdentifier,

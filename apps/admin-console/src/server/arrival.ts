@@ -12,7 +12,8 @@
  */
 
 /** The cookie's name: `__Host-` where the console is on `https`, which no other host can set. */
-const nameOf = (secure: boolean) => (secure ? '__Host-qauth-arrival' : 'qauth-arrival');
+const nameOf = (secure: boolean) =>
+  secure ? '__Host-qauth-arrival' : 'qauth-arrival';
 
 /** The `Set-Cookie` of a finished sign-in, for the page it returns to: a minute, and one page. */
 export function arrivalCookie(secure: boolean): string {

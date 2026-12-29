@@ -67,7 +67,8 @@ const BLACK: Rgb = { r: 0, g: 0, b: 0, alpha: 1 };
 
 /** A plain JSON-like object: not an array, a Map, a Date or a class instance. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return false;
   const proto: unknown = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
@@ -104,10 +105,13 @@ function readColor(
   }
   if (isPlainObject(value)) {
     for (const key of Object.keys(value)) {
-      if (key !== 'light' && key !== 'dark') issues.push(`${path}.${key} is not a mode`);
+      if (key !== 'light' && key !== 'dark')
+        issues.push(`${path}.${key} is not a mode`);
     }
     const light = hex(value['light'], `${path}.light`);
-    const dark = Object.hasOwn(value, 'dark') ? hex(value['dark'], `${path}.dark`) : light;
+    const dark = Object.hasOwn(value, 'dark')
+      ? hex(value['dark'], `${path}.dark`)
+      : light;
     return light && dark && { light, dark };
   }
   issues.push(`${path} must be a colour written #rrggbb, or { light, dark }`);
@@ -126,7 +130,12 @@ function byPath(path: string): ColorToken | undefined {
 
 function mix(from: Rgb, to: Rgb, amount: number): Rgb {
   const at = (a: number, b: number) => a + (b - a) * amount;
-  return { r: at(from.r, to.r), g: at(from.g, to.g), b: at(from.b, to.b), alpha: 1 };
+  return {
+    r: at(from.r, to.r),
+    g: at(from.g, to.g),
+    b: at(from.b, to.b),
+    alpha: 1,
+  };
 }
 
 /**
@@ -140,7 +149,9 @@ function linkShade(color: Rgb, mode: ColorMode): Rgb {
     rules.every((rule) =>
       rule.on.every((path) => {
         const bg = byPath(path);
-        return bg !== undefined && contrastRatio(c, oklchToRgb(bg[mode])) >= rule.min;
+        return (
+          bg !== undefined && contrastRatio(c, oklchToRgb(bg[mode])) >= rule.min
+        );
       })
     );
   const toward = mode === 'dark' ? WHITE : BLACK;
@@ -173,31 +184,40 @@ function shade({ r, g, b }: Rgb, factor: number): Rgb {
 export function applyBrand(input: unknown): string {
   const issues: string[] = [];
   const brand = input === undefined ? {} : input;
-  if (!isPlainObject(brand)) throw new BrandError(['the brand settings must be an object']);
+  if (!isPlainObject(brand))
+    throw new BrandError(['the brand settings must be an object']);
 
   for (const key of Object.keys(brand)) {
     if (!KEYS.has(key)) issues.push(`brand.${key} is not a brand setting`);
   }
 
   const darkMode = Object.hasOwn(brand, 'darkMode') ? brand['darkMode'] : true;
-  if (typeof darkMode !== 'boolean') issues.push('brand.darkMode must be true or false');
+  if (typeof darkMode !== 'boolean')
+    issues.push('brand.darkMode must be true or false');
 
   const font = Object.hasOwn(brand, 'font') ? brand['font'] : undefined;
   if (font !== undefined) {
     if (typeof font === 'string') forbiddenIn(font, 'brand.font', issues);
     if (!(typeof font === 'string' && Object.hasOwn(BRAND_FONTS, font))) {
-      issues.push(`brand.font must be one of: ${Object.keys(BRAND_FONTS).join(', ')}`);
+      issues.push(
+        `brand.font must be one of: ${Object.keys(BRAND_FONTS).join(', ')}`
+      );
     }
   }
 
   const color = (key: 'primary' | 'accent') =>
-    Object.hasOwn(brand, key) ? readColor(brand[key], `brand.${key}`, issues) : undefined;
+    Object.hasOwn(brand, key)
+      ? readColor(brand[key], `brand.${key}`, issues)
+      : undefined;
   const primary = color('primary');
   const accent = color('accent');
   if (issues.length > 0) throw new BrandError([...new Set(issues)]);
 
   const modes: ColorMode[] = darkMode === false ? ['light'] : ['light', 'dark'];
-  const values: Record<ColorMode, Map<string, Rgb>> = { light: new Map(), dark: new Map() };
+  const values: Record<ColorMode, Map<string, Rgb>> = {
+    light: new Map(),
+    dark: new Map(),
+  };
   for (const mode of modes) {
     const set = values[mode];
     if (primary) {
@@ -220,7 +240,8 @@ export function applyBrand(input: unknown): string {
   );
   for (const f of failures) {
     const name = (path: string) => byPath(path)?.cssVar.slice(2);
-    const setting = name(f.foreground) === 'highlight' ? 'brand.accent' : 'brand.primary';
+    const setting =
+      name(f.foreground) === 'highlight' ? 'brand.accent' : 'brand.primary';
     issues.push(
       `${setting}: ${name(f.foreground)} on ${name(f.background)} is ${f.ratio.toFixed(2)}:1 in ${f.mode} mode, below ${f.min}:1`
     );
@@ -229,10 +250,13 @@ export function applyBrand(input: unknown): string {
 
   const css = (set: Map<string, Rgb>) =>
     Object.fromEntries([...set].map(([cssVar, rgb]) => [cssVar, toHex(rgb)]));
-  const fontStack = typeof font === 'string' ? BRAND_FONTS[font as BrandFont] : null;
+  const fontStack =
+    typeof font === 'string' ? BRAND_FONTS[font as BrandFont] : null;
   return themeCss({
     colors: { light: css(values.light), dark: css(values.dark) },
-    statics: fontStack ? { '--font-sans': fontStack, '--font-display': fontStack } : {},
+    statics: fontStack
+      ? { '--font-sans': fontStack, '--font-display': fontStack }
+      : {},
     darkMode: darkMode !== false,
   });
 }

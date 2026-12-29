@@ -1,7 +1,10 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import {
+  requireDockerOrSkip,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
 import Fastify, {
   type FastifyInstance,
   type FastifyPluginAsync,
@@ -97,7 +100,10 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
     await throwaway.app.dbPool.query(truncateDomainTablesStatement());
     await throwaway.app.redis.flushdb();
     await throwaway.close();
-    const environment: Record<string, string> = { ...baseEnvironment(infra, jwt), ...HYBRID };
+    const environment: Record<string, string> = {
+      ...baseEnvironment(infra, jwt),
+      ...HYBRID,
+    };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     booted = await bootAuthServer(environment);
@@ -131,7 +137,8 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
     await server.repositories.oauthClients.create({
       realmId,
       clientId: MACHINE_ID,
-      clientSecretHash: await server.passwordHasher.hashPassword(MACHINE_SECRET),
+      clientSecretHash:
+        await server.passwordHasher.hashPassword(MACHINE_SECRET),
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'Guard hybrid test machine',
       redirectUris: [],
@@ -176,7 +183,10 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
       }).toString(),
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ access_token: string; access_token_pqc_signature?: string }>();
+    return response.json<{
+      access_token: string;
+      access_token_pqc_signature?: string;
+    }>();
   }
 
   /**
@@ -188,10 +198,15 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
     const requests = new Map<string, number>();
     const fetch = async (
       input: string | URL,
-      init?: { method?: string; headers?: Record<string, string>; body?: string }
+      init?: {
+        method?: string;
+        headers?: Record<string, string>;
+        body?: string;
+      }
     ) => {
       const url = new URL(String(input));
-      if (url.origin !== ISSUER) throw new Error(`the guard fetched ${url.href}`);
+      if (url.origin !== ISSUER)
+        throw new Error(`the guard fetched ${url.href}`);
       requests.set(url.pathname, (requests.get(url.pathname) ?? 0) + 1);
       const response = await server.inject({
         method: init?.method === 'POST' ? 'POST' : 'GET',
@@ -211,7 +226,9 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
   }
 
   /** A resource server: one route behind the guard, which answers with the token's `pqcVerified`. */
-  async function resourceServer(options: Record<string, unknown>): Promise<FastifyInstance> {
+  async function resourceServer(
+    options: Record<string, unknown>
+  ): Promise<FastifyInstance> {
     const rs = Fastify();
     await rs.register(plugin.resourceGuardPlugin, {
       resource: RESOURCE,
@@ -222,10 +239,13 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
     });
     // The plugin's decorators, typed here: its type augmentation of Fastify
     // comes with a static import, which this suite does not make.
-    const { requireBearer } = rs as unknown as { requireBearer: preHandlerHookHandler };
+    const { requireBearer } = rs as unknown as {
+      requireBearer: preHandlerHookHandler;
+    };
     rs.get('/notes', { preHandler: requireBearer }, async (request) => ({
-      pqcVerified: (request as FastifyRequest & { tokenClaims?: { pqcVerified: boolean } })
-        .tokenClaims?.pqcVerified,
+      pqcVerified: (
+        request as FastifyRequest & { tokenClaims?: { pqcVerified: boolean } }
+      ).tokenClaims?.pqcVerified,
     }));
     await rs.ready();
     return rs;
@@ -240,7 +260,11 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
         pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
       });
       const { fetch, requests } = fetchThrough(app());
-      const rs = await resourceServer({ pqc: 'required', validationMode, fetch });
+      const rs = await resourceServer({
+        pqc: 'required',
+        validationMode,
+        fetch,
+      });
       try {
         const response = await rs.inject({
           method: 'GET',
@@ -262,7 +286,11 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
   it('accepts a real hybrid token by reference, with no introspection credentials (#1234)', async () => {
     const token = await machineToken();
     const { fetch, requests } = fetchThrough(app());
-    const rs = await resourceServer({ pqc: 'required', introspectionClient: undefined, fetch });
+    const rs = await resourceServer({
+      pqc: 'required',
+      introspectionClient: undefined,
+      fetch,
+    });
     try {
       for (let request = 0; request < 2; request += 1) {
         const response = await rs.inject({
@@ -287,7 +315,11 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
       await machineTokenResponse();
     expect(signature).toEqual(expect.any(String));
     const { fetch, requests } = fetchThrough(app());
-    const rs = await resourceServer({ pqc: 'required', introspectionClient: undefined, fetch });
+    const rs = await resourceServer({
+      pqc: 'required',
+      introspectionClient: undefined,
+      fetch,
+    });
     try {
       const field = `:${Buffer.from(signature ?? '', 'base64url').toString('base64')}:`;
       const response = await rs.inject({
@@ -308,8 +340,13 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
   }, 60_000);
 
   it('refuses a token signed with its classical key alone with pqc unset, as the realm JWKS publishes an AKP key', async () => {
-    const jwks = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });
-    expect(jwks.json<{ keys: { kty: string }[] }>().keys.map((key) => key.kty)).toContain('AKP');
+    const jwks = await app().inject({
+      method: 'GET',
+      url: '/.well-known/jwks.json',
+    });
+    expect(
+      jwks.json<{ keys: { kty: string }[] }>().keys.map((key) => key.kty)
+    ).toContain('AKP');
     const classical = await signTestAccessToken(app(), await realm(app()), {
       sub: MACHINE_ID,
       clientId: MACHINE_ID,
@@ -328,7 +365,8 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
       expect(refused.statusCode).toBe(401);
       expect(refused.json()).toMatchObject({
         error: 'invalid_token',
-        error_description: 'token carries no post-quantum signature, which this resource requires',
+        error_description:
+          'token carries no post-quantum signature, which this resource requires',
       });
       expect(requests.get('/oauth/introspect')).toBeUndefined();
 

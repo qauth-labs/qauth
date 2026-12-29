@@ -1,11 +1,25 @@
-import { Alert, Button, Heading, Input, KeyValueList, Label, Link, Text } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Heading,
+  Input,
+  KeyValueList,
+  Label,
+  Link,
+  Text,
+} from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ActionResult } from '../server/account-actions';
-import { ActionOutcome, isUndecided, useAccountAction, useResumedRefusal } from './account-action';
+import {
+  ActionOutcome,
+  isUndecided,
+  useAccountAction,
+  useResumedRefusal,
+} from './account-action';
 import {
   ACCOUNT_DELETE_ACTION,
   type AccountDeletion,
@@ -48,7 +62,8 @@ export interface AccountDeletionView {
 
 /** Whether a refusal says that only an admin deletes this account. */
 const onlyAnAdmin = (answer: ActionResult | undefined): boolean =>
-  answer?.kind === 'refused' && (answer.code === 'disabled_by_realm' || answer.code === 'conflict');
+  answer?.kind === 'refused' &&
+  (answer.code === 'disabled_by_realm' || answer.code === 'conflict');
 
 /** What goes with the account, by kind, and what stays. */
 function WhatGoes({ deletion }: { readonly deletion: AccountDeletion }) {
@@ -56,7 +71,11 @@ function WhatGoes({ deletion }: { readonly deletion: AccountDeletion }) {
   const headingId = useId();
   const { sessions, consents, credentials, clients, apiKeys } = deletion;
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-deletion-preview="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-deletion-preview=""
+    >
       <Heading level={2} id={headingId}>
         {t('account.deletion.goes.heading')}
       </Heading>
@@ -70,17 +89,23 @@ function WhatGoes({ deletion }: { readonly deletion: AccountDeletion }) {
           {
             key: 'sessions',
             label: t('account.deletion.goes.sessions'),
-            value: t('account.deletion.goes.sessions.value', { count: sessions }),
+            value: t('account.deletion.goes.sessions.value', {
+              count: sessions,
+            }),
           },
           {
             key: 'consents',
             label: t('account.deletion.goes.consents'),
-            value: t('account.deletion.goes.consents.value', { count: consents }),
+            value: t('account.deletion.goes.consents.value', {
+              count: consents,
+            }),
           },
           {
             key: 'credentials',
             label: t('account.deletion.goes.credentials'),
-            value: t('account.deletion.goes.credentials.value', { count: credentials }),
+            value: t('account.deletion.goes.credentials.value', {
+              count: credentials,
+            }),
           },
           // A developer's alone: most people own neither.
           ...(clients > 0 || apiKeys > 0
@@ -88,12 +113,16 @@ function WhatGoes({ deletion }: { readonly deletion: AccountDeletion }) {
                 {
                   key: 'clients',
                   label: t('account.deletion.goes.clients'),
-                  value: t('account.deletion.goes.clients.value', { count: clients }),
+                  value: t('account.deletion.goes.clients.value', {
+                    count: clients,
+                  }),
                 },
                 {
                   key: 'api-keys',
                   label: t('account.deletion.goes.api-keys'),
-                  value: t('account.deletion.goes.api-keys.value', { count: apiKeys }),
+                  value: t('account.deletion.goes.api-keys.value', {
+                    count: apiKeys,
+                  }),
                 },
               ]
             : []),
@@ -110,9 +139,13 @@ function DeletionAnswer({ answer }: { readonly answer: ActionResult }) {
   const { t } = useTranslator();
   if (answer.kind !== 'refused') return <ActionOutcome result={answer} />;
   return isUndecided(answer) ? (
-    <Alert variant="warning">{t('account.deletion.undecided', { errorCode: answer.code })}</Alert>
+    <Alert variant="warning">
+      {t('account.deletion.undecided', { errorCode: answer.code })}
+    </Alert>
   ) : (
-    <Alert variant="error">{t('account.deletion.refused', { errorCode: answer.code })}</Alert>
+    <Alert variant="error">
+      {t('account.deletion.refused', { errorCode: answer.code })}
+    </Alert>
   );
 }
 
@@ -135,10 +168,20 @@ function DeleteDialog({
       onClose={onClose}
       footer={
         <>
-          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={pending}
+          >
             {t('account.deletion.dialog.cancel')}
           </Button>
-          <Button type="button" variant="destructive" onClick={onConfirm} loading={pending}>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={onConfirm}
+            loading={pending}
+          >
             {t('account.deletion.dialog.confirm')}
           </Button>
         </>
@@ -179,7 +222,13 @@ function DeleteForm({
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!isTypedConfirmation(new FormData(event.currentTarget).get('word'), word, locale)) {
+    if (
+      !isTypedConfirmation(
+        new FormData(event.currentTarget).get('word'),
+        word,
+        locale
+      )
+    ) {
       setMistyped(true);
       fieldRef.current?.focus();
       return;
@@ -190,7 +239,9 @@ function DeleteForm({
 
   const confirm = () => {
     onAnswer(undefined);
-    void run(ACCOUNT_DELETE_ACTION, { confirmation: DELETION_CONFIRMATION }).then((answer) => {
+    void run(ACCOUNT_DELETE_ACTION, {
+      confirmation: DELETION_CONFIRMATION,
+    }).then((answer) => {
       if (answer.kind === 'signInAgain' || answer.kind === 'ended') return;
       // Closed first, so the focus returns to the button; then it moves to what the page says.
       flushSync(() => setAsking(false));
@@ -199,7 +250,11 @@ function DeleteForm({
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3" data-deletion-form="">
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-3"
+      data-deletion-form=""
+    >
       <Heading level={2} id={headingId}>
         {t('account.deletion.form.heading')}
       </Heading>
@@ -214,7 +269,9 @@ function DeleteForm({
         noValidate
         className="flex flex-col gap-1.5"
       >
-        <Label htmlFor="deletion-word">{t('account.deletion.form.label', { word })}</Label>
+        <Label htmlFor="deletion-word">
+          {t('account.deletion.form.label', { word })}
+        </Label>
         <Input
           ref={fieldRef}
           id="deletion-word"
@@ -226,7 +283,12 @@ function DeleteForm({
           required
           maxLength={64}
           readOnly={pending}
-          {...(mistyped ? { 'aria-invalid': true, 'aria-describedby': 'deletion-word-error' } : {})}
+          {...(mistyped
+            ? {
+                'aria-invalid': true,
+                'aria-describedby': 'deletion-word-error',
+              }
+            : {})}
         />
         {mistyped ? (
           <Text id="deletion-word-error" size="sm" className="text-destructive">
@@ -240,7 +302,11 @@ function DeleteForm({
         </div>
       </form>
       {asking && hydrated ? (
-        <DeleteDialog pending={pending} onConfirm={confirm} onClose={() => setAsking(false)} />
+        <DeleteDialog
+          pending={pending}
+          onConfirm={confirm}
+          onClose={() => setAsking(false)}
+        />
       ) : null}
     </section>
   );
@@ -265,9 +331,9 @@ export function AccountDeletionPage({
   const { t } = useTranslator();
   const resumed = useResumedRefusal(ACCOUNT_DELETE_ACTION);
   // `undefined` until the page's own dialog was confirmed: then a resumed answer no longer counts.
-  const [own, setOwn] = useState<{ readonly answer: ActionResult | undefined } | undefined>(
-    undefined
-  );
+  const [own, setOwn] = useState<
+    { readonly answer: ActionResult | undefined } | undefined
+  >(undefined);
   const answerRef = useRef<HTMLDivElement>(null);
   const said = own === undefined ? resumed : own.answer;
   const answer = said ?? (own === undefined ? preview?.answer : undefined);
@@ -279,7 +345,10 @@ export function AccountDeletionPage({
   }, [said]);
 
   return (
-    <div className="flex flex-col gap-6" data-account-deletion={blocked ? 'blocked' : 'open'}>
+    <div
+      className="flex flex-col gap-6"
+      data-account-deletion={blocked ? 'blocked' : 'open'}
+    >
       <div className="flex flex-col gap-4">
         <Link href="/security" className="self-start text-sm">
           {t('account.security.back')}
@@ -288,13 +357,23 @@ export function AccountDeletionPage({
         {blocked ? null : <Text>{t('account.deletion.intro')}</Text>}
       </div>
       {blocked ? (
-        <div ref={answerRef} tabIndex={-1} data-deletion-blocked="" className="outline-none">
+        <div
+          ref={answerRef}
+          tabIndex={-1}
+          data-deletion-blocked=""
+          className="outline-none"
+        >
           <Alert variant="info">{t('account.deletion.blocked')}</Alert>
         </div>
       ) : (
         <>
           {answer === undefined ? null : (
-            <div ref={answerRef} tabIndex={-1} data-deletion-answer="" className="outline-none">
+            <div
+              ref={answerRef}
+              tabIndex={-1}
+              data-deletion-answer=""
+              className="outline-none"
+            >
               <DeletionAnswer answer={answer} />
             </div>
           )}

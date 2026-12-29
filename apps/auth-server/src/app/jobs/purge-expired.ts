@@ -49,19 +49,32 @@ export const PURGE_EXPIRED_ROLE = 'api';
  * Placed on the `api` role: the token endpoint is where codes and refresh
  * tokens are redeemed.
  */
-export function createPurgeExpiredJob(repositories: PurgeExpiredRepositories): JobDefinition {
-  const purges: ReadonlyArray<readonly [table: string, purge: (now: number) => Promise<number>]> = [
-    ['authorization_codes', () => repositories.authorizationCodes.deleteExpired()],
+export function createPurgeExpiredJob(
+  repositories: PurgeExpiredRepositories
+): JobDefinition {
+  const purges: ReadonlyArray<
+    readonly [table: string, purge: (now: number) => Promise<number>]
+  > = [
+    [
+      'authorization_codes',
+      () => repositories.authorizationCodes.deleteExpired(),
+    ],
     ['refresh_tokens', () => repositories.refreshTokens.deleteExpired()],
     [
       'email_verification_tokens',
-      async () => (await repositories.emailVerificationTokens.deleteExpired()).length,
+      async () =>
+        (await repositories.emailVerificationTokens.deleteExpired()).length,
     ],
-    ['oid4vp_request_states', () => repositories.oid4vpRequestStates.deleteExpired()],
+    [
+      'oid4vp_request_states',
+      () => repositories.oid4vpRequestStates.deleteExpired(),
+    ],
     [
       'oauth_clients',
       (now) =>
-        repositories.oauthClients.deleteUnusedCimdClients(now - UNUSED_CIMD_CLIENT_RETENTION_MS),
+        repositories.oauthClients.deleteUnusedCimdClients(
+          now - UNUSED_CIMD_CLIENT_RETENTION_MS
+        ),
     ],
   ];
 

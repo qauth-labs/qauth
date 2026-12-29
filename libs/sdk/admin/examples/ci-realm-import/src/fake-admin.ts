@@ -24,10 +24,13 @@ export interface FakeAdmin {
 }
 
 const problem = (status: number, code: string) =>
-  new Response(JSON.stringify({ status, code, title: code, trace_id: 'trace-example-1' }), {
-    status,
-    headers: { 'content-type': 'application/problem+json' },
-  });
+  new Response(
+    JSON.stringify({ status, code, title: code, trace_id: 'trace-example-1' }),
+    {
+      status,
+      headers: { 'content-type': 'application/problem+json' },
+    }
+  );
 
 /** A secret the stand-in answers for the client it creates. */
 export const CLIENT_SECRET = 'client-secret-shown-once';
@@ -59,16 +62,31 @@ export function createFakeAdmin({ secretClient = false } = {}): FakeAdmin {
       requests.push(`${method} ${url}`);
       const headers = new Headers(init.headers);
       if (url === `${ISSUER}/.well-known/openid-configuration`) {
-        return Response.json({ issuer: ISSUER, token_endpoint: TOKEN_ENDPOINT });
+        return Response.json({
+          issuer: ISSUER,
+          token_endpoint: TOKEN_ENDPOINT,
+        });
       }
       if (url === TOKEN_ENDPOINT) {
-        const form = new URLSearchParams(typeof init.body === 'string' ? init.body : '');
-        if (headers.get('dpop') === null || form.get('subject_token') !== WORKLOAD_TOKEN) {
+        const form = new URLSearchParams(
+          typeof init.body === 'string' ? init.body : ''
+        );
+        if (
+          headers.get('dpop') === null ||
+          form.get('subject_token') !== WORKLOAD_TOKEN
+        ) {
           return Response.json({ error: 'invalid_request' }, { status: 400 });
         }
-        return Response.json({ access_token: 'admin-token', token_type: 'DPoP', expires_in: 300 });
+        return Response.json({
+          access_token: 'admin-token',
+          token_type: 'DPoP',
+          expires_in: 300,
+        });
       }
-      if (!headers.get('authorization')?.startsWith('DPoP ') || headers.get('dpop') === null) {
+      if (
+        !headers.get('authorization')?.startsWith('DPoP ') ||
+        headers.get('dpop') === null
+      ) {
         return problem(401, 'invalid_access_token');
       }
       const path = new URL(url).pathname;
@@ -91,22 +109,36 @@ export function createFakeAdmin({ secretClient = false } = {}): FakeAdmin {
         });
       }
       if (method === 'POST' && path === `${PREFIX}/imports/apply`) {
-        if (approval?.status !== 'approved' || headers.get('qauth-approval') !== approval.id) {
+        if (
+          approval?.status !== 'approved' ||
+          headers.get('qauth-approval') !== approval.id
+        ) {
           return problem(403, 'approval_required');
         }
-        if (headers.get('if-match') !== `"${DIGEST}"`) return problem(412, 'precondition_failed');
+        if (headers.get('if-match') !== `"${DIGEST}"`)
+          return problem(412, 'precondition_failed');
         approval.status = 'consumed';
         applied += 1;
         return Response.json({
           realmId: REALM_ID,
           digest: DIGEST,
           createdClientSecrets: secretClient
-            ? [{ id: 'client-1', client_id: 'ci-deployer', clientSecret: CLIENT_SECRET }]
+            ? [
+                {
+                  id: 'client-1',
+                  client_id: 'ci-deployer',
+                  clientSecret: CLIENT_SECRET,
+                },
+              ]
             : [],
         });
       }
       if (method === 'POST' && path === `${PREFIX}/approvals`) {
-        approval = { id: '0199f2b4-0000-7000-8000-00000000b001', status: 'pending', reads: 0 };
+        approval = {
+          id: '0199f2b4-0000-7000-8000-00000000b001',
+          status: 'pending',
+          reads: 0,
+        };
         return Response.json(approvalBody(), { status: 201 });
       }
       if (

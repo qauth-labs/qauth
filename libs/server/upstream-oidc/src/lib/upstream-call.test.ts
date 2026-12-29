@@ -1,8 +1,15 @@
-import type { AuthMethodEgress, AuthMethodEgressResponse } from '@qauth-labs/server-federation';
+import type {
+  AuthMethodEgress,
+  AuthMethodEgressResponse,
+} from '@qauth-labs/server-federation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeProvider } from '../testing/fake-provider';
-import { UPSTREAM_JWKS_REFRESH_INTERVAL_MS, UPSTREAM_JWKS_TTL_MS, UpstreamJwksCache } from './jwks';
+import {
+  UPSTREAM_JWKS_REFRESH_INTERVAL_MS,
+  UPSTREAM_JWKS_TTL_MS,
+  UpstreamJwksCache,
+} from './jwks';
 import { jsonObjectBody, upstreamCall } from './upstream-call';
 
 /**
@@ -13,7 +20,9 @@ import { jsonObjectBody, upstreamCall } from './upstream-call';
 const URL_CALLED = 'https://idp.example.com/token';
 const CAPS = { timeoutMs: 1000, maxBytes: 16 };
 
-const answer = (overrides: Partial<AuthMethodEgressResponse> = {}): AuthMethodEgressResponse => ({
+const answer = (
+  overrides: Partial<AuthMethodEgressResponse> = {}
+): AuthMethodEgressResponse => ({
   status: 200,
   headers: { 'content-type': 'application/json' },
   body: Buffer.from('{}'),
@@ -39,7 +48,9 @@ describe('upstreamCall', () => {
   it('asks the egress client to follow no redirect', async () => {
     const request = vi.fn(async () => answer());
     await call({ request });
-    expect(request).toHaveBeenCalledWith(expect.objectContaining({ redirect: 'error' }));
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ redirect: 'error' })
+    );
   });
 
   it('refuses an answer larger than its cap', async () => {
@@ -53,14 +64,19 @@ describe('upstreamCall', () => {
 
   it('refuses an answer from another URL', async () => {
     await expect(
-      call({ request: async () => answer({ url: 'https://elsewhere.example.com/token' }) })
+      call({
+        request: async () =>
+          answer({ url: 'https://elsewhere.example.com/token' }),
+      })
     ).rejects.toMatchObject({ reason: 'invalid_response' });
   });
 
   it('gives up at its deadline, whatever the egress client is still doing', async () => {
     vi.useFakeTimers();
     const pending = call({ request: () => new Promise(() => undefined) });
-    const outcome = expect(pending).rejects.toMatchObject({ reason: 'upstream_unavailable' });
+    const outcome = expect(pending).rejects.toMatchObject({
+      reason: 'upstream_unavailable',
+    });
     await vi.advanceTimersByTimeAsync(CAPS.timeoutMs + 1);
     await outcome;
   });
@@ -85,13 +101,18 @@ describe('jsonObjectBody', () => {
     ['application/jwt', false],
     ['application/jsonx', false],
   ])('reads %s: %s', (contentType, ok) => {
-    const read = () => jsonObjectBody(answer({ headers: { 'content-type': contentType } }), 'x');
+    const read = () =>
+      jsonObjectBody(answer({ headers: { 'content-type': contentType } }), 'x');
     if (ok) expect(read()).toEqual({});
     else expect(read).toThrow(/not JSON/);
   });
 
   it('refuses ill-formed UTF-8 and values that are not objects', () => {
-    for (const body of [Buffer.from([0x7b, 0xff, 0x7d]), Buffer.from('null'), Buffer.from('"x"')]) {
+    for (const body of [
+      Buffer.from([0x7b, 0xff, 0x7d]),
+      Buffer.from('null'),
+      Buffer.from('"x"'),
+    ]) {
       expect(() => jsonObjectBody(answer({ body }), 'x')).toThrow();
     }
   });
@@ -99,7 +120,9 @@ describe('jsonObjectBody', () => {
 
 describe('the JWKS cache', () => {
   async function jwksSetup() {
-    const provider = await createFakeProvider({ issuer: 'https://idp.example.com' });
+    const provider = await createFakeProvider({
+      issuer: 'https://idp.example.com',
+    });
     const request = vi.fn((call: Parameters<AuthMethodEgress['request']>[0]) =>
       provider.answer(call)
     );
@@ -127,9 +150,13 @@ describe('the JWKS cache', () => {
   it('fetches again for an unknown kid at most once a minute', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { request, cache, location } = await jwksSetup();
-    expect(await cache.candidates({ request }, location, 'ES256', 'unknown')).toEqual([]);
+    expect(
+      await cache.candidates({ request }, location, 'ES256', 'unknown')
+    ).toEqual([]);
     expect(request).toHaveBeenCalledTimes(2);
-    expect(await cache.candidates({ request }, location, 'ES256', 'unknown-2')).toEqual([]);
+    expect(
+      await cache.candidates({ request }, location, 'ES256', 'unknown-2')
+    ).toEqual([]);
     expect(request).toHaveBeenCalledTimes(2);
     vi.setSystemTime(Date.now() + UPSTREAM_JWKS_REFRESH_INTERVAL_MS + 1);
     await cache.candidates({ request }, location, 'ES256', 'unknown-3');
@@ -138,7 +165,9 @@ describe('the JWKS cache', () => {
 
   it('finds a rotated key for every callback that waited on the older set', async () => {
     const { provider, cache, location } = await jwksSetup();
-    const older = { keys: [{ kty: 'EC', crv: 'P-256', x: 'old', y: 'old', kid: 'old' }] };
+    const older = {
+      keys: [{ kty: 'EC', crv: 'P-256', x: 'old', y: 'old', kid: 'old' }],
+    };
     const rotated = { keys: [provider.publicJwk] };
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -147,11 +176,24 @@ describe('the JWKS cache', () => {
     const request = vi.fn(async () => {
       const set = request.mock.calls.length === 1 ? older : rotated;
       await gate;
-      return answer({ body: Buffer.from(JSON.stringify(set)), url: location.uri });
+      return answer({
+        body: Buffer.from(JSON.stringify(set)),
+        url: location.uri,
+      });
     });
     // Two callbacks for the new key wait on the first, older set.
-    const first = cache.candidates({ request }, location, 'ES256', provider.publicJwk.kid);
-    const second = cache.candidates({ request }, location, 'ES256', provider.publicJwk.kid);
+    const first = cache.candidates(
+      { request },
+      location,
+      'ES256',
+      provider.publicJwk.kid
+    );
+    const second = cache.candidates(
+      { request },
+      location,
+      'ES256',
+      provider.publicJwk.kid
+    );
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
     release();
     expect(await first).toHaveLength(1);
@@ -162,7 +204,12 @@ describe('the JWKS cache', () => {
 
   it('keeps one realm’s key set apart from another’s', async () => {
     const { request, cache, location, provider } = await jwksSetup();
-    await cache.candidates({ request }, location, 'ES256', provider.publicJwk.kid);
+    await cache.candidates(
+      { request },
+      location,
+      'ES256',
+      provider.publicJwk.kid
+    );
     await cache.candidates(
       { request },
       { ...location, scope: 'realm-b' },
@@ -173,7 +220,10 @@ describe('the JWKS cache', () => {
   });
 
   it.each([
-    ['a private key', { keys: [{ kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'd' }] }],
+    [
+      'a private key',
+      { keys: [{ kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'd' }] },
+    ],
     ['a secret key', { keys: [{ kty: 'oct', k: 'c2VjcmV0' }] }],
     ['no keys', { keys: [] }],
     ['no list', {}],
@@ -181,12 +231,15 @@ describe('the JWKS cache', () => {
   ])('refuses a key set with %s', async (_name, document) => {
     const { cache, location } = await jwksSetup();
     const request = async () =>
-      answer({ body: Buffer.from(JSON.stringify(document)), url: location.uri });
-    await expect(cache.candidates({ request }, location, 'ES256', undefined)).rejects.toMatchObject(
-      {
-        reason: 'invalid_response',
-      }
-    );
+      answer({
+        body: Buffer.from(JSON.stringify(document)),
+        url: location.uri,
+      });
+    await expect(
+      cache.candidates({ request }, location, 'ES256', undefined)
+    ).rejects.toMatchObject({
+      reason: 'invalid_response',
+    });
   });
 
   it('does not keep a failed fetch', async () => {
@@ -197,9 +250,11 @@ describe('the JWKS cache', () => {
     await expect(
       cache.candidates({ request: failing }, location, 'ES256', undefined)
     ).rejects.toThrow();
-    const request = vi.fn((c: Parameters<AuthMethodEgress['request']>[0]) => provider.answer(c));
-    await expect(cache.candidates({ request }, location, 'ES256', undefined)).resolves.toHaveLength(
-      1
+    const request = vi.fn((c: Parameters<AuthMethodEgress['request']>[0]) =>
+      provider.answer(c)
     );
+    await expect(
+      cache.candidates({ request }, location, 'ES256', undefined)
+    ).resolves.toHaveLength(1);
   });
 });

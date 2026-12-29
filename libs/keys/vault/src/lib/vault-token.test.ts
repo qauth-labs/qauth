@@ -1,8 +1,15 @@
 import { randomBytes } from 'node:crypto';
 
 import { isKeyCustodyError } from '@qauth-labs/server-keys';
-import { type KekWarning, KEY_AAD_VERSION, type KeyAad } from '@qauth-labs/server-keys/custody';
-import { createManualClock, type ManualClock } from '@qauth-labs/shared-testing';
+import {
+  type KekWarning,
+  KEY_AAD_VERSION,
+  type KeyAad,
+} from '@qauth-labs/server-keys/custody';
+import {
+  createManualClock,
+  type ManualClock,
+} from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -13,9 +20,17 @@ import {
   doubleProvider,
   tokenFileEnv,
 } from '../testing/double-provider';
-import { createVaultDouble, signerPolicy, type VaultDouble } from '../testing/vault-double';
+import {
+  createVaultDouble,
+  signerPolicy,
+  type VaultDouble,
+} from '../testing/vault-double';
 import { createVaultClient, type VaultClock } from './vault-client';
-import { createTokenSession, RENEW_AT_FRACTION, tokenFileCredentials } from './vault-token';
+import {
+  createTokenSession,
+  RENEW_AT_FRACTION,
+  tokenFileCredentials,
+} from './vault-token';
 
 const files = createSecretFiles();
 afterAll(() => files.cleanup());
@@ -50,13 +65,17 @@ function transitRequests(double: VaultDouble, operation: string) {
 
 /** Wait for the work a timer started, which runs on real I/O promises. */
 async function flush(): Promise<void> {
-  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 5; i++)
+    await new Promise((resolve) => setImmediate(resolve));
 }
 
 describe('logging in', () => {
   it('makes no Vault call when the provider is created; the first wrap logs in', async () => {
     const { double, clock } = vault();
-    const provider = doubleProvider(double, { env: tokenFileEnv(double, files).env, clock });
+    const provider = doubleProvider(double, {
+      env: tokenFileEnv(double, files).env,
+      clock,
+    });
 
     expect(double.requests).toEqual([]);
     await provider.wrap(randomBytes(32), AAD);
@@ -65,13 +84,21 @@ describe('logging in', () => {
 
   it('logs in once for calls that arrive together', async () => {
     const { double, clock } = vault();
-    const provider = doubleProvider(double, { env: appRoleEnv(double, files).env, clock });
+    const provider = doubleProvider(double, {
+      env: appRoleEnv(double, files).env,
+      clock,
+    });
     const sealed = await provider.wrap(randomBytes(32), AAD);
-    const restarted = doubleProvider(double, { env: appRoleEnv(double, files).env, clock });
+    const restarted = doubleProvider(double, {
+      env: appRoleEnv(double, files).env,
+      clock,
+    });
     double.requests.length = 0;
 
     await Promise.all(
-      Array.from({ length: 10 }, () => restarted.unwrap(sealed.wrapped, AAD, sealed.kekRef))
+      Array.from({ length: 10 }, () =>
+        restarted.unwrap(sealed.wrapped, AAD, sealed.kekRef)
+      )
     );
 
     expect(paths(double, 'auth/approle/login')).toHaveLength(1);
@@ -98,14 +125,19 @@ describe('logging in', () => {
       clock,
     });
 
-    const error = await provider.wrap(randomBytes(32), AAD).catch((reason: unknown) => reason);
+    const error = await provider
+      .wrap(randomBytes(32), AAD)
+      .catch((reason: unknown) => reason);
     expect(isKeyCustodyError(error, 'KEK_ACCESS_DENIED')).toBe(true);
 
     files.rewrite(secretIdFile, role.secretId);
     await provider.wrap(randomBytes(32), AAD);
     const logins = paths(double, 'auth/machines/approle/login');
     expect(logins).toHaveLength(2);
-    expect(logins[1]?.body).toEqual({ role_id: role.roleId, secret_id: role.secretId });
+    expect(logins[1]?.body).toEqual({
+      role_id: role.roleId,
+      secret_id: role.secretId,
+    });
     expect(defined(logins[1]).token).toBeUndefined();
   });
 });
@@ -113,7 +145,10 @@ describe('logging in', () => {
 describe('renewing the token', () => {
   it('renews a token from a file once two thirds of its TTL have passed, and keeps it alive while idle', async () => {
     const { double, clock } = vault();
-    const login = tokenFileEnv(double, files, { ttlMs: HOUR, maxTtlMs: 24 * HOUR });
+    const login = tokenFileEnv(double, files, {
+      ttlMs: HOUR,
+      maxTtlMs: 24 * HOUR,
+    });
     const provider = doubleProvider(double, { env: login.env, clock });
     await provider.wrap(randomBytes(32), AAD);
 
@@ -132,7 +167,9 @@ describe('renewing the token', () => {
     }
     await provider.wrap(randomBytes(32), AAD);
     expect(paths(double, 'auth/token/lookup-self')).toHaveLength(1);
-    expect(paths(double, 'auth/token/renew-self').length).toBeGreaterThanOrEqual(7);
+    expect(
+      paths(double, 'auth/token/renew-self').length
+    ).toBeGreaterThanOrEqual(7);
     expect(new Set(double.requests.map((request) => request.token))).toEqual(
       new Set([login.token])
     );
@@ -141,7 +178,10 @@ describe('renewing the token', () => {
   it('logs in again with AppRole when a renewal no longer extends the token, before it expires', async () => {
     const { double, clock } = vault();
     const provider = doubleProvider(double, {
-      env: appRoleEnv(double, files, { tokenTtlMs: 10 * MINUTE, tokenMaxTtlMs: 30 * MINUTE }).env,
+      env: appRoleEnv(double, files, {
+        tokenTtlMs: 10 * MINUTE,
+        tokenMaxTtlMs: 30 * MINUTE,
+      }).env,
       clock,
     });
     await provider.wrap(randomBytes(32), AAD);
@@ -153,9 +193,13 @@ describe('renewing the token', () => {
       await flush();
     }
 
-    expect(paths(double, 'auth/approle/login').length).toBeGreaterThanOrEqual(2);
+    expect(paths(double, 'auth/approle/login').length).toBeGreaterThanOrEqual(
+      2
+    );
     // No call ever went out with an expired token.
-    expect(double.requests.filter((request) => request.status === 403)).toEqual([]);
+    expect(double.requests.filter((request) => request.status === 403)).toEqual(
+      []
+    );
     double.requests.length = 0;
     await provider.wrap(randomBytes(32), AAD);
     expect(paths(double, 'auth/approle/login')).toHaveLength(0);
@@ -164,13 +208,20 @@ describe('renewing the token', () => {
   it('replaces an expired token at its next use: AppRole logs in again and the call succeeds', async () => {
     const { double, clock } = vault();
     const provider = doubleProvider(double, {
-      env: appRoleEnv(double, files, { tokenTtlMs: 10 * MINUTE, tokenMaxTtlMs: HOUR }).env,
+      env: appRoleEnv(double, files, {
+        tokenTtlMs: 10 * MINUTE,
+        tokenMaxTtlMs: HOUR,
+      }).env,
       clock,
     });
     await provider.wrap(randomBytes(32), AAD);
     // Vault cannot be reached for renewals or logins while the token runs out.
     double.failNext(
-      { error: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) },
+      {
+        error: Object.assign(new Error('connect ECONNREFUSED'), {
+          code: 'ECONNREFUSED',
+        }),
+      },
       { times: 1_000, path: /renew-self|login/ }
     );
     for (let step = 0; step < 15; step++) {
@@ -183,12 +234,17 @@ describe('renewing the token', () => {
     await provider.wrap(randomBytes(32), AAD);
 
     expect(double.requests[0]?.path).toBe('auth/approle/login');
-    expect(double.requests.filter((request) => request.status === 403)).toEqual([]);
+    expect(double.requests.filter((request) => request.status === 403)).toEqual(
+      []
+    );
   });
 
   it('reads a token file again at its maximum TTL, so a token the agent rewrote is used', async () => {
     const { double, clock } = vault();
-    const login = tokenFileEnv(double, files, { ttlMs: 10 * MINUTE, maxTtlMs: 20 * MINUTE });
+    const login = tokenFileEnv(double, files, {
+      ttlMs: 10 * MINUTE,
+      maxTtlMs: 20 * MINUTE,
+    });
     const provider = doubleProvider(double, { env: login.env, clock });
     await provider.wrap(randomBytes(32), AAD);
 
@@ -206,12 +262,17 @@ describe('renewing the token', () => {
 
     await provider.wrap(randomBytes(32), AAD);
 
-    expect(new Set(double.requests.map((request) => request.token))).toEqual(new Set([next]));
+    expect(new Set(double.requests.map((request) => request.token))).toEqual(
+      new Set([next])
+    );
   });
 
   it('keeps a token from a file it cannot extend until it expires, then fails with KEK_ACCESS_DENIED', async () => {
     const { double, clock } = vault();
-    const login = tokenFileEnv(double, files, { ttlMs: 10 * MINUTE, maxTtlMs: 20 * MINUTE });
+    const login = tokenFileEnv(double, files, {
+      ttlMs: 10 * MINUTE,
+      maxTtlMs: 20 * MINUTE,
+    });
     const provider = doubleProvider(double, { env: login.env, clock });
     await provider.wrap(randomBytes(32), AAD);
 
@@ -223,11 +284,13 @@ describe('renewing the token', () => {
       await flush();
     }
 
-    const error = await provider.wrap(randomBytes(32), AAD).catch((reason: unknown) => reason);
+    const error = await provider
+      .wrap(randomBytes(32), AAD)
+      .catch((reason: unknown) => reason);
     expect(isKeyCustodyError(error, 'KEK_ACCESS_DENIED')).toBe(true);
-    expect(JSON.stringify(error) + String(error) + String((error as Error).cause)).not.toContain(
-      login.token
-    );
+    expect(
+      JSON.stringify(error) + String(error) + String((error as Error).cause)
+    ).not.toContain(login.token);
   });
 
   it('never renews a token that does not expire, such as a root token', async () => {
@@ -244,11 +307,15 @@ describe('renewing the token', () => {
   it('revokes the AppRole token it replaced at the maximum TTL, and a failed revocation fails nothing', async () => {
     const { double, clock } = vault();
     const provider = doubleProvider(double, {
-      env: appRoleEnv(double, files, { tokenTtlMs: 10 * MINUTE, tokenMaxTtlMs: 30 * MINUTE }).env,
+      env: appRoleEnv(double, files, {
+        tokenTtlMs: 10 * MINUTE,
+        tokenMaxTtlMs: 30 * MINUTE,
+      }).env,
       clock,
     });
     const sealed = await provider.wrap(randomBytes(32), AAD);
-    const firstToken = defined(transitRequests(double, 'encrypt')[0]).token as string;
+    const firstToken = defined(transitRequests(double, 'encrypt')[0])
+      .token as string;
 
     for (let step = 0; step < 35; step++) {
       await clock.advanceBy(MINUTE);
@@ -257,9 +324,9 @@ describe('renewing the token', () => {
 
     // 204: Vault still accepted the token, so it was revoked before it expired.
     const revocations = paths(double, 'auth/token/revoke-self');
-    expect(revocations.map((request) => [request.token, request.status])).toEqual([
-      [firstToken, 204],
-    ]);
+    expect(
+      revocations.map((request) => [request.token, request.status])
+    ).toEqual([[firstToken, 204]]);
 
     // Vault cannot revoke the next one: the re-login and the calls still succeed.
     double.failNext({ status: 500 }, { times: 1_000, path: /revoke-self/ });
@@ -267,7 +334,9 @@ describe('renewing the token', () => {
       await clock.advanceBy(MINUTE);
       await flush();
     }
-    expect(paths(double, 'auth/approle/login').length).toBeGreaterThanOrEqual(3);
+    expect(paths(double, 'auth/approle/login').length).toBeGreaterThanOrEqual(
+      3
+    );
     expect(paths(double, 'auth/token/revoke-self').length).toBeGreaterThan(1);
     await provider.unwrap(sealed.wrapped, AAD, sealed.kekRef);
     await provider.wrap(randomBytes(32), AAD);
@@ -275,7 +344,10 @@ describe('renewing the token', () => {
 
   it('tries a renewal Vault could not answer again while the token lasts', async () => {
     const { double, clock } = vault();
-    const login = tokenFileEnv(double, files, { ttlMs: HOUR, maxTtlMs: 24 * HOUR });
+    const login = tokenFileEnv(double, files, {
+      ttlMs: HOUR,
+      maxTtlMs: 24 * HOUR,
+    });
     const provider = doubleProvider(double, { env: login.env, clock });
     await provider.wrap(randomBytes(32), AAD);
     double.failNext({ status: 503 }, { times: 3, path: /renew-self/ });
@@ -286,7 +358,9 @@ describe('renewing the token', () => {
     }
 
     const renewals = paths(double, 'auth/token/renew-self');
-    expect(renewals.map((request) => request.status).slice(0, 4)).toEqual([503, 503, 503, 200]);
+    expect(renewals.map((request) => request.status).slice(0, 4)).toEqual([
+      503, 503, 503, 200,
+    ]);
     expect(double.tokenExpiry(login.token)).toBeGreaterThan(START + HOUR);
   });
 });
@@ -309,7 +383,10 @@ describe('the token session', () => {
     };
     const login = tokenFileEnv(double, files, { ttlMs: HOUR });
     const session = createTokenSession({
-      client: createVaultClient({ transport: double.transport, clock: watched }),
+      client: createVaultClient({
+        transport: double.transport,
+        clock: watched,
+      }),
       credentials: tokenFileCredentials(login.path, 'KEK_VAULT_TOKEN_FILE'),
       clock: watched,
     });
@@ -344,7 +421,10 @@ describe('the token session', () => {
     // A token Vault no longer accepts: dropped, and the next use logs in again.
     double.revokeToken(login.token);
     expect(await session.refused(login.token)).toBe(true);
-    const next = double.createToken({ ttlMs: HOUR, policy: signerPolicy(DOUBLE_KEY) });
+    const next = double.createToken({
+      ttlMs: HOUR,
+      policy: signerPolicy(DOUBLE_KEY),
+    });
     files.rewrite(login.path, next);
     expect(await session.token()).toBe(next);
     session.close();
@@ -356,7 +436,10 @@ describe('the token session', () => {
       { ttl: 0, renewable: false, expire_time: null },
     ];
     const client = {
-      send: vi.fn(async () => ({ status: 200, body: { data: answers.shift() } })),
+      send: vi.fn(async () => ({
+        status: 200,
+        body: { data: answers.shift() },
+      })),
     };
     const credentials = tokenFileCredentials(
       files.write('hvs.last-second'),
@@ -383,27 +466,34 @@ describe('warnings about the token', () => {
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]?.variable).toBe('KEK_VAULT_TOKEN_FILE');
-    expect(warnings[0]?.message).toMatch(/has the root policy and never expires/);
+    expect(warnings[0]?.message).toMatch(
+      /has the root policy and never expires/
+    );
     expect(defined(warnings[0]).message).not.toContain(double.rootToken);
   });
 
   it('warns about a token without expiry, and not about a signer token with a TTL', async () => {
     const { double, clock } = vault();
     const warnings: KekWarning[] = [];
-    const forever = double.createToken({ ttlMs: 0, policy: signerPolicy(DOUBLE_KEY) });
+    const forever = double.createToken({
+      ttlMs: 0,
+      policy: signerPolicy(DOUBLE_KEY),
+    });
     await doubleProvider(double, {
       env: { KEK_VAULT_TOKEN_FILE: files.write(forever) },
       clock,
       warnings,
     }).wrap(randomBytes(32), AAD);
-    await doubleProvider(double, { env: tokenFileEnv(double, files).env, clock, warnings }).wrap(
-      randomBytes(32),
-      AAD
-    );
-    await doubleProvider(double, { env: appRoleEnv(double, files).env, clock, warnings }).wrap(
-      randomBytes(32),
-      AAD
-    );
+    await doubleProvider(double, {
+      env: tokenFileEnv(double, files).env,
+      clock,
+      warnings,
+    }).wrap(randomBytes(32), AAD);
+    await doubleProvider(double, {
+      env: appRoleEnv(double, files).env,
+      clock,
+      warnings,
+    }).wrap(randomBytes(32), AAD);
 
     expect(warnings.map((warning) => warning.message)).toEqual([
       expect.stringMatching(/logged in with never expires/),
@@ -425,12 +515,17 @@ describe('a policy that denies lookup-self', () => {
       },
     });
     const provider = doubleProvider(double, {
-      env: { KEK_VAULT_ROLE_ID: roleId, KEK_VAULT_SECRET_ID_FILE: files.write(secretId) },
+      env: {
+        KEK_VAULT_ROLE_ID: roleId,
+        KEK_VAULT_SECRET_ID_FILE: files.write(secretId),
+      },
       clock,
     });
 
     for (let call = 0; call < 5; call++) {
-      const error = await provider.wrap(randomBytes(32), AAD).catch((reason: unknown) => reason);
+      const error = await provider
+        .wrap(randomBytes(32), AAD)
+        .catch((reason: unknown) => reason);
       expect(isKeyCustodyError(error, 'KEK_ACCESS_DENIED')).toBe(true);
     }
 
@@ -443,18 +538,22 @@ describe('a policy that denies lookup-self', () => {
 describe('closing the provider', () => {
   it('stops the renewal and revokes an AppRole token', async () => {
     const { double, clock } = vault();
-    const provider = doubleProvider(double, { env: appRoleEnv(double, files).env, clock });
+    const provider = doubleProvider(double, {
+      env: appRoleEnv(double, files).env,
+      clock,
+    });
     await provider.wrap(randomBytes(32), AAD);
-    const token = defined(transitRequests(double, 'encrypt')[0]).token as string;
+    const token = defined(transitRequests(double, 'encrypt')[0])
+      .token as string;
     expect(clock.pending()).toHaveLength(1);
 
     await provider.close?.();
     await flush();
 
     expect(clock.pending()).toEqual([]);
-    expect(paths(double, 'auth/token/revoke-self').map((request) => request.token)).toEqual([
-      token,
-    ]);
+    expect(
+      paths(double, 'auth/token/revoke-self').map((request) => request.token)
+    ).toEqual([token]);
     await expect(provider.wrap(randomBytes(32), AAD)).rejects.toBeDefined();
   });
 
@@ -470,11 +569,16 @@ describe('closing the provider', () => {
     expect(clock.pending()).toEqual([]);
     expect(paths(double, 'auth/token/revoke-self')).toEqual([]);
 
-    const appRole = doubleProvider(double, { env: appRoleEnv(double, files).env, clock });
+    const appRole = doubleProvider(double, {
+      env: appRoleEnv(double, files).env,
+      clock,
+    });
     await appRole.wrap(randomBytes(32), AAD);
     double.failNext({ status: 403 }, { path: /revoke-self/ });
     expect(() => appRole.close?.()).not.toThrow();
     await flush();
-    expect(paths(double, 'auth/token/revoke-self').map((request) => request.status)).toEqual([403]);
+    expect(
+      paths(double, 'auth/token/revoke-self').map((request) => request.status)
+    ).toEqual([403]);
   });
 });

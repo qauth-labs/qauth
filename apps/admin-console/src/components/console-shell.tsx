@@ -1,5 +1,10 @@
 import { AppShell, Button, buttonVariants, Text } from '@qauth-labs/ui';
-import { SOURCE_LOCALE, type Translator, translatorFor, useTranslator } from '@qauth-labs/ui/i18n';
+import {
+  SOURCE_LOCALE,
+  type Translator,
+  translatorFor,
+  useTranslator,
+} from '@qauth-labs/ui/i18n';
 import { rootRouteId } from '@tanstack/react-router';
 import { type ReactNode, useId } from 'react';
 
@@ -67,7 +72,11 @@ const SECTIONS: ReadonlyArray<{
   // The realm's resource servers, and the queue of the ones waiting for an admin (#705).
   { id: 'resource-servers', path: '/resource-servers', operatorOnly: false },
   // The realm's upstream identity providers, and the installed plugins (#714).
-  { id: 'identity-providers', path: '/identity-providers', operatorOnly: false },
+  {
+    id: 'identity-providers',
+    path: '/identity-providers',
+    operatorOnly: false,
+  },
   // The realm's user events and admin events (#706).
   { id: 'user-events', path: '/user-events', operatorOnly: false },
   { id: 'admin-events', path: '/admin-events', operatorOnly: false },
@@ -89,19 +98,51 @@ const SECTIONS: ReadonlyArray<{
   // The sign-in policy, the environment and self-registration (#696).
   { id: 'settings-sign-in', path: '/settings/sign-in', operatorOnly: false },
   { id: 'settings-password', path: '/settings/password', operatorOnly: false },
-  { id: 'settings-brute-force', path: '/settings/brute-force', operatorOnly: false },
-  { id: 'settings-environment', path: '/settings/environment', operatorOnly: false },
-  { id: 'settings-self-registration', path: '/settings/self-registration', operatorOnly: false },
+  {
+    id: 'settings-brute-force',
+    path: '/settings/brute-force',
+    operatorOnly: false,
+  },
+  {
+    id: 'settings-environment',
+    path: '/settings/environment',
+    operatorOnly: false,
+  },
+  {
+    id: 'settings-self-registration',
+    path: '/settings/self-registration',
+    operatorOnly: false,
+  },
   // Whether a developer's new resource server waits for an admin (#705).
-  { id: 'settings-resource-servers', path: '/settings/resource-servers', operatorOnly: false },
+  {
+    id: 'settings-resource-servers',
+    path: '/settings/resource-servers',
+    operatorOnly: false,
+  },
   { id: 'settings-sessions', path: '/settings/sessions', operatorOnly: false },
   { id: 'settings-email', path: '/settings/email', operatorOnly: false },
-  { id: 'settings-retention', path: '/settings/retention', operatorOnly: false },
+  {
+    id: 'settings-retention',
+    path: '/settings/retention',
+    operatorOnly: false,
+  },
   { id: 'settings-brand', path: '/settings/brand', operatorOnly: false },
-  { id: 'settings-localization', path: '/settings/localization', operatorOnly: false },
+  {
+    id: 'settings-localization',
+    path: '/settings/localization',
+    operatorOnly: false,
+  },
   // The realm's user profile schema (#697).
-  { id: 'settings-user-profile', path: '/settings/user-profile', operatorOnly: false },
-  { id: 'settings-security-headers', path: '/settings/security-headers', operatorOnly: false },
+  {
+    id: 'settings-user-profile',
+    path: '/settings/user-profile',
+    operatorOnly: false,
+  },
+  {
+    id: 'settings-security-headers',
+    path: '/settings/security-headers',
+    operatorOnly: false,
+  },
   // The deployment's realms: create, hosts, the paired sandbox and delete (#1505).
   { id: 'realms', path: '/realms', operatorOnly: true },
   // Service accounts live in the operator realm (#679).
@@ -237,7 +278,9 @@ export function ConsoleShell({
   // The console's name, in its header and its page titles.
   const name = t('admin.name');
   const sections =
-    view === undefined ? [] : SECTIONS.filter((s) => view.operator || !s.operatorOnly);
+    view === undefined
+      ? []
+      : SECTIONS.filter((s) => view.operator || !s.operatorOnly);
   return (
     <AppShell
       layout="desktop-first"
@@ -257,7 +300,9 @@ export function ConsoleShell({
             {/* The Sandbox/Live switch (ADM-06). */}
             {ownRealm ? null : (
               <div data-slot="environment-switch" className="contents">
-                {environmentSwitch ?? <EnvironmentSwitch view={view} current={current} />}
+                {environmentSwitch ?? (
+                  <EnvironmentSwitch view={view} current={current} />
+                )}
               </div>
             )}
             <SignOut view={view} />
@@ -310,7 +355,9 @@ function EnvironmentSwitch({
       : `${path}?${new URLSearchParams({ realm: realmId }).toString()}`;
   const tab = (on: boolean) =>
     `inline-flex min-h-10 items-center px-3 text-sm font-medium ${
-      on ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'
+      on
+        ? 'bg-primary text-primary-foreground'
+        : 'text-foreground hover:bg-muted'
     }`;
   return (
     <nav
@@ -380,7 +427,11 @@ function RealmSelector({ view }: { readonly view: ConsoleView }) {
 function SignOut({ view }: { readonly view: ConsoleView }) {
   const { t } = useTranslator();
   return (
-    <form method="post" action="/auth/logout" className="flex flex-wrap items-center gap-2">
+    <form
+      method="post"
+      action="/auth/logout"
+      className="flex flex-wrap items-center gap-2"
+    >
       {view.displayName === null ? null : (
         <Text as="span" className="text-body text-sm">
           {t('admin.shell.signed-in-as', { admin: view.displayName })}
@@ -396,7 +447,10 @@ function SignOut({ view }: { readonly view: ConsoleView }) {
 
 /** A page's title: the page, then the console. */
 export function pageTitle(translator: Translator, page: string): string {
-  return translator.t('admin.page-title', { page, console: translator.t('admin.name') });
+  return translator.t('admin.page-title', {
+    page,
+    console: translator.t('admin.name'),
+  });
 }
 
 /** What a route's `head` sees of each matched route. */
@@ -411,7 +465,9 @@ interface HeadMatch {
  * (`server/pages.ts`), English while it has loaded none.
  */
 export function headTranslator(matches: readonly HeadMatch[]): Translator {
-  const root = matches.find((match) => match.routeId === rootRouteId)?.loaderData;
+  const root = matches.find(
+    (match) => match.routeId === rootRouteId
+  )?.loaderData;
   const locale = (root as { readonly locale?: unknown } | undefined)?.locale;
   return translatorFor(typeof locale === 'string' ? locale : SOURCE_LOCALE);
 }

@@ -1,6 +1,14 @@
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyPluginAsync } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   baseEnvironment,
@@ -23,7 +31,11 @@ import {
   type TlsFileDirectory,
   writeTlsFiles,
 } from '../testing/internal-pki';
-import { createInternalClient, type InternalClient, InternalClientError } from './internal/client';
+import {
+  createInternalClient,
+  type InternalClient,
+  InternalClientError,
+} from './internal/client';
 import type { InternalRouteModule } from './internal/route-manifest';
 
 /**
@@ -69,7 +81,10 @@ describe('the internal listener (#496)', () => {
   let dockerUp = false;
   let pki: InternalPki;
   let otherPki: InternalPki;
-  let peers: Record<'web' | 'api' | 'delivery' | 'admin' | 'stranger', IssuedCredentials>;
+  let peers: Record<
+    'web' | 'api' | 'delivery' | 'admin' | 'stranger',
+    IssuedCredentials
+  >;
   let tls: TlsFileDirectory;
   let booted: BootedAuthServer | undefined;
   const clients: InternalClient[] = [];
@@ -118,7 +133,12 @@ describe('the internal listener (#496)', () => {
             'admin.qauth.internal': 'admin',
           }),
         },
-        { internalListener: () => ({ modules: [FIXTURE_MODULE], reloadIntervalMs: 100 }) }
+        {
+          internalListener: () => ({
+            modules: [FIXTURE_MODULE],
+            reloadIntervalMs: 100,
+          }),
+        }
       );
     });
 
@@ -157,18 +177,27 @@ describe('the internal listener (#496)', () => {
       expect(booted?.internal?.db).toBe(booted?.app.db);
       expect(booted?.internal?.redis).toBe(booted?.app.redis);
       expect(booted?.internal?.signer).toBe(booted?.app.signer);
-      const response = await client(peers.api).request({ method: 'GET', path: `${PREFIX}/realm` });
+      const response = await client(peers.api).request({
+        method: 'GET',
+        path: `${PREFIX}/realm`,
+      });
       expect(response.status).toBe(200);
       expect(JSON.parse(response.body.toString())).toEqual({ found: true });
     });
 
     it('lets a client with a certificate from the right CA reach an internal route', async () => {
-      const response = await client(peers.web).request({ method: 'GET', path: `${PREFIX}/peer` });
+      const response = await client(peers.web).request({
+        method: 'GET',
+        path: `${PREFIX}/peer`,
+      });
       expect(response.status).toBe(200);
     });
 
     it('fails the handshake of a client with no certificate or one from another CA', async () => {
-      expect((await tlsExchange(target(), { ca: pki.caPem }, `${PREFIX}/peer`)).received).toBe('');
+      expect(
+        (await tlsExchange(target(), { ca: pki.caPem }, `${PREFIX}/peer`))
+          .received
+      ).toBe('');
       const forged = otherPki.issue({ uris: ['spiffe://qauth.test/web'] });
       expect(
         (
@@ -191,7 +220,9 @@ describe('the internal listener (#496)', () => {
         path: `${PREFIX}/peer`,
       });
       expect(response.status).toBe(403);
-      expect(JSON.parse(response.body.toString())).toMatchObject({ code: 'forbidden' });
+      expect(JSON.parse(response.body.toString())).toMatchObject({
+        code: 'forbidden',
+      });
     });
 
     it('gives each request the role its certificate maps to', async () => {
@@ -200,24 +231,34 @@ describe('the internal listener (#496)', () => {
           method: 'GET',
           path: `${PREFIX}/peer`,
         });
-        expect(JSON.parse(response.body.toString()), role).toEqual({ peerRole: role });
+        expect(JSON.parse(response.body.toString()), role).toEqual({
+          peerRole: role,
+        });
       }
     });
 
     it('serves replaced certificate files with no restart', async () => {
-      const rotated = pki.issue({ dnsNames: ['signer.qauth.internal'], uris: [SIGNER_SAN] });
+      const rotated = pki.issue({
+        dnsNames: ['signer.qauth.internal'],
+        uris: [SIGNER_SAN],
+      });
       tls.replace(rotated, pki.caPem);
       await eventually(
         async () =>
           (await servedFingerprint(target(), peers.web, [pki.caPem])) ===
           fingerprintOf(rotated.cert)
       );
-      const response = await client(peers.web).request({ method: 'GET', path: `${PREFIX}/peer` });
+      const response = await client(peers.web).request({
+        method: 'GET',
+        path: `${PREFIX}/peer`,
+      });
       expect(JSON.parse(response.body.toString())).toEqual({ peerRole: 'web' });
     });
 
     it('has its client refuse a server whose SAN is not expectedServerSan', async () => {
-      const refused = await client(peers.web, { expectedServerSan: 'spiffe://qauth.test/other' })
+      const refused = await client(peers.web, {
+        expectedServerSan: 'spiffe://qauth.test/other',
+      })
         .request({ method: 'GET', path: `${PREFIX}/peer` })
         .catch((caught: unknown) => caught);
       expect(refused).toBeInstanceOf(InternalClientError);
@@ -225,7 +266,10 @@ describe('the internal listener (#496)', () => {
     });
 
     it('answers no internal path on the public listener', async () => {
-      const response = await booted?.app.inject({ method: 'GET', url: `${PREFIX}/peer` });
+      const response = await booted?.app.inject({
+        method: 'GET',
+        url: `${PREFIX}/peer`,
+      });
       expect(response?.statusCode).toBe(404);
     });
 

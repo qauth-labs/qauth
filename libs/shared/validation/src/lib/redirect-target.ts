@@ -57,7 +57,8 @@ export function isLoopbackHost(hostname: string): boolean {
   // `[::ffff:127.0.0.1]` is written `[::ffff:7f00:1]`.
   if (/^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(host)) return true;
   const octets = host.split('.');
-  if (octets.length !== 4 || !octets.every((octet) => /^\d{1,3}$/.test(octet))) return false;
+  if (octets.length !== 4 || !octets.every((octet) => /^\d{1,3}$/.test(octet)))
+    return false;
   return octets[0] === '127' || host === '0.0.0.0';
 }
 
@@ -70,7 +71,9 @@ export function isLoopbackHost(hostname: string): boolean {
  * or with an outer hyphen), or its scheme is longer than
  * {@link DISPLAY_SCHEME_MAX_LENGTH}.
  */
-export function redirectTarget(redirectUri: string): RedirectTarget | undefined {
+export function redirectTarget(
+  redirectUri: string
+): RedirectTarget | undefined {
   let url: URL;
   try {
     url = new URL(redirectUri);
@@ -82,12 +85,14 @@ export function redirectTarget(redirectUri: string): RedirectTarget | undefined 
     // The URL parser writes the host lower case, with an IDN in `xn--` form.
     // A trailing dot names the same DNS name.
     const host = url.hostname.replace(/\.$/, '');
-    if (host.length > DISPLAY_HOST_MAX_LENGTH || !DISPLAY_HOST.test(host)) return undefined;
+    if (host.length > DISPLAY_HOST_MAX_LENGTH || !DISPLAY_HOST.test(host))
+      return undefined;
     return { target: 'host', host };
   }
   // A private-use scheme (RFC 8252 §7.1), which the URL parser writes lower case.
   const scheme = url.protocol.slice(0, -1);
-  if (scheme.length > DISPLAY_SCHEME_MAX_LENGTH || !DISPLAY_SCHEME.test(scheme)) return undefined;
+  if (scheme.length > DISPLAY_SCHEME_MAX_LENGTH || !DISPLAY_SCHEME.test(scheme))
+    return undefined;
   return { target: 'app', scheme };
 }
 
@@ -103,7 +108,11 @@ export function redirectTarget(redirectUri: string): RedirectTarget | undefined 
  * - `scheme` — a private-use scheme longer than
  *   {@link DISPLAY_SCHEME_MAX_LENGTH} characters.
  */
-export type RedirectTargetRefusal = 'unparseable' | 'ip_literal' | 'host' | 'scheme';
+export type RedirectTargetRefusal =
+  | 'unparseable'
+  | 'ip_literal'
+  | 'host'
+  | 'scheme';
 
 /**
  * Why a redirect URI cannot be described as a {@link RedirectTarget}, for an
@@ -112,7 +121,9 @@ export type RedirectTargetRefusal = 'unparseable' | 'ip_literal' | 'host' | 'sch
  *
  * @returns `undefined` when {@link redirectTarget} describes the URI.
  */
-export function redirectTargetRefusal(redirectUri: string): RedirectTargetRefusal | undefined {
+export function redirectTargetRefusal(
+  redirectUri: string
+): RedirectTargetRefusal | undefined {
   if (redirectTarget(redirectUri) !== undefined) return undefined;
   let url: URL;
   try {

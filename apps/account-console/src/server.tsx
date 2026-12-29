@@ -10,4 +10,6 @@ import {
   defaultStreamHandler,
 } from '@tanstack/react-start/server';
 
-export default createServerEntry({ fetch: createStartHandler(defaultStreamHandler) });
+export default createServerEntry({
+  fetch: createStartHandler(defaultStreamHandler),
+});

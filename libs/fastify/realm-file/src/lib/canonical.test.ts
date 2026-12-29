@@ -17,14 +17,20 @@ const file = (): RealmFile =>
   parseRealmFile({
     realm: 'master',
     system_client: {
-      redirect_uris: ['https://portal.example.com/b', 'https://portal.example.com/a'],
+      redirect_uris: [
+        'https://portal.example.com/b',
+        'https://portal.example.com/a',
+      ],
       jwks_uri: 'https://portal.example.com/.well-known/jwks.json',
     },
     resources: [
       {
         resource: 'https://z.example.com/mcp',
         scopes: [
-          { scope: 'files:write', text: { tr: 'Dosyalarını değiştir', en: 'Change your files' } },
+          {
+            scope: 'files:write',
+            text: { tr: 'Dosyalarını değiştir', en: 'Change your files' },
+          },
           { scope: 'files:read', text: { en: 'Read your files' } },
         ],
         clients: ['web', 'api'],
@@ -41,7 +47,10 @@ const file = (): RealmFile =>
         name: 'Web',
         grant_types: ['refresh_token', 'authorization_code'],
         scopes: ['profile', 'openid', 'profile'],
-        redirect_uris: ['https://web.example.com/b', 'https://web.example.com/a'],
+        redirect_uris: [
+          'https://web.example.com/b',
+          'https://web.example.com/a',
+        ],
         token_endpoint_auth_method: 'private_key_jwt',
         jwks: { keys: [jwk('z'), jwk('a')] },
         first_party_profile: 'native_backend',
@@ -58,13 +67,21 @@ const file = (): RealmFile =>
     ],
     policies: {
       registration: { dynamicRegistrationAllowedScopes: ['profile', 'openid'] },
-      admin: { twoAdminMandatoryOperations: ['realms.policies.update', 'clients.delete'] },
+      admin: {
+        twoAdminMandatoryOperations: [
+          'realms.policies.update',
+          'clients.delete',
+        ],
+      },
     },
     format: 'urn:qauth:realm-file:v1-rc.0',
   });
 
 describe('canonicalRealmFile', () => {
-  const canonical = canonicalRealmFile(file()) as unknown as Record<string, never>;
+  const canonical = canonicalRealmFile(file()) as unknown as Record<
+    string,
+    never
+  >;
 
   it('puts format and realm first, then the sections in their order', () => {
     expect(Object.keys(canonical)).toEqual([
@@ -78,15 +95,16 @@ describe('canonicalRealmFile', () => {
   });
 
   it('sorts each list of entries by its natural key', () => {
-    expect(file().clients?.map(({ client_id }) => client_id)).toEqual(['web', 'api']);
-    expect(canonicalRealmFile(file()).clients?.map(({ client_id }) => client_id)).toEqual([
-      'api',
+    expect(file().clients?.map(({ client_id }) => client_id)).toEqual([
       'web',
+      'api',
     ]);
-    expect(canonicalRealmFile(file()).resources?.map(({ resource }) => resource)).toEqual([
-      'https://a.example.com/mcp',
-      'https://z.example.com/mcp',
-    ]);
+    expect(
+      canonicalRealmFile(file()).clients?.map(({ client_id }) => client_id)
+    ).toEqual(['api', 'web']);
+    expect(
+      canonicalRealmFile(file()).resources?.map(({ resource }) => resource)
+    ).toEqual(['https://a.example.com/mcp', 'https://z.example.com/mcp']);
   });
 
   it("sorts roles by their key (<client_id>/<role> for a client role), groups by name, and a group's roles and attributes", () => {
@@ -109,16 +127,24 @@ describe('canonicalRealmFile', () => {
         ],
       })
     );
-    expect(canonicalFile.roles?.map((role) => [role.client_id ?? null, role.role])).toEqual([
+    expect(
+      canonicalFile.roles?.map((role) => [role.client_id ?? null, role.role])
+    ).toEqual([
       [null, 'admin'],
       ['api', 'editor'],
       [null, 'viewer'],
       ['web', 'editor'],
     ]);
-    expect(canonicalFile.groups?.map(({ group }) => group)).toEqual(['Admins', 'Staff']);
+    expect(canonicalFile.groups?.map(({ group }) => group)).toEqual([
+      'Admins',
+      'Staff',
+    ]);
     const staff = canonicalFile.groups?.[1];
     expect(Object.keys(staff?.attributes ?? {})).toEqual(['a', 'z']);
-    expect(staff?.roles).toEqual([{ role: 'editor', client_id: 'api' }, { role: 'viewer' }]);
+    expect(staff?.roles).toEqual([
+      { role: 'editor', client_id: 'api' },
+      { role: 'viewer' },
+    ]);
   });
 
   it("sorts the catalog's scopes by value, each one's texts by locale and its clients (#702)", () => {
@@ -135,8 +161,14 @@ describe('canonicalRealmFile', () => {
         ],
       })
     );
-    expect(canonicalFile.scopes?.map(({ scope }) => scope)).toEqual(['email', 'notes:write']);
-    expect(Object.keys(canonicalFile.scopes?.[1]?.text ?? {})).toEqual(['de', 'en']);
+    expect(canonicalFile.scopes?.map(({ scope }) => scope)).toEqual([
+      'email',
+      'notes:write',
+    ]);
+    expect(Object.keys(canonicalFile.scopes?.[1]?.text ?? {})).toEqual([
+      'de',
+      'en',
+    ]);
     expect(canonicalFile.scopes?.[1]?.clients).toEqual(['api', 'web']);
   });
 
@@ -170,7 +202,9 @@ describe('canonicalRealmFile', () => {
       })
     );
     const mappers = canonicalFile.mappers ?? [];
-    expect(mappers.map((entry) => [entry.client_id ?? entry.scope, entry.name])).toEqual([
+    expect(
+      mappers.map((entry) => [entry.client_id ?? entry.scope, entry.name])
+    ).toEqual([
       ['api', 'Roles'],
       ['web', 'Roles'],
       ['notes:read', 'Tier'],
@@ -181,7 +215,9 @@ describe('canonicalRealmFile', () => {
       tokens: ['access_token', 'userinfo'],
     });
     const tier = mappers[2]?.definition as { value: Record<string, unknown> };
-    expect(JSON.stringify(tier.value)).toBe('{"plan":[{"a":2,"z":1},"b","a"],"seats":25}');
+    expect(JSON.stringify(tier.value)).toBe(
+      '{"plan":[{"a":2,"z":1},"b","a"],"seats":25}'
+    );
   });
 
   it("sorts identity providers by alias and their sets, and keeps the order of a provider's mappers (#714)", () => {
@@ -199,26 +235,42 @@ describe('canonicalRealmFile', () => {
       })),
     });
     const { identityProviders = [] } = canonicalRealmFile(
-      parseRealmFile({ realm: 'master', identityProviders: [entry('zeta'), entry('acme')] })
+      parseRealmFile({
+        realm: 'master',
+        identityProviders: [entry('zeta'), entry('acme')],
+      })
     );
-    expect(identityProviders.map(({ alias }) => alias)).toEqual(['acme', 'zeta']);
+    expect(identityProviders.map(({ alias }) => alias)).toEqual([
+      'acme',
+      'zeta',
+    ]);
     expect(identityProviders[0]).toMatchObject({
       scopes: ['email', 'openid'],
       id_token_signing_algorithms: ['ES256', 'RS256'],
-      mappers: [{ name: 'Second', definition: { claim: ['z', 'a'] } }, { name: 'First' }],
+      mappers: [
+        { name: 'Second', definition: { claim: ['z', 'a'] } },
+        { name: 'First' },
+      ],
     });
   });
 
   it("sorts a client's sets, each value once, nested ones included", () => {
-    const web = canonicalRealmFile(file()).clients?.find(({ client_id }) => client_id === 'web');
+    const web = canonicalRealmFile(file()).clients?.find(
+      ({ client_id }) => client_id === 'web'
+    );
     expect(web?.grant_types).toEqual(['authorization_code', 'refresh_token']);
     expect(web?.scopes).toEqual(['openid', 'profile']);
-    expect(web?.redirect_uris).toEqual(['https://web.example.com/a', 'https://web.example.com/b']);
+    expect(web?.redirect_uris).toEqual([
+      'https://web.example.com/a',
+      'https://web.example.com/b',
+    ]);
     expect(web?.first_party_policy?.flows).toEqual(['login', 'reset']);
   });
 
   it("keeps a key set's keys in the order written, each with its members sorted", () => {
-    const web = canonicalRealmFile(file()).clients?.find(({ client_id }) => client_id === 'web');
+    const web = canonicalRealmFile(file()).clients?.find(
+      ({ client_id }) => client_id === 'web'
+    );
     expect(web?.jwks?.keys.map((key) => key['kid'])).toEqual(['z', 'a']);
     for (const key of web?.jwks?.keys ?? []) {
       expect(Object.keys(key)).toEqual(['crv', 'kid', 'kty', 'x']);
@@ -243,20 +295,28 @@ describe('canonicalRealmFile', () => {
     const reordered = { kid, x5c: ['leaf', 'intermediate'], ...rest };
     const original = { ...jwk('a'), x5c: ['leaf', 'intermediate'] };
     const text = serializeRealmFile(canonicalRealmFile(withKey(original)));
-    expect(serializeRealmFile(canonicalRealmFile(withKey(reordered)))).toBe(text);
+    expect(serializeRealmFile(canonicalRealmFile(withKey(reordered)))).toBe(
+      text
+    );
     // A certificate chain keeps its order.
     expect(text.indexOf('"leaf"')).toBeLessThan(text.indexOf('"intermediate"'));
   });
 
   it("sorts a resource's scopes by scope and its clients", () => {
     const [, z] = canonicalRealmFile(file()).resources ?? [];
-    expect(z?.scopes.map(({ scope }) => scope)).toEqual(['files:read', 'files:write']);
+    expect(z?.scopes.map(({ scope }) => scope)).toEqual([
+      'files:read',
+      'files:write',
+    ]);
     expect(z?.clients).toEqual(['api', 'web']);
   });
 
   it('sorts the policy fields the registry declares sets, and only those', () => {
     const { policies } = canonicalRealmFile(file());
-    expect(policies?.registration.dynamicRegistrationAllowedScopes).toEqual(['openid', 'profile']);
+    expect(policies?.registration.dynamicRegistrationAllowedScopes).toEqual([
+      'openid',
+      'profile',
+    ]);
     expect(policies?.admin.twoAdminMandatoryOperations).toEqual([
       'clients.delete',
       'realms.policies.update',
@@ -284,13 +344,20 @@ describe('canonicalRealmFile', () => {
           clients: 'any_client',
           access_token_signing_alg: 'RS256',
         },
-        { resource: 'https://a.example.com/mcp', scopes, clients: 'any_client' },
+        {
+          resource: 'https://a.example.com/mcp',
+          scopes,
+          clients: 'any_client',
+        },
       ],
     });
     const text = serializeRealmFile(canonicalRealmFile(input));
     const back = parseRealmFile(JSON.parse(text));
     expect(
-      back.resources?.map((entry) => [entry.resource, entry.access_token_signing_alg])
+      back.resources?.map((entry) => [
+        entry.resource,
+        entry.access_token_signing_alg,
+      ])
     ).toEqual([
       ['https://a.example.com/mcp', undefined],
       ['https://legacy.example.com/api', 'RS256'],
@@ -330,6 +397,8 @@ describe('canonicalRealmFile', () => {
 
   it.each(fixtures('valid'))('keeps valid/$name valid', ({ value }) => {
     const canonical = canonicalRealmFile(parseRealmFile(value));
-    expect(parseRealmFile(JSON.parse(serializeRealmFile(canonical)))).toEqual(canonical);
+    expect(parseRealmFile(JSON.parse(serializeRealmFile(canonical)))).toEqual(
+      canonical
+    );
   });
 });

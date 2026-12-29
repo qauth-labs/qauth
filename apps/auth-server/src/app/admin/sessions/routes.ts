@@ -4,7 +4,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { pageQuerySchema } from '../../api-conventions/paging';
-import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import {
+  type AdminOperation,
+  operationSchemaExtensions,
+} from '../../helpers/admin-operations';
 import { realmSessionSettings } from '../../helpers/realm-session-settings';
 import { pathIdSchema } from '../path-id';
 import {
@@ -57,7 +60,10 @@ const revokeAllBody = z
   .strictObject({
     activeSince: z.iso
       .datetime()
-      .refine((value) => Date.parse(value) <= Date.now(), 'The time must not be in the future')
+      .refine(
+        (value) => Date.parse(value) <= Date.now(),
+        'The time must not be in the future'
+      )
       .optional()
       .meta({
         description:
@@ -68,18 +74,24 @@ const revokeAllBody = z
   .optional()
   .meta({
     id: 'AdminRealmSessionsRevokeAllRequest',
-    description: 'The bound of the sign-out; no body or an empty object signs everyone out.',
+    description:
+      'The bound of the sign-out; no body or an empty object signs everyone out.',
   });
 
 /** The operations the routes serve, each one the registry holds. */
-type RealmSessionOperations = Record<keyof typeof REALM_SESSION_OPERATION_IDS, AdminOperation>;
+type RealmSessionOperations = Record<
+  keyof typeof REALM_SESSION_OPERATION_IDS,
+  AdminOperation
+>;
 
 /**
  * The operations in the pipeline's registry, or `undefined` when it holds
  * none: a test registry built from fixture operations alone serves none of
  * these routes, and the server's own registry holds them all.
  */
-function realmSessionOperations(fastify: FastifyInstance): RealmSessionOperations | undefined {
+function realmSessionOperations(
+  fastify: FastifyInstance
+): RealmSessionOperations | undefined {
   const entries = Object.entries(REALM_SESSION_OPERATION_IDS).map(
     ([key, id]) => [key, fastify.adminApi.registry.get(id)] as const
   );
@@ -94,7 +106,9 @@ function realmSessionOperations(fastify: FastifyInstance): RealmSessionOperation
 }
 
 /** Register the routes behind the admin pipeline. */
-export async function realmSessionRoutes(fastify: FastifyInstance): Promise<void> {
+export async function realmSessionRoutes(
+  fastify: FastifyInstance
+): Promise<void> {
   const operations = realmSessionOperations(fastify);
   if (operations === undefined) return;
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
@@ -164,7 +178,8 @@ export async function realmSessionRoutes(fastify: FastifyInstance): Promise<void
         {
           realmId,
           reason: 'admin',
-          activeSince: activeSince === undefined ? null : Date.parse(activeSince),
+          activeSince:
+            activeSince === undefined ? null : Date.parse(activeSince),
           requestedBy: adminEventActor(caller),
         },
         await realmSessionSettings(),
@@ -208,12 +223,14 @@ export async function realmSessionRoutes(fastify: FastifyInstance): Promise<void
     },
     async (request, reply) => {
       const { revocationId } = request.params;
-      const record = await request.server.repositories.realmSessionRevocations.find(
-        requestAdminCaller(request).targetRealm.id,
-        revocationId,
-        adminTransaction(request)
-      );
-      if (record === undefined) throw new NotFoundError('SessionRevocation', revocationId);
+      const record =
+        await request.server.repositories.realmSessionRevocations.find(
+          requestAdminCaller(request).targetRealm.id,
+          revocationId,
+          adminTransaction(request)
+        );
+      if (record === undefined)
+        throw new NotFoundError('SessionRevocation', revocationId);
       reply.header('cache-control', 'no-store');
       return adminRealmSessionRevocationOf(record);
     }

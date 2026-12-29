@@ -18,7 +18,9 @@ describe('ErrorPage', () => {
   it('is a region named by its h1 heading: what happened, then what to do', async () => {
     await render(<ErrorPage {...PAGE} />);
     const region = page.getByRole('region', { name: PAGE.title });
-    await expect.element(page.getByRole('heading', { level: 1, name: PAGE.title })).toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { level: 1, name: PAGE.title }))
+      .toBeVisible();
     await expect.element(region).toMatchTextContent(PAGE.description);
     await expect.element(region).toMatchTextContent(PAGE.action);
   });
@@ -27,14 +29,16 @@ describe('ErrorPage', () => {
     await render(<ErrorPage {...PAGE} />);
     const traceId = page.getByText(PAGE.traceId).element();
     expect(traceId.tagName).toBe('CODE');
-    expect(traceId.parentElement?.textContent).toBe(`Trace ID: ${PAGE.traceId}`);
+    expect(traceId.parentElement?.textContent).toBe(
+      `Trace ID: ${PAGE.traceId}`
+    );
   });
 
   it('takes a translated trace id label', async () => {
     await render(<ErrorPage {...PAGE} traceIdLabel="トレース ID" />);
-    expect(page.getByText(PAGE.traceId).element().parentElement?.textContent).toBe(
-      `トレース ID: ${PAGE.traceId}`
-    );
+    expect(
+      page.getByText(PAGE.traceId).element().parentElement?.textContent
+    ).toBe(`トレース ID: ${PAGE.traceId}`);
   });
 
   it('renders a string passed as detail as text, never as HTML', async () => {
@@ -45,7 +49,9 @@ describe('ErrorPage', () => {
 
     const html = renderToString(<ErrorPage {...PAGE} detail={MARKUP} />);
     expect(html).not.toContain('<img');
-    expect(html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&lt;b&gt;bold&lt;/b&gt;');
+    expect(html).toContain(
+      '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&lt;b&gt;bold&lt;/b&gt;'
+    );
   });
 
   it('writes every field as text, even one that is not a string', async () => {
@@ -66,7 +72,9 @@ describe('ErrorPage', () => {
 
   it('draws a hidden copy button beside the trace id when asked, for a script to show', async () => {
     const { container } = await render(<ErrorPage {...PAGE} copyable />);
-    const button = container.querySelector<HTMLButtonElement>('button[data-copy-trace-id]');
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[data-copy-trace-id]'
+    );
     expect(button).not.toBeNull();
     // Hidden until a script shows it: without JavaScript it would do nothing.
     expect(button?.hidden).toBe(true);
@@ -78,21 +86,35 @@ describe('ErrorPage', () => {
     expect(button?.dataset['copied']).toBe('Trace ID copied');
     // The trace id it copies is on the same line, and the status beside it is empty.
     const line = button?.parentElement;
-    expect(line?.querySelector('[data-trace-id]')?.textContent).toBe(PAGE.traceId);
+    expect(line?.querySelector('[data-trace-id]')?.textContent).toBe(
+      PAGE.traceId
+    );
     const status = line?.querySelector('[data-copy-status]');
     expect(status?.getAttribute('role')).toBe('status');
     expect(status?.textContent).toBe('');
     // Shown, as the app's script shows it, it is named so.
     if (button) button.hidden = false;
-    await expect.element(page.getByRole('button', { name: 'Copy Trace ID' })).toBeVisible();
-    expect(page.getByRole('button', { name: 'Copy Trace ID' }).element()).toBe(button);
+    await expect
+      .element(page.getByRole('button', { name: 'Copy Trace ID' }))
+      .toBeVisible();
+    expect(page.getByRole('button', { name: 'Copy Trace ID' }).element()).toBe(
+      button
+    );
   });
 
   it('names the copy button after a translated trace id label', async () => {
-    const { container } = await render(<ErrorPage {...PAGE} copyable traceIdLabel="Reference" />);
-    const button = container.querySelector<HTMLButtonElement>('button[data-copy-trace-id]');
+    const { container } = await render(
+      <ErrorPage {...PAGE} copyable traceIdLabel="Reference" />
+    );
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[data-copy-trace-id]'
+    );
     if (button) button.hidden = false;
-    await expect.element(page.getByRole('button', { name: 'Copy Reference' })).toBeVisible();
-    expect(page.getByRole('button', { name: 'Copy Reference' }).element()).toBe(button);
+    await expect
+      .element(page.getByRole('button', { name: 'Copy Reference' }))
+      .toBeVisible();
+    expect(page.getByRole('button', { name: 'Copy Reference' }).element()).toBe(
+      button
+    );
   });
 });

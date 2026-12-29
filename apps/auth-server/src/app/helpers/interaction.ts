@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
 
 import { PASSWORD_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
-import type { BrowserSession, SessionAssuranceLevel } from '@qauth-labs/fastify-plugin-sessions';
+import type {
+  BrowserSession,
+  SessionAssuranceLevel,
+} from '@qauth-labs/fastify-plugin-sessions';
 import type { SignInTransaction } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { ForbiddenError, InvalidRequestError } from '@qauth-labs/shared-errors';
-import type { EventDataOf, RegisteredEventType } from '@qauth-labs/shared-events';
+import type {
+  EventDataOf,
+  RegisteredEventType,
+} from '@qauth-labs/shared-events';
 import type { ClientDisplay } from '@qauth-labs/shared-interaction-client';
 import {
   ceremonyPagePath,
@@ -45,7 +51,11 @@ import {
   setFlowCookie,
 } from './flow-cookie';
 import { formActionSourceOf } from './form-action';
-import { interactionCsrf, matchesInteractionCsrf, mintCsrfKey } from './interaction-csrf';
+import {
+  interactionCsrf,
+  matchesInteractionCsrf,
+  mintCsrfKey,
+} from './interaction-csrf';
 import { AlreadyShownError, InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
 import {
@@ -98,7 +108,11 @@ import { signInOvertaken } from './password-reset';
 import { profileStepPersonal, signInStands } from './profile-step';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
-import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
+import {
+  readCookie,
+  readSessionCookie,
+  SESSION_COOKIE_NAME,
+} from './session-cookie';
 import { firstFactorAllowed, signInClientOf } from './sign-in-policy';
 import { noteRoundStart, roundStartOf } from './sign-in-round-start';
 import { totpSetupDisplay } from './totp-sign-in';
@@ -431,7 +445,11 @@ export type InteractionDecision =
    * epoch it finished at: 0 for a new account, the one the reset advanced
    * to for a reset.
    */
-  | { readonly kind: 'registered'; readonly userId: string; readonly sessionEpoch: number }
+  | {
+      readonly kind: 'registered';
+      readonly userId: string;
+      readonly sessionEpoch: number;
+    }
   /**
    * The person answered the account chooser (#657): `account` is the
    * reference the answer named. The interaction resolves it against the
@@ -610,7 +628,11 @@ export type InteractionCancelResult =
       /** The browser session the logout was for: it stays. */
       readonly carriedSession?: CarriedSession;
     }
-  | { readonly kind: 'cancelled'; readonly purpose: 'account'; readonly request: AccountRequest }
+  | {
+      readonly kind: 'cancelled';
+      readonly purpose: 'account';
+      readonly request: AccountRequest;
+    }
   | {
       readonly kind: 'cancelled';
       readonly purpose: 'admin_enrolment';
@@ -621,8 +643,16 @@ export type InteractionCancelResult =
       readonly purpose: 'account_setup';
       readonly request: AccountSetupRequest;
     }
-  | { readonly kind: 'cancelled'; readonly purpose: 'approval'; readonly request: ApprovalRequest }
-  | { readonly kind: 'cancelled'; readonly purpose: 'device'; readonly request: DeviceRequest }
+  | {
+      readonly kind: 'cancelled';
+      readonly purpose: 'approval';
+      readonly request: ApprovalRequest;
+    }
+  | {
+      readonly kind: 'cancelled';
+      readonly purpose: 'device';
+      readonly request: DeviceRequest;
+    }
   | {
       readonly kind: 'cancelled';
       readonly purpose: 'mailed_pass';
@@ -649,7 +679,11 @@ export type InteractionSwitchResult =
    */
   | { readonly kind: 'answer'; readonly revision: number }
   /** The new interaction: its id, for the redirect to its ceremony page. */
-  | { readonly kind: 'switched'; readonly id: string; readonly expiresAt: number };
+  | {
+      readonly kind: 'switched';
+      readonly id: string;
+      readonly expiresAt: number;
+    };
 
 /**
  * How a request's sign-in starts again, for another account: its first step,
@@ -685,7 +719,9 @@ export interface InteractionSwitchInput {
    * switch to a registration under its gate. Read before the turn is taken,
    * so a failure changes nothing. The plain identifier step when absent.
    */
-  readonly firstStep?: (request: InteractionRequest) => Promise<SwitchedSignInStart>;
+  readonly firstStep?: (
+    request: InteractionRequest
+  ) => Promise<SwitchedSignInStart>;
 }
 
 /** Why a request was refused: logged, never answered. */
@@ -713,7 +749,10 @@ export async function refuseForbidden(
   reason: ForbiddenReason,
   record?: InteractionRecord
 ): Promise<never> {
-  request.log.info({ interactionRefused: reason }, 'interaction request forbidden');
+  request.log.info(
+    { interactionRefused: reason },
+    'interaction request forbidden'
+  );
   await emitUserEvent(
     request,
     'urn:qauth:event:request.csrf_rejected:v1-rc.0',
@@ -731,7 +770,10 @@ export async function refuseForbidden(
 }
 
 function refuse(request: FastifyRequest, reason: RefusalReason): never {
-  request.log.info({ interactionRefused: reason }, 'interaction request refused');
+  request.log.info(
+    { interactionRefused: reason },
+    'interaction request refused'
+  );
   throw new InteractionExpiredError();
 }
 
@@ -747,7 +789,9 @@ function lifetimeMs(): number {
  * `redirect_uri`, which the authorization endpoint checked against the
  * client's registration before the interaction began.
  */
-function formActionOf(record: InteractionRecord): { readonly formAction?: string } {
+function formActionOf(record: InteractionRecord): {
+  readonly formAction?: string;
+} {
   if (record.purpose !== 'authorization') return {};
   const source = formActionSourceOf(record.request.redirect_uri);
   return source === undefined ? {} : { formAction: source };
@@ -759,7 +803,9 @@ function viewOf(record: InteractionRecord): InteractionView {
     step: record.step,
     ...(clientId === undefined ? {} : { clientId }),
     // Written only by `createInteraction`, from `clientDisplay`'s output.
-    ...(record.client === undefined ? {} : { client: record.client as unknown as ClientDisplay }),
+    ...(record.client === undefined
+      ? {}
+      : { client: record.client as unknown as ClientDisplay }),
     ...formActionOf(record),
     expiresAt: record.expiresAt,
     deadline: interactionDeadline(record),
@@ -770,7 +816,12 @@ function viewOf(record: InteractionRecord): InteractionView {
       : { traceId: record.traceId }),
     ...((record.purpose === 'authorization' || record.purpose === 'account') &&
     record.upstreamLink?.state === 'signing_in'
-      ? { upstreamLink: { provider: record.upstreamLink.provider, name: record.upstreamLink.name } }
+      ? {
+          upstreamLink: {
+            provider: record.upstreamLink.provider,
+            name: record.upstreamLink.name,
+          },
+        }
       : {}),
     ...(record.locale === undefined ? {} : { chosenLocale: record.locale }),
   };
@@ -807,20 +858,30 @@ async function locate(request: FastifyRequest, id: unknown): Promise<Located> {
   if (!isInteractionId(id)) refuse(request, 'malformed');
   const realmId = requestRealm(request).id;
   const idHash = interactionIdHash(id);
-  const record = await readInteractionRecord(request.server.redis, request.log, realmId, idHash);
+  const record = await readInteractionRecord(
+    request.server.redis,
+    request.log,
+    realmId,
+    idHash
+  );
   if (record === null) refuse(request, 'unknown');
   if (interactionDeadline(record) <= Date.now()) refuse(request, 'expired');
   return { record, idHash };
 }
 
 /** A located record and the flow secret of this browser that binds it. */
-interface Bound<Record extends InteractionRecord = InteractionRecord> extends Located<Record> {
+interface Bound<
+  Record extends InteractionRecord = InteractionRecord,
+> extends Located<Record> {
   readonly secret: string;
   readonly secrets: readonly string[];
 }
 
 /** {@link locate}, then the binding: the request's flow cookie must hold the secret. */
-async function locateBound(request: FastifyRequest, id: unknown): Promise<Bound> {
+async function locateBound(
+  request: FastifyRequest,
+  id: unknown
+): Promise<Bound> {
   const located = await locate(request, id);
   const secrets = readFlowSecrets(request);
   const secret = matchFlowSecret(located.record.flowBinding, secrets);
@@ -861,11 +922,21 @@ async function takeBound<Record extends InteractionRecord>(
 ): Promise<Record | null> {
   const { redis } = request.server;
   const { realmId, ref, flowBinding } = bound.record;
-  const turn = await takeInteractionTurn(redis, request.log, realmId, bound.idHash);
+  const turn = await takeInteractionTurn(
+    redis,
+    request.log,
+    realmId,
+    bound.idHash
+  );
   if (turn === null) return null;
   let current: InteractionRecord | null;
   try {
-    current = await readInteractionRecord(redis, request.log, realmId, bound.idHash);
+    current = await readInteractionRecord(
+      redis,
+      request.log,
+      realmId,
+      bound.idHash
+    );
   } catch (error) {
     // The turn taken goes back as it was, unless another is there already;
     // the located record's deadline bounds it.
@@ -875,14 +946,22 @@ async function takeBound<Record extends InteractionRecord>(
     throw error;
   }
   // The same reference is the same interaction, whose purpose never changes.
-  if (current === null || current.ref !== ref || current.purpose !== bound.record.purpose) {
+  if (
+    current === null ||
+    current.ref !== ref ||
+    current.purpose !== bound.record.purpose
+  ) {
     return null;
   }
   if (interactionDeadline(current) <= Date.now()) {
     // The turn stays taken; the sweep audits the expiry.
     refuse(request, 'expired');
   }
-  if (turn !== revision || current.revision !== revision || current.flowBinding !== flowBinding) {
+  if (
+    turn !== revision ||
+    current.revision !== revision ||
+    current.flowBinding !== flowBinding
+  ) {
     if (turn === current.revision) {
       await returnInteractionTurn(redis, current, bound.idHash, turn);
     }
@@ -958,7 +1037,11 @@ async function withOfferedAlternatives(
   const offered =
     env.WALLET_FEDERATION_ENABLED === true &&
     mayOfferWallet(draft) &&
-    (await walletLoginOfferedIn(request.server, requestRealm(request), signInClientOf(draft)))
+    (await walletLoginOfferedIn(
+      request.server,
+      requestRealm(request),
+      signInClientOf(draft)
+    ))
       ? { ...draft, step: withWallet(draft.step) }
       : draft;
   const other = withoutIdentifierStep(offered.step);
@@ -987,13 +1070,19 @@ type InteractionTarget =
   | { readonly purpose: 'logout'; readonly request: LogoutRequest }
   | { readonly purpose: 'mailed_pass'; readonly request: MailedPassRequest }
   | { readonly purpose: 'account'; readonly request: AccountRequest }
-  | { readonly purpose: 'admin_enrolment'; readonly request: AdminEnrolmentRequest }
+  | {
+      readonly purpose: 'admin_enrolment';
+      readonly request: AdminEnrolmentRequest;
+    }
   | { readonly purpose: 'account_setup'; readonly request: AccountSetupRequest }
   | { readonly purpose: 'approval'; readonly request: ApprovalRequest }
   | { readonly purpose: 'device'; readonly request: DeviceRequest };
 
 /** The input of {@link createInteraction}. */
-interface CreateInteractionInput extends Omit<StartInteractionInput, 'request'> {
+interface CreateInteractionInput extends Omit<
+  StartInteractionInput,
+  'request'
+> {
   readonly target: InteractionTarget;
   readonly secrets: readonly string[];
   readonly replace?: { readonly secret: string; readonly ref: string };
@@ -1026,7 +1115,9 @@ async function createInteraction(
     input.target.purpose !== 'authorization' &&
     input.target.purpose !== 'account'
   ) {
-    throw new Error('only an authorization or an account interaction holds an upstream link');
+    throw new Error(
+      'only an authorization or an account interaction holds an upstream link'
+    );
   }
   if (input.accountChoices !== undefined && step.name !== SELECT_ACCOUNT_STEP) {
     throw new Error('only the account chooser lists the browser’s accounts');
@@ -1040,7 +1131,9 @@ async function createInteraction(
     ref: randomUUID(),
     realmId: requestRealm(request).id,
     ...input.target,
-    ...(input.upstreamLink === undefined ? {} : { upstreamLink: input.upstreamLink }),
+    ...(input.upstreamLink === undefined
+      ? {}
+      : { upstreamLink: input.upstreamLink }),
     step,
     ...refusalTraceOf(request, step),
     // The chooser's list (#657): references under this interaction's key.
@@ -1049,13 +1142,16 @@ async function createInteraction(
         ? (input.personal ?? {})
         : accountChooserPersonal(csrfKey, input.accountChoices),
     transaction: input.transaction ?? { amr: [] },
-    ...(input.carriedSession === undefined ? {} : { carriedSession: input.carriedSession }),
+    ...(input.carriedSession === undefined
+      ? {}
+      : { carriedSession: input.carriedSession }),
     ...(input.client === undefined ? {} : { client: { ...input.client } }),
     ...(input.locale === undefined ? {} : { locale: input.locale }),
     ...(input.notice === undefined ? {} : { restartNotice: input.notice }),
     flowBinding: flowBindingOf(secret),
     csrfKey,
-    signInTransaction: (input.signInTransaction ?? null) as InteractionRecord['signInTransaction'],
+    signInTransaction: (input.signInTransaction ??
+      null) as InteractionRecord['signInTransaction'],
     revision: 0,
     createdAt: now,
     expiresAt: input.expiresAt ?? now + lifetimeMs(),
@@ -1064,7 +1160,11 @@ async function createInteraction(
   // beside a sign-in's step (#619).
   const record = await withOfferedAlternatives(request, draft);
   try {
-    await insertInteraction(request.server.redis, interactionIdHash(id), record);
+    await insertInteraction(
+      request.server.redis,
+      interactionIdHash(id),
+      record
+    );
   } catch (error) {
     // The request, or the request with its first step, is too large to hold
     // through a ceremony.
@@ -1078,15 +1178,23 @@ async function createInteraction(
   }
   setFlowCookie(
     reply,
-    nextFlowSecrets(input.secrets, { remove: input.replace?.secret, add: secret }),
+    nextFlowSecrets(input.secrets, {
+      remove: input.replace?.secret,
+      add: secret,
+    }),
     env.INTERACTION_TTL
   );
-  await emitInteractionEvent(request, record, 'urn:qauth:event:interaction.created:v1-rc.0', {
-    interaction: record.ref,
-    purpose: record.purpose,
-    step: record.step.name,
-    ...(input.replace === undefined ? {} : { replaces: input.replace.ref }),
-  });
+  await emitInteractionEvent(
+    request,
+    record,
+    'urn:qauth:event:interaction.created:v1-rc.0',
+    {
+      interaction: record.ref,
+      purpose: record.purpose,
+      step: record.step.name,
+      ...(input.replace === undefined ? {} : { replaces: input.replace.ref }),
+    }
+  );
   return { id, expiresAt: record.expiresAt };
 }
 
@@ -1404,7 +1512,10 @@ export async function startDeviceInteraction(
     ...(input.client === undefined ? {} : { client: input.client }),
     target: { purpose: 'device', request: input.request },
     secrets: input.secrets ?? readFlowSecrets(request),
-    expiresAt: input.expiresAt === undefined ? lifetime : Math.min(input.expiresAt, lifetime),
+    expiresAt:
+      input.expiresAt === undefined
+        ? lifetime
+        : Math.min(input.expiresAt, lifetime),
     ...(input.locale === undefined ? {} : { locale: input.locale }),
   });
 }
@@ -1453,7 +1564,10 @@ export async function continueInteraction(
 export async function continueAtStep(
   request: FastifyRequest,
   reply: FastifyReply,
-  finished: Extract<InteractionFinished, { readonly purpose: 'authorization' | 'account' }>,
+  finished: Extract<
+    InteractionFinished,
+    { readonly purpose: 'authorization' | 'account' }
+  >,
   step: InteractionStep
 ): Promise<string> {
   const next = await createInteraction(request, reply, {
@@ -1464,8 +1578,12 @@ export async function continueAtStep(
     step,
     secrets: finished.continuation.secrets,
     expiresAt: finished.continuation.expiresAt,
-    ...(finished.continuation.locale === undefined ? {} : { locale: finished.continuation.locale }),
-    ...(finished.continuation.notice === undefined ? {} : { notice: finished.continuation.notice }),
+    ...(finished.continuation.locale === undefined
+      ? {}
+      : { locale: finished.continuation.locale }),
+    ...(finished.continuation.notice === undefined
+      ? {}
+      : { notice: finished.continuation.notice }),
   });
   return buildRealmUrl(requestRealm(request), ceremonyPagePath(next.id));
 }
@@ -1489,7 +1607,12 @@ export async function readInteractionStep(
   if (options.takeNotice !== true) return view;
   // The notice a form post left (#1081, #650, #1369) is shown by one read
   // only: this one takes it, whoever reads.
-  const notice = await takeRestartNotice(request.server.redis, request.log, record, idHash);
+  const notice = await takeRestartNotice(
+    request.server.redis,
+    request.log,
+    record,
+    idHash
+  );
   if (notice === undefined) return view;
   return notice === 'throttled' && record.noticeRetryAfter !== undefined
     ? { ...view, notice, retryAfter: record.noticeRetryAfter }
@@ -1555,9 +1678,13 @@ export async function readRecoveryCodes(
   read: ShownOnceRead
 ): Promise<readonly string[]> {
   const bound = await locateBound(request, id);
-  if (bound.record.step.name !== RECOVERY_CODES_STEP) throw new AlreadyShownError();
+  if (bound.record.step.name !== RECOVERY_CODES_STEP)
+    throw new AlreadyShownError();
   const codes = (await shownOnceCodes(request, bound, read))['codes'];
-  if (!Array.isArray(codes) || !codes.every((code) => typeof code === 'string')) {
+  if (
+    !Array.isArray(codes) ||
+    !codes.every((code) => typeof code === 'string')
+  ) {
     throw new Error('the recovery_codes step holds no set of codes');
   }
   return codes;
@@ -1615,7 +1742,9 @@ export async function readTotpSetupKey(
 }
 
 /** Whether a read took the codes of the `recovery_codes` step `step` (#650). */
-export function recoveryCodesShown(step: Pick<InteractionStep, 'params'>): boolean {
+export function recoveryCodesShown(
+  step: Pick<InteractionStep, 'params'>
+): boolean {
   return step.params['shown'] === true;
 }
 
@@ -1645,7 +1774,10 @@ async function shownOnceCodes(
   const current = await takeBound(request, bound);
   if (current === null) throw new AlreadyShownError();
   const { redis } = request.server;
-  if (current.step.name !== RECOVERY_CODES_STEP || recoveryCodesShown(current.step)) {
+  if (
+    current.step.name !== RECOVERY_CODES_STEP ||
+    recoveryCodesShown(current.step)
+  ) {
     // Another read took them between the two reads of the record.
     await returnInteractionTurn(redis, current, idHash, current.revision);
     throw new AlreadyShownError();
@@ -1655,7 +1787,10 @@ async function shownOnceCodes(
   try {
     written = await writeInteractionState(redis, idHash, {
       ...kept,
-      step: { ...current.step, params: { ...current.step.params, shown: true } },
+      step: {
+        ...current.step,
+        params: { ...current.step.params, shown: true },
+      },
       personal: {},
     });
   } catch (error) {
@@ -1678,7 +1813,8 @@ async function shownPersonalData(
   request: FastifyRequest,
   record: InteractionRecord
 ): Promise<InteractionPersonalData> {
-  if (record.step.name === SELECT_ACCOUNT_STEP) return chooserPersonalData(request, record);
+  if (record.step.name === SELECT_ACCOUNT_STEP)
+    return chooserPersonalData(request, record);
   // The link that opens the wallet is kept with the presentation, never here (#620).
   if (record.step.name === WALLET_PRESENTATION_STEP) {
     return walletPresentationPersonal(request.server, record);
@@ -1687,7 +1823,8 @@ async function shownPersonalData(
   // (#1506). A sign-in the account no longer takes, whose next answer would
   // end it, reads none of them.
   if (record.step.name === PROFILE_STEP) {
-    const { subject, createdAt, ownPasswordChange } = record.signInTransaction ?? {};
+    const { subject, createdAt, ownPasswordChange } =
+      record.signInTransaction ?? {};
     if (subject === undefined || createdAt === undefined) {
       throw new Error('a profile step with no account');
     }
@@ -1699,13 +1836,22 @@ async function shownPersonalData(
     if (!(await signInStands(request.server, record.realmId, signIn))) {
       refuse(request, 'account_changed');
     }
-    return profileStepPersonal(request.server, record.realmId, subject, record.personal);
+    return profileStepPersonal(
+      request.server,
+      record.realmId,
+      subject,
+      record.personal
+    );
   }
   if (record.step.name !== TOTP_SETUP_STEP) return record.personal;
   const sealed = record.signInTransaction?.totpEnrolment?.sealed;
   const userId = record.signInTransaction?.subject;
   const identifier = record.personal['identifier'];
-  if (sealed === undefined || userId === undefined || typeof identifier !== 'string') {
+  if (
+    sealed === undefined ||
+    userId === undefined ||
+    typeof identifier !== 'string'
+  ) {
     throw new Error('a totp_setup step with no TOTP secret held');
   }
   const display = await totpSetupDisplay(request.server, {
@@ -1714,7 +1860,11 @@ async function shownPersonalData(
     identifier,
     sealed,
   });
-  return { ...record.personal, secret: display.secret, otpauth_uri: display.otpauthUri };
+  return {
+    ...record.personal,
+    secret: display.secret,
+    otpauth_uri: display.otpauthUri,
+  };
 }
 
 /**
@@ -1732,13 +1882,20 @@ async function chooserPersonalData(
 ): Promise<InteractionPersonalData> {
   const { server } = request;
   const accounts = await readBrowserAccounts(server, request);
-  const choices = await accountChoicesOf(server, accounts.sessions, accounts.active?.sid ?? null);
+  const choices = await accountChoicesOf(
+    server,
+    accounts.sessions,
+    accounts.active?.sid ?? null
+  );
   if (choices.length === 0) refuse(request, 'session_ended');
   return accountChooserPersonal(record.csrfKey, choices);
 }
 
 /** The `amr` list with `added` appended, each value once. */
-function withAmr(amr: readonly string[], added: readonly string[] = []): string[] {
+function withAmr(
+  amr: readonly string[],
+  added: readonly string[] = []
+): string[] {
   return [...new Set([...amr, ...added])];
 }
 
@@ -1828,8 +1985,14 @@ export async function answerInteraction(
     // the answer fails with its own error.
     if (!settled.done) await giveTurnBack(request, taken, bound.idHash);
     if (settled.session !== undefined) {
-      await bestEffort(request, 'end the session of an answer that was not written', () =>
-        endUnusedSession(request, settled.session as { realmId: string; sid: string })
+      await bestEffort(
+        request,
+        'end the session of an answer that was not written',
+        () =>
+          endUnusedSession(
+            request,
+            settled.session as { realmId: string; sid: string }
+          )
       );
     }
     throw error;
@@ -1867,8 +2030,17 @@ async function giveTurnBack(
   if (interactionDeadline(taken) <= Date.now()) return;
   await bestEffort(request, 'give the turn back', async () => {
     const { redis } = request.server;
-    const current = await readInteractionRecord(redis, request.log, taken.realmId, idHash);
-    if (current === null || current.ref !== taken.ref || current.revision !== taken.revision) {
+    const current = await readInteractionRecord(
+      redis,
+      request.log,
+      taken.realmId,
+      idHash
+    );
+    if (
+      current === null ||
+      current.ref !== taken.ref ||
+      current.revision !== taken.revision
+    ) {
       return;
     }
     await returnInteractionTurn(redis, current, idHash, taken.revision);
@@ -1893,9 +2065,15 @@ async function endUnusedSession(
   request: FastifyRequest,
   session: { readonly realmId: string; readonly sid: string }
 ): Promise<void> {
-  await endBrowserSession(request.server, session.realmId, session.sid, 'sign_out', {
-    type: 'system',
-  });
+  await endBrowserSession(
+    request.server,
+    session.realmId,
+    session.sid,
+    'sign_out',
+    {
+      type: 'system',
+    }
+  );
 }
 
 /**
@@ -1913,7 +2091,10 @@ async function signInSessionIsLive(
 ): Promise<boolean> {
   const { sid, userId } = taken.transaction;
   if (sid === undefined) return true;
-  const session = await request.server.sessionService.get({ realmId: taken.realmId, sid });
+  const session = await request.server.sessionService.get({
+    realmId: taken.realmId,
+    sid,
+  });
   return session !== null && session.userId === userId;
 }
 
@@ -1926,7 +2107,9 @@ function stateOf(taken: InteractionRecord): InteractionState {
     signInTransaction: taken.signInTransaction,
     revision: taken.revision,
     // Written only by `createInteraction`, from `clientDisplay`'s output.
-    ...(taken.client === undefined ? {} : { client: taken.client as unknown as ClientDisplay }),
+    ...(taken.client === undefined
+      ? {}
+      : { client: taken.client as unknown as ClientDisplay }),
     ...(taken.walletFlow === undefined ? {} : { walletFlow: taken.walletFlow }),
   };
   if (taken.purpose === 'authorization') {
@@ -1934,7 +2117,9 @@ function stateOf(taken: InteractionRecord): InteractionState {
       ...fields,
       purpose: 'authorization',
       request: taken.request,
-      ...(taken.upstreamLink === undefined ? {} : { upstreamLink: taken.upstreamLink }),
+      ...(taken.upstreamLink === undefined
+        ? {}
+        : { upstreamLink: taken.upstreamLink }),
     };
   }
   if (taken.purpose === 'account') {
@@ -1942,8 +2127,12 @@ function stateOf(taken: InteractionRecord): InteractionState {
       ...fields,
       purpose: 'account',
       request: taken.request,
-      ...(taken.upstreamLink === undefined ? {} : { upstreamLink: taken.upstreamLink }),
-      ...(taken.carriedSession === undefined ? {} : { carriedSession: taken.carriedSession }),
+      ...(taken.upstreamLink === undefined
+        ? {}
+        : { upstreamLink: taken.upstreamLink }),
+      ...(taken.carriedSession === undefined
+        ? {}
+        : { carriedSession: taken.carriedSession }),
     };
   }
   if (taken.purpose === 'admin_enrolment') {
@@ -1965,7 +2154,9 @@ function stateOf(taken: InteractionRecord): InteractionState {
     ...fields,
     purpose: 'logout',
     request: taken.request,
-    ...(taken.carriedSession === undefined ? {} : { carriedSession: taken.carriedSession }),
+    ...(taken.carriedSession === undefined
+      ? {}
+      : { carriedSession: taken.carriedSession }),
   };
 }
 
@@ -2045,7 +2236,9 @@ function finishedOf(
     kind: 'finished',
     purpose: 'logout',
     request: taken.request,
-    ...(taken.carriedSession === undefined ? {} : { carriedSession: taken.carriedSession }),
+    ...(taken.carriedSession === undefined
+      ? {}
+      : { carriedSession: taken.carriedSession }),
     transaction,
     continuation,
   };
@@ -2069,16 +2262,26 @@ async function settleAnswer(
     outcome: 'next_step' | 'authenticated' | 'finished',
     record: InteractionRecord
   ) =>
-    emitInteractionEvent(request, record, 'urn:qauth:event:interaction.answered:v1-rc.0', {
-      interaction: record.ref,
-      step: taken.step.name,
-      outcome,
-    });
+    emitInteractionEvent(
+      request,
+      record,
+      'urn:qauth:event:interaction.answered:v1-rc.0',
+      {
+        interaction: record.ref,
+        step: taken.step.name,
+        outcome,
+      }
+    );
 
   if (decision.kind === 'choose_account') {
     // The account chooser's answer (#657): the account chosen, or the
     // chooser again, when it cannot be used or was signed out of (#658).
-    const settledChoice = await settleAccountChoice(request, reply, taken, decision);
+    const settledChoice = await settleAccountChoice(
+      request,
+      reply,
+      taken,
+      decision
+    );
     if (settledChoice.kind === 'step') {
       decision = settledChoice;
     } else {
@@ -2110,7 +2313,8 @@ async function settleAnswer(
     // The request completes under the session the sign-in started: one that
     // has ended since is refused before anything ends (#963). Nothing is
     // written, so the turn is given back.
-    if (!(await signInSessionIsLive(request, taken))) refuse(request, 'session_ended');
+    if (!(await signInSessionIsLive(request, taken)))
+      refuse(request, 'session_ended');
     const owned = await deleteInteraction(redis, taken, bound.idHash);
     settled.done = true;
     // The sweep claimed it first and reports it expired: it does not finish.
@@ -2118,7 +2322,12 @@ async function settleAnswer(
     const secrets = nextFlowSecrets(bound.secrets, { remove: bound.secret });
     setFlowCookie(reply, secrets, env.INTERACTION_TTL);
     await answered('finished', taken);
-    return finishedOf(taken, taken.transaction, continuationOf(taken, secrets), heldLinkOf(taken));
+    return finishedOf(
+      taken,
+      taken.transaction,
+      continuationOf(taken, secrets),
+      heldLinkOf(taken)
+    );
   }
 
   if (decision.kind === 'registered') {
@@ -2162,18 +2371,26 @@ async function settleAnswer(
     const step = interactionStepSchema.parse(decision.step);
     const drafted: InteractionRecord = {
       ...withoutStateNotes(withUpstreamLink(taken, decision.upstreamLink)),
-      ...(decision.restartNotice === undefined ? {} : { restartNotice: decision.restartNotice }),
-      ...(decision.walletFlow === undefined ? {} : { walletFlow: decision.walletFlow }),
+      ...(decision.restartNotice === undefined
+        ? {}
+        : { restartNotice: decision.restartNotice }),
+      ...(decision.walletFlow === undefined
+        ? {}
+        : { walletFlow: decision.walletFlow }),
       step,
       ...refusalTraceOf(request, step),
       personal: decision.personal ?? {},
-      transaction: { ...taken.transaction, amr: withAmr(taken.transaction.amr, decision.amr) },
+      transaction: {
+        ...taken.transaction,
+        amr: withAmr(taken.transaction.amr, decision.amr),
+      },
       ...(decision.signInTransaction === undefined
         ? {}
         : {
             // The engine's own type, read-only; the record's schema checks it
             // again when the state is written.
-            signInTransaction: decision.signInTransaction as InteractionRecord['signInTransaction'],
+            signInTransaction:
+              decision.signInTransaction as InteractionRecord['signInTransaction'],
           }),
       revision: taken.revision + 1,
     };
@@ -2215,12 +2432,20 @@ async function settleAnswer(
     throw new Error('a mailed pass start signs nobody in');
   }
   const { signIn } = decision;
-  const step = decision.step === undefined ? undefined : interactionStepSchema.parse(decision.step);
-  if (taken.transaction.userId !== undefined && taken.transaction.userId !== signIn.userId) {
+  const step =
+    decision.step === undefined
+      ? undefined
+      : interactionStepSchema.parse(decision.step);
+  if (
+    taken.transaction.userId !== undefined &&
+    taken.transaction.userId !== signIn.userId
+  ) {
     // An engine bug, never a user's doing: the user switch starts a new
     // interaction. Thrown before anything is written: the turn is given back
     // and the interaction stays with the first user.
-    throw new Error('an interaction has one subject; switch users with a new interaction');
+    throw new Error(
+      'an interaction has one subject; switch users with a new interaction'
+    );
   }
   // The session holds what this sign-in proved and when (#662): the methods
   // and the time every code minted under it carries to the tokens, and the
@@ -2228,13 +2453,19 @@ async function settleAnswer(
   const session = await createBrowserSession(request.server, request, {
     realmId: taken.realmId,
     userId: signIn.userId,
-    ...(signIn.identifier === undefined ? {} : { identifier: signIn.identifier }),
-    ...(signIn.assuranceLevel === undefined ? {} : { assuranceLevel: signIn.assuranceLevel }),
+    ...(signIn.identifier === undefined
+      ? {}
+      : { identifier: signIn.identifier }),
+    ...(signIn.assuranceLevel === undefined
+      ? {}
+      : { assuranceLevel: signIn.assuranceLevel }),
     ...(signIn.issuedAt === undefined ? {} : { issuedAt: signIn.issuedAt }),
     ...(signIn.authTime === undefined ? {} : { authTime: signIn.authTime }),
     amr: signIn.amr,
     ...(signIn.recoveryCodeUsed === true ? { recoveryCodeUsed: true } : {}),
-    ...(signIn.newCredentialIds === undefined ? {} : { newCredentialIds: signIn.newCredentialIds }),
+    ...(signIn.newCredentialIds === undefined
+      ? {}
+      : { newCredentialIds: signIn.newCredentialIds }),
     ...(signIn.upstream === undefined ? {} : { upstream: signIn.upstream }),
     ...(signIn.silentSignIn === true ? { silentSignIn: true } : {}),
   });
@@ -2371,10 +2602,14 @@ async function settleAccountChoice(
     taken.step.name !== SELECT_ACCOUNT_STEP ||
     taken.transaction.userId !== undefined
   ) {
-    throw new Error('only the account chooser of an authorization nobody signed in to is answered');
+    throw new Error(
+      'only the account chooser of an authorization nobody signed in to is answered'
+    );
   }
   const { server } = request;
-  const accounts = await listBrowserAccounts(server, request, reply, { strict: decision.signOut });
+  const accounts = await listBrowserAccounts(server, request, reply, {
+    strict: decision.signOut,
+  });
   const listed = accounts.sessions.find((session) =>
     namesSession(taken.csrfKey, session.sid, decision.account)
   );
@@ -2383,14 +2618,21 @@ async function settleAccountChoice(
     signedOut = await signOutListedAccount(request, reply, taken, listed);
   } else if (listed !== undefined) {
     // Read again as a use: the listing read it without one.
-    const used = await server.sessionService.get({ realmId: taken.realmId, sid: listed.sid });
+    const used = await server.sessionService.get({
+      realmId: taken.realmId,
+      sid: listed.sid,
+    });
     if (used !== null && used.userId === listed.userId) {
       return { kind: 'chosen', accounts, session: used };
     }
   }
-  const left = accounts.sessions.filter((session) => session.sid !== listed?.sid);
+  const left = accounts.sessions.filter(
+    (session) => session.sid !== listed?.sid
+  );
   const active =
-    accounts.active?.sid === listed?.sid ? (left[0]?.sid ?? null) : accounts.active?.sid;
+    accounts.active?.sid === listed?.sid
+      ? (left[0]?.sid ?? null)
+      : accounts.active?.sid;
   const choices = await accountChoicesOf(server, left, active ?? null);
   if (choices.length === 0) {
     return { kind: 'step', personal: {}, ...(await decision.signInStep()) };
@@ -2418,7 +2660,12 @@ async function signOutListedAccount(
   taken: InteractionRecord,
   session: BrowserSession
 ): Promise<boolean> {
-  const outcome = await signOutBrowserAccount(request.server, request, reply, session);
+  const outcome = await signOutBrowserAccount(
+    request.server,
+    request,
+    reply,
+    session
+  );
   if (outcome === 'ended') {
     await emitUserEvent(
       request,
@@ -2469,7 +2716,9 @@ function refusalTraceOf(
   request: Pick<FastifyRequest, 'id'>,
   step: InteractionStep
 ): { readonly traceId?: string } {
-  return step.error !== undefined && isTraceId(request.id) ? { traceId: request.id } : {};
+  return step.error !== undefined && isTraceId(request.id)
+    ? { traceId: request.id }
+    : {};
 }
 
 /** The upstream link an authorization or an account record holds, if any (#670, #844). */
@@ -2491,7 +2740,9 @@ function withUpstreamLink(
 ): InteractionRecord {
   if (link === undefined) return taken;
   if (taken.purpose !== 'authorization' && taken.purpose !== 'account') {
-    throw new Error('only an authorization or an account interaction holds an upstream link');
+    throw new Error(
+      'only an authorization or an account interaction holds an upstream link'
+    );
   }
   if (link !== null) return { ...taken, upstreamLink: link };
   const rest = { ...taken };
@@ -2510,8 +2761,10 @@ async function endReplacedSession(
 ): Promise<void> {
   const replaced = taken.transaction.sid;
   if (replaced !== undefined && replaced !== sid) {
-    await bestEffort(request, 'end the session a later authentication replaced', () =>
-      endUnusedSession(request, { realmId: taken.realmId, sid: replaced })
+    await bestEffort(
+      request,
+      'end the session a later authentication replaced',
+      () => endUnusedSession(request, { realmId: taken.realmId, sid: replaced })
     );
   }
 }
@@ -2552,34 +2805,55 @@ export async function cancelInteraction(
   proof?: { readonly csrf: unknown }
 ): Promise<InteractionCancelResult> {
   const bound = await locateBound(request, id);
-  if (proof !== undefined && !matchesInteractionCsrf(bound.record, proof.csrf)) {
+  if (
+    proof !== undefined &&
+    !matchesInteractionCsrf(bound.record, proof.csrf)
+  ) {
     await refuseForbidden(request, 'csrf', bound.record);
   }
   const taken = await takeBound(request, bound);
   if (taken === null) return { kind: 'stale' };
   // The sweep claimed it first and reports it expired: it is not cancelled.
-  if (!(await deleteTaken(request, taken, bound.idHash))) refuse(request, 'expired');
+  if (!(await deleteTaken(request, taken, bound.idHash)))
+    refuse(request, 'expired');
   setFlowCookie(
     reply,
     nextFlowSecrets(bound.secrets, { remove: bound.secret }),
     env.INTERACTION_TTL
   );
-  await emitInteractionEvent(request, taken, 'urn:qauth:event:interaction.cancelled:v1-rc.0', {
-    interaction: taken.ref,
-    step: taken.step.name,
-    reason: 'user',
-  });
+  await emitInteractionEvent(
+    request,
+    taken,
+    'urn:qauth:event:interaction.cancelled:v1-rc.0',
+    {
+      interaction: taken.ref,
+      step: taken.step.name,
+      reason: 'user',
+    }
+  );
   if (taken.purpose === 'authorization') {
-    return { kind: 'cancelled', purpose: 'authorization', request: taken.request };
+    return {
+      kind: 'cancelled',
+      purpose: 'authorization',
+      request: taken.request,
+    };
   }
   if (taken.purpose === 'account') {
     return { kind: 'cancelled', purpose: 'account', request: taken.request };
   }
   if (taken.purpose === 'admin_enrolment') {
-    return { kind: 'cancelled', purpose: 'admin_enrolment', request: taken.request };
+    return {
+      kind: 'cancelled',
+      purpose: 'admin_enrolment',
+      request: taken.request,
+    };
   }
   if (taken.purpose === 'account_setup') {
-    return { kind: 'cancelled', purpose: 'account_setup', request: taken.request };
+    return {
+      kind: 'cancelled',
+      purpose: 'account_setup',
+      request: taken.request,
+    };
   }
   if (taken.purpose === 'approval') {
     return { kind: 'cancelled', purpose: 'approval', request: taken.request };
@@ -2588,13 +2862,19 @@ export async function cancelInteraction(
     return { kind: 'cancelled', purpose: 'device', request: taken.request };
   }
   if (taken.purpose === 'mailed_pass') {
-    return { kind: 'cancelled', purpose: 'mailed_pass', request: taken.request };
+    return {
+      kind: 'cancelled',
+      purpose: 'mailed_pass',
+      request: taken.request,
+    };
   }
   return {
     kind: 'cancelled',
     purpose: 'logout',
     request: taken.request,
-    ...(taken.carriedSession === undefined ? {} : { carriedSession: taken.carriedSession }),
+    ...(taken.carriedSession === undefined
+      ? {}
+      : { carriedSession: taken.carriedSession }),
   };
 }
 
@@ -2645,7 +2925,11 @@ export async function setInteractionLocale(
   const next: InteractionRecord = { ...kept, locale: choice.locale };
   let written: boolean;
   try {
-    written = await writeInteractionState(request.server.redis, bound.idHash, next);
+    written = await writeInteractionState(
+      request.server.redis,
+      bound.idHash,
+      next
+    );
   } catch (error) {
     // Nothing was written: the turn goes back, or no answer could take it.
     await giveTurnBack(request, taken, bound.idHash);
@@ -2661,7 +2945,10 @@ export async function setInteractionLocale(
  * store the answer needs that could not answer.
  */
 export type AnswerRefusal =
-  | { readonly notice: Extract<RefusalNotice, 'throttled'>; readonly retryAfter: number }
+  | {
+      readonly notice: Extract<RefusalNotice, 'throttled'>;
+      readonly retryAfter: number;
+    }
   | { readonly notice: Extract<RefusalNotice, 'unavailable'> };
 
 /**
@@ -2716,7 +3003,11 @@ export async function noteAnswerRefusal(
       : {}),
   };
   try {
-    return await writeInteractionState(request.server.redis, bound.idHash, next);
+    return await writeInteractionState(
+      request.server.redis,
+      bound.idHash,
+      next
+    );
   } catch (error) {
     // Nothing was written: the turn goes back, or no answer could take it.
     await giveTurnBack(request, taken, bound.idHash);
@@ -2754,7 +3045,9 @@ async function switchedUserOf(
 ): Promise<SwitchedUser | undefined> {
   const { userId, sid } = record.transaction;
   const carried = record.carriedSession;
-  const shown = userId ?? (carried === undefined ? undefined : await signInUserOf(request, record));
+  const shown =
+    userId ??
+    (carried === undefined ? undefined : await signInUserOf(request, record));
   if (shown === undefined) return undefined;
   const sids = new Set<string>();
   if (userId !== undefined && sid !== undefined) sids.add(sid);
@@ -2776,11 +3069,12 @@ async function signInUserOf(
   if (signIn === null) return undefined;
   if (signIn.subject !== undefined) return signIn.subject;
   if (signIn.identifier === undefined) return undefined;
-  const credential = await request.server.repositories.userCredentials.findByRealmProviderSub(
-    record.realmId,
-    PASSWORD_PROVIDER_TYPE,
-    signIn.identifier
-  );
+  const credential =
+    await request.server.repositories.userCredentials.findByRealmProviderSub(
+      record.realmId,
+      PASSWORD_PROVIDER_TYPE,
+      signIn.identifier
+    );
   return credential?.userId;
 }
 
@@ -2823,14 +3117,18 @@ async function endSwitchedSessions(
   taken: InteractionRecord,
   idHash: string,
   via: InteractionSwitchSignal
-): Promise<{ readonly userId: string; readonly forget: readonly string[] } | undefined> {
-  if (via === 'add_account' || taken.step.name === SELECT_ACCOUNT_STEP) return undefined;
+): Promise<
+  { readonly userId: string; readonly forget: readonly string[] } | undefined
+> {
+  if (via === 'add_account' || taken.step.name === SELECT_ACCOUNT_STEP)
+    return undefined;
   const { realmId } = taken;
   try {
     const switched = await switchedUserOf(request, taken);
     if (switched === undefined) return undefined;
     const { userId, sids } = switched;
-    for (const sid of sids) await endFirstUserSession(request, realmId, sid, userId);
+    for (const sid of sids)
+      await endFirstUserSession(request, realmId, sid, userId);
     // The sessions of that account the browser's cookie lists, a later one
     // too (a sign-in again in another tab): they end, and leave the cookie,
     // which keeps the other accounts (#548).
@@ -2840,7 +3138,11 @@ async function endSwitchedSessions(
         forget.push(sid);
         continue;
       }
-      const later = await request.server.sessionService.get({ realmId, sid, touch: false });
+      const later = await request.server.sessionService.get({
+        realmId,
+        sid,
+        touch: false,
+      });
       if (later === null || later.userId !== userId) continue;
       await endFirstUserSession(request, realmId, sid, userId);
       forget.push(sid);
@@ -2988,7 +3290,8 @@ export async function switchInteractionUser(
     if (!offeredSwitchSignals(bound.record).includes(via)) {
       // An identifier the step does not offer as the switch is an answer to
       // it, for the step view whose CSRF value it carried.
-      if (via === 'identifier') return { kind: 'answer', revision: bound.record.revision };
+      if (via === 'identifier')
+        return { kind: 'answer', revision: bound.record.revision };
       throw new InvalidAnswerError('the step does not offer this switch');
     }
     checkSwitchAnswer(answer.fields, via);
@@ -3005,16 +3308,20 @@ export async function switchInteractionUser(
     interactionStepSchema.parse(first.step).name !== IDENTIFIER_STEP &&
     first.signInTransaction === undefined
   ) {
-    throw new Error('a user switch starts at the identifier step, or at the first sign-in round');
+    throw new Error(
+      'a user switch starts at the identifier step, or at the first sign-in round'
+    );
   }
   const taken = await takeBound(request, bound);
   // The record the turn was taken for is the one located: the same purpose.
-  if (taken === null || taken.purpose !== 'authorization') return { kind: 'stale' };
+  if (taken === null || taken.purpose !== 'authorization')
+    return { kind: 'stale' };
   // The left user's sessions end first. When the sweep claimed the
   // interaction meanwhile, they stay ended: the person asked to leave them,
   // and the cookie that names one is cleared on its next read.
   const ended = await endSwitchedSessions(request, taken, bound.idHash, via);
-  if (!(await deleteTaken(request, taken, bound.idHash))) refuse(request, 'expired');
+  if (!(await deleteTaken(request, taken, bound.idHash)))
+    refuse(request, 'expired');
   if (ended !== undefined && ended.forget.length > 0) {
     await forgetSwitchedSessions(request, reply, ended.forget);
   }

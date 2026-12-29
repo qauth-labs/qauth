@@ -18,7 +18,11 @@
     {
       "id": "outermost-actor-first",
       "input": { "act": { "sub": "agent-b", "act": { "sub": "agent-a" } } },
-      "expected": { "chain": ["agent-b", "agent-a"], "depth": 2, "within_cap": true },
+      "expected": {
+        "chain": ["agent-b", "agent-a"],
+        "depth": 2,
+        "within_cap": true
+      },
       "notes": "agent-a delegated to agent-b, so agent-b, the actor of this request, comes first."
     },
     {
@@ -26,7 +30,10 @@
       "input": {
         "act": {
           "sub": "agent-d",
-          "act": { "sub": "agent-c", "act": { "sub": "agent-b", "act": { "sub": "agent-a" } } }
+          "act": {
+            "sub": "agent-c",
+            "act": { "sub": "agent-b", "act": { "sub": "agent-a" } }
+          }
         }
       },
       "expected": {
@@ -43,7 +50,10 @@
           "sub": "agent-e",
           "act": {
             "sub": "agent-d",
-            "act": { "sub": "agent-c", "act": { "sub": "agent-b", "act": { "sub": "agent-a" } } }
+            "act": {
+              "sub": "agent-c",
+              "act": { "sub": "agent-b", "act": { "sub": "agent-a" } }
+            }
           }
         }
       },
@@ -94,7 +104,11 @@
           "act": { "sub": "agent-a", "scope": "notes:read" }
         }
       },
-      "expected": { "chain": ["agent-b", "agent-a"], "depth": 2, "within_cap": true },
+      "expected": {
+        "chain": ["agent-b", "agent-a"],
+        "depth": 2,
+        "within_cap": true
+      },
       "notes": "RFC 8693 §4.1 lets an act object carry other claims; the chain takes sub alone."
     },
     {
@@ -102,7 +116,10 @@
       "input": {
         "act": {
           "sub": "",
-          "act": { "iss": "https://as.example.com", "act": { "sub": "agent-a" } }
+          "act": {
+            "iss": "https://as.example.com",
+            "act": { "sub": "agent-a" }
+          }
         }
       },
       "expected": { "chain": ["agent-a"], "depth": 3, "within_cap": true },

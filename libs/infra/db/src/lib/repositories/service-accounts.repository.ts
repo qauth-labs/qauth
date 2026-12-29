@@ -4,7 +4,10 @@ import {
   isUniqueConstraintError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { ADMIN_API_AUDIENCE, ADMIN_API_SCOPES } from '@qauth-labs/shared-validation';
+import {
+  ADMIN_API_AUDIENCE,
+  ADMIN_API_SCOPES,
+} from '@qauth-labs/shared-validation';
 import { and, asc, eq, type InferSelectModel, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -36,7 +39,9 @@ export interface NewServiceAccount {
    * verified with: an inline JWK Set, or an https URL that serves one. Exactly
    * one of the two.
    */
-  readonly jwks?: { readonly keys: readonly Readonly<Record<string, unknown>>[] };
+  readonly jwks?: {
+    readonly keys: readonly Readonly<Record<string, unknown>>[];
+  };
   readonly jwksUri?: string;
   /** The admin who creates it; `null` for the host's command or QAuth itself. */
   readonly createdBy: string | null;
@@ -97,19 +102,34 @@ export interface ServiceAccountsRepository {
    * @throws UniqueConstraintError when the realm already holds the name, or
    *   a client with the client id
    */
-  create(input: NewServiceAccount, tx?: DbClient): Promise<CreatedServiceAccount>;
+  create(
+    input: NewServiceAccount,
+    tx?: DbClient
+  ): Promise<CreatedServiceAccount>;
 
   /** The service account with this id in the realm. */
-  findById(realmId: string, id: string, tx?: DbClient): Promise<ServiceAccount | undefined>;
+  findById(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<ServiceAccount | undefined>;
 
   /** The service account with this name in the realm. */
-  findByName(realmId: string, name: string, tx?: DbClient): Promise<ServiceAccount | undefined>;
+  findByName(
+    realmId: string,
+    name: string,
+    tx?: DbClient
+  ): Promise<ServiceAccount | undefined>;
 
   /**
    * The service account whose account is `userId`, in the realm: whether a
    * user is a service account at all. The admin API reads it on every call.
    */
-  findByUser(realmId: string, userId: string, tx?: DbClient): Promise<ServiceAccount | undefined>;
+  findByUser(
+    realmId: string,
+    userId: string,
+    tx?: DbClient
+  ): Promise<ServiceAccount | undefined>;
 
   /**
    * The service account whose OAuth client is `clientRowId` (`oauth_clients.id`,
@@ -149,7 +169,11 @@ export interface ServiceAccountsRepository {
    * back when the suspension lifts. How many accounts it moved: 0 for a
    * client no service account binds.
    */
-  endTokensOfClient(realmId: string, clientRowId: string, tx?: DbClient): Promise<number>;
+  endTokensOfClient(
+    realmId: string,
+    clientRowId: string,
+    tx?: DbClient
+  ): Promise<number>;
 
   /**
    * Delete the service account, its OAuth client and its account, with
@@ -170,7 +194,9 @@ function isId(value: unknown): value is string {
 /** The keys of a service account's client: exactly one of an inline set and an https URL. */
 const keysSchema = z
   .object({
-    jwks: z.object({ keys: z.array(publicJwkSchema).min(1).max(20) }).optional(),
+    jwks: z
+      .object({ keys: z.array(publicJwkSchema).min(1).max(20) })
+      .optional(),
     jwksUri: z
       .url()
       .max(2048)
@@ -179,10 +205,13 @@ const keysSchema = z
       })
       .optional(),
   })
-  .refine((keys) => (keys.jwks === undefined) !== (keys.jwksUri === undefined), {
-    message:
-      "a service account's client authenticates with private_key_jwt: give exactly one of jwks and jwksUri, its public keys",
-  });
+  .refine(
+    (keys) => (keys.jwks === undefined) !== (keys.jwksUri === undefined),
+    {
+      message:
+        "a service account's client authenticates with private_key_jwt: give exactly one of jwks and jwksUri, its public keys",
+    }
+  );
 
 /** Check `input` before anything is read, and return its keys in their stored form. */
 function checkedInput(input: NewServiceAccount): {
@@ -212,11 +241,18 @@ function checkedInput(input: NewServiceAccount): {
     );
   }
   if (input.createdBy !== null && !isId(input.createdBy)) {
-    throw new BadRequestError('A service account is created by an account id, or null');
+    throw new BadRequestError(
+      'A service account is created by an account id, or null'
+    );
   }
-  const keys = keysSchema.safeParse({ jwks: input.jwks, jwksUri: input.jwksUri });
+  const keys = keysSchema.safeParse({
+    jwks: input.jwks,
+    jwksUri: input.jwksUri,
+  });
   if (!keys.success) {
-    throw new BadRequestError(keys.error.issues.map((issue) => issue.message).join('; '));
+    throw new BadRequestError(
+      keys.error.issues.map((issue) => issue.message).join('; ')
+    );
   }
   return {
     jwks:
@@ -233,8 +269,14 @@ function checkedInput(input: NewServiceAccount): {
  *
  * @param defaultDb - the server's database
  */
-export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAccountsRepository {
-  const findOne = async (db: DbClient, realmId: string, condition: ReturnType<typeof eq>) => {
+export function createServiceAccountsRepository(
+  defaultDb: DbClient
+): ServiceAccountsRepository {
+  const findOne = async (
+    db: DbClient,
+    realmId: string,
+    condition: ReturnType<typeof eq>
+  ) => {
     const [row] = await db
       .select()
       .from(serviceAccounts)
@@ -253,12 +295,17 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
           .where(eq(realms.id, input.realmId))
           .limit(1);
         if (realm === undefined || !realm.isOperator) {
-          throw new BadRequestError('A service account lives in the operator realm');
+          throw new BadRequestError(
+            'A service account lives in the operator realm'
+          );
         }
         // Never the system client's id, nor one the deployment keeps, nor a
         // client's that exists: a service account's client is its own, which
         // no provisioner of another client rewrites.
-        const reserved = new Set([DEFAULT_SYSTEM_CLIENT_ID, ...(input.reservedClientIds ?? [])]);
+        const reserved = new Set([
+          DEFAULT_SYSTEM_CLIENT_ID,
+          ...(input.reservedClientIds ?? []),
+        ]);
         if (reserved.has(input.clientId)) {
           throw new BadRequestError(
             `"${input.clientId}" is a client id the deployment keeps for a client of its own: give the service account another`
@@ -267,7 +314,12 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
         const [taken] = await db
           .select({ id: oauthClients.id })
           .from(oauthClients)
-          .where(and(eq(oauthClients.realmId, realm.id), eq(oauthClients.clientId, input.clientId)))
+          .where(
+            and(
+              eq(oauthClients.realmId, realm.id),
+              eq(oauthClients.clientId, input.clientId)
+            )
+          )
           .limit(1);
         if (taken !== undefined) {
           throw new BadRequestError(
@@ -296,7 +348,10 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
               isAgent: false,
               enabled: true,
             })
-            .returning({ id: oauthClients.id, clientId: oauthClients.clientId });
+            .returning({
+              id: oauthClients.id,
+              clientId: oauthClients.clientId,
+            });
           const client = returnedRow(clients, 'serviceAccounts.create');
           // The account (no credential, so it signs in nowhere, and marked a
           // service account's for good) and the row that binds it to the
@@ -317,7 +372,8 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
         } catch (error) {
           if (isUniqueConstraintError(error)) {
             throw new UniqueConstraintError(
-              extractConstraintName(error) || 'service_accounts_realm_name_unique',
+              extractConstraintName(error) ||
+                'service_accounts_realm_name_unique',
               error
             );
           }
@@ -333,18 +389,27 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
     },
 
     async findByName(realmId, name, tx) {
-      if (!isId(realmId) || typeof name !== 'string' || name.length === 0) return undefined;
+      if (!isId(realmId) || typeof name !== 'string' || name.length === 0)
+        return undefined;
       return findOne(tx ?? defaultDb, realmId, eq(serviceAccounts.name, name));
     },
 
     async findByUser(realmId, userId, tx) {
       if (!isId(realmId) || !isId(userId)) return undefined;
-      return findOne(tx ?? defaultDb, realmId, eq(serviceAccounts.userId, userId));
+      return findOne(
+        tx ?? defaultDb,
+        realmId,
+        eq(serviceAccounts.userId, userId)
+      );
     },
 
     async findByClient(realmId, clientRowId, tx) {
       if (!isId(realmId) || !isId(clientRowId)) return undefined;
-      return findOne(tx ?? defaultDb, realmId, eq(serviceAccounts.clientId, clientRowId));
+      return findOne(
+        tx ?? defaultDb,
+        realmId,
+        eq(serviceAccounts.clientId, clientRowId)
+      );
     },
 
     async list(realmId, tx) {
@@ -380,7 +445,9 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
 
     async endTokensOfClient(realmId, clientRowId, tx) {
       if (!isId(realmId) || !isId(clientRowId)) return 0;
-      const { rows } = await (tx ?? defaultDb).execute<{ ended: number | string }>(
+      const { rows } = await (tx ?? defaultDb).execute<{
+        ended: number | string;
+      }>(
         sql`select "service_accounts_end_tokens"(${realmId}::uuid, ${clientRowId}::uuid) as ended`
       );
       return Number(rows[0]?.ended ?? 0);

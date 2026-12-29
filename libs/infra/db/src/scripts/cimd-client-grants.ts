@@ -48,7 +48,10 @@ export interface CimdGrantResult {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type OperatorDb = NodePgDatabase<any>;
 
-function sameValue(a: readonly string[] | null, b: readonly string[] | null): boolean {
+function sameValue(
+  a: readonly string[] | null,
+  b: readonly string[] | null
+): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -90,7 +93,10 @@ function buildPendingCimdRow(
     scopes: spec.scopes,
     clientCredentialsScopes: spec.client_credentials_scopes ?? null,
     audience: spec.audience ?? null,
-    metadata: { registrationType: 'cimd', client_id_metadata_url: spec.client_id },
+    metadata: {
+      registrationType: 'cimd',
+      client_id_metadata_url: spec.client_id,
+    },
   };
 }
 
@@ -119,7 +125,12 @@ export async function applyCimdClientGrant(
         audience: oauthClients.audience,
       })
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realmId), eq(oauthClients.clientId, spec.client_id)))
+      .where(
+        and(
+          eq(oauthClients.realmId, realmId),
+          eq(oauthClients.clientId, spec.client_id)
+        )
+      )
       .limit(1)
       .for('update');
 

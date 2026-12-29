@@ -22,13 +22,14 @@ export const SECRET_OPERATION_IDS = Object.freeze({
 } as const);
 
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
-export const SECRET_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
-  {
-    id: SECRET_OPERATION_IDS.seal,
-    class: 'write',
-    effects: [],
-    permissions: ['secrets.seal'],
-    description:
-      "Seal a value for one secret member of a security operation in a realm: it changes nothing, and answers the value encrypted for that operation, member and realm, which that operation's request then carries.",
-  },
-]);
+export const SECRET_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: SECRET_OPERATION_IDS.seal,
+      class: 'write',
+      effects: [],
+      permissions: ['secrets.seal'],
+      description:
+        "Seal a value for one secret member of a security operation in a realm: it changes nothing, and answers the value encrypted for that operation, member and realm, which that operation's request then carries.",
+    },
+  ]);

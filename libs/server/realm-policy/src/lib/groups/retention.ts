@@ -13,7 +13,8 @@ import { policyField } from '../field';
 const link = groupDocsLink('retention');
 
 /** Whole days from `min` to {@link EVENT_RETENTION_MAX_DAYS}: the row's CHECK constraints hold the same. */
-const days = (min: number) => z.number().int().min(min).max(EVENT_RETENTION_MAX_DAYS);
+const days = (min: number) =>
+  z.number().int().min(min).max(EVENT_RETENTION_MAX_DAYS);
 
 /**
  * Event retention (`retention`, #695; the realm row's columns since #536,
