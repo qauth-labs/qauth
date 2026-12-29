@@ -32,7 +32,7 @@
   "RecoveryCodes.regenerateBody": "Every code of your current set stops working at once, even the ones you saved or printed. The new codes are shown once.",
   "RecoveryCodes.keep": "Keep my codes",
   "RecoveryCodes.confirm": "Make new codes",
-  "RecoveryCodes.conflict": "Your account has no passkey or authenticator app, so recovery codes would replace nothing. Add one first: your codes come with it.",
+  "RecoveryCodes.conflict": "Recovery codes need a passkey or an authenticator app. If you have none, add one first: your codes come with it. If you added a passkey recently, sign in with it and try again. If you added an app recently, remove it and add it again: new codes come with it.",
   "RecoveryCodes.signedOut": "You were signed out. Sign in again to go on.",
   "RecoveryCodes.refused": "The change was not made ({errorCode}).",
   "RecoveryCodes.undecided": "We could not tell whether your change was made ({errorCode}). Reload this page and check it before you make the change again.",
