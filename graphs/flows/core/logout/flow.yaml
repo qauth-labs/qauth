@@ -596,7 +596,7 @@ states:
         target: atConfirmCeremony
         effect: [openInteraction]
         say: 'the interaction is stored: the ceremony app draws the step'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1057
+        source: apps/auth-server/src/app/helpers/interaction.ts:1067
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -617,12 +617,12 @@ states:
       READ:
         target: showingStep
         say: 'the ceremony page reads the step by the interaction id'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1301
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1311
 
   showingStep:
     title: Return the confirm step
     description: The step read needs the interaction id only and holds no personal data.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1304
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1314
     response:
       status: 200
       headers:
@@ -640,20 +640,20 @@ states:
       READ_PERSONAL:
         target: showingPersonal
         say: 'the ceremony page reads the personal data, with the flow cookie'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1323
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1333
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of this view; the answer takes the turn'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1803
+        source: apps/auth-server/src/app/helpers/interaction.ts:1813
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of this view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1795
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1808
 
   showingPersonal:
     title: Return the confirm step's personal data
     description: Only to the browser whose flow cookie binds the interaction, and never from another origin.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1331
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1341
     response:
       status: 200
       headers:
@@ -666,52 +666,52 @@ states:
       READ:
         target: showingStep
         say: 'the ceremony page reads the step again'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1301
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1311
       ANSWER:
         target: checkingAnswer
         say: 'the person answers, with the CSRF value of the step view'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1803
+        source: apps/auth-server/src/app/helpers/interaction.ts:1813
       CANCEL:
         target: takingCancel
         say: 'the person cancels, with the CSRF value of the step view'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1795
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1808
 
   checkingAnswer:
     title: Check the answer against the step's grammar
     description: >-
       { type: urn:qauth:ia:logout_confirm:v1-rc.0, csrf, decision: logout | logout_all | stay }, nothing else. A refusal
       gives the turn back; the step and its CSRF value stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:768
+    source: apps/auth-server/src/app/routes/interaction-api.ts:770
     always:
       - guard: "decision == 'malformed'"
         target: invalid_answer.grammar
         say: 'the answer does not pass the step grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:729
+        source: apps/auth-server/src/app/routes/interaction-api.ts:731
       - target: takingFinish
         say: 'the answer passes the grammar'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:769
+        source: apps/auth-server/src/app/routes/interaction-api.ts:771
 
   takingFinish:
     title: End the interaction before anything is decided
     description: >-
       As every finish (#616): the record is deleted unless the expiry sweep claimed it first, the interaction's secret
       leaves the flow cookie, and interaction.answered (outcome finished) is recorded. Only now is the decision read.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2104
+    source: apps/auth-server/src/app/helpers/interaction.ts:2114
     invoke: { external: interactionStore }
     on:
       DONE:
         target: readingDecision
         effect: [finishInteraction]
         say: 'the interaction is over'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2110
+        source: apps/auth-server/src/app/helpers/interaction.ts:2120
       FAIL.expired:
         target: interaction_expired.finished_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2107
+        source: apps/auth-server/src/app/helpers/interaction.ts:2117
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/helpers/interaction.ts:1819
+        source: apps/auth-server/src/app/helpers/interaction.ts:1829
 
   readingDecision:
     title: Read the decision
@@ -806,22 +806,22 @@ states:
     description: >-
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted unless the expiry sweep claimed it first, its secret
       leaves the flow cookie, and interaction.cancelled (reason user) is recorded. A cancel is a decision to stay.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2520
+    source: apps/auth-server/src/app/helpers/interaction.ts:2530
     invoke: { external: interactionStore }
     on:
       DONE:
         target: recordingDecline
         effect: [finishInteraction]
         say: 'the interaction is cancelled'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2557
+        source: apps/auth-server/src/app/helpers/interaction.ts:2567
       FAIL.expired:
         target: interaction_expired.cancelled_late
         say: 'the expiry sweep claimed the interaction first'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2551
+        source: apps/auth-server/src/app/helpers/interaction.ts:2561
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails; the turn is given back'
-        source: apps/auth-server/src/app/helpers/interaction.ts:2522
+        source: apps/auth-server/src/app/helpers/interaction.ts:2532
 
   recordingDecline:
     title: Record that the person stayed signed in
@@ -1038,7 +1038,7 @@ states:
     title: Send the browser back to the app after the person signed out
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1686
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1699
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1108,7 +1108,7 @@ states:
     title: Send the browser back to the app; its session had already ended
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1686
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1699
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1138,7 +1138,7 @@ states:
       QAuth, so the app gets its browser back with state and nothing ended here.
     redirect: success
     carries: [state]
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1686
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1699
     response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
@@ -1308,7 +1308,7 @@ states:
     title: Refuse an answer the step grammar does not accept
     description: The turn is given back; the step and its CSRF value stay.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:729
+    source: apps/auth-server/src/app/routes/interaction-api.ts:731
     response:
       status: 400
       headers:
@@ -1326,7 +1326,7 @@ states:
     description: The sweep reports the interaction expired; nothing ends.
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2107
+    source: apps/auth-server/src/app/helpers/interaction.ts:2117
     response:
       status: 410
       headers:
@@ -1343,7 +1343,7 @@ states:
     title: Refuse a cancel the expiry sweep beat
     redirect: never
     code: interaction_expired
-    source: apps/auth-server/src/app/helpers/interaction.ts:2551
+    source: apps/auth-server/src/app/helpers/interaction.ts:2561
     response:
       status: 410
       headers:
