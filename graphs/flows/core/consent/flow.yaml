@@ -10,8 +10,9 @@
 # - Each exit is a final state named <error>.<cause>, one per distinct cause, with the response the caller sees. An
 #   error the Interaction API throws is a bare RFC 9457 problem document; an error /oauth/authorize throws while it
 #   starts the interaction is the RFC 6749 body. An exit with `redirect: error` sends the browser to the client's
-#   redirect_uri with error, error_description, state and iss (RFC 6749 §4.1.2.1, RFC 9207 §2): a form post gets it
-#   as 303 See Other, a JSON answer as { result: redirect, location }.
+#   redirect_uri with error, error_description, state and iss (RFC 6749 §4.1.2.1, RFC 9207 §2): a form post gets the
+#   leave page (#619), a 200 of the realm origin that leads on there, since a ceremony page's form-action 'self' would
+#   block a 303, and a JSON answer { result: redirect, location }.
 # - The checks of an allowed answer run in a fixed order and each refuses on its own, so one variable (allowGate) says
 #   which of them the answer fails first, if any, as core.authorization does with `gate`: one variable per check would
 #   multiply the starting situations the checker stores.
@@ -87,8 +88,8 @@ claims:
     - /interaction/{interactionId}
 
 context:
-  # where decideAuthorization answered consent, and who provisioned the client: a refusal of
-  # the start goes by redirect only to a client an operator provisioned (RFC 9700 §4.11.2)
+  # where decideAuthorization answered consent, and who provisioned the client: a refusal of the start at a finish goes
+  # by redirect only to a client an operator provisioned (RFC 9700 §4.11.2); at /oauth/authorize it never does
   entry:
     values: [authorize, finish]
     initial: any
@@ -164,21 +165,38 @@ context:
         member beyond type, csrf, decision and remember, such as a scope or a resource
   # checkAuthorizationRequest on the request the record holds, at the finish
   recheck:
-    values: [unchanged, clientGone, clientUnusable, dpopRefused]
+    values:
+      - unchanged
+      - clientGone
+      - documentRefused
+      - documentUnavailable
+      - clientUnusable
+      - dpopRefused
+      - resourceWithheld
+      - resourceUnlisted
+      - resourcesConflicting
     initial: any
     say:
       unchanged: >-
         the client still resolves and may use the endpoint, its redirect URI is still registered and permitted
       clientGone: >-
         client_id names no client any more, or the redirect URI was removed from it or is no longer permitted
+      documentRefused: "the client's CIMD document has to be fetched again, and is refused (CIMD -03 §6.1, #1178)"
+      documentUnavailable: "the client's CIMD document has to be fetched again, and cannot be now"
       clientUnusable: >-
         the client was disabled or suspended, or lost the authorization_code grant or the code response type
       dpopRefused: 'DPoP was switched on since, and the dpop_jkt the request named is not one thumbprint'
+      resourceWithheld: 'a resource the request names was registered, or lost its approval, since (#605)'
+      resourceUnlisted: >-
+        a resource the request names was registered since with an access-token algorithm of its own, and is not in the
+        client's audience (#1177)
+      resourcesConflicting: 'the resources the request names take different signing algorithms by now (#1177)'
   # the checks of an allowed answer, in finishConsent's order; the first that fails decides the answer
   allowGate:
     values:
       - open
       - accountDisabled
+      - passwordReset
       - overAgentCap
       - unlistedAudience
       - agentChanged
@@ -186,6 +204,7 @@ context:
       - resourcesDiffer
       - promptLogin
       - maxAgeExceeded
+      - clientPolicyUnmet
       - dangerousScope
       - dangerousScopeInDevelopment
     initial: any
@@ -193,6 +212,9 @@ context:
       open: 'every check passes, and nothing asks for a fresh sign-in or the sign-in is fresh enough for what asks'
       accountDisabled: >-
         the account was disabled since the step was shown: liveBrowserSession finds no usable session for the user
+      passwordReset: >-
+        the user's password was reset since the session began (#642), and the session had not ended yet:
+        liveBrowserSession ends it
       overAgentCap: >-
         the request's scope names an agent:* scope above the client's agent mode cap (any agent:* scope for a client
         that is no agent or has no cap), as findExceedingAgentScopesForClient reads it now
@@ -208,6 +230,9 @@ context:
         older than the realm's step-up window (signIn.stepUp.freshSignInSeconds, #1504; two minutes by default) or the
         client's own shorter one (#1511)
       maxAgeExceeded: 'the request carries max_age, and the sign-in is older than that many whole seconds'
+      clientPolicyUnmet: >-
+        the sign-in does not meet the client's own sign-in policy as it is now (#1511): it proved none of the methods
+        the policy allows, or no second factor where the policy asks for one
       dangerousScope: >-
         a shown scope is dangerous, the client is not a development client, and the sign-in is older than the realm's
         step-up window
@@ -217,7 +242,8 @@ context:
   # what this walk has done
   interactionOpen: { values: [false, true], initial: false }
   finished: { values: [false, true], initial: false }
-  signInCause: { values: [none, freshLogin, accountDisabled, sessionEnded], initial: none }
+  signInCause:
+    { values: [none, freshLogin, accountDisabled, passwordReset, sessionEnded], initial: none }
   # written in the open mint transaction, and whether it committed
   codeWritten: { values: [false, true], initial: false }
   grantWritten: { values: [false, true], initial: false }
@@ -238,16 +264,22 @@ guards:
   denied: "answer == 'deny'"
   remember: "answer == 'allowRemember'"
   clientGone: "recheck == 'clientGone'"
+  documentRefused: "recheck == 'documentRefused'"
+  documentUnavailable: "recheck == 'documentUnavailable'"
   clientUnusable: "recheck == 'clientUnusable'"
   dpopRefused: "recheck == 'dpopRefused'"
+  resourceWithheld: "recheck == 'resourceWithheld'"
+  resourceUnlisted: "recheck == 'resourceUnlisted'"
+  resourcesConflicting: "recheck == 'resourcesConflicting'"
   accountDisabled: "allowGate == 'accountDisabled'"
+  passwordReset: "allowGate == 'passwordReset'"
   overAgentCap: "allowGate == 'overAgentCap'"
   audienceUnlisted: "allowGate == 'unlistedAudience'"
   agentChanged: "allowGate == 'agentChanged'"
   scopesNarrowed: "allowGate == 'scopesNarrowed'"
   resourcesDiffer: "allowGate == 'resourcesDiffer'"
-  # evaluateStepUp with every shown scope treated as new (priorConsentScopes: [])
-  needsFreshLogin: "allowGate in ['promptLogin', 'maxAgeExceeded', 'dangerousScope']"
+  # evaluateStepUp with every shown scope treated as new (priorConsentScopes: []), or the client's own sign-in policy
+  needsFreshLogin: "allowGate in ['promptLogin', 'maxAgeExceeded', 'dangerousScope', 'clientPolicyUnmet']"
 
 effects:
   openInteraction: { set: { interactionOpen: true } }
@@ -260,6 +292,7 @@ effects:
     havoc: [startGate, clientKind, loopbackRedirect, newClient, answer, recheck, allowGate]
   forFreshLogin: { set: { signInCause: freshLogin } }
   forDisabledAccount: { set: { signInCause: accountDisabled } }
+  forPasswordReset: { set: { signInCause: passwordReset } }
   forEndedSession: { set: { signInCause: sessionEnded } }
   writeCode: { set: { codeWritten: true } }
   writeGrant: { set: { grantWritten: true } }
@@ -351,7 +384,8 @@ states:
       request named none, the token's aud from the audience an operator configured for the client, without QAuth API
       audiences (userGrantDefaultAudience); agent ({} or { max_lifespan } from the realm's sso_max_lifespan) for an AI
       agent client only; remember_default true. A request the step cannot carry is refused with authorization.failed
-      (consent_step_unshowable) recorded, to the redirect_uri unless the client registered itself.
+      (consent_step_unshowable) recorded: at a finish to the redirect_uri unless the client registered itself, and at
+      /oauth/authorize always on a page of the issuer, since the answer tells something of the browser's account.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:525
     always:
       - guard: scopesUnshowable and atFinish and operatorClient
@@ -362,13 +396,10 @@ states:
         target: invalid_scope.consent_not_shown_at_finish_shown
         say: 'the step cannot carry the scopes, at the finish of an interaction, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:409
-      - guard: scopesUnshowable and operatorClient
-        target: invalid_scope.consent_not_shown
-        say: 'the step cannot carry the scopes, for a client an operator provisioned'
       - guard: scopesUnshowable
         target: invalid_scope.consent_not_shown_shown
-        say: 'the step cannot carry the scopes, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:409
+        say: 'the step cannot carry the scopes, at /oauth/authorize'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:456
       - guard: resourcesUnshowable and atFinish and operatorClient
         target: invalid_target.consent_not_shown_at_finish
         say: 'the step cannot carry the resources, at the finish of an interaction, for a client an operator provisioned'
@@ -377,13 +408,10 @@ states:
         target: invalid_target.consent_not_shown_at_finish_shown
         say: 'the step cannot carry the resources, at the finish of an interaction, for a client no operator provisioned'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:411
-      - guard: resourcesUnshowable and operatorClient
-        target: invalid_target.consent_not_shown
-        say: 'the step cannot carry the resources, for a client an operator provisioned'
       - guard: resourcesUnshowable
         target: invalid_target.consent_not_shown_shown
-        say: 'the step cannot carry the resources, for a client no operator provisioned'
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:411
+        say: 'the step cannot carry the resources, at /oauth/authorize'
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:456
       - guard: audienceUnshowable and atFinish and operatorClient
         target: invalid_target.audience_not_shown_at_finish
         say: "the step cannot carry the client's audience, at the finish of an interaction, for a client an operator provisioned"
@@ -392,13 +420,10 @@ states:
         target: invalid_target.audience_not_shown_at_finish_shown
         say: "the step cannot carry the client's audience, at the finish of an interaction, for a client no operator provisioned"
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:548
-      - guard: audienceUnshowable and operatorClient
-        target: invalid_target.audience_not_shown
-        say: "the step cannot carry the client's audience, for a client an operator provisioned"
       - guard: audienceUnshowable
         target: invalid_target.audience_not_shown_shown
-        say: "the step cannot carry the client's audience, for a client no operator provisioned"
-        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:548
+        say: "the step cannot carry the client's audience, at /oauth/authorize"
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:456
       - target: startingConsent
         say: 'the step can show the request'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:573
@@ -606,19 +631,28 @@ states:
     title: Check the request again, as the endpoint checks it
     description: >-
       checkAuthorizationRequest on the request the record held: the client may have been deleted, disabled or changed
-      since the step was shown. A refusal is thrown, so nothing goes to a redirect URI the client no longer holds.
+      since the step was shown. A refusal of the client or its redirect URI is thrown, so nothing goes to a redirect
+      URI the client no longer holds; one of dpop_jkt or the resources is answered once the decision is read.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:912
     always:
       - guard: clientGone
         target: invalid_request.client_changed
         say: 'the client, or its redirect URI, no longer passes'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:212
+      - guard: documentRefused
+        target: bad_request.client_document_refused
+        say: "the client's CIMD document is refused by now"
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:316
+      - guard: documentUnavailable
+        target: service_unavailable.client_document
+        say: "the client's CIMD document cannot be fetched now"
+        source: apps/auth-server/src/app/helpers/client-resolution.ts:317
       - guard: clientUnusable
         target: unauthorized_client.client_changed
         say: 'the client may no longer use the endpoint'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:260
       - target: readingDecision
-        say: 'the request still passes, or only its dpop_jkt is refused'
+        say: 'the request still passes, or only its dpop_jkt or a resource is refused'
         source: apps/auth-server/src/app/helpers/authorization-request.ts:374
 
   readingDecision:
@@ -634,19 +668,38 @@ states:
         target: invalid_request.dpop_jkt_unreadable
         say: 'the person allowed, and the request is refused for its dpop_jkt'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+      - guard: resourceWithheld
+        target: invalid_target.resource_not_approved
+        say: 'the person allowed, and a resource it names is not approved by now'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+      - guard: resourceUnlisted
+        target: invalid_target.resource_not_listed
+        say: "the person allowed, and a resource it names with an algorithm of its own is not in the client's audience by now"
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+      - guard: resourcesConflicting
+        target: invalid_target.algorithm_conflict
+        say: 'the person allowed, and its resources take different signing algorithms by now'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
       - target: findingSession
         say: 'the person allowed'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:942
 
   findingSession:
     title: Find the session again, with its account
-    description: liveBrowserSession, by the sid the interaction holds.
+    description: >-
+      liveBrowserSession, by the sid the interaction holds. A session whose account was disabled, or that began before
+      the user's last password reset (#642), is ended here and counts as none.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:948
     always:
       - guard: accountDisabled
         target: continuingToSignIn
         effect: [forDisabledAccount]
         say: 'the account was disabled since: the request needs a sign-in'
+        source: apps/auth-server/src/app/helpers/authorization-interaction.ts:949
+      - guard: passwordReset
+        target: continuingToSignIn
+        effect: [forPasswordReset]
+        say: 'the password was reset since the session began: the session ends, and the request needs a sign-in'
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:949
       - target: checkingAgentCap
         say: 'the session is live and its account may use it'
@@ -754,18 +807,20 @@ states:
       ADR-007 §2. evaluateStepUp with the shown scopes, no prior consent scopes (every scope about to be granted counts
       as new, so a stored grant cannot skip the gate), the request's prompt and max_age, the session's sign-in time,
       the realm's step-up window, the client's policy (agentStepUpEnforced) and forcesLoginPrompt(client) for a
-      native_backend client.
+      native_backend client. Then the client's own sign-in policy as it is now (#1511), which an admin may have
+      tightened since the request was decided.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1047
     always:
       - guard: needsFreshLogin
         target: continuingToSignIn
         effect: [forFreshLogin]
         say: >-
-          the sign-in is too old for what is asked; step_up.required { reason: fresh_authentication_required or
-          native_profile_login_required, dangerousScopes?, prompt?, maxAge? } is recorded
+          the sign-in is too old for what is asked, or does not meet the client's sign-in policy; step_up.required
+          { reason: native_profile_login_required, client_method_not_allowed, client_mfa_required or
+          fresh_authentication_required, dangerousScopes?, prompt?, maxAge? } is recorded
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1068
       - target: mintingCode
-        say: 'the sign-in is fresh enough'
+        say: "the sign-in is fresh enough and meets the client's policy"
         source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1095
 
   mintingCode:
@@ -841,8 +896,9 @@ states:
   continuingToSignIn:
     title: Continue the request in a new sign-in interaction
     description: >-
-      continueInteraction at the identifier step, carrying the session in (#964) so that "Not you?" can end it, within
-      the finished interaction's absolute expiry. The person signs in afresh, the request is decided again and the
+      continueInteraction at the identifier step, within the finished interaction's absolute expiry. Only a step-up
+      carries the session in (#964), so that "Not you?" can end it; after a session that may not be used any more or has
+      ended there is none to carry. The person signs in afresh, the request is decided again and the
       consent step is shown again. No code.
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:814
     invoke: { external: interactionStore }
@@ -855,6 +911,10 @@ states:
         - guard: "signInCause == 'accountDisabled'"
           target: sign_in_continues.account_disabled
           say: 'the sign-in interaction is stored, for a disabled account'
+          source: apps/auth-server/src/app/helpers/authorization-interaction.ts:950
+        - guard: "signInCause == 'passwordReset'"
+          target: sign_in_continues.password_reset
+          say: 'the sign-in interaction is stored, for a session older than the last password reset'
           source: apps/auth-server/src/app/helpers/authorization-interaction.ts:950
         - target: sign_in_continues.session_ended
           say: 'the sign-in interaction is stored, for a session that ended under the request'
@@ -877,13 +937,15 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:1187
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with code (43 base64url characters), state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code (43 base64url
+        characters), state when the request had one, and iss; for a JSON answer, { result: redirect, location: the
+        same URL }
 
   # Exits: a new interaction continues the request
 
@@ -905,6 +967,21 @@ states:
   sign_in_continues.account_disabled:
     type: final
     title: Send the browser to sign in, for an account disabled since the step was shown
+    redirect: never
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:818
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, the ceremony page of the new interaction on the realm's issuer: <issuer>/ui/interaction/<the
+          interaction id>
+        Set-Cookie: "__Host-qauth_flow with the new interaction's secret, and without the finished interaction's"
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  sign_in_continues.password_reset:
+    type: final
+    title: Send the browser to sign in, for a session that began before the last password reset
     redirect: never
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:818
     response:
@@ -941,14 +1018,15 @@ states:
     code: access_denied
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:934
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=access_denied, error_description=User denied the authorization
-          request., state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=access_denied,
+        error_description=User denied the authorization request., state when the request had one, and iss; for a JSON
+        answer, { result: redirect, location: the same URL }
 
   invalid_request.dpop_jkt_unreadable:
     type: final
@@ -957,14 +1035,67 @@ states:
     code: invalid_request
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_request, error_description=dpop_jkt must be the base64url
-          SHA-256 JWK thumbprint of a DPoP key, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with
+        error=invalid_request, error_description=dpop_jkt must be the base64url SHA-256 JWK thumbprint of a DPoP key,
+        state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same URL }
+
+  invalid_target.resource_not_approved:
+    type: final
+    title: Tell the client a resource it named is not approved
+    redirect: error
+    code: invalid_target
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+    response:
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
+      headers:
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
+        Cache-Control: no-store
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
+        error_description=the requested resource is registered in this realm but not approved, state when the request
+        had one, and iss; for a JSON answer, { result: redirect, location: the same URL }
+
+  invalid_target.resource_not_listed:
+    type: final
+    title: Tell the client a resource it named is not in its audience
+    redirect: error
+    code: invalid_target
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+    response:
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
+      headers:
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
+        Cache-Control: no-store
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
+        error_description=requested resource is outside the client audience allowlist, state when the request had one,
+        and iss; for a JSON answer, { result: redirect, location: the same URL }
+
+  invalid_target.algorithm_conflict:
+    type: final
+    title: Tell the client its resources take different signing algorithms
+    redirect: error
+    code: invalid_target
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:941
+    response:
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
+      headers:
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
+        Cache-Control: no-store
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
+        error_description=the requested audiences take access tokens signed with different algorithms: request a token
+        for each, state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
 
   invalid_scope.agent_scope_mode_exceeded:
     type: final
@@ -973,14 +1104,15 @@ states:
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:967
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_scope, error_description=requested scope exceeds the agent
-          scope mode for this client, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_scope,
+        error_description=requested scope exceeds the agent scope mode for this client, state when the request had
+        one, and iss; for a JSON answer, { result: redirect, location: the same URL }
 
   invalid_target.unlisted_reserved_audience:
     type: final
@@ -989,14 +1121,15 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:967
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_target, error_description=a QAuth API audience is issued
-          only to a client that lists it, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
+        error_description=a QAuth API audience is issued only to a client that lists it, state when the request had
+        one, and iss; for a JSON answer, { result: redirect, location: the same URL }
 
   invalid_scope.consent_scope_mismatch:
     type: final
@@ -1005,14 +1138,15 @@ states:
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:967
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_scope, error_description=a scope the consent step showed is
-          no longer allowed for the client, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_scope,
+        error_description=a scope the consent step showed is no longer allowed for the client, state when the request
+        had one, and iss; for a JSON answer, { result: redirect, location: the same URL }
 
   invalid_target.consent_resource_mismatch:
     type: final
@@ -1021,32 +1155,24 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-interaction.ts:967
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_target, error_description=the consent step showed other
-          resources than the request names, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
+        error_description=the consent step showed other resources than the request names, state when the request had
+        one, and iss; for a JSON answer, { result: redirect, location: the same URL }
 
   # Exits: the start refused
 
-  invalid_scope.consent_not_shown:
-    type: final
-    title: Tell the client the consent step cannot show its scopes
-    redirect: error
-    code: invalid_scope
-    response:
-      status: 302
-      headers:
-        Location: >-
-          redirect_uri with error=invalid_scope, error_description=the requested scopes cannot be shown for consent,
-          state when the request had one, and iss
-
   invalid_scope.consent_not_shown_shown:
     type: final
-    title: Show, rather than redirect, that error for a client no operator provisioned
+    title: Show that the consent step cannot show the scopes
+    description: >-
+      At /oauth/authorize the error is never redirected, whoever provisioned the client: it depends on the account the
+      browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_scope
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:456
@@ -1056,8 +1182,9 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
-        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
+        a page titled "Sign-in not completed" that names the error with its description, says the answer depends on the
+        account the person is signed in to, and names the host of redirect_uri; for an http(s) redirect URI, a link
+        "Continue to <host>" carries the whole error response
 
   invalid_scope.consent_not_shown_at_finish:
     type: final
@@ -1066,13 +1193,14 @@ states:
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-error.ts:184
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_scope, error_description=the requested scopes cannot be
-          shown for consent, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_scope,
+        error_description=the requested scopes cannot be shown for consent, state when the request had one, and iss;
+        for a JSON answer, { result: redirect, location: the same URL }
 
   invalid_scope.consent_not_shown_at_finish_shown:
     type: final
@@ -1089,21 +1217,12 @@ states:
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
-  invalid_target.consent_not_shown:
-    type: final
-    title: Tell the client the consent step cannot show its resources
-    redirect: error
-    code: invalid_target
-    response:
-      status: 302
-      headers:
-        Location: >-
-          redirect_uri with error=invalid_target, error_description=the requested resources cannot be shown for
-          consent, state when the request had one, and iss
-
   invalid_target.consent_not_shown_shown:
     type: final
-    title: Show, rather than redirect, that error for a client no operator provisioned
+    title: Show that the consent step cannot show the resources
+    description: >-
+      At /oauth/authorize the error is never redirected, whoever provisioned the client: it depends on the account the
+      browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_target
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:456
@@ -1113,8 +1232,9 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
-        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
+        a page titled "Sign-in not completed" that names the error with its description, says the answer depends on the
+        account the person is signed in to, and names the host of redirect_uri; for an http(s) redirect URI, a link
+        "Continue to <host>" carries the whole error response
 
   invalid_target.consent_not_shown_at_finish:
     type: final
@@ -1123,13 +1243,14 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-error.ts:184
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_target, error_description=the requested resources cannot be
-          shown for consent, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
+        error_description=the requested resources cannot be shown for consent, state when the request had one, and
+        iss; for a JSON answer, { result: redirect, location: the same URL }
 
   invalid_target.consent_not_shown_at_finish_shown:
     type: final
@@ -1146,21 +1267,12 @@ states:
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
-  invalid_target.audience_not_shown:
-    type: final
-    title: Tell the client the consent step cannot show its audience
-    redirect: error
-    code: invalid_target
-    response:
-      status: 302
-      headers:
-        Location: >-
-          redirect_uri with error=invalid_target, error_description=the client's audience cannot be shown for consent,
-          state when the request had one, and iss
-
   invalid_target.audience_not_shown_shown:
     type: final
-    title: Show, rather than redirect, that error for a client no operator provisioned
+    title: Show that the consent step cannot show the client's audience
+    description: >-
+      At /oauth/authorize the error is never redirected, whoever provisioned the client: it depends on the account the
+      browser is signed in to, so the client does not learn it before the person has seen a page.
     redirect: never
     code: invalid_target
     source: apps/auth-server/src/app/routes/oauth/authorize.ts:456
@@ -1170,8 +1282,9 @@ states:
         Content-Type: text/html; charset=utf-8
         Cache-Control: no-store
       body: >-
-        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
-        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
+        a page titled "Sign-in not completed" that names the error with its description, says the answer depends on the
+        account the person is signed in to, and names the host of redirect_uri; for an http(s) redirect URI, a link
+        "Continue to <host>" carries the whole error response
 
   invalid_target.audience_not_shown_at_finish:
     type: final
@@ -1180,13 +1293,14 @@ states:
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-error.ts:184
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: >-
-          for a form post, redirect_uri with error=invalid_target, error_description=the client's audience cannot be
-          shown for consent, state when the request had one, and iss
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
         Cache-Control: no-store
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=invalid_target,
+        error_description=the client's audience cannot be shown for consent, state when the request had one, and iss;
+        for a JSON answer, { result: redirect, location: the same URL }
 
   invalid_target.audience_not_shown_at_finish_shown:
     type: final
@@ -1352,6 +1466,46 @@ states:
         code: invalid_request
         trace_id: the request id
 
+  bad_request.client_document_refused:
+    type: final
+    title: Refuse an answer whose client's CIMD document is refused by now
+    description: >-
+      CIMD -03 §6.1 (#1178). /oauth/authorize answers invalid_client; the Interaction API has no problem code of that
+      name for a 400, so its document says bad_request. Never redirected, whatever the decision was: the document's
+      redirect URIs are what was refused.
+    redirect: never
+    code: bad_request
+    source: apps/auth-server/src/app/helpers/cimd-errors.ts:8
+    response:
+      status: 400
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+        trace_id: the request id
+
+  service_unavailable.client_document:
+    type: final
+    title: Fail an answer whose client's CIMD document cannot be fetched now
+    description: The interaction is over all the same, so the person starts again from the app.
+    redirect: never
+    code: service_unavailable
+    source: apps/auth-server/src/app/helpers/client-resolution.ts:317
+    response:
+      status: 503
+      headers:
+        Content-Type: application/problem+json
+        Retry-After: '10'
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+        trace_id: the request id
+
   unauthorized_client.client_changed:
     type: final
     title: Refuse an answer whose client may no longer use the endpoint
@@ -1429,7 +1583,9 @@ assertions:
       still have them
   - id: no-code-on-a-stale-sign-in
     never: "(codeWritten or grantWritten or state == 'code_issued') and needsFreshLogin"
-    say: 'No code is minted and nothing granted on a sign-in older than what the request or its scopes ask for'
+    say: >-
+      No code is minted and nothing granted on a sign-in older than what the request or its scopes ask for, or one that
+      does not meet the client's own sign-in policy
   - id: dangerous-scope-signs-in-afresh-first
     never: >-
       allowGate == 'dangerousScope' and state in ['mintingCode', 'savingConsent', 'recordingGrant', 'code_issued']
@@ -1447,8 +1603,14 @@ assertions:
   - id: deny-grants-nothing
     never: >-
       denied and (codeWritten or grantWritten or state in ['code_issued', 'sign_in_continues.fresh_login',
-      'sign_in_continues.account_disabled', 'sign_in_continues.session_ended', 'decidingAgain'])
+      'sign_in_continues.account_disabled', 'sign_in_continues.password_reset', 'sign_in_continues.session_ended',
+      'decidingAgain'])
     say: 'A denial mints no code, saves no grant and starts no further interaction'
+  - id: a-start-refused-at-the-endpoint-never-redirects
+    never: >-
+      not atFinish and state in ['invalid_scope.consent_not_shown_at_finish',
+      'invalid_target.consent_not_shown_at_finish', 'invalid_target.audience_not_shown_at_finish']
+    say: 'A consent step that cannot be shown at /oauth/authorize is refused on a page of the issuer, never by redirect'
   - id: access-denied-only-for-a-denial
     never: "state == 'access_denied.user_denied' and not denied"
     say: 'access_denied goes to the client, with state and iss, only when the person denied'
