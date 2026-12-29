@@ -501,7 +501,7 @@ states:
         Cache-Control: no-store
       body:
         step: 'urn:qauth:ia:consent:v1-rc.0'
-        alternatives: '[]'
+        alternatives: []
         csrf: 'the CSRF value of this step view, for one answer'
         brand: "the realm's brand"
         expiresAt: 'when the interaction expires'

@@ -171,8 +171,6 @@ events:
   # In a realm with an error page the status page is a redirect to it.
   STATUS:
     - goto: '{passkeyApp}{status}'
-  ANSWER:
-    - click: { role: button, name: '{press}' }
 
 states:
   # A browser with an authenticator, which the passkey put in it brings. It is the one of no account.
@@ -198,3 +196,6 @@ nodes:
     {
       skip: 'enabled once the operation is on the page, before the check (apps/ui-checks/pages.json)',
     }
+  # The graph has "Approve with a passkey" disabled at the step, so a walk presses this one there, whatever the scenario
+  # decides: in the one that approves, it is the button the scenario names.
+  declineButton: { role: button, name: '{press}' }
