@@ -517,29 +517,42 @@ describe(`${id}, an app is told that a session it served ended`, () => {
     );
   });
 
-  it('is not sent without the sid a client requires', async () => {
+  it.each([
+    [
+      'without the sid a client requires',
+      true,
+      { needsSid: true, sessionSid: 'absent' },
+      'droppedSidUnavailable',
+      `data = data - 'sid'`,
+    ],
+    [
+      'when it would name nobody',
+      false,
+      { needsSid: false, sessionSid: 'absent', eventUser: 'none' },
+      'droppedEventNotOffered',
+      `data = data - 'sid', subject_type = NULL, subject_id = NULL`,
+    ],
+  ])('is not sent %s', async (_what, needsSid, given, ends, change) => {
     const client = await newClient();
-    await rows(
-      'UPDATE oauth_clients SET backchannel_logout_session_required = true WHERE id = $1',
-      [client.id]
-    );
+    await rows('UPDATE oauth_clients SET backchannel_logout_session_required = $2 WHERE id = $1', [
+      client.id,
+      needsSid,
+    ]);
     const who = await sessionServing(client);
     appAnswers();
 
     await walk(
       {
-        given: { needsSid: true, sessionSid: 'absent' },
+        given,
         events: SENT,
-        ends: 'droppedSidUnavailable',
+        ends,
       },
       async () => {
         await beforeFanOut(async () => {
           await signOut(who);
-          // Every session has a sid, so the notice loses it here; the table takes no other change.
+          // Every session has a sid and a user, so the notice loses them here; the table takes no other change.
           await rows('ALTER TABLE events DISABLE TRIGGER events_no_update');
-          await rows(`UPDATE events SET data = data - 'sid' WHERE client_id = $1`, [
-            client.clientId,
-          ]);
+          await rows(`UPDATE events SET ${change} WHERE client_id = $1`, [client.clientId]);
           await rows('ALTER TABLE events ENABLE TRIGGER events_no_update');
         });
         const { answer } = await outcomeOf(client);
