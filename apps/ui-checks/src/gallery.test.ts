@@ -157,7 +157,7 @@ describe('readGallery', () => {
         /^a\.flow: asking: not in delurio's report: .*call/
       ),
     ]);
-    expect(judge(1, false, [gallery]).status).toBe(1);
+    expect(judge(1, false, ['a.flow'], [gallery]).status).toBe(1);
   });
 
   it('fails a capture whose picture is not in the folder', () => {
@@ -259,9 +259,15 @@ describe('judge', () => {
     ['2', 2, false, [], 2],
     ['130', 130, true, [captured('idle')], 2],
   ])('makes of delurio’s %s', (_label, code, held, states, status) => {
-    const verdict = judge(code, held, [gallery(held, ...states)]);
+    const verdict = judge(code, held, ['a.flow'], [gallery(held, ...states)]);
     expect(verdict.status).toBe(status);
     expect(verdict.problems.length > 0).toBe(status !== 0);
+  });
+
+  it('names the flows of a run that left no gallery to read', () => {
+    expect(judge(2, false, ['a.flow', 'b.flow'], []).problems).toEqual([
+      'a.flow, b.flow: delurio could not take the gallery (exit 2)',
+    ]);
   });
 });
 

@@ -131,7 +131,12 @@ async function main(): Promise<number> {
           );
         }
       }
-      const verdict = judge(code, held, read);
+      const verdict = judge(
+        code,
+        held,
+        flows.map(({ id }) => id),
+        read
+      );
       status = Math.max(status, verdict.status);
       problems.push(...verdict.problems);
       galleries.push(...read);

@@ -186,33 +186,33 @@ export interface Verdict {
 }
 
 /**
- * Judges a run by delurio's exit code and the galleries read of it. delurio ends a run with 1 for a
+ * Judges a run of these flows by delurio's exit code and the galleries read of it. delurio ends a run with 1 for a
  * capture with no baseline too, so of a run that is held to none its 1 says nothing: what was captured
  * does.
  */
 export function judge(
   code: number,
   held: boolean,
+  flows: readonly string[],
   galleries: readonly FlowGallery[]
 ): Verdict {
+  const named = flows.join(', ');
   const problems = galleries.flatMap(problemsOf);
   if (code !== 0 && code !== 1)
     return {
       status: 2,
       problems: [
-        `delurio could not take the gallery (exit ${code})`,
+        `${named}: delurio could not take the gallery (exit ${code})`,
         ...problems,
       ],
     };
-  if (held && code === 1 && problems.length === 0) {
-    const flows = galleries.map(({ id }) => id).join(', ');
+  if (held && code === 1 && problems.length === 0)
     return {
       status: 1,
       problems: [
-        `${flows}: delurio fails it for what is not told here: read its gallery.md`,
+        `${named}: delurio fails it for what is not told here: read its gallery.md`,
       ],
     };
-  }
   return { status: problems.length > 0 ? 1 : 0, problems };
 }
 
