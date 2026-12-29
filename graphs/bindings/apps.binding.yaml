@@ -26,7 +26,9 @@ browser: { width: 1280, height: 800, locale: en-US, timezone: UTC, timeout: 10 }
 # How `ui-checks:gallery` captures each state (#567): in both themes, on a phone and on a desktop. A flow held to
 # baselines adds `gallery: { baseline: <folder> }` to its own binding, apps/ui-checks/baselines/graph-states/<its id>.
 # The others are captured and scanned, and compared with nothing (apps/ui-checks/README.md, "The state gallery").
-gallery: { themes: [light, dark], widths: [360, 1280] }
+# `threshold: 0`: a pixel that moved by any amount has changed, as in the visual check. delurio's own 0.1 lets a colour
+# token move by a tenth of its range unseen.
+gallery: { themes: [light, dark], widths: [360, 1280], threshold: 0 }
 
 # Who a scenario acts `as`. Each check server signs its person in before it answers, and sends that session with every
 # request of a browser that brings none, so signing in is opening the app. The ceremony app's pages come before a sign-in

@@ -3,7 +3,8 @@
  * beside it, and the summary and the accessibility results made of it. Pure but for reading files.
  *
  * delurio writes no format of the report down yet, so this reads the keys its own command line reads
- * (0.31.0: `matrix`, and each state's `status`, `captures` and `findings`). Whether the captures of a run
+ * (0.31.0: each state's `status`, `captures` and `findings`). What the gallery must hold is the graph's and the
+ * binding's to say, so a state, a theme or a width the report leaves out is missed. Whether the captures of a run
  * are their baselines is delurio's to say, by its exit code. Which of them are not is read from the files:
  * a baseline that is not there, a picture of what changed, or another size.
  */
@@ -12,14 +13,13 @@ import { join } from 'node:path';
 
 import { z } from 'zod';
 
+import type { Matrix } from './bindings.ts';
+
 /** A name that is a folder or a file under the gallery's: never a path. */
 const name = z.string().regex(/^[\w-][\w.-]*$/);
 
 const gallerySchema = z.looseObject({
-  matrix: z.looseObject({
-    themes: z.array(z.looseObject({ name })).min(1),
-    widths: z.array(z.int().positive()).min(1),
-  }),
+  schema: z.literal('delurio-gallery/0').optional(),
   states: z
     .array(
       z.looseObject({
@@ -37,8 +37,8 @@ const gallerySchema = z.looseObject({
             })
           )
           .default([]),
-        /** The WCAG 2.2 AA rules the state breaks, as delurio reports them. */
-        findings: z.array(z.unknown()).default([]),
+        /** The WCAG 2.2 AA rules the state breaks, as delurio reports them: an empty list for none. */
+        findings: z.array(z.unknown()).optional(),
       })
     )
     .min(1),
@@ -85,30 +85,50 @@ export interface Held {
 }
 
 /**
- * Reads the gallery delurio wrote to `folder`. Each state has a capture for every theme at every width:
- * one the report leaves out, or whose picture is not there, has failed.
+ * Reads the gallery delurio wrote to `folder`, which must hold all of `matrix`: a capture the report
+ * leaves out, or whose picture is not there, has failed, and a state it leaves out was not captured.
+ * Throws where it does not say what the scan of a captured state found.
  */
 export function readGallery(
   id: string,
   folder: string,
+  matrix: Matrix,
   held?: Held
 ): FlowGallery {
-  const { matrix, states } = gallerySchema.parse(
+  const { states: reported } = gallerySchema.parse(
     JSON.parse(readFileSync(join(folder, 'gallery.json'), 'utf8'))
   );
-  const matrixOf = matrix.themes.flatMap((theme) =>
-    matrix.widths.map((width) => ({ theme: theme.name, width }))
+  const shots = matrix.themes.flatMap((theme) =>
+    matrix.widths.map((width) => ({ theme, width }))
   );
+  const states = [
+    ...reported,
+    ...matrix.states
+      .filter((state) => !reported.some((one) => one.state === state))
+      .map((state) => ({
+        state,
+        status: "not in delurio's report",
+        captures: [],
+        findings: [],
+      })),
+  ];
+  const unscanned = states.find(
+    ({ status, findings }) => status === 'captured' && findings === undefined
+  );
+  if (unscanned !== undefined)
+    throw new Error(
+      `it does not say what the accessibility scan of ${unscanned.state} found`
+    );
   return {
     id,
     compared: held !== undefined,
-    states: states.map(({ state, status, captures, findings }) => ({
+    states: states.map(({ state, status, captures, findings = [] }) => ({
       state,
       status,
       findings,
       captures:
         status === 'captured'
-          ? matrixOf.map(({ theme, width }): Capture => {
+          ? shots.map(({ theme, width }): Capture => {
               const shot = `${theme}-${width}`;
               const capture = captures.find(
                 (one) => one.theme === theme && one.width === width

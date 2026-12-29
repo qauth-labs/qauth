@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+import { load, shownIn } from '@delurio/cli/graph';
 import { readYaml } from '@delurio/cli/yaml';
 import { z } from 'zod';
 
@@ -35,7 +36,15 @@ const bindingSchema = z.looseObject({
   flow: z.string().optional(),
   extends: z.string().optional(),
   apps: z.record(z.string(), z.string()).default({}),
-  gallery: z.looseObject({ baseline: z.string().optional() }).default({}),
+  gallery: z
+    .looseObject({
+      themes: z
+        .array(z.union([z.string(), z.looseObject({ name: z.string() })]))
+        .optional(),
+      widths: z.array(z.number()).optional(),
+      baseline: z.string().optional(),
+    })
+    .default({}),
   events: z.record(z.string(), z.array(actionSchema)).default({}),
   states: z
     .record(z.string(), z.looseObject({ text: z.string().optional() }))
@@ -88,6 +97,32 @@ export function openedApps(file: string): string[] {
   return Object.entries(apps)
     .filter(([name]) => text.includes(`{${name}}`))
     .map(([, url]) => url);
+}
+
+/** What the state gallery (#567) must hold of a flow: a capture of each state, in each theme at each width. */
+export interface Matrix {
+  readonly states: readonly string[];
+  readonly themes: readonly string[];
+  readonly widths: readonly number[];
+}
+
+/** The states of a flow that have a screen, with the themes and the widths its binding asks for. */
+export function matrixOf({ id, folder }: BoundFlow): Matrix {
+  const { flow, ui } = load(folder);
+  const nodes = Object.values(ui.nodes);
+  const { themes, widths } = readBinding(join(folder, 'binding.yaml')).binding
+    .gallery;
+  if (!themes?.length || !widths?.length)
+    throw new Error(`${id}: its binding names no themes or widths (gallery)`);
+  return {
+    states: Object.keys(flow.states).filter((state) =>
+      nodes.some((node) => shownIn(node, state))
+    ),
+    themes: themes.map((theme) =>
+      typeof theme === 'string' ? theme : theme.name
+    ),
+    widths,
+  };
 }
 
 /**

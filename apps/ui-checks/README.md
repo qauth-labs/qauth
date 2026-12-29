@@ -324,8 +324,9 @@ DELURIO_PROJECT=<id> pnpm nx run ui-checks:gallery -- fixture.revoke-consent --c
 ```
 
 delurio's engine takes it (`delurio replay --gallery`), so it needs what a
-[replay](#running-a-replay) needs, and the same is sent; a capture stays on this machine, and a baseline
-is sent only to be compared with a capture that differs from it. Each state with a screen is reached
+[replay](#running-a-replay) needs, and the same is sent. More of the page is seen, too: delur.io's own
+browser opens every state, captures it there and hands the pictures over, and gets each baseline its
+capture differs from. By delurio's README it keeps neither. So this too is for made-up data only. Each state with a screen is reached
 through the flow's binding and captured in light and dark, 360 and 1280 px wide (`gallery` in
 [`apps.binding.yaml`](../../graphs/bindings/apps.binding.yaml)), and scanned with the WCAG 2.2 AA rules.
 `dist/ui-checks/gallery/` gets:
@@ -335,8 +336,8 @@ through the flow's binding and captured in light and dark, 360 and 1280 px wide 
 - `a11y.json`, the accessibility findings by graph id and state;
 - `summary.md`, the job's summary in CI: how many states, how many changed, how many findings.
 
-The run fails on a state that is not reached and on a capture that is not its baseline, and names the graph
-and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
+The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
+baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
 
 **Which flows have baselines.** Those whose own binding names the folder, as the fixture page's does:
 

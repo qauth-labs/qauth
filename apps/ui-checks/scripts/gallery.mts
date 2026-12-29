@@ -26,11 +26,14 @@ import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { load, shownIn } from '@delurio/cli/graph';
-
 import { replay } from '../../../scripts/graph-bindings/delurio.mts';
 import { GALLERY_COPIES, isGalleryCopy } from '../fixtures/replay/server.ts';
-import { baselineOf, type BoundFlow, runsOf } from '../src/bindings.ts';
+import {
+  baselineOf,
+  type BoundFlow,
+  matrixOf,
+  runsOf,
+} from '../src/bindings.ts';
 import {
   a11yOf,
   type FlowGallery,
@@ -46,15 +49,6 @@ import {
 } from './replay-servers.mts';
 
 const OUTPUT = join(WORKSPACE_ROOT, 'dist/ui-checks/gallery');
-
-/** The states of a flow that have a screen: at most one walk leads to each. */
-function screensOf({ folder }: BoundFlow): number {
-  const { flow, ui } = load(folder);
-  const nodes = Object.values(ui.nodes);
-  return Object.keys(flow.states).filter((state) =>
-    nodes.some((node) => shownIn(node, state))
-  ).length;
-}
 
 async function main(): Promise<number> {
   const { values, positionals: named } = parseArgs({
@@ -87,7 +81,8 @@ async function main(): Promise<number> {
     (update ? [true] : [true, false]).flatMap((held) =>
       runsOf(
         flows.filter((flow) => isHeld(flow) === held),
-        screensOf
+        // At most one walk leads to each state.
+        (flow) => matrixOf(flow).states.length
       ).map((run) => ({ graphs, flows: run, held }))
     )
   );
@@ -124,6 +119,7 @@ async function main(): Promise<number> {
             readGallery(
               flow.id,
               join(OUTPUT, flow.id),
+              matrixOf(flow),
               baseline === undefined
                 ? undefined
                 : { baseline, matched: code === 0 }

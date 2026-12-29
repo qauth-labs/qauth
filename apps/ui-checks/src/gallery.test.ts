@@ -27,9 +27,12 @@ const PICTURE = solidPng(4, 4, [255, 255, 255]);
 const OTHER = solidPng(4, 4, [200, 200, 200]);
 const TALLER = solidPng(4, 5, [255, 255, 255]);
 
+const THEMES = ['light', 'dark'];
+const WIDTHS = [360, 1280];
+/** delurio's own words for what the binding asked. */
 const MATRIX = {
-  themes: [{ name: 'light' }, { name: 'dark' }],
-  widths: [360, 1280],
+  themes: THEMES.map((name) => ({ name })),
+  widths: WIDTHS,
   fullPage: true,
 };
 const SHOTS = ['light-360', 'light-1280', 'dark-360', 'dark-1280'];
@@ -70,10 +73,11 @@ function write(
   put('out/captures', pictures);
 }
 
-const read = (matched?: boolean) =>
+const read = (matched?: boolean, states: readonly string[] = ['idle']) =>
   readGallery(
     'a.flow',
     join(directory, 'out'),
+    { states, themes: THEMES, widths: WIDTHS },
     matched === undefined
       ? undefined
       : { baseline: join(directory, 'baselines'), matched }
@@ -129,6 +133,27 @@ describe('readGallery', () => {
     });
   });
 
+  it('misses a state, a theme and a width that the graph and the binding have and the report has not', () => {
+    write({
+      idle: {
+        captures: [{ theme: 'light', width: 1280, picture: 'sha256' }],
+      },
+    });
+    const gallery = read(undefined, ['idle', 'asking']);
+    expect(problemsOf(gallery)).toEqual([
+      'a.flow: idle: light-360: delurio left no picture of it',
+      'a.flow: idle: dark-360: delurio left no picture of it',
+      'a.flow: idle: dark-1280: delurio left no picture of it',
+      "a.flow: asking: not in delurio's report",
+    ]);
+    expect(judge(1, false, [gallery]).status).toBe(1);
+  });
+
+  it('takes no word about the accessibility scan for a clean page', () => {
+    write({ idle: { findings: undefined } });
+    expect(() => read()).toThrow('the accessibility scan of idle');
+  });
+
   it('fails a capture whose picture is not in the folder', () => {
     write({ idle: {} });
     rmSync(join(directory, 'out/captures/idle/dark-360.png'));
@@ -170,7 +195,10 @@ describe('readGallery', () => {
 
   it.each([
     ['no state', { matrix: MATRIX, states: [] }],
-    ['no theme', { matrix: { themes: [], widths: [1] }, states: [{}] }],
+    [
+      'a newer format',
+      { schema: 'delurio-gallery/1', states: [{ state: 'idle', status: 'x' }] },
+    ],
     [
       'a state that is a path',
       { matrix: MATRIX, states: [{ state: '../../x', status: 'captured' }] },

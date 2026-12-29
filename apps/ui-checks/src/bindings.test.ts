@@ -1,6 +1,8 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -15,6 +17,7 @@ import {
   baselineOf,
   boundFlows,
   GRAPHS_FOLDERS,
+  matrixOf,
   MAX_RUN_WALKS,
   onlyUnbound,
   openedApps,
@@ -116,18 +119,46 @@ describe('the flows a browser replay walks', () => {
       expect(gallery, id).toMatchObject({
         themes: ['light', 'dark'],
         widths: [360, 1280],
+        threshold: 0,
       });
     }
   });
 
   it('are held to baselines of their own, or to none', () => {
-    const held = flows.flatMap((flow) => {
-      const baseline = baselineOf(flow);
-      return baseline === undefined ? [] : [{ id: flow.id, baseline }];
-    });
+    const held = flows.filter((flow) => baselineOf(flow) !== undefined);
     expect(held.map(({ id }) => id)).toContain('fixture.revoke-consent');
-    for (const { id, baseline } of held)
-      expect(baseline).toBe(join(UI_CHECKS_ROOT, 'baselines/graph-states', id));
+    for (const flow of held)
+      expect(baselineOf(flow)).toBe(
+        join(UI_CHECKS_ROOT, 'baselines/graph-states', flow.id)
+      );
+    // Where delurio puts the pictures of a binding that names no folder: nothing here would compare them.
+    for (const { id, folder } of flows)
+      expect(existsSync(join(folder, 'gallery')), id).toBe(false);
+  });
+
+  it('have one baseline of each state, theme and width they are held to, and no other', () => {
+    // A missing one is made by `ui-checks:update-snapshots` (README.md, "Updating the baselines").
+    for (const flow of flows) {
+      const folder = baselineOf(flow);
+      if (folder === undefined) continue;
+      const { states, themes, widths } = matrixOf(flow);
+      const onDisk = existsSync(folder)
+        ? readdirSync(folder, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map(({ parentPath, name }) =>
+              relative(folder, join(parentPath, name))
+            )
+        : [];
+      expect(onDisk.sort(), flow.id).toEqual(
+        states
+          .flatMap((state) =>
+            themes.flatMap((theme) =>
+              widths.map((width) => `${state}/${theme}-${width}.png`)
+            )
+          )
+          .sort()
+      );
+    }
   });
 
   it.each([

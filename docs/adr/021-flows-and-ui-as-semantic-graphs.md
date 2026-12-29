@@ -246,7 +246,8 @@ The replay is the exception (amendment of 2026-12-28), and the state gallery wit
 that runs on the machine that asked, for a project there. A CI job proves itself with the short-lived
 token its CI gives it, so the repository holds no key of delurio's; a person signs in. The graphs and
 the bindings are sent, which are public, and so are a picture of each step that fails and the values a
-step uses, so a replay runs on made-up data only. delurio replays no pull request from a fork. A walk
+step uses, and for the gallery every state's page and the baselines it is compared with, so both run on made-up
+data only. delurio replays no pull request from a fork. A walk
 QAuth keeps in `apps/ui-checks` needs no account and runs on every pull request: it holds the page the
 replay is proven on to its graph, and no other flow, so it is no second engine.
 
