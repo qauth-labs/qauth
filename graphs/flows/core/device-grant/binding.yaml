@@ -1,0 +1,163 @@
+# The device code pages (apps/ceremony-app/src/screens/device, #661) bound to their graph, for delurio's browser replay
+# (#568). What runs is the ceremony app's check server: the pages and their scripts are the built app's, and a stub gives
+# the server's answers (apps/ceremony-app/checks/interaction-stub.mts). So a walk here proves the pages. What the server
+# answers, to the device and to the browser, each exit included, is walked on the real one by
+# apps/auth-server/src/app/device-grant.flow.integration.test.ts.
+#
+# A replay walks the way to each exit, so these are left to that test, and their pages to apps/ui-checks:
+# - the main story, which is the device's own request for its tokens and no page
+# - a refused code, a request that could not be loaded and the page of a browser with no JavaScript: no exit is behind
+#   them alone
+# - an ending the stub never gives: a code that expired or was answered first, a request that can no longer be approved,
+#   and a cancel, for which the pages have no button
+schema: delurio-graph/0
+kind: binding
+flow: core.device-grant
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+samples:
+  code: WDJB-MJHT
+  length: '8'
+  example: WDJB-MJHT
+  domain: tv.example.com
+  name: Example TV
+  started: 2 minutes ago
+  wait: in 15 minutes
+  traceId: stub-api-trace
+
+scenarios:
+  # The person types the code, confirms the device and allows it.
+  typed:
+    given:
+      endpoint: token
+      grant: held
+      scopeMode: within
+      target: accepted
+      resourceStatus: inForce
+      code: known
+      redeemed: never
+      expiry: live
+      decision: none
+      pace: waited
+      account: usable
+      approvalSignIn: standing
+      race: first
+      replay: none
+      errorPage: named
+      browser: signedIn
+      brought: none
+      entryLimit: under
+      userCode: pending
+      deviceClient: approvable
+      verdict: proceed
+      stillPending: 'yes'
+      liveSession: live
+      consentShowable: 'yes'
+      consentGuards: pass
+      decisionWrite: first
+      result: other
+    vars: { device: /device, typed: wdjb mjht, press: Continue }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The address the device shows as a link or a QR code brings the code, and the person denies the request.
+  broughtAndDenied:
+    given:
+      endpoint: token
+      grant: held
+      scopeMode: within
+      target: accepted
+      resourceStatus: inForce
+      code: known
+      redeemed: never
+      expiry: live
+      decision: none
+      pace: waited
+      account: usable
+      approvalSignIn: standing
+      race: first
+      replay: none
+      errorPage: named
+      browser: signedIn
+      brought: userCode
+      entryLimit: under
+      userCode: pending
+      deviceClient: approvable
+      verdict: deny
+      stillPending: 'yes'
+      liveSession: live
+      consentShowable: 'yes'
+      consentGuards: pass
+      decisionWrite: first
+      result: other
+    vars: { device: '/device?user_code=WDJB-MJHT', typed: wdjb mjht, press: Deny }
+    signIn: false
+    open: '{ceremonyApp}/'
+  # The stub answers this code as a spent limit does.
+  throttled:
+    given:
+      endpoint: token
+      grant: held
+      scopeMode: within
+      target: accepted
+      resourceStatus: inForce
+      code: known
+      redeemed: never
+      expiry: live
+      decision: none
+      pace: waited
+      account: usable
+      approvalSignIn: standing
+      race: first
+      replay: none
+      errorPage: named
+      browser: signedIn
+      brought: none
+      entryLimit: spent
+      userCode: pending
+      deviceClient: approvable
+      verdict: proceed
+      stillPending: 'yes'
+      liveSession: live
+      consentShowable: 'yes'
+      consentGuards: pass
+      decisionWrite: first
+      result: other
+    vars: { device: /device, typed: zzzz zzzz, press: Continue }
+    signIn: false
+    open: '{ceremonyApp}/'
+
+events:
+  OPEN:
+    - goto: '{ceremonyApp}{device}'
+  READ: [] # the ceremony page's own server reads the step
+  # Two buttons of the confirmation send it, and the scenario says which. The consent, where the walk goes on, is
+  # flows/core/consent's page, with a button of its own; each click passes over the page that has no such button.
+  ANSWER:
+    - click: { role: button, name: Allow }
+      optional: true
+    - click: { role: button, name: '{press}' }
+      optional: true
+
+states:
+  showingCodeStep:
+    { url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvZGUtZW50cnktaW50ZXJhY3Rpb24tMzI' }
+  showingConfirmStep:
+    { url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvbmZpcm0tdmVyaWZpZWQtaW50ZXJhY3Q' }
+  showingConsentStep:
+    { url: '{ceremonyApp}/ui/interaction/ZGV2aWNlLWNvbnNlbnQtaW50ZXJhY3Rpb24tb2YtMzI' }
+
+nodes:
+  codePage: { role: main }
+  confirmPage: { role: main }
+  endPage: { role: main }
+  codeButton:
+    before:
+      - fill: { role: textbox, name: Code, value: '{typed}' }
+  # The walk checks the page once "Continue" can be pressed, which is after the request's details came.
+  loadingLine: { skip: 'gone once the page has read where the request came from, before the check' }
+  failedAlert: { skip: 'only when that read fails (apps/ui-checks/pages.json)' }
+  failedDetail: { skip: 'only when that read fails (apps/ui-checks/pages.json)' }
+  retryLink: { skip: 'only when that read fails (apps/ui-checks/pages.json)' }
+  checkLine: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }
+  detailsLink: { skip: 'only a browser with no JavaScript shows it (apps/ui-checks/pages.json)' }

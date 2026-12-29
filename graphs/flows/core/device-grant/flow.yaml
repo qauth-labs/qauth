@@ -935,7 +935,7 @@ states:
       body:
         step: 'urn:qauth:ia:device_code:v1-rc.0'
         params: '{ length: 8 }'
-        alternatives: '[]'
+        alternatives: []
         error: 'invalid_user_code after a code that named nothing, else absent'
         csrf: 'the CSRF value of this step view, for one answer'
         expiresAt: 'when the interaction expires'
@@ -1036,7 +1036,7 @@ states:
         step: 'urn:qauth:ia:device_confirm:v1-rc.0'
         params: '{ user_code: the code as XXXX-XXXX, requested_at: when the device asked }'
         client: 'the client display: kind, verifiedDomain, declaredName marked declared, newClient'
-        alternatives: '[]'
+        alternatives: []
         csrf: 'the CSRF value of this step view, for one answer'
         expiresAt: 'when the interaction expires'
     on:
@@ -1306,7 +1306,7 @@ states:
         step: 'urn:qauth:ia:consent:v1-rc.0'
         params: "{ scopes, resources, audience?, agent?, remember_default }: the device authorization's"
         client: 'the client display: kind, verifiedDomain, declaredName marked declared, newClient'
-        alternatives: '[]'
+        alternatives: []
         csrf: 'the CSRF value of this step view, for one answer'
         expiresAt: 'when the interaction expires'
     on:
@@ -1996,11 +1996,11 @@ states:
   server_error.session_store:
     type: final
     title: Fail on a session service error in the code entry
+    description: An answer's post gets Cache-Control no-store with it; GET /device sends no such header with an error.
     response:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -2010,11 +2010,11 @@ states:
   server_error.interaction_store:
     type: final
     title: Fail on an interaction store error while an interaction of the entry starts
+    description: An answer's post gets Cache-Control no-store with it; GET /device sends no such header with an error.
     response:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -2024,11 +2024,11 @@ states:
   server_error.entry_count:
     type: final
     title: Fail on a Redis error while the code-entry limits are counted
+    description: An answer's post gets Cache-Control no-store with it; GET /device sends no such header with an error.
     response:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -2038,11 +2038,11 @@ states:
   server_error.code_lookup:
     type: final
     title: Fail on a Redis error while the user code is looked up
+    description: An answer's post gets Cache-Control no-store with it; GET /device sends no such header with an error.
     response:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500
@@ -2052,11 +2052,11 @@ states:
   server_error.client_read:
     type: final
     title: Fail on a database error while the client is read
+    description: An answer's post gets Cache-Control no-store with it; GET /device sends no such header with an error.
     response:
       status: 500
       headers:
         Content-Type: application/problem+json
-        Cache-Control: no-store
       body:
         type: https://docs.qauth.dev/reference/problem-types/#internal-error
         status: 500

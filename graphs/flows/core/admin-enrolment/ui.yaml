@@ -76,7 +76,12 @@ nodes:
     type: alert
     component: Alert
     role: status
-    name: { key: AdminEnrolment.wait.title }
+    text: { key: AdminEnrolment.wait.title }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  startWaitDetail:
+    type: text
+    component: Text
     text: { key: AdminEnrolment.wait.description }
     in: [idle]
     source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
@@ -85,7 +90,12 @@ nodes:
     type: alert
     component: Alert
     role: status
-    name: { key: AdminEnrolment.noScript.title }
+    text: { key: AdminEnrolment.noScript.title }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  noScriptDetail:
+    type: text
+    component: Text
     text: { key: AdminEnrolment.noScript.description }
     in: [idle]
     source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
@@ -94,7 +104,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: AdminEnrolment.missing.title }
+    text: { key: AdminEnrolment.missing.title }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  missingDetail:
+    type: text
+    component: Text
     text: { key: AdminEnrolment.missing.description }
     in: [idle]
     source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
@@ -134,7 +149,12 @@ nodes:
     type: alert
     component: Alert
     role: status
-    name: { key: AdminEnrolment.wait.title }
+    text: { key: AdminEnrolment.wait.title }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
+  stepWaitDetail:
+    type: text
+    component: Text
     text: { key: AdminEnrolment.wait.description }
     in: [showingStep, showingPersonal]
     source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
