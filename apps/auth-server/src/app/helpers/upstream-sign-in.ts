@@ -1398,30 +1398,32 @@ export function upstreamRouteHost(
  *   the flow cookie, and is sent on as a `GET`, which counts as above. One
  *   whose `state` names a pending sign-in counts for that sign-in alone, and
  *   every other in one count: another page knows no `state` of this browser's.
+ *   That count needs the form, so {@link upstreamPostCeiling} comes before it.
  */
 export function upstreamCallbackRateLimit(
   fastify: Pick<FastifyInstance, 'redis' | 'log'>,
   route: AuthMethodRoute
 ): Readonly<Record<string, unknown>> {
   if (route.method === 'POST') {
+    const formPostRateLimitKey = async (request: FastifyRequest): Promise<string> => {
+      const key = realmRateLimitKey(request);
+      // A form's route is a bounce, which declares no binding parameter: the
+      // default one. A plugin that uses another shares the count below.
+      const binding = authMethodParameters(request.body)['state'];
+      if (typeof binding !== 'string') return `${key}:no-sign-in`;
+      const realmId = requestRealm(request).id;
+      const pending = await readPending(fastify, realmId, binding, false);
+      return pending === null || pending.type !== upstreamRouteType(request.url)
+        ? `${key}:no-sign-in`
+        : `${key}:${pendingKey(realmId, binding)}`;
+    };
     return {
       rateLimit: {
         // Once the form is read: it holds the `state`.
         hook: 'preHandler',
         max: env.RATE_LIMIT_MAX,
         timeWindow: env.RATE_LIMIT_WINDOW * 1000,
-        keyGenerator: async (request: FastifyRequest) => {
-          const key = realmRateLimitKey(request);
-          // A form's route is a bounce, which declares no binding parameter: the
-          // default one. A plugin that uses another shares the count below.
-          const binding = authMethodParameters(request.body)['state'];
-          if (typeof binding !== 'string') return `${key}:no-sign-in`;
-          const realmId = requestRealm(request).id;
-          const pending = await readPending(fastify, realmId, binding, false);
-          return pending === null || pending.type !== upstreamRouteType(request.url)
-            ? `${key}:no-sign-in`
-            : `${key}:${pendingKey(realmId, binding)}`;
-        },
+        keyGenerator: formPostRateLimitKey,
       },
     };
   }
@@ -1437,15 +1439,51 @@ export function upstreamCallbackRateLimit(
       (await pendingInBrowser(fastify, request, type, binding)) !== undefined
     );
   };
+  const callbackRateLimitKey = async (request: FastifyRequest): Promise<string> => {
+    const key = realmRateLimitKey(request);
+    return (await startedHere(request)) ? key : `${key}:not-started-here`;
+  };
   return {
     rateLimit: {
       max: env.LOGIN_RATE_LIMIT,
       timeWindow: env.LOGIN_RATE_WINDOW * 1000,
-      keyGenerator: async (request: FastifyRequest) => {
-        const key = realmRateLimitKey(request);
-        return (await startedHere(request)) ? key : `${key}:not-started-here`;
-      },
+      keyGenerator: callbackRateLimitKey,
     },
+  };
+}
+
+/** How many times the general request limit {@link upstreamPostCeiling} lets through. */
+const UPSTREAM_POST_CEILING_FACTOR = 10;
+
+/** The rate-limit key of every `POST` of an address to the providers' routes. */
+export function upstreamPostRateLimitKey(request: FastifyRequest): string {
+  return `${realmRateLimitKey(request)}:upstream-post`;
+}
+
+/**
+ * The `onRequest` hook that counts every `POST` of an address to the
+ * providers' routes, before the plugin gate reads the database and before a
+ * body is read. The count for each sign-in ({@link upstreamCallbackRateLimit})
+ * needs the form, so it runs after both. The ceiling is ten times the general
+ * request limit: it stops a flood, and a person is not meant to meet it.
+ * `undefined` where no rate limiter is registered (`RATE_LIMIT_ENABLED=false`).
+ */
+export function upstreamPostCeiling(
+  fastify: Pick<FastifyInstance, 'createRateLimit'>
+): ((request: FastifyRequest, reply: FastifyReply) => Promise<void>) | undefined {
+  if (typeof fastify.createRateLimit !== 'function') return undefined;
+  const count = fastify.createRateLimit({
+    max: UPSTREAM_POST_CEILING_FACTOR * env.RATE_LIMIT_MAX,
+    timeWindow: env.RATE_LIMIT_WINDOW * 1000,
+    keyGenerator: upstreamPostRateLimitKey,
+  });
+  return async (request, reply) => {
+    if (request.method !== 'POST') return;
+    const result = await count(request);
+    if (!result.isAllowed && result.isExceeded) {
+      reply.header('retry-after', String(result.ttlInSeconds));
+      throw new TooManyRequestsError();
+    }
   };
 }
 

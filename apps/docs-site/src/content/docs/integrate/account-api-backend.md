@@ -38,7 +38,7 @@ GET /oauth/authorize?response_type=code&client_id=account-console
 - It carries how the person signed in: `auth_time` (when) and `amr` (with what: `pwd`, `pop` for a
   passkey, `otp` for an authenticator app, `mfa` for two kinds). A sign-in through an upstream
   provider that did not show when the person signed in there has no `auth_time`, and does not count
-  as a fresh one. A token from the code exchange
+  as a fresh one, unless the person also proved a factor to QAuth in it. A token from the code exchange
   also names the browser session it came from, in `sid`. A token from a refresh does not: its
   family records no session.
 

@@ -18,6 +18,7 @@ import { requestRealm } from '../helpers/request-realm';
 import { upstreamOidcRoutes, upstreamProviderCatalog } from '../helpers/upstream-providers';
 import {
   upstreamCallbackRateLimit,
+  upstreamPostCeiling,
   upstreamRouteHost,
   upstreamRouteType,
 } from '../helpers/upstream-sign-in';
@@ -82,6 +83,10 @@ const upstreamRoutes: FastifyPluginAsync = async (fastify) => {
     });
   }
 
+  // Before the scopes below: a hook reaches the routes registered after it.
+  const postCeiling = upstreamPostCeiling(fastify);
+  if (postCeiling !== undefined) fastify.addHook('onRequest', postCeiling);
+
   // The realm's generic OpenID Connect providers (#639), resolved per
   // request: in a scope of their own, outside the plugins' gate below.
   await fastify.register(async (scope) => {
@@ -110,8 +115,8 @@ const upstreamRoutes: FastifyPluginAsync = async (fastify) => {
   if (methods.length === 0) return;
 
   await fastify.register(async (scope) => {
-    // Checked in `preParsing`, after the request ceiling (a route-level
-    // `onRequest` hook) and before the body is read: a flood of requests to
+    // Checked in `preParsing`, after the request ceiling (`onRequest` hooks:
+    // the route's own for a `GET`, `upstreamPostCeiling` for a `POST`) and before the body is read: a flood of requests to
     // an installed plugin's paths meets the rate limit before it reaches the
     // database.
     const refused = new WeakSet<FastifyRequest>();

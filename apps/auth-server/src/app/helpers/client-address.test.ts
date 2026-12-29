@@ -167,6 +167,13 @@ describe('rate-limit key functions in the app', () => {
     'realmRateLimitKey',
     'deviceAuthorizationClientRateLimitKey',
   ]);
+  // The callbacks of the upstream providers count those of a sign-in the browser
+  // started apart from the others, and a form post for each sign-in.
+  const UPSTREAM_KEY_FUNCTIONS = new Set([
+    'callbackRateLimitKey',
+    'formPostRateLimitKey',
+    'upstreamPostRateLimitKey',
+  ]);
   // The CIMD validator (#604) also counts each signed-in developer, whatever
   // address they call from.
   const CIMD_VALIDATE_KEY_FUNCTIONS = new Set([
@@ -206,7 +213,9 @@ describe('rate-limit key functions in the app', () => {
                       ? UNAUTHENTICATED_KEY_FUNCTIONS
                       : file === join('helpers', 'account-request-counts.ts')
                         ? ACCOUNT_KEY_FUNCTIONS
-                        : PUBLIC_KEY_FUNCTIONS;
+                        : file === join('helpers', 'upstream-sign-in.ts')
+                          ? UPSTREAM_KEY_FUNCTIONS
+                          : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(defined(match[1]).trim())) offenders.push(`${file}: ${match[0]}`);
