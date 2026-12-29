@@ -480,8 +480,7 @@ nodes:
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
-  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [dialog, removeOpen] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-removal

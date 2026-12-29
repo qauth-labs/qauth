@@ -296,7 +296,7 @@ states:
           changed, and the route keeps the rename for the new sign-in
         source: apps/account-console/src/server/passkeys.ts:213
       FAIL.gone:
-        target: alreadyRemoved
+        target: renameGone
         say: 'the account holds no such passkey: removed meanwhile, or another person’s'
         source: apps/account-console/src/components/passkeys.tsx:122
       FAIL.changed:
@@ -465,6 +465,14 @@ states:
       body:
         outcome: 'renameChanged: in the dialog, that the passkey changed while it was renamed: reload and try again'
 
+  renameGone:
+    type: final
+    title: Say, in the dialog, that the passkey was removed meanwhile
+    source: apps/account-console/src/components/passkeys.tsx:122
+    response:
+      body:
+        outcome: 'renameGone: in the dialog, which stays open, that the passkey was already removed'
+
   renameSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
@@ -529,7 +537,7 @@ states:
     source: apps/account-console/src/components/passkeys.tsx:123
     response:
       body:
-        outcome: 'alreadyRemoved: that the passkey was already removed; after a removal, it is off the list'
+        outcome: 'alreadyRemoved: that the passkey was already removed; it is off the list'
 
   lastCredentialRefused:
     type: final

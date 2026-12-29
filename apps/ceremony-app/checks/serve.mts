@@ -417,6 +417,13 @@ const client = createServer((request, response) => {
   );
 });
 
+// A replay's engine is far away and keeps its connections between walks. Node
+// closes an idle one after some seconds, and a request sent before the engine
+// hears of it is lost, so these stay open for longer than a walk takes.
+const IDLE_LIMIT = 10 * 60_000;
+for (const server of [api, front, client, challengeHost])
+  server.keepAliveTimeout = IDLE_LIMIT;
+
 api.listen(API_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 client.listen(CLIENT_PORT, HOST);

@@ -29,7 +29,7 @@
   "AccountDeletion.form.submit": "Delete account…",
   "AccountDeletion.dialog.title": "Delete your account for good?",
   "AccountDeletion.dialog.body": "Nobody can undo this. Everything listed on this page goes with your account.",
-  "AccountDeletion.dialog.signIn": "If you signed in a while ago, we ask you to sign in again first. Your account is then deleted as soon as you are back.",
+  "AccountDeletion.dialog.signIn": "If you signed in a while ago, we ask you to sign in again first, and then once more whether to delete your account.",
   "AccountDeletion.dialog.cancel": "Keep my account",
   "AccountDeletion.dialog.confirm": "Delete account"
 }

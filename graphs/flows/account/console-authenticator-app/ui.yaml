@@ -181,7 +181,7 @@ nodes:
       - showingRecoveryCodes
       - savingNotConfirmed
       - recoveryCodesForgotten
-      - recoveryCodesLeft
+      # Not in recoveryCodesLeft: the page is loaded again, and no longer says what was done.
     source: apps/account-console/src/components/authenticator-app.tsx:122
   addedCodesNote:
     type: text
@@ -191,7 +191,6 @@ nodes:
       - showingRecoveryCodes
       - savingNotConfirmed
       - recoveryCodesForgotten
-      - recoveryCodesLeft
     source: apps/account-console/src/components/authenticator-app.tsx:124
   removedStatus:
     type: status
@@ -468,6 +467,7 @@ nodes:
       - setUpCancelled
       - appRemoved
       - alreadyRemoved
+    disabledIn: [startSignsInAgain]
     source: apps/account-console/src/components/authenticator-app.tsx:602
   conflictAlert:
     type: alert
@@ -695,10 +695,10 @@ nodes:
     in: [startUndecided, confirmUndecided]
     source: apps/account-console/src/components/authenticator-app.tsx:108
   signingInStatus:
-    type: status
-    component: Status
-    role: status
-    tone: info
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
     text: { key: AuthenticatorApp.signingIn }
     in: [startSignsInAgain]
     source: apps/account-console/src/components/authenticator-app.tsx:108
@@ -813,18 +813,17 @@ nodes:
     in: [removalUndecided]
     source: apps/account-console/src/components/authenticator-app.tsx:108
   dialogSigningInStatus:
-    type: status
-    component: Status
-    role: status
-    tone: info
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
     text: { key: AuthenticatorApp.signingIn }
     in: [removalSignsInAgain]
     source: apps/account-console/src/components/authenticator-app.tsx:108
 
 edges:
   - { labelledBy: [removeDialog, removeTitle] }
-  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [removeDialog, removeButton] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-removing
