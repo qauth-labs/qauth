@@ -49,6 +49,19 @@ scope:
     - "the realm's policies, accounts and clients, which the console's other pages manage once the realm is picked"
     - 'the promotion of a sandbox to live (flows/admin/realm-file)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}
+    - POST /admin/v1-rc.0/realms/{realmId}/disable
+    - POST /admin/v1-rc.0/realms/{realmId}/enable
+    - POST /admin/v1-rc.0/realms/{realmId}/hosts
+    - DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}
+    - GET /admin/v1-rc.0/realms/{realmId}/sandbox
+    - POST /admin/v1-rc.0/realms/{realmId}/sandbox
+  admin-console:
+    - /realms/{realmId}
+
 context:
   admin:
     values: [operatorRealm, realmLocal]

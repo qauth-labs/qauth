@@ -36,6 +36,12 @@ scope:
     - "the pages that read no interaction, such as an expired request's, which show QAuth's own brand and texts"
     - 'a background colour and a font other than the system one, which the read carries and the reference app does not apply'
 
+claims:
+  api:
+    - GET /interaction/v1-rc.0/{interactionId}
+  ceremony-app:
+    - /interaction/{interactionId}
+
 context:
   step:
     values: [open, fixed]
@@ -71,12 +77,12 @@ initial: idle
 states:
   idle:
     title: Wait for a step's page to be loaded
-    source: apps/ceremony-app/src/server/pages.ts:171
+    source: apps/ceremony-app/src/server/pages.ts:176
     on:
       LOAD_PAGE:
         target: readingSettings
         say: "a browser loads the page of a step, and the ceremony app's server reads the step"
-        source: apps/ceremony-app/src/server/pages.ts:171
+        source: apps/ceremony-app/src/server/pages.ts:176
 
   readingSettings:
     title: Read the realm's brand, its logos and its texts for the step read
@@ -109,7 +115,7 @@ states:
       - guard: carried
         target: formattingText
         say: "the read carries the text, and the page is in the text's language"
-        source: apps/ceremony-app/src/server/pages.ts:190
+        source: apps/ceremony-app/src/server/pages.ts:195
       - target: page.qauth_text
         say: "the realm has no text for the message in the page's language, or one the display rule refuses"
         source: apps/auth-server/src/app/helpers/text-overrides.ts:51

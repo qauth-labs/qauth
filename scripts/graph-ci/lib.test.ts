@@ -181,8 +181,12 @@ describe('graphs:verify', () => {
     );
   const checks = targets['verify']?.dependsOn ?? [];
 
-  it('runs the three checks that need no server', () => {
-    expect(checks).toEqual(['check', 'kit-check', 'domain-drift']);
+  it('runs the four checks that need no server', () => {
+    expect(checks).toEqual(['check', 'kit-check', 'domain-drift', 'claims']);
+  });
+
+  it('holds the registry before it reads the change', () => {
+    expect(targets['claims']?.dependsOn).toEqual(['check']);
   });
 
   // `nx affected -t verify` selects it by its own inputs alone.

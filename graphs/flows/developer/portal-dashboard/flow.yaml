@@ -34,6 +34,11 @@ scope:
       resource-server-registration, cimd-validation, token-inspection)'
     - 'the flow test console (flows/developer/flow-test), which the header links to and the dashboard does not'
 
+claims:
+  developer-portal:
+    - /
+    - /dashboard
+
 context:
   session:
     values: [live, none]

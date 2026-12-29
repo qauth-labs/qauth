@@ -43,6 +43,13 @@ scope:
     - 'the signed-out page itself (flows/account/console-sign-in)'
     - "the checks' build's previews of each state (?state=), which no production build has"
 
+claims:
+  api:
+    - GET /account/v1-rc.1/deletion
+    - POST /account/v1-rc.1/deletion
+  account-console:
+    - /security/delete-account
+
 context:
   allowed:
     values: [true, false]
@@ -207,7 +214,7 @@ states:
     description: >-
       The browser holds no session of the console any more: every signed-in page sends it to the signed-out page, and so
       does Back.
-    source: apps/account-console/src/server/console-auth.ts:90
+    source: apps/account-console/src/server/console-auth.ts:92
     response:
       body:
         outcome: 'accountDeleted: the browser goes to /signed-out?deleted=true, which says the account is deleted'

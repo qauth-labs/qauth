@@ -576,7 +576,7 @@ pages:
     title: Nav.signInRoute
     kind: redirect
     frame: bare
-    source: apps/admin-console/src/server/console-auth.ts:211
+    source: apps/admin-console/src/server/console-auth.ts:212
   realmSignIn:
     route: "the realm's /oauth/authorize and its sign-in page"
     title: Nav.realmSignIn
@@ -1508,7 +1508,7 @@ entries:
     to: eventsReference
     how: link
     label: Nav.eventsReference
-    source: apps/admin-console/src/components/events.tsx:176
+    source: apps/admin-console/src/components/events.tsx:175
   # A member of a group: its account's page, on the Groups tab.
   - from: group
     to: userGroups
@@ -1673,11 +1673,11 @@ entries:
   - from: signOut
     to: realmEndSession
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:251
+    source: apps/admin-console/src/server/console-auth.ts:261
   - from: signOut # a realm with no end-session endpoint
     to: signedOut
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:251
+    source: apps/admin-console/src/server/console-auth.ts:261
   - { from: realmEndSession, to: signedOut, how: auto } # its post_logout_redirect_uri
   - from: signedOut
     to: signIn
@@ -1687,11 +1687,11 @@ entries:
   - from: signIn
     to: realmSignIn
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:216
+    source: apps/admin-console/src/server/console-auth.ts:217
   - from: realmSignIn # back to returnTo, / by default
     to: start
     how: auto
-    source: apps/admin-console/src/server/console-auth.ts:242
+    source: apps/admin-console/src/server/console-auth.ts:243
 
 goals:
   - id: admin-reaches-the-approvals

@@ -54,6 +54,19 @@ scope:
     - 'what the sign-in asks of the person: flows/core/sign-in, flows/core/required-actions and
       flows/core/profile-completion'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions
+    - POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions/{action}
+    - POST /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs
+    - GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs/{jobId}
+    - GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}
+  admin-console:
+    - /users/{userId}
+    - /groups/{groupId}
+
 context:
   place:
     values: [account, group]

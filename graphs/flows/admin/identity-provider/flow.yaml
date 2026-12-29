@@ -49,6 +49,18 @@ scope:
       flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the admin API's own checks (flows/admin/upstream-providers)"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/secrets/seal
+    - GET /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/enable
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/disable
+    - POST /admin/v1-rc.0/realms/{realmId}/upstream-providers/{provider}/test
+  admin-console:
+    - /identity-providers/{provider}
+
 context:
   found:
     values: [true, false]

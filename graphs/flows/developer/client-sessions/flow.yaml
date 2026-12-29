@@ -47,6 +47,16 @@ scope:
       revocation back'
     - 'paging: each list answers a page at a time, newest first, with a cursor for the next'
 
+claims:
+  api:
+    - GET /developer/v1-rc.1/clients/{clientId}/refresh-families
+    - DELETE /developer/v1-rc.1/clients/{clientId}/refresh-families/{familyId}
+    - GET /developer/v1-rc.1/clients/{clientId}/sessions
+    - DELETE /developer/v1-rc.1/clients/{clientId}/sessions/{sessionId}
+    - POST /developer/v1-rc.1/clients/{clientId}/sessions/revoke-all
+  developer-portal:
+    - /clients/{clientId}
+
 context:
   caller:
     values: [owner, otherDeveloper]
@@ -206,7 +216,7 @@ states:
       - target: clientPage
         effect: [revokeFamily]
         say: 'the family is revoked: its refresh token no longer refreshes'
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:764
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:837
 
   endingSession:
     title: "Find the developer's client and end its part of one session"
@@ -227,7 +237,7 @@ states:
       - target: clientPage
         effect: [endSession]
         say: "the client's part of the session ends, and the client is told"
-        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:353
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:371
 
   revokingAll:
     title: "Find the developer's client, check the typed client_id, and revoke all of its access"
@@ -253,7 +263,7 @@ states:
   refreshing:
     title: "Find the presented refresh token's family"
     description: 'A token of a revoked family is refused, as a replay is: the family stays revoked.'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2221
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2390
     always:
       - guard: familyLive
         target: clientPage
@@ -262,7 +272,7 @@ states:
       - target: invalid_grant.family_revoked
         effect: [answerInvalidGrant]
         say: 'the family was revoked'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2000
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2147
 
   # The answers.
 
@@ -313,7 +323,7 @@ states:
   invalid_grant.family_revoked:
     type: final
     title: Refuse a refresh token of a revoked family
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2000
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2147
     response:
       status: 400
       body:
@@ -335,4 +345,4 @@ assertions:
   - id: a-revoked-family-never-refreshes
     never: "answer == 'token' and not familyLive"
     say: "A revoked family's refresh token never obtains tokens"
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2221
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2390

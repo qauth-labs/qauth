@@ -37,6 +37,16 @@ scope:
     - "the change itself and the admin API's checks of it (flows/admin/key-custody)"
     - 'how far the sign-out a retirement started is: the realm sessions page shows it (flows/admin/realm-sessions)'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/keys
+    - GET /admin/v1-rc.0/realms/{realmId}/keys/{kid}
+    - POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/rotate
+    - POST /admin/v1-rc.0/realms/{realmId}/keys/{kid}/retire
+  admin-console:
+    - /keys
+    - /keys/{kid}
+
 context:
   key:
     values: [activeToken, otherToken, compromised, scheduled, unscheduled, unknown]

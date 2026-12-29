@@ -92,7 +92,7 @@ nodes:
         page_shown.loading,
         page_shown.error,
       ]
-    source: apps/account-console/src/components/theme-switch.tsx:54
+    source: apps/account-console/src/components/theme-switch.tsx:57
   signedInAs:
     type: text
     component: Text

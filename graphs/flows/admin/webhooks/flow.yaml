@@ -26,6 +26,10 @@ scope:
       role does not let them see the webhooks, any other failure that the admin API could not answer, with its trace id"
     - "a new webhook's form (flows/admin/webhook-create) and a webhook's page (flows/admin/webhook)"
 
+claims:
+  admin-console:
+    - /webhooks
+
 context:
   webhooks:
     values: [none, some]

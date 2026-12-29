@@ -42,6 +42,15 @@ scope:
     - 'an ?edit naming a role the list does not hold, such as one deleted since: the page opens on the list, with no
       editor'
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/admin-roles
+    - POST /admin/v1-rc.0/realms/{realmId}/admin-roles
+    - PATCH /admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}
+  admin-console:
+    - /admin-roles
+
 context:
   pageRealm:
     values: [operator, other]

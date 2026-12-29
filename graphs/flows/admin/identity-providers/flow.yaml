@@ -37,6 +37,12 @@ scope:
       flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the admin API's own checks: the permission upstreamProviders.security, the approval and the If-Match"
 
+claims:
+  api:
+    - PUT /admin/v1-rc.0/realms/{realmId}/upstream-providers/order
+  admin-console:
+    - /identity-providers
+
 context:
   providers:
     values: [none, one, several]

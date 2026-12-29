@@ -51,6 +51,20 @@ scope:
       attributes, a role or an account of another realm (404), the approval and the If-Match"
     - "a member's account, which its name links to on its Groups tab (flows/admin/user-access)"
 
+claims:
+  api:
+    - POST /admin/v1-rc.0/realms/{realmId}/groups
+    - GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}
+    - PATCH /admin/v1-rc.0/realms/{realmId}/groups/{groupId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}
+    - PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}
+    - PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}
+    - DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}
+  admin-console:
+    - /groups
+    - /groups/{groupId}
+
 context:
   found:
     values: [true, false]

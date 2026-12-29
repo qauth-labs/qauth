@@ -54,6 +54,19 @@ scope:
       a session or a consent that is not the account's (404), the back-channel logout notices, the refresh tokens
       revoked, and the events"
 
+claims:
+  api:
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}
+    - POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents
+    - DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts
+    - GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export
+  admin-console:
+    - /users/{userId}
+
 context:
   tab:
     values: [sessions, consents, linkedAccounts, overview]
