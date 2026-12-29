@@ -22,8 +22,12 @@ scenarios:
         maxAge: ignored,
         callback: answered,
         session: none,
+        leftForSetUp: false,
+        origin: own,
+        csrf: valid,
         failedQuery: false,
         deletedQuery: false,
+        section: shown,
       }
     vars: { answer: Continue, address: /signed-out }
     signIn: false
@@ -38,30 +42,88 @@ scenarios:
         callback: realmError,
         session: none,
         leftForSetUp: false,
+        origin: own,
+        csrf: valid,
         failedQuery: true,
         deletedQuery: false,
+        section: shown,
       }
     vars: { answer: Cancel, address: /signed-out?failed=true }
     signIn: false
     open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
   deleted:
-    given: { setUp: true, session: none, deletedQuery: true }
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        maxAge: ignored,
+        callback: answered,
+        session: none,
+        leftForSetUp: false,
+        origin: own,
+        csrf: valid,
+        failedQuery: false,
+        deletedQuery: true,
+        section: shown,
+      }
     vars: { answer: Continue, address: /signed-out?deleted=true }
     signIn: false
     open: '{accountConsole}/checks/person?signIn=false&to=/signed-out'
   signedIn:
     given:
-      { setUp: true, session: live, origin: own, csrf: valid, section: shown }
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        maxAge: ignored,
+        callback: answered,
+        session: live,
+        leftForSetUp: false,
+        origin: own,
+        csrf: valid,
+        failedQuery: false,
+        deletedQuery: false,
+        section: shown,
+      }
     vars: { address: / }
     signIn: false
     open: '{accountConsole}/checks/person?to=/'
   sectionLoads:
-    given: { setUp: true, session: live, section: loading }
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        maxAge: ignored,
+        callback: answered,
+        session: live,
+        leftForSetUp: false,
+        origin: own,
+        csrf: valid,
+        failedQuery: false,
+        deletedQuery: false,
+        section: loading,
+      }
     vars: { address: /sessions?state=loading }
     signIn: false
     open: '{accountConsole}/checks/person?to=/'
   sectionFails:
-    given: { setUp: true, session: live, section: failed }
+    given:
+      {
+        setUp: true,
+        starts: withinLimit,
+        returnTo: ownPath,
+        maxAge: ignored,
+        callback: answered,
+        session: live,
+        leftForSetUp: false,
+        origin: own,
+        csrf: valid,
+        failedQuery: false,
+        deletedQuery: false,
+        section: failed,
+      }
     vars: { address: /sessions?state=error }
     signIn: false
     open: '{accountConsole}/checks/person?to=/'
