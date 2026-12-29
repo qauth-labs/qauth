@@ -43,6 +43,7 @@ import {
   onlyUnbound,
   openedApps,
   readBinding,
+  runsOf,
 } from '../src/bindings.ts';
 import { loadPages, type RegisteredApp, UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
 
@@ -144,7 +145,10 @@ async function main(): Promise<number> {
     for (const app of servers) if (app.status === 'fulfilled') started.push(app.value);
     for (const app of servers) if (app.status === 'rejected') throw app.reason;
     let status = 0;
-    for (const [at, { graphs, flows }] of folders.entries()) {
+    const runs = folders.flatMap(({ graphs, flows }) =>
+      runsOf(flows).map((run) => ({ graphs, flows: run }))
+    );
+    for (const [at, { graphs, flows }] of runs.entries()) {
       // delurio reads the folder called `graphs` where it runs.
       const out = join(OUTPUT, String(at));
       const args = [...flows.map(({ id }) => id), '--out', out];

@@ -81,6 +81,7 @@ nodes:
     component: Text
     text: { key: Totp.account, params: { identifier: identifier } }
     in: [offeringTotp, codeRefused]
+    when: afterPassword
     source: apps/ceremony-app/src/screens/totp/totp-screen.tsx
   # The identifier step offered beside this one: it signs the browser out of the account and starts the sign-in again.
   notYouButton:
@@ -273,11 +274,18 @@ nodes:
     source: apps/ceremony-app/src/screens/totp/setup-screen.tsx
 
   # Refusals of a round: the page that sent the code stays, with the message the script shows.
+  # An alert's title is a line in it, not its accessible name: an alert has none unless its author gives it one, and
+  # libs/ui gives none.
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: Totp.throttled.title }
+    text: { key: Totp.throttled.title }
+    in: [lockedOut, throttled]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  throttledWait:
+    type: text
+    component: Text
     text: { key: Totp.throttled.wait, params: { wait: wait } }
     in: [lockedOut, throttled]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -285,7 +293,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: Totp.unavailable.title }
+    text: { key: Totp.unavailable.title }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableDescription:
+    type: text
+    component: Text
     text: { key: Totp.unavailable.description }
     in: [unavailable]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx

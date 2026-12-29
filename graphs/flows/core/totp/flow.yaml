@@ -391,7 +391,7 @@ states:
           target: proved
           effect: [checkCode, proveTotp, audit]
           say: >-
-            the code is taken: totp joins the verified steps, the amr carries otp and mfa, auth_time moves, and the step
+            the code is taken: totp joins the verified steps, the amr carries otp, and mfa after a password, auth_time moves, and the step
             is audited as passed
           source: libs/server/sign-in-engine/src/lib/totp.ts:263
         - target: countingFailure
@@ -622,14 +622,14 @@ states:
     title: Ask for a code from the authenticator app
     description: >-
       The totp step, with a recovery code beside it on the hosted pages when the account holds an unused one
-      (flows/core/recovery-code). The personal data is the transaction's identifier.
+      (flows/core/recovery-code). The personal data is the transaction's identifier, where the person typed one.
     source: libs/server/sign-in-engine/src/lib/engine.ts:5356
     response:
       kind: step
       body:
         current: { step: totp, params: { digits: 6 } }
         alternatives: 'recovery_code, on the hosted pages'
-        personal: { identifier: "the transaction's identifier" }
+        personal: "the transaction's identifier, and nothing after a sign-in at an identity provider, which gives none"
     on:
       ROUND:
         target: offeringTotp
@@ -661,7 +661,7 @@ states:
       body:
         current: { step: totp, params: { digits: 6 }, error: invalid_credentials }
         alternatives: 'recovery_code, on the hosted pages'
-        personal: { identifier: "the transaction's identifier" }
+        personal: "the transaction's identifier, and nothing after a sign-in at an identity provider, which gives none"
     on:
       CODE:
         - guard: disabled
@@ -747,7 +747,7 @@ states:
       kind: continue
       body:
         next: 'flows/core/recovery-code, from checkingSet'
-        verified: 'the transaction verified totp; the amr carries otp and mfa, and auth_time moves'
+        verified: 'the transaction verified totp; the amr carries otp, and mfa after a password, and auth_time moves'
 
   goesOn:
     type: final

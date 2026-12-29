@@ -37,7 +37,11 @@ const bindingSchema = z.looseObject({
   scenarios: z
     .record(
       z.string(),
-      z.looseObject({ open: z.string().optional(), setup: z.array(actionSchema).default([]) })
+      z.looseObject({
+        open: z.string().optional(),
+        setup: z.array(actionSchema).default([]),
+        walks: z.array(z.unknown()).default([]),
+      })
     )
     .default({}),
 });
@@ -105,6 +109,47 @@ export interface BoundFlow {
   readonly id: string;
   /** The flow's folder. */
   readonly folder: string;
+}
+
+/** The most walks delur.io makes in one run (MAX_RUN_WALKS): it makes none of a flow that comes after them. */
+export const MAX_RUN_WALKS = 200;
+
+const flowSchema = z.looseObject({
+  states: z.record(z.string(), z.looseObject({ type: z.string().optional() })),
+});
+
+/** How many walks delurio plans for a flow: its main story, one to each end, and those its scenarios list. */
+export function walksOf({ folder }: BoundFlow): number {
+  const { states } = flowSchema.parse(readYaml(readFileSync(join(folder, 'flow.yaml'), 'utf8')));
+  const { scenarios } = readBinding(join(folder, 'binding.yaml')).binding;
+  const ends = Object.values(states).filter(({ type }) => type === 'final');
+  const listed = Object.values(scenarios).flatMap(({ walks }) => walks);
+  return 1 + ends.length + listed.length;
+}
+
+/**
+ * The flows in as many runs as their walks need, in their order. A flow with more walks than a run
+ * makes is refused here, as delur.io would leave its last ones out.
+ */
+export function runsOf(
+  flows: readonly BoundFlow[],
+  count: (flow: BoundFlow) => number = walksOf
+): BoundFlow[][] {
+  const runs: BoundFlow[][] = [];
+  let left = 0;
+  for (const flow of flows) {
+    const walks = count(flow);
+    if (walks > MAX_RUN_WALKS) {
+      throw new Error(`${flow.id} has ${walks} walks, and a run makes at most ${MAX_RUN_WALKS}`);
+    }
+    if (walks > left) {
+      runs.push([]);
+      left = MAX_RUN_WALKS;
+    }
+    runs.at(-1)?.push(flow);
+    left -= walks;
+  }
+  return runs;
 }
 
 /**

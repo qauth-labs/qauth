@@ -95,7 +95,16 @@ nodes:
     name: { key: Device.code.label }
     text: { key: Device.code.label }
     value: { literal: '' }
-    in: [showingCodeStep, too_many_requests.code_entry]
+    in: [showingCodeStep]
+    source: apps/ceremony-app/src/screens/device/code-screen.tsx
+  # The same field after a throttled answer, which keeps what was typed.
+  typedCodeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Device.code.label }
+    text: { key: Device.code.label }
+    in: [too_many_requests.code_entry]
     source: apps/ceremony-app/src/screens/device/code-screen.tsx
   codeHint:
     type: text
@@ -107,7 +116,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: Device.code.throttled.title }
+    text: { key: Device.code.throttled.title }
+    in: [too_many_requests.code_entry]
+    source: apps/ceremony-app/src/components/step-notice.tsx
+  throttledDetail:
+    type: text
+    component: Text
     text: { key: Device.code.throttled.wait, params: { wait: wait } }
     in: [too_many_requests.code_entry]
     source: apps/ceremony-app/src/components/step-notice.tsx
@@ -230,7 +244,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: Device.request.failed.title }
+    text: { key: Device.request.failed.title }
+    in: [showingConfirmStep]
+    source: apps/ceremony-app/src/screens/device/confirm-screen.tsx
+  failedDetail:
+    type: text
+    component: Text
     text: { key: Device.request.failed }
     in: [showingConfirmStep]
     source: apps/ceremony-app/src/screens/device/confirm-screen.tsx

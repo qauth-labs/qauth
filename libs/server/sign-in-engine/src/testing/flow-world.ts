@@ -39,7 +39,7 @@ import { createMemoryTotp } from './memory-totp';
 /**
  * TEST SUPPORT — the engine with every port over memory, and what plays a walk of a flow graph on it:
  * the walks of `core.sign-in`, `core.sign-up`, `core.password-reset`, `core.account-verification`,
- * `core.profile-completion` and `core.passkey-sign-up` share it.
+ * `core.profile-completion`, `core.passkey-sign-up`, `core.passkey` and `core.totp` share it.
  */
 
 export const REALM = '0199fa20-0000-7000-8000-00000000aaaa';
@@ -249,10 +249,13 @@ export function flowWorld(accounts: Readonly<Record<string, FakeAccount>> = {}) 
       world.last = await world.engine().completeUpstream(world.held(), proof, world.context);
       return world.last;
     },
-    /** Counts wrong answers on the address's ladder, or the account's for its recovery codes, until its wait holds for minutes. */
+    /**
+     * Counts wrong answers on the address's ladder, or the account's for its recovery codes and its TOTP,
+     * until its wait holds for minutes.
+     */
     async lockOut(factor: LadderCounter): Promise<void> {
       const subject =
-        factor === 'recovery_code'
+        factor === 'recovery_code' || factor === 'totp'
           ? { userId: USER }
           : {
               identifierHmac: await fakeIdentifierDigest({
