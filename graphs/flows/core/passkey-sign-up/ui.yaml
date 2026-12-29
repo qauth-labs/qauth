@@ -10,6 +10,8 @@
 # - The registration's first page is the sign-up start: "Create your account", "Create account with a passkey", then
 #   the address form of flows/core/sign-up, which works without JavaScript, the terms line and "I have an account".
 #   Its passkey takes no name: the new account's passkey is named in the account console.
+# - throttled and unavailable are refusals of a round: the page that sent the answer stays, with the message the script
+#   shows, as on the sign-in pages.
 # - The set of recovery codes the new account is shown (offeringSet) is the "Save your recovery codes" page of
 #   flows/core/recovery-code's screens; the registration completes only once it is confirmed.
 # - After a recovery code stood in for a lost passkey, a new passkey is required: "Create a new passkey", with an
@@ -76,6 +78,7 @@ nodes:
     text: { key: PasskeySignUp.start.address }
     value: { literal: '' }
     in: [offeringPasskey, passkeyRefused]
+    when: addressOffered
     source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
   continueButton:
     type: action
@@ -86,6 +89,7 @@ nodes:
     text: { key: PasskeySignUp.start.continue }
     emits: ADDRESS
     in: [offeringPasskey, passkeyRefused]
+    when: addressOffered
     source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
   signInButton:
     type: action
@@ -94,7 +98,9 @@ nodes:
     intent: secondary
     name: { key: PasskeySignUp.start.signIn }
     text: { key: PasskeySignUp.start.signIn }
+    emits: SIGN_IN
     in: [offeringPasskey, passkeyRefused]
+    when: switchFlows
     source: apps/ceremony-app/src/screens/sign-up/passkey-offer-screen.tsx
 
   newPasskeyPage:
@@ -202,9 +208,10 @@ nodes:
     source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
 
 edges:
+  - { triggers: [signInButton, switchedToSignIn] }
   - { labelledBy: [nicknameField, nicknameHint] }
-  - { triggers: [registerButton, verifyingRegistration] }
-  - { triggers: [createButton, bindingPasskey] }
+  - { triggers: [registerButton, reservingRegistration] }
+  - { triggers: [createButton, reservingNewPasskey] }
   - { triggers: [assertionButton, signedIn] }
 
 rules:

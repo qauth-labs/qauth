@@ -20,8 +20,9 @@
 #   blocklisted, too_weak. The page checks nothing itself.
 # - Not drawn, because this flow has no state or variable that says when the page shows them: the challenge's error
 #   state for a browser that cannot solve the puzzle or a hosted provider the app cannot run, and the code's resend
-#   wait once it is due. The passkey-first registration's page (webauthn_create beside the address step, #655) is
-#   drawn by flows/core/passkey-sign-up's screens (#652).
+#   wait once it is due. The first page with a passkey (webauthn_create beside the address step, #655) is drawn
+#   here as it starts, since the address on it goes on in this flow; what follows its passkey, a refused one included,
+#   is drawn by flows/core/passkey-sign-up's screens (#652).
 #   registrationClosed, redirected, switchedToSignIn and the other exits lead to the next page or to the ceremony
 #   app's error page, which is not a node of these screens.
 # - startThrottled and sendCapped are refusals of a round: the page that sent the answer stays, with the message the
@@ -63,7 +64,7 @@ nodes:
     component: Heading
     role: heading
     text: { key: SignUp.address.heading }
-    in: [offeringAddress]
+    in: [offeringAddress, offeringPasskeyFirst]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
   addressField:
     type: field
@@ -71,7 +72,7 @@ nodes:
     role: textbox
     name: { key: SignUp.address.label }
     text: { key: SignUp.address.label }
-    in: [offeringAddress]
+    in: [offeringAddress, offeringPasskeyFirst]
     source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
   continueButton:
     type: action
@@ -87,7 +88,7 @@ nodes:
     type: text
     component: Text
     text: { key: SignUp.terms }
-    in: [offeringAddress]
+    in: [offeringAddress, offeringPasskeyFirst]
     source: apps/ceremony-app/src/screens/sign-up/terms-line.tsx
   # The sign_in marker beside the address step: the way back to the sign-in (#1079).
   signInButton:
@@ -98,8 +99,38 @@ nodes:
     name: { key: SignUp.signIn }
     text: { key: SignUp.signIn }
     emits: SIGN_IN
-    in: [offeringAddress]
+    in: [offeringAddress, offeringPasskeyFirst]
     when: switchFlows
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+
+  # The first page of the hosted pages in a realm with passkeys on: the passkey, then the same address form.
+  passkeyFirstPage:
+    type: page
+    component: Page
+    in: [offeringPasskeyFirst]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/passkey-offer-screen.tsx
+  # Shown by the passkey script once it finds WebAuthn.
+  passkeyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignUp.passkey }
+    text: { key: SignUp.passkey }
+    emits: PASSKEY
+    in: [offeringPasskeyFirst]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  continueBesideButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SignUp.address.submit }
+    text: { key: SignUp.address.submit }
+    emits: ADDRESS
+    in: [offeringPasskeyFirst]
     source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
 
   challengePage:
@@ -314,6 +345,8 @@ nodes:
 edges:
   - { triggers: [continueButton, checkingSwitch] }
   - { triggers: [signInButton, checkingSwitch] }
+  - { triggers: [passkeyButton, checkingSwitch] }
+  - { triggers: [continueBesideButton, checkingSwitch] }
   - { triggers: [challengeButton, checkingSteps] }
   - { triggers: [verifyButton, checkingSteps] }
   - { triggers: [resendButton, checkingSteps] }
