@@ -4338,6 +4338,13 @@ recent sign-in: a request that needs one asks for it again. While old and new
 servers run side by side, a sign-in one started and the other continues may have
 to start over.
 
+Migration 0142 adds the same nullable column to `authorization_codes` and
+`refresh_tokens`, as quickly. The tokens of a sign-in in which an upstream
+provider did not show when the person signed in there now carry no `auth_time`,
+also in families from before the upgrade. An app or a resource server that
+requires a recent sign-in, the admin and account APIs included, sends such a
+person to sign in again. No role needs a new grant.
+
 ### The `delivery` and `api` roles need new grants for SSF subjects
 
 Migration 0131 adds the column `ended_at` to `ssf_stream_subjects` and the

@@ -888,6 +888,7 @@ export async function finishDeviceInteraction(
               // An upstream sign-in's approval ends with its linked account.
               authTime: grant.authTime,
               upstream: grant.authTime === null ? null : grant.upstream,
+              ...(grant.silentSignIn === undefined ? {} : { silentSignIn: grant.silentSignIn }),
               expiresAt: record.expiresAt,
             },
             tx
@@ -935,6 +936,7 @@ export async function finishDeviceInteraction(
           authTime: grant.authTime,
           amr: grant.amr === null ? null : [...grant.amr],
           upstream: grant.upstream,
+          ...(grant.silentSignIn === undefined ? {} : { silentSignIn: grant.silentSignIn }),
           assuranceLevel: grant.assuranceLevel,
           sessionExpiresAt: grant.sessionExpiresAt,
           remembered: remember,

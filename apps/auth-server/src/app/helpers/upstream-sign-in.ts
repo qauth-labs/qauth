@@ -3,8 +3,11 @@ import { createHash } from 'node:crypto';
 import {
   type AuthMethod,
   AuthMethodFaultError,
+  authMethodParameters,
+  type AuthMethodRoute,
   type AuthMethodRouteHost,
   completeUpstreamStep,
+  presentedUpstreamBinding,
   startUpstreamStep,
   UPSTREAM_CREDENTIAL_KIND,
   upstreamCredentialDataSchema,
@@ -79,6 +82,7 @@ import { recordSignIn } from './sign-in-record';
 import { upstreamAttributeProvenance } from './upstream-attribute-provenance';
 import {
   finishHeldUpstreamLink,
+  labelsVerifiedAddress,
   shortenedAccount,
   upstreamAccountLabel,
   type UpstreamLinkRefusal,
@@ -204,6 +208,26 @@ async function readPending(
     return null;
   }
   return checked.data;
+}
+
+/** The pending sign-in `binding` names, when this browser started it at the provider `type`. */
+async function pendingInBrowser(
+  fastify: Pick<FastifyInstance, 'redis' | 'log'>,
+  request: FastifyRequest,
+  type: string,
+  binding: string
+): Promise<PendingUpstreamSignIn | undefined> {
+  const secrets = readFlowSecrets(request);
+  if (secrets.length === 0) return undefined;
+  const realmId = requestRealm(request).id;
+  const pending = await readPending(fastify, realmId, binding, false);
+  return pending !== null &&
+    pending.realmId === realmId &&
+    pending.type === type &&
+    pending.binding === binding &&
+    matchFlowSecret(pending.flowBinding, secrets) !== undefined
+    ? pending
+    : undefined;
 }
 
 /** The ceremony page of the interaction `id`, on the realm's issuer. */
@@ -764,6 +788,7 @@ export async function decideUpstreamLinkChoice(
     iss: link.iss,
     ...(link.trust === undefined ? {} : { trust: link.trust }),
     ...(link.label === undefined ? {} : { label: link.label }),
+    ...(link.labelVerified === true ? { labelVerified: true as const } : {}),
     ...(link.mapped === undefined ? {} : { mapped: link.mapped }),
   };
   try {
@@ -956,20 +981,10 @@ export function upstreamRouteHost(
     take: boolean
   ): Promise<PendingUpstreamSignIn | undefined> => {
     if (binding === undefined) return undefined;
-    const realmId = requestRealm(request).id;
     // Read before it is taken: a callback in another browser never takes it.
-    const pending = await readPending(fastify, realmId, binding, false);
-    if (
-      pending === null ||
-      pending.realmId !== realmId ||
-      pending.type !== method.type ||
-      pending.binding !== binding ||
-      matchFlowSecret(pending.flowBinding, readFlowSecrets(request)) === undefined
-    ) {
-      return undefined;
-    }
-    if (!take) return pending;
-    const taken = await readPending(fastify, realmId, binding, true);
+    const pending = await pendingInBrowser(fastify, request, method.type, binding);
+    if (pending === undefined || !take) return pending;
+    const taken = await readPending(fastify, pending.realmId, binding, true);
     if (taken === null || taken.flowBinding !== pending.flowBinding) return undefined;
     return taken;
   };
@@ -1180,6 +1195,7 @@ export function upstreamRouteHost(
             // link the request asked for, whose person sees here which account
             // at the provider they link before they sign in.
             const label = upstreamAccountLabel(attributes);
+            const vouched = provider.marksVerified && labelsVerifiedAddress(attributes);
             const create =
               link === undefined &&
               state.purpose === 'authorization' &&
@@ -1193,7 +1209,7 @@ export function upstreamRouteHost(
             return {
               kind: 'step',
               step: upstreamLinkStep(provider.entry, create),
-              personal: shortenedAccount(label.label),
+              personal: shortenedAccount(label.label, vouched),
               upstreamLink: {
                 state: 'choosing',
                 provider: type,
@@ -1201,6 +1217,7 @@ export function upstreamRouteHost(
                 ...subject,
                 trust: provider.trust,
                 ...label,
+                ...(vouched ? { labelVerified: true as const } : {}),
                 create,
                 ...(fresh ? { fresh: true as const } : {}),
                 attributes: kept,
@@ -1370,13 +1387,108 @@ export function upstreamRouteHost(
   });
 }
 
-/** The callback's rate limit: the sign-in form's budget, per address and realm. */
-export function upstreamCallbackRateLimit(): Readonly<Record<string, unknown>> {
+/**
+ * The rate limit of a provider's `route`, per address and realm:
+ *
+ * - a callback of a sign-in this browser started counts against the sign-in
+ *   form's budget;
+ * - any other `GET` counts apart, against a budget of the same size, so what
+ *   another page makes a browser load leaves the first one alone;
+ * - a `POST` has the general request ceiling. It comes cross-site, without
+ *   the flow cookie, and is sent on as a `GET`, which counts as above. One
+ *   whose `state` names a pending sign-in counts for that sign-in alone, and
+ *   every other in one count: another page knows no `state` of this browser's.
+ *   That count needs the form, so {@link upstreamPostCeiling} comes before it.
+ */
+export function upstreamCallbackRateLimit(
+  fastify: Pick<FastifyInstance, 'redis' | 'log'>,
+  route: AuthMethodRoute
+): Readonly<Record<string, unknown>> {
+  if (route.method === 'POST') {
+    const formPostRateLimitKey = async (request: FastifyRequest): Promise<string> => {
+      const key = realmRateLimitKey(request);
+      // A form's route is a bounce, which declares no binding parameter: the
+      // default one. A plugin that uses another shares the count below.
+      const binding = authMethodParameters(request.body)['state'];
+      if (typeof binding !== 'string') return `${key}:no-sign-in`;
+      const realmId = requestRealm(request).id;
+      const pending = await readPending(fastify, realmId, binding, false);
+      return pending === null || pending.type !== upstreamRouteType(request.url)
+        ? `${key}:no-sign-in`
+        : `${key}:${pendingKey(realmId, binding)}`;
+    };
+    return {
+      rateLimit: {
+        // Once the form is read: it holds the `state`.
+        hook: 'preHandler',
+        max: env.RATE_LIMIT_MAX,
+        timeWindow: env.RATE_LIMIT_WINDOW * 1000,
+        keyGenerator: formPostRateLimitKey,
+      },
+    };
+  }
+  const startedHere = async (request: FastifyRequest): Promise<boolean> => {
+    const type = upstreamRouteType(request.url);
+    const binding = presentedUpstreamBinding(route, {
+      query: authMethodParameters(request.query),
+      form: {},
+    });
+    return (
+      type !== undefined &&
+      binding !== undefined &&
+      (await pendingInBrowser(fastify, request, type, binding)) !== undefined
+    );
+  };
+  const callbackRateLimitKey = async (request: FastifyRequest): Promise<string> => {
+    const key = realmRateLimitKey(request);
+    return (await startedHere(request)) ? key : `${key}:not-started-here`;
+  };
   return {
     rateLimit: {
       max: env.LOGIN_RATE_LIMIT,
       timeWindow: env.LOGIN_RATE_WINDOW * 1000,
-      keyGenerator: realmRateLimitKey,
+      keyGenerator: callbackRateLimitKey,
     },
   };
+}
+
+/** How many times the general request limit {@link upstreamPostCeiling} lets through. */
+const UPSTREAM_POST_CEILING_FACTOR = 10;
+
+/** The rate-limit key of every `POST` of an address to the providers' routes. */
+export function upstreamPostRateLimitKey(request: FastifyRequest): string {
+  return `${realmRateLimitKey(request)}:upstream-post`;
+}
+
+/**
+ * The `onRequest` hook that counts every `POST` of an address to the
+ * providers' routes, before the plugin gate reads the database and before a
+ * body is read. The count for each sign-in ({@link upstreamCallbackRateLimit})
+ * needs the form, so it runs after both. The ceiling is ten times the general
+ * request limit: it stops a flood, and a person is not meant to meet it.
+ * `undefined` where no rate limiter is registered (`RATE_LIMIT_ENABLED=false`).
+ */
+export function upstreamPostCeiling(
+  fastify: Pick<FastifyInstance, 'createRateLimit'>
+): ((request: FastifyRequest, reply: FastifyReply) => Promise<void>) | undefined {
+  if (typeof fastify.createRateLimit !== 'function') return undefined;
+  const count = fastify.createRateLimit({
+    max: UPSTREAM_POST_CEILING_FACTOR * env.RATE_LIMIT_MAX,
+    timeWindow: env.RATE_LIMIT_WINDOW * 1000,
+    keyGenerator: upstreamPostRateLimitKey,
+  });
+  return async (request, reply) => {
+    if (request.method !== 'POST') return;
+    const result = await count(request);
+    if (!result.isAllowed && result.isExceeded) {
+      reply.header('retry-after', String(result.ttlInSeconds));
+      throw new TooManyRequestsError();
+    }
+  };
+}
+
+/** The `<type>` segment of a provider route's path, `/upstream/<type>/...`. */
+export function upstreamRouteType(url: string | undefined): string | undefined {
+  const match = /^\/upstream\/([^/]+)\//.exec(url ?? '');
+  return match?.[1];
 }

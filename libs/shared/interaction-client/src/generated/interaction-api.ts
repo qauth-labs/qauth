@@ -830,7 +830,7 @@ export interface UpstreamLinkAnswer {
 }
 
 export interface UpstreamLinkPersonalData {
-  /** The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown. */
+  /** The account at the provider the page is about, shortened: what the provider gave with the identity, its email address, else its user name, else its name. An email address the provider verified keeps its domain (`a…@gmail.com`); anything else is its first character alone (`a…`). The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown. */
   account?: string;
 }
 
