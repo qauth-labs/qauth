@@ -13,7 +13,8 @@
 #   them. Not drawn, because this flow has no state or variable that says when the read offers them: the
 #   re-authentication copy and "Use another account" (the add_account marker, beside a sign-in the app asked for
 #   again over a browser that is signed in), "Forgot password?" (password_reset), "Try another way" (each method's
-#   own form in a disclosure, strongest first; the engine offers no method on these steps yet), the wallet's
+#   own form in a disclosure, strongest first: a passkey beside the address or the password, and a recovery code
+#   beside the address), the wallet's
 #   slot, and the notice that says why the sign-in started again. The screens draw each
 #   of them only while the read offers it; the heading's words say which copy it may show.
 # - The realm's upstream identity providers (#639): under the address form of the first page, after an "or", one button

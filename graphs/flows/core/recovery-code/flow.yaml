@@ -19,7 +19,9 @@
 # - A redeemed code stands in for the factor rule 8 asks for: the strongest bound factor (the downgrade rule), a
 #   second factor the MFA policy requires, or the factor beyond the password a forced update needs. It adds no amr
 #   value, never mfa, and never moves auth_time, so it never meets an MFA policy: the person binds a new second factor
-#   before the sign-in completes (the set-up step, a redirect until #651 and #653 add one).
+#   before the sign-in completes (the set-up step of flows/core/totp, or of a passkey after an upstream sign-in). One
+#   that stood in for a TOTP its ladder disabled owes the same set-up whatever the policy says (#653): a disabled TOTP
+#   still counts as bound, so every later sign-in would spend another code until none is left.
 # - The round that takes a code says so in its answer (#650): the step it offers next, the set-up of a new second
 #   factor, the forced update's new password or any other, carries the notice recovery_code_used once, above it. An
 #   answer that completes the sign-in leaves it to the request's next interaction, such as the consent after the
@@ -27,8 +29,8 @@
 #   the only word of it, as it is for every taken code.
 # - Across transactions, clients, transports and IPs, one counter per (realm, user) counts wrong codes: the ladder
 #   of PRO-12 (#615) from 5 failures, with no known-IP exemption and no hard stop. A correct password never clears
-#   it; a redeemed code does. At 100 failures in a row and beyond, the user and the operator are told, the user at
-#   most once a day.
+#   it; a redeemed code does. At 100 failures in a row and beyond, the user and the operator are told, both at most
+#   once a day for an account.
 schema: delurio-graph/0
 kind: flow
 id: core.recovery-code
@@ -39,7 +41,7 @@ summary: >-
   After a correct first factor, rule 8 asks for a factor the account holds. On the hosted pages a recovery code is
   offered beside it, or alone when the transport can serve no step of that factor. A right code, answered outside the
   account's recovery-code ladder's wait, is marked used, the user is told, and the sign-in goes on with no amr added;
-  under an MFA policy the person must bind a new second factor first. A wrong one is refused and counted. A transport
+  under an MFA policy, or in place of a TOTP that was disabled, the person must bind a new second factor first. A wrong one is refused and counted. A transport
   that serves no recovery step (a FiPA client) is sent to the hosted pages where a code is the only way on. Before a
   sign-in that proved a factor beyond the password completes, an account that holds no set gets one, shown once
   until the person confirms they saved it.
@@ -134,6 +136,22 @@ context:
   mfaRequired:
     values: [false, true]
     initial: any
+  # Whether the account holds a TOTP its ladder's hard action disabled (flows/core/totp).
+  totpDisabled:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the account holds no TOTP, or one that is not disabled'
+      'true': 'the account holds a disabled TOTP, which still counts as bound'
+  # Whether the set-up of a new second factor can be served once a code was taken.
+  setUpServed:
+    values: [false, true]
+    initial: any
+    say:
+      'false': >-
+        after an upstream sign-in, whose set-up is a passkey, while the realm allows none; or an engine that holds no
+        TOTPs
+      'true': 'an authenticator app after a password or for a disabled TOTP, or a passkey after an upstream sign-in'
   # Whether the account changed between the redemption and the read after it.
   accountChanged:
     values: [false, true]
@@ -163,7 +181,8 @@ context:
   usedNoticeQueued: { values: [false, true], initial: false }
   # this round's answer says it took a code (#650): the step it offers next carries recovery_code_used once
   codeUsedSaid: { values: [false, true], initial: false }
-  # the user's "recovery codes failed 100 times" notice (at most once a day) and the operator's alert were queued
+  # the user's "recovery codes failed 100 times" notice and the operator's alert were queued, or had been already that
+  # day: one claim a day for an account lets both go
   ceilingNoticed: { values: [false, true], initial: false }
   # this round wrote an audit record of the step
   audited: { values: [false, true], initial: false }
@@ -191,7 +210,8 @@ guards:
   unusedCode: "answer == 'unused'"
   atCeiling: "ceiling == 'reached'"
   changed: 'accountChanged'
-  mfa: 'mfaRequired'
+  # a new second factor is bound before the sign-in completes: for the policy, or in place of a disabled TOTP
+  setUpOwed: 'mfaRequired or totpDisabled'
   noSetOwed: 'not setOwed or codeTaken'
   shownBefore: 'codesShown'
 
@@ -239,6 +259,8 @@ main:
     answer: unused
     ceiling: below
     mfaRequired: false
+    totpDisabled: false
+    setUpServed: true
     accountChanged: false
     setOwed: false
   events: [DONE, CODE, DONE, DONE, DONE]
@@ -340,8 +362,8 @@ states:
           target: codeRefused
           effect: [checkCode, noticeCeiling, audit, waitFloor]
           say: >-
-            a wrong or used code, counted at or past the ceiling of 100: refused like any other, and the user (at
-            most once a day) and the operator are told
+            a wrong or used code, counted at or past the ceiling of 100: refused like any other, and the user and the
+            operator are told, both at most once a day for the account
           source: libs/server/sign-in-engine/src/lib/engine.ts:2307
         - target: codeRefused
           effect: [checkCode, audit, waitFloor]
@@ -375,17 +397,27 @@ states:
     title: Ask whether the code met what rule 8 owed
     description: >-
       A code meets the downgrade rule and the forced update's factor beyond the password. It never makes mfa: under
-      an MFA policy that requires a second factor, the person binds a new one before the sign-in completes.
+      an MFA policy that requires a second factor, the person binds a new one before the sign-in completes. So does one
+      whose TOTP is disabled, with no policy too (ADR-017 Decisions 7 and 8).
     source: libs/server/sign-in-engine/src/lib/engine.ts:5186
     always:
-      - guard: mfa
+      - guard: setUpOwed and not setUpServed
         target: redirected
+        effect: [waitFloor]
+        say: 'a new second factor is owed and its set-up cannot be served: a redirect'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5332
+      - guard: mfaRequired
+        target: settingUpFactor
         effect: [waitFloor]
         say: >-
           the MFA policy requires a second factor the code does not make: the set-up step, an authenticator app after a
-          password (flows/core/totp) and a passkey after an upstream sign-in (#1466), or a redirect where the transport
-          cannot serve it
+          password (flows/core/totp) and a passkey after an upstream sign-in (#1466)
         source: libs/server/sign-in-engine/src/lib/engine.ts:5265
+      - guard: totpDisabled
+        target: settingUpFactor
+        effect: [waitFloor]
+        say: 'the code stood in for a disabled TOTP: a new one is set up, whatever the MFA policy says'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:5285
       - target: checkingSet
         say: 'nothing more is owed for the factor'
         source: libs/server/sign-in-engine/src/lib/engine.ts:5315
@@ -568,12 +600,25 @@ states:
         amr: "the proved factors' values; nothing for recovery_code or recovery_codes, and never mfa from a code"
         authTime: "the last factor's, never the code's"
 
+  settingUpFactor:
+    type: final
+    title: Set up a new second factor
+    description: >-
+      The code is taken, and a new factor is bound before the sign-in completes: an authenticator app, drawn by
+      flows/core/totp from checkingSetup, or, after an upstream sign-in, a passkey (#1466,
+      flows/federation/upstream-sign-in). The set-up's step carries the notice recovery_code_used once.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:5320
+    response:
+      kind: step
+      body:
+        { current: "the set-up's step: totp_setup, or webauthn_create after an upstream sign-in" }
+
   redirected:
     type: final
     title: Send the person to a page that can go on
     description: >-
-      A step the transport cannot serve: a set to show on a FiPA client, or a new second factor to bind under an MFA
-      policy. The FiPA endpoint answers redirect_to_web; the Interaction API ends the interaction.
+      A step that cannot be served: a set to show on a FiPA client, or a passkey to bind after an upstream sign-in
+      while the realm allows none. The FiPA endpoint answers redirect_to_web; the Interaction API ends the interaction.
     source: libs/server/sign-in-engine/src/lib/engine.ts:2379
     response:
       kind: redirect
@@ -659,13 +704,18 @@ assertions:
       completes the sign-in says so with it, and the transport carries it to the request's next interaction
   - id: the-ceiling-is-told
     never: "state == 'codeRefused' and ceiling == 'reached' and not ceilingNoticed"
-    say: 'A wrong code counted at or past the ceiling tells the user and the operator'
+    say: 'A wrong code counted at or past the ceiling tells the user and the operator, both at most once a day'
   - id: a-code-is-never-a-factor
     never: 'factorClaimed'
     say: 'A recovery code adds no amr value, never makes mfa and never moves auth_time'
   - id: a-code-never-meets-an-mfa-policy
     never: "state == 'completed' and codeTaken and mfaRequired"
     say: 'Under an MFA policy that requires a second factor, a taken code never completes the sign-in'
+  - id: a-disabled-totp-is-set-up-again
+    never: "state == 'completed' and codeTaken and totpDisabled"
+    say: >-
+      A code taken by an account whose TOTP is disabled leads to a new one before the sign-in completes: else every
+      later sign-in spends another code
   - id: a-code-is-never-kept
     never: 'codeKept'
     say: 'The transaction never holds a recovery code, shown or answered'
@@ -680,6 +730,6 @@ assertions:
     say: 'Every refused or ended answer writes an audit record under the subject'
   - id: every-round-waits-the-floor
     never: >-
-      state in ['offeringRecoveryCode', 'codeRefused', 'offeringSet', 'completed', 'redirected', 'factorOffered',
+      state in ['offeringRecoveryCode', 'codeRefused', 'offeringSet', 'completed', 'redirected', 'settingUpFactor', 'factorOffered',
       'lockedOut', 'ended', 'answerRefused', 'unavailable'] and not floorWaited
     say: 'Every round that ends here answers no earlier than 500 ms after it arrived'

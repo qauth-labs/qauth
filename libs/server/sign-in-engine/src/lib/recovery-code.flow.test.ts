@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { signInPolicy } from '../testing/fakes';
 import { flowAnswer } from '../testing/flow-answer';
+import { createMemoryTotp } from '../testing/memory-totp';
 import {
   answer,
   build,
@@ -18,6 +19,7 @@ import {
   passkeyAccount,
   provedTotp,
   signIn,
+  T0,
   totpAccount,
 } from '../testing/recovery-code-account';
 import { generateRecoveryCode } from './recovery-codes';
@@ -135,9 +137,45 @@ describe(`${id}, a code the person types`, () => {
     });
   });
 
-  it('never meets an MFA policy: the person is sent to bind a new factor', async () => {
+  /** An engine that can bind an authenticator app, over `account`. */
+  const binding = (account = passkeyAccount()) =>
+    build(account, { totp: createMemoryTotp({ now: () => T0 }) });
+
+  it('never meets an MFA policy: the person binds a new factor first', async () => {
     await walk(
-      { given: { mfaRequired: true }, events: ['DONE', 'CODE'], ends: 'redirected' },
+      { given: { mfaRequired: true }, events: ['DONE', 'CODE'], ends: 'settingUpFactor' },
+      async () => {
+        const built = binding();
+        built.policy.policy = signInPolicy({ mfa: 'required' });
+        const { at, set, ctx } = await offered(built);
+        const after = await send(built, at, set[0] as string, ctx);
+        expect(after).toMatchObject({ offer: { current: { step: 'totp_setup' } } });
+        expect(built.codes.usedNotices).toHaveLength(1);
+        return flowAnswer(after);
+      }
+    );
+  });
+
+  it('is followed by a new authenticator app in place of a disabled one, with no policy', async () => {
+    await walk(
+      { given: { totpDisabled: true }, events: ['DONE', 'CODE'], ends: 'settingUpFactor' },
+      async () => {
+        const built = binding(totpAccount(true));
+        const { at, set, ctx } = await offered(built);
+        const after = await send(built, at, set[0] as string, ctx);
+        expect(after).toMatchObject({ offer: { current: { step: 'totp_setup' } } });
+        return flowAnswer(after);
+      }
+    );
+  });
+
+  it('sends the person elsewhere where no new factor can be bound', async () => {
+    await walk(
+      {
+        given: { mfaRequired: true, setUpServed: false },
+        events: ['DONE', 'CODE'],
+        ends: 'redirected',
+      },
       async () => {
         const built = build(totpAccount(true), { steps: [fakeTotp().handler] });
         built.policy.policy = signInPolicy({ mfa: 'required' });
