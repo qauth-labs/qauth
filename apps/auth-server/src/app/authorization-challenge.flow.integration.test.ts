@@ -353,7 +353,7 @@ describe(`${flowId}, on the real server`, () => {
   ) => challenge(client, { auth_session: handle, qauth_interaction_type: step, ...fields }, sent);
 
   /** A transaction that waits for the person's password. */
-  async function atPassword(client: Client, email: string, sent?: Sent): Promise<string> {
+  async function firstHandle(client: Client, email: string, sent?: Sent): Promise<string> {
     return handleOf(await start(client, { login_hint: email }, sent));
   }
 
@@ -569,7 +569,7 @@ describe(`${flowId}, on the real server`, () => {
       const boundTransaction = async () => {
         const client = await newClient({ dpopBoundAccessTokens: true });
         const nonce = await nonceFor(client, first);
-        const handle = await atPassword(client, email, { proof: { key: first, nonce } });
+        const handle = await firstHandle(client, email, { proof: { key: first, nonce } });
         return { client, nonce, handle };
       };
       const password = { password: E2E_PASSWORD };
@@ -593,7 +593,7 @@ describe(`${flowId}, on the real server`, () => {
       });
       await refuses('notBound', 'invalid_session.dpop_not_bound', async () => {
         const client = await newClient();
-        const handle = await atPassword(client, email);
+        const handle = await firstHandle(client, email);
         const nonce = await nonceFor(client, first);
         return answer(client, handle, PASSWORD, password, { proof: { key: first, nonce } });
       });
@@ -834,19 +834,19 @@ describe(`${flowId}, on the real server`, () => {
       const client = await newClient();
       await answers({ ...later, frozen: 'present' }, 'invalid_request.frozen_parameter', () =>
         audits(async () =>
-          answer(client, await atPassword(client, email), PASSWORD, { scope: 'openid' })
+          answer(client, await firstHandle(client, email), PASSWORD, { scope: 'openid' })
         )
       );
       await answers(
         { ...later, answer: 'unlisted' },
         'invalid_request.answer_not_offered',
-        () => audits(async () => answer(client, await atPassword(client, email), NEW_PASSWORD)),
+        () => audits(async () => answer(client, await firstHandle(client, email), NEW_PASSWORD)),
         ['CHALLENGE', 'DONE']
       );
       await answers(
         { ...later, answer: 'unnamed' },
         'invalid_request.interaction_type_missing',
-        () => audits(async () => answer(client, await atPassword(client, email), undefined)),
+        () => audits(async () => answer(client, await firstHandle(client, email), undefined)),
         ['CHALLENGE', 'DONE']
       );
     });
@@ -863,27 +863,27 @@ describe(`${flowId}, on the real server`, () => {
 
       await refuses('unknown', 'unknown', () => answer(client, 'u'.repeat(43), PASSWORD, password));
       await refuses('clientMismatch', 'client_mismatch', async () =>
-        answer(await newClient(), await atPassword(client, email), PASSWORD, password)
+        answer(await newClient(), await firstHandle(client, email), PASSWORD, password)
       );
       await refuses('replay', 'replay', async () => {
-        const handle = await atPassword(client, email);
+        const handle = await firstHandle(client, email);
         handleOf(await answer(client, handle, PASSWORD, { password: WRONG_PASSWORD }));
         return answer(client, handle, PASSWORD, password);
       });
       await refuses('ended', 'ended', async () => {
-        const handle = await atPassword(client, email);
+        const handle = await firstHandle(client, email);
         const signedIn = await answer(client, handle, PASSWORD, password);
         expect(signedIn.statusCode, signedIn.body).toBe(200);
         return answer(client, handle, PASSWORD, password);
       });
       await refuses('roundsSpent', 'rounds_exhausted', async () => {
-        const handle = await atPassword(client, email);
+        const handle = await firstHandle(client, email);
         await changeState(handle, { rounds: 10 });
         return answer(client, handle, PASSWORD, password);
       });
       // The failure that spends a budget ends the transaction; a node of another version may leave one.
       await refuses('failuresSpent', 'failures_exhausted', async () => {
-        const handle = await atPassword(client, email);
+        const handle = await firstHandle(client, email);
         await changeState(handle, { failures: { [PASSWORD]: 4 } });
         return answer(client, handle, PASSWORD, password);
       });
@@ -897,7 +897,7 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient();
-            const handle = await atPassword(client, email);
+            const handle = await firstHandle(client, email);
             await setFlows(client, ['reset']);
             return answer(client, handle, PASSWORD, { password: E2E_PASSWORD });
           }),
@@ -913,7 +913,7 @@ describe(`${flowId}, on the real server`, () => {
         { ...later, rejected: 'yes' },
         'insufficient_authorization.answer_rejected',
         async () =>
-          answer(client, await atPassword(client, email), PASSWORD, { password: WRONG_PASSWORD }),
+          answer(client, await firstHandle(client, email), PASSWORD, { password: WRONG_PASSWORD }),
         [...step, 'DONE']
       );
       await answers(
@@ -921,7 +921,7 @@ describe(`${flowId}, on the real server`, () => {
         'insufficient_authorization.next_step',
         async () => {
           const { email: owing } = await newPersonWithTwoSteps();
-          return answer(client, await atPassword(client, owing), PASSWORD, {
+          return answer(client, await firstHandle(client, owing), PASSWORD, {
             password: E2E_PASSWORD,
           });
         },
@@ -931,7 +931,7 @@ describe(`${flowId}, on the real server`, () => {
         later,
         'code_issued',
         async () =>
-          answer(client, await atPassword(client, email), PASSWORD, { password: E2E_PASSWORD }),
+          answer(client, await firstHandle(client, email), PASSWORD, { password: E2E_PASSWORD }),
         [...LATER_ROUND, 'DONE', 'DONE', 'DONE']
       );
     });
@@ -946,7 +946,7 @@ describe(`${flowId}, on the real server`, () => {
           audits(async () => {
             const wrong = { password: WRONG_PASSWORD };
             const client = await newClient();
-            let handle = await atPassword(client, email);
+            let handle = await firstHandle(client, email);
             for (let tries = 0; tries < 3; tries += 1) {
               handle = handleOf(await answer(client, handle, PASSWORD, wrong));
             }
@@ -960,7 +960,7 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient();
-            const handle = await atPassword(client, other.email);
+            const handle = await firstHandle(client, other.email);
             await changeState(handle, { userId: randomUUID() });
             return answer(client, handle, PASSWORD, { password: E2E_PASSWORD });
           }),
@@ -972,7 +972,7 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient();
-            return answer(client, await atPassword(client, other.email), PASSWORD);
+            return answer(client, await firstHandle(client, other.email), PASSWORD);
           }),
         ['CHALLENGE', 'DONE']
       );
@@ -982,7 +982,7 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient();
-            const handle = await atPassword(client, other.email);
+            const handle = await firstHandle(client, other.email);
             const fault = failOnce(app.redis, 'evalsha', { ...roundLimits, after: 1 });
             const response = await answer(client, handle, PASSWORD, { password: E2E_PASSWORD });
             expect(fault.failed()).toBe(true);
@@ -996,7 +996,7 @@ describe(`${flowId}, on the real server`, () => {
         () =>
           audits(async () => {
             const client = await newClient();
-            const handle = await atPassword(client, other.email);
+            const handle = await firstHandle(client, other.email);
             return answer(client, handle, PASSWORD, eager(email));
           }),
         [...LATER_ROUND, 'FAIL.ended']
@@ -1022,7 +1022,7 @@ describe(`${flowId}, on the real server`, () => {
               const person = await newPersonWithTwoSteps();
               const client = await newClient();
               const handle = handleOf(
-                await answer(client, await atPassword(client, person.email), PASSWORD, {
+                await answer(client, await firstHandle(client, person.email), PASSWORD, {
                   password: E2E_PASSWORD,
                 })
               );
@@ -1041,7 +1041,7 @@ describe(`${flowId}, on the real server`, () => {
       const throttled: readonly WalkEvent[] = ['CHALLENGE', 'DONE', 'FAIL.throttled'];
       const blocked = async (meanwhile: (handle: string) => unknown = () => undefined) => {
         const endUserIp = newAddress();
-        const handle = await atPassword(client, email, { endUserIp });
+        const handle = await firstHandle(client, email, { endUserIp });
         await block(endUserIp);
         await meanwhile(handle);
         return answer(client, handle, PASSWORD, { password: E2E_PASSWORD }, { endUserIp });
@@ -1075,7 +1075,7 @@ describe(`${flowId}, on the real server`, () => {
       const { email } = await newPerson();
       const client = await newClient();
       const round = async (password: string, meanwhile: (handle: string) => unknown) => {
-        const handle = await atPassword(client, email);
+        const handle = await firstHandle(client, email);
         await meanwhile(handle);
         return answer(client, handle, PASSWORD, { password });
       };

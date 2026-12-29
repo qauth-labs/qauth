@@ -741,9 +741,9 @@ states:
         say: 'the answer does not pass the step grammar'
         source: apps/auth-server/src/app/routes/interaction-api.ts:722
       - guard: resetAnswerUnoffered
-        target: invalid_answer.not_offered
-        say: 'a reset takes a new password alone'
-        source: apps/auth-server/src/app/helpers/account-setup.ts:768
+        target: invalid_answer.grammar
+        say: "the grammar of the reset's step takes a new password alone"
+        source: apps/auth-server/src/app/routes/interaction-api.ts:731
       - guard: resetOffered
         target: checkingMethod
         say: 'a new password for the reset'

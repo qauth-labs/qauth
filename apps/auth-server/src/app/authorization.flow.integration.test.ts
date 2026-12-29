@@ -572,10 +572,11 @@ describe(`${flowId}, on the real server`, () => {
         withErrorPage('named', async () => {
           const response = await run();
           const reason = page === 'client' ? 'client' : 'request';
-          expect(response.headers['location']).toMatch(
-            new RegExp(
-              `^${ORIGIN}${ERROR_PAGE}\\?code=authorization_refused&trace_id=[^&]+&reason=${reason}$`
-            )
+          const location = String(response.headers['location']);
+          const traceId = defined(new URL(location).searchParams.get('trace_id') ?? undefined);
+          expect(traceId).not.toBe('');
+          expect(location).toBe(
+            `${ORIGIN}${ERROR_PAGE}?code=authorization_refused&trace_id=${traceId}&reason=${reason}`
           );
           return response;
         })
