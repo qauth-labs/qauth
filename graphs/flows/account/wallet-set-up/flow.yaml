@@ -331,10 +331,15 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/routes/interaction-api.ts:1988
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code (43 base64url
+        characters), state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
 
   code_issued.held_elsewhere:
     type: final
@@ -343,10 +348,15 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/routes/interaction-api.ts:1988
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code (43 base64url
+        characters), state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
 
   code_issued.unavailable:
     type: final
@@ -355,10 +365,15 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/routes/interaction-api.ts:1988
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "__Host-qauth_flow without the finished interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code (43 base64url
+        characters), state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
 
   access_denied.cancelled:
     type: final
@@ -367,10 +382,14 @@ states:
     code: access_denied
     source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
     response:
-      status: '303 for a form post; 200 for a JSON cancel'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with error=access_denied, state when the request had one, and iss'
-      body: 'for a JSON cancel, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON cancel, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "__Host-qauth_flow without the cancelled interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=access_denied,
+        state when the request had one, and iss; for a JSON cancel, { result: redirect, location: the same URL }
 
 assertions:
   - id: no-link-without-a-fresh-sign-in
