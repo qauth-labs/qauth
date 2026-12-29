@@ -15,11 +15,11 @@ import {
   FIPA_SERVES,
   issued,
   kept,
+  manualClock,
   NO_CHALLENGE,
   passkeyAccount,
   provedTotp,
   signIn,
-  T0,
   totpAccount,
 } from '../testing/recovery-code-account';
 import { generateRecoveryCode } from './recovery-codes';
@@ -139,7 +139,7 @@ describe(`${id}, a code the person types`, () => {
 
   /** An engine that can bind an authenticator app, over `account`. */
   const binding = (account = passkeyAccount()) =>
-    build(account, { totp: createMemoryTotp({ now: () => T0 }) });
+    build(account, { totp: createMemoryTotp(manualClock()) });
 
   it('never meets an MFA policy: the person binds a new factor first', async () => {
     await walk(
