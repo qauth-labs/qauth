@@ -304,13 +304,13 @@ const newest = new Map<string, string>();
  */
 function openAsNewPerson(url: URL, response: ServerResponse): void {
   const having = url.searchParams.get('with');
-  const give = having === null ? undefined : GIVEN.get(having);
-  if (having !== null && give === undefined) {
+  const give = having === null ? () => undefined : GIVEN.get(having);
+  if (typeof give !== 'function') {
     response.writeHead(400).end();
     return;
   }
   const person = randomUUID();
-  give?.(person);
+  give(person);
   const to = url.searchParams.get('to') ?? '/';
   newest.set(to, person);
   response.writeHead(302, {
