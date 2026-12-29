@@ -44,11 +44,18 @@ export interface ReservedPasswordAttempt {
   readonly kind: 'reserved';
   /**
    * The password was refused. `account` names the account the hard action
-   * would disable: an account that exists and is enabled, whose password is
-   * usable, else `null`. It is called only when the failure counted at the
+   * would disable, and the hash the password was checked against: an account
+   * that exists and is enabled. A `passwordHash` of `null` says its password
+   * is disabled already: its owner's notice is sent if it never went out.
+   * `null` names none. It is called only when the failure counted at the
    * ladder's hard ceiling, so a wrong password costs no further read.
    */
-  failed(account: () => Promise<{ readonly userId: string } | null>): Promise<void>;
+  failed(
+    account: () => Promise<{
+      readonly userId: string;
+      readonly passwordHash: string | null;
+    } | null>
+  ): Promise<void>;
   /**
    * The password proved the account: its counter is cleared, and a disabled
    * mark the lookup ignored (the hard action unarmed) is cleared too.
@@ -128,9 +135,16 @@ export function createPasswordAttempts(deps: PasswordAttemptsDependencies): Pass
         if (!ceilingReached) return;
         try {
           const target = await account();
-          if (target !== null) {
-            await deps.hardAction.ceilingReached({ realmId, userId: target.userId, identifier });
+          if (target === null) return;
+          const { userId, passwordHash } = target;
+          if (passwordHash !== null) {
+            await deps.hardAction.ceilingReached({ realmId, userId, identifier, passwordHash });
+            return;
           }
+          // Not awaited, as at a sign-in: a slow mail transport holds no answer.
+          void deps.hardAction
+            .ceilingWhileDisabled({ realmId, userId, identifier })
+            .catch((error: unknown) => report(realmId, 'the hard action', error));
         } catch (error) {
           report(realmId, 'the hard action', error);
         }

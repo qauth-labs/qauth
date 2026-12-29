@@ -88,6 +88,11 @@ export function createMemoryInteractionRedis<Base extends object>(
   const own = {
     strings,
     sortedSets,
+    // `TIME`: seconds and microseconds, as strings.
+    time: vi.fn(async (): Promise<[string, string]> => {
+      const now = Date.now();
+      return [String(Math.floor(now / 1000)), String((now % 1000) * 1000)];
+    }),
     get: vi.fn(async (key: string) => {
       await tick();
       return live(key);

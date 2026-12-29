@@ -13,6 +13,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { accountPoliciesOf } from './account-policies';
 import type { EngineMailer } from './engine-mail';
+import { endSignInsInProgress } from './password-change-cutoff';
 import { endAfterPasswordChange, endCodesAndFamiliesOf } from './password-change-endings';
 import { requestRealm } from './request-realm';
 import { emitUserEvent } from './user-events';
@@ -129,7 +130,7 @@ export async function changePassword(
     return { kind: 'wait', retryAfterSeconds: attempt.retryAfterSeconds };
   const marked = credential.disabledAt !== null && credential.disabledAt !== undefined;
   if (marked && (await fastify.passwordAttempts.hardActionArmed(realm.id))) {
-    await attempt.failed(async () => null);
+    await attempt.failed(async () => ({ userId, passwordHash: null }));
     return { kind: 'wrong_password' };
   }
   const valid = await fastify.passwordHasher.verifyPassword(
@@ -137,7 +138,7 @@ export async function changePassword(
     presentedPasswordFor(stored.data, input.current)
   );
   if (!valid) {
-    await attempt.failed(async () => ({ userId }));
+    await attempt.failed(async () => ({ userId, passwordHash: stored.data.password_hash }));
     return { kind: 'wrong_password' };
   }
   await attempt.succeeded({ userId, ignoredMark: marked });
@@ -193,6 +194,9 @@ export async function changePassword(
       {},
       { tx, realmId: realm.id, userId, clientId, actor: 'user' }
     );
+    // Before the commit too: a sign-in's forced update reads the new password
+    // only with the cutoff that ends it.
+    await endSignInsInProgress(fastify, realm.id, userId);
     return true;
   });
   if (!written) return { kind: 'wrong_password' };

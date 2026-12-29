@@ -676,6 +676,10 @@ const CALLS: readonly RealmScopedCall[] = [
     (db) => createRefreshTokensRepository(db).findFamilySession(REALM_ID, ID),
   ],
   [
+    'refreshTokens.findLogoutOnlySessionLeftBy',
+    (db) => createRefreshTokensRepository(db).findLogoutOnlySessionLeftBy(REALM_ID, ID),
+  ],
+  [
     'authorizationCodes.findByCode',
     (db) => createAuthorizationCodesRepository(db).findByCode(REALM_ID, 'code'),
   ],

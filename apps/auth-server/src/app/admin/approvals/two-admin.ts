@@ -1,3 +1,4 @@
+import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 
 import { accountCredentialRefusal } from '../../helpers/account-validity';
@@ -17,6 +18,7 @@ import { ACCOUNT_DATA_OPERATION_IDS } from '../users/account-data-operations';
 import { ID_JAG_SUBJECT_OPERATION_IDS } from '../users/id-jag-subject-operations';
 import type { ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
+import { WEBAUTHN_APPROVAL_FACTOR } from './webauthn-factor';
 
 /**
  * THE TWO-ADMIN RULE (ADR-019 Decision 7, ADR-020 §4, issue #521).
@@ -30,8 +32,8 @@ import type { ApprovalAccount } from './standing';
  * How the rule protects itself: once the set is not empty, the operations
  * marked `selfProtecting` (creating an admin, granting or removing an admin
  * role, changing an admin's credentials through the admin API) need two
- * admins too, and so does every change of the set but one that only adds
- * operation ids.
+ * admins too, and so do a change of a client that obtains admin tokens and
+ * every change of the set but one that only adds operation ids.
  *
  * Who may approve. The rule binds accounts, not people. An approver other
  * than the requester is eligible only when all of these hold:
@@ -103,10 +105,20 @@ function mandatorySetPatch(
  * is a change of an upstream identity provider that unlinks the accounts
  * linked to it (#714). Those may be admins', so the change removes a
  * credential of each, as the provider's deletion does. Any other change of a
- * provider touches nobody's credentials.
+ * provider touches nobody's credentials. So is a change of a client that
+ * obtains admin tokens, or would: the realm's admins sign in through it. The
+ * request's classification says so, with the effect `administration`; one
+ * whose effects the caller did not pass counts as such a change.
  */
-function protectsItself(operation: ApprovalsRequiredInput['operation'], body: unknown): boolean {
+function protectsItself({
+  operation,
+  body,
+  effects,
+}: Pick<ApprovalsRequiredInput, 'operation' | 'body' | 'effects'>): boolean {
   if (operation.selfProtecting === true) return true;
+  if (operation.id === CLIENT_OPERATION_IDS.update) {
+    return effects?.includes('administration') ?? true;
+  }
   return (
     operation.id === UPSTREAM_PROVIDER_OPERATION_IDS.update &&
     (body as { readonly unlinkCredentials?: unknown } | null | undefined)?.unlinkCredentials ===
@@ -122,6 +134,8 @@ export interface ApprovalsRequiredInput {
   readonly mandatory: readonly string[];
   /** The operation's request body, which a policy patch is judged on. */
   readonly body?: unknown;
+  /** The effects of the request's classification, which a client's change is judged on. */
+  readonly effects?: readonly string[];
 }
 
 /**
@@ -161,7 +175,8 @@ const BULK_OPERATIONS: Readonly<Record<string, readonly string[]>> = Object.free
  * - an operation in the set needs 2, and so does one that makes many
  *   changes of an operation in the set (`BULK_OPERATIONS`);
  * - a `selfProtecting` operation needs 2 while the set is not empty, and so
- *   does a change of an upstream provider that unlinks accounts (`protectsItself`);
+ *   does a change of an upstream provider that unlinks accounts, or of a
+ *   client that obtains admin tokens (`protectsItself`);
  * - every other one needs 1.
  */
 export function approvalsRequiredFor(input: ApprovalsRequiredInput): 1 | 2 {
@@ -176,7 +191,7 @@ export function approvalsRequiredFor(input: ApprovalsRequiredInput): 1 | 2 {
   }
   if (mandatory.includes(operation.id)) return 2;
   if ((BULK_OPERATIONS[operation.id] ?? []).some((id) => mandatory.includes(id))) return 2;
-  if (mandatory.length > 0 && protectsItself(operation, input.body)) return 2;
+  if (mandatory.length > 0 && protectsItself(input)) return 2;
   return 1;
 }
 
@@ -224,6 +239,7 @@ export function requestApprovalRequirement(
     readonly operation: ApprovalsRequiredInput['operation'];
     readonly realm: RealmRow;
     readonly body?: unknown;
+    readonly effects?: readonly string[];
   }
 ): ApprovalRequirement {
   return approvalRequirementOf(
@@ -231,6 +247,7 @@ export function requestApprovalRequirement(
       operation: input.operation,
       mandatory: mandatoryOperationsOf(fastify, input.realm),
       body: input.body,
+      effects: input.effects,
     })
   );
 }
@@ -259,6 +276,7 @@ export async function operationApprovalRequirement(
     readonly operation: ApprovalsRequiredInput['operation'];
     readonly realm: RealmRow;
     readonly body?: unknown;
+    readonly effects?: readonly string[];
   },
   tx?: Transaction
 ): Promise<ApprovalRequirement> {
@@ -277,11 +295,9 @@ export async function operationApprovalRequirement(
     } catch {
       return approvalRequirementOf(2);
     }
-    return approvalRequirementOf(
-      approvalsRequiredFor({ operation: input.operation, mandatory, body: input.body })
-    );
+    return approvalRequirementOf(approvalsRequiredFor({ ...input, mandatory }));
   }
-  if (!input.realm.isOperator || !protectsItself(input.operation, input.body)) {
+  if (!input.realm.isOperator || !protectsItself(input)) {
     return own;
   }
   for (const record of await fastify.repositories.realms.listPolicyRecords(tx)) {
@@ -496,12 +512,14 @@ export function approvesFromOf(approver: ApproverRecord, now: number): number | 
 }
 
 /**
- * Whether an admin other than the requester who approved `approval` may no
- * longer approve it, read in `tx` as the operation runs: its account or realm
- * is gone or disabled, the account was disabled after it approved (enabled
- * again or not), or no live grant of it gives `approvals.approve` on
- * `targetRealm` for `operationId`. The requester's own approval is its
- * step-up: the authority stage judges the requester on the call itself.
+ * Whether an approval that `approval` holds no longer counts, read in `tx` as
+ * the operation runs: the passkey it was given with is no longer registered
+ * to its account, or is disabled; or, for an admin other than the requester,
+ * its account or realm is gone or disabled, the account was disabled after it
+ * approved (enabled again or not), or no live grant of it gives
+ * `approvals.approve` on `targetRealm` for `operationId`. The requester's own
+ * approval is its step-up: the authority stage judges the requester's account
+ * and grants on the call itself.
  */
 export async function anApproverWithdrew(
   fastify: Pick<FastifyInstance, 'repositories'>,
@@ -511,6 +529,8 @@ export async function anApproverWithdrew(
     readonly approvals: readonly {
       readonly approverRealmId: string;
       readonly approverId: string;
+      readonly credentialId: string;
+      readonly factor: string;
       readonly approvedAt: number;
     }[];
   },
@@ -518,7 +538,20 @@ export async function anApproverWithdrew(
   operationId: string,
   tx: Transaction
 ): Promise<boolean> {
-  for (const { approverRealmId, approverId, approvedAt } of approval.approvals) {
+  for (const given of approval.approvals) {
+    const { approverRealmId, approverId, approvedAt } = given;
+    if (given.factor === WEBAUTHN_APPROVAL_FACTOR) {
+      const passkeys = await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
+        approverRealmId,
+        approverId,
+        WEBAUTHN_PROVIDER_TYPE,
+        tx
+      );
+      const stands = passkeys.some(
+        (row) => row.externalSub === given.credentialId && row.disabledAt === null
+      );
+      if (!stands) return true;
+    }
     if (approverRealmId === approval.requesterRealmId && approverId === approval.requesterId) {
       continue;
     }

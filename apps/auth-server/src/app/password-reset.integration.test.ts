@@ -1087,9 +1087,11 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     }
     expect(between).toBeGreaterThan(0);
     const { signInOvertaken } = await import('./helpers/password-reset');
-    expect(await signInOvertaken(server(), realmId, userId, between)).toBe(true);
+    expect(await signInOvertaken(server(), realmId, userId, { receivedAt: between })).toBe(true);
     // One that comes in after it, with the new password, stands.
-    expect(await signInOvertaken(server(), realmId, userId, Date.now() + 1)).toBe(false);
+    expect(await signInOvertaken(server(), realmId, userId, { receivedAt: Date.now() + 1 })).toBe(
+      false
+    );
   });
 
   it('ends the refresh family of a code being redeemed while the reset runs', async () => {
@@ -1228,6 +1230,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(await redeemable(beforeChange)).toBe(false);
 
     const beforeReset = await resetLink(userId);
+    // A sign-in begun within the margin of the change would start over.
+    await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
     expect(await redeemable(beforeReset)).toBe(true);
     await resetPassword();
     expect(await redeemable(beforeReset)).toBe(false);

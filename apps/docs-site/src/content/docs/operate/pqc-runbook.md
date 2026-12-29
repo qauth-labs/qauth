@@ -480,9 +480,37 @@ What changes for such a realm:
   the token's `kid`, and refuses a token of a set with an SLH-DSA key whose
   stored hash-based signature is missing or does not verify.
 
-A set keeps signing with its SLH-DSA key until a rotation replaces it, even
-after the mode drops the suffix: a rollback does not strip the signature from
-the tokens of a realm that has one.
+A realm whose set has an SLH-DSA key keeps one, even after the mode drops the
+suffix: every set the scheduled or a manual rotation makes for it has an
+SLH-DSA key too. Changing the mode alone saves such a realm none of the costs
+below. It decides only for a realm whose set has no SLH-DSA key, a new realm
+included.
+
+### Leaving the hash-based signature
+
+To take a realm off it, make its next set by hand:
+
+1. Set `SIGNING_ALGORITHM_MODE` to the mode without the suffix, such as
+   `ecdsa-p384+ml-dsa-87`, on every process, and restart. The boot warns about
+   it.
+2. On a host that holds the KEK, create the next set. It gets no SLH-DSA key,
+   because the mode names none:
+
+   ```bash
+   pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing --status=next --companion=ML-DSA-87
+   ```
+
+   The command is refused while a `next` key waits, as in the last days before
+   a scheduled rotation: that set has an SLH-DSA key, so wait for its switch.
+
+3. Do the same for each other set of the realm: add `--algorithm=RS256` for an
+   RS256 key, and use `--purpose=event_signing` for the event key.
+
+The [scheduled rotation](/operate/keys/#the-scheduled-rotation) switches to the
+new set once the active key's period has run. Until then the realm's tokens
+carry the hash-based signature. Later rotations make sets without it, for as
+long as the mode has no suffix: a mode with the suffix moves the realm back to
+a set of three.
 
 **The signing pool.** An SLH-DSA-SHA2-128f signature takes about 25 ms of one
 core, so the `signer` role makes them on a pool of worker threads, off the

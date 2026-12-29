@@ -137,6 +137,8 @@ describe('buildAuthorizationServerMetadata', () => {
         'client_secret_basic',
         'client_secret_post',
         'private_key_jwt',
+        // A public client revokes its own tokens.
+        'none',
       ]);
       expect(meta['revocation_endpoint_auth_signing_alg_values_supported']).toEqual([
         ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
@@ -156,13 +158,13 @@ describe('buildAuthorizationServerMetadata', () => {
       ]);
     });
 
-    it('lists neither `none` nor a symmetric algorithm at either endpoint', () => {
+    it('lists `none` at revocation alone, and a symmetric algorithm at neither endpoint', () => {
       const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
 
+      // A public client revokes its own tokens; introspection takes none.
+      expect(meta['revocation_endpoint_auth_methods_supported']).toContain('none');
+      expect(meta['introspection_endpoint_auth_methods_supported']).not.toContain('none');
       for (const endpoint of ['revocation', 'introspection']) {
-        // Neither endpoint takes a public client: `none` is the token
-        // endpoint's alone.
-        expect(meta[`${endpoint}_endpoint_auth_methods_supported`]).not.toContain('none');
         const algs = meta[`${endpoint}_endpoint_auth_signing_alg_values_supported`] as string[];
         expect(algs).not.toContain('none');
         expect(algs.some((alg) => alg.startsWith('HS'))).toBe(false);

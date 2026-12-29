@@ -875,7 +875,9 @@ describe('the administration of admins in the admin API (#1320, real containers)
     ).toBeUndefined();
     const { signInOvertaken } = await import('./helpers/password-reset');
     await expect
-      .poll(() => signInOvertaken(app(), realm.id, userId, before), { timeout: 5_000 })
+      .poll(() => signInOvertaken(app(), realm.id, userId, { receivedAt: before }), {
+        timeout: 5_000,
+      })
       .toBe(true);
     // The session cache holds a session up to a minute unless it is told.
     await expect

@@ -19,10 +19,10 @@ events:
           prompt: none
           code_challenge: '{pkce.challenge}'
           code_challenge_method: S256
-  REVOKE:
+  INTROSPECT:
     - request:
         method: POST
-        url: /oauth/revoke
+        url: /oauth/introspect
         form: { token: no-grant-made-this-token }
 
 states:
@@ -88,14 +88,14 @@ scenarios:
         keep: { authorization: stdout }
     request:
       headers: { Authorization: '{authorization}' }
-    walks: [[REVOKE]]
+    walks: [[INTROSPECT]]
 
   postClient:
     # client_secret_post
     given: { client: post, session: false }
     request:
       form: { client_id: '{clients.post.id}', client_secret: '{clients.post.secret}' }
-    walks: [[REVOKE]]
+    walks: [[INTROSPECT]]
 
   keyClient:
     # private_key_jwt, with an assertion for the issuer
@@ -112,11 +112,11 @@ scenarios:
       form:
         client_assertion_type: '{clients.key.assertionType}'
         client_assertion: '{assertion}'
-    walks: [[REVOKE]]
+    walks: [[INTROSPECT]]
 
   publicClientWithoutCredential:
-    # the revocation endpoint takes no public client, so an answer of the three above says that the client authenticated
+    # the introspection endpoint takes no public client, so an answer of the three above says that the client authenticated
     given: { client: public, session: false }
     request:
       form: { client_id: '{clients.public.id}' }
-    walks: [[REVOKE]]
+    walks: [[INTROSPECT]]

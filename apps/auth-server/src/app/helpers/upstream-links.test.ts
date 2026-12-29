@@ -96,7 +96,10 @@ function recordingServer(given: Record<string, (...args: never[]) => unknown>) {
     db: { transaction: async (work: (tx: unknown) => Promise<unknown>) => work(TX) },
     log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
     metrics: { securityNotices: { inc: vi.fn() } },
-    redis: { set: async () => void calls.push({ name: 'cutoff', args: [] }) },
+    redis: {
+      time: async () => ['1798000000', '0'],
+      set: async () => void calls.push({ name: 'cutoff', args: [] }),
+    },
     sessionService: {
       revoke: async (input: unknown) => {
         calls.push({ name: 'session', args: [input] });
@@ -630,6 +633,8 @@ describe('unlinkUpstreamIdentity (#670)', () => {
       'userCredentials.deleteById',
       'authorizationCodes.invalidateForUserAndUpstream',
       'refreshTokens.revokeAllForUserAndUpstream',
+      // In the removal's transaction, and after it.
+      'cutoff',
       'cutoff',
       'sessions.listActiveForUser',
       'session',
@@ -639,7 +644,7 @@ describe('unlinkUpstreamIdentity (#670)', () => {
     ]);
     expect(calls[2]?.args).toEqual([REALM_ID, upstream.id, TX]);
     expect(calls[3]?.args).toEqual([OWNER, 'oidc_corp', TX]);
-    expect(calls[7]?.args).toEqual([
+    expect(calls[8]?.args).toEqual([
       {
         realmId: REALM_ID,
         sid: 'through-it',

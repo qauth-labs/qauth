@@ -52,7 +52,7 @@ import {
 } from '../../schemas/client-sessions';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
-import { requestApprovalRequirement } from '../approvals/two-admin';
+import { operationApprovalRequirement } from '../approvals/two-admin';
 import { changePreview, changePreviewSchema } from '../change-preview';
 import { pathIdSchema } from '../path-id';
 import {
@@ -881,11 +881,18 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       const approval =
         preview.classification.class === 'security'
           ? {
-              twoAdmin: requestApprovalRequirement(request.server, {
-                operation: operations.update,
-                realm: caller.targetRealm,
-                body: request.body,
-              }).twoAdmin,
+              twoAdmin: (
+                await operationApprovalRequirement(
+                  request.server,
+                  {
+                    operation: operations.update,
+                    realm: caller.targetRealm,
+                    body: request.body,
+                    effects: preview.classification.effects,
+                  },
+                  tx
+                )
+              ).twoAdmin,
               eligibleApprovers: await eligibleApproverCount(request.server, {
                 targetRealm: caller.targetRealm,
                 requester: callerAccount(caller),

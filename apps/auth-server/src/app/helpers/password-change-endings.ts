@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { endBrowserSessions } from './browser-session';
 import { sweepAfterSessionsEnded } from './ended-sessions-sweep';
-import { recordPasswordChange } from './password-change-cutoff';
+import { endSignInsInProgress } from './password-change-cutoff';
 import type { EventTransaction } from './user-events';
 
 /**
@@ -43,8 +43,7 @@ export async function endAfterPasswordChange(
   // after it gets no session, and one that finished before is ended below.
   let cutoff: { readonly at: number; readonly previous: number | null } | undefined;
   try {
-    const at = Date.now();
-    cutoff = { at, previous: await recordPasswordChange(fastify, realmId, userId, at) };
+    cutoff = await endSignInsInProgress(fastify, realmId, userId);
   } catch (error) {
     fastify.log.error(
       { err: error, realmId },

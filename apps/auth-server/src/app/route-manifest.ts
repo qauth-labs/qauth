@@ -719,7 +719,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     module: 'oauth/revoke',
     prefix: '/oauth',
     roles: ['api'],
-    plugins: ['egress', 'jwt', 'password'],
+    plugins: ['egress', 'jwt', 'password', 'sessions'],
     repositories: [
       'adminGrants',
       'events',

@@ -170,7 +170,8 @@ one `x-qauth-two-admin: recommended`. A realm makes the second admin mandatory f
   custom role gives, changing an admin's credentials, identifier or contact address, deleting an
   upstream identity provider, whose linked accounts may be admins', and an import that can rewrite
   the list) need a second admin too. So does a change of an upstream identity provider that unlinks
-  accounts (`unlinkCredentials`), and so does every change to the list but an
+  accounts (`unlinkCredentials`), a change of a client that holds a `qauth:admin:*` scope or gets
+  one (`clients.update`), and every change to the list but an
   addition: one admin alone can add an operation to it, never remove one, replace the list or
   empty it. On the operator realm, whose admins administer every realm, a self-protecting
   operation needs a second admin while any realm's list is not empty. The operations that change
@@ -189,6 +190,8 @@ one `x-qauth-two-admin: recommended`. A realm makes the second admin mandatory f
      the same request an earlier approval, and is not registered to an account that did.
 - Filing an approval answers `twoAdmin` (`recommended` or `mandatory`) and
   `eligibleApprovers`, the other admins that could give the second approval now.
+- An approval counts only while the passkey it was given with is registered to its account. Once
+  that passkey is removed or disabled, the call answers 403 `approval_required`.
 - An approval filed for one approval does not approve a call the realm has since made mandatory:
   the call answers 403 `approval_required`, and the client files again.
 - Both approvals land in the admin events, each with the credential that gave it and the account

@@ -97,6 +97,8 @@ export {
   type RecoveryCodeAccount,
   type RecoveryCodeLookup,
   type RecoveryCodes,
+  type RecoveryCodeSet,
+  RecoveryCodesNotAdmittedError,
   REGISTRATION_NOT_ALLOWED,
   type RegistrationMail,
   REQUIRED_ACTIONS,
