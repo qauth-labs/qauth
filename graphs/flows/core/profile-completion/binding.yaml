@@ -36,6 +36,9 @@ states:
 
 nodes:
   detailsPage: { role: main }
+  # The realm of the stub asks for four details; the graph draws one of each kind.
+  requiredField: { role: textbox, name: Job title }
+  optionalField: { role: textbox, name: Nickname (optional) }
   continueButton:
     before:
       - fill: { role: textbox, name: Job title, value: Site engineer }

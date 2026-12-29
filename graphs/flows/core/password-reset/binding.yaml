@@ -23,6 +23,7 @@ scenarios:
       stepsServed: true
       freshSignIn: false
       sendCaps: accepted
+      resendDue: false
       holder: enabled
       endOutcome: ended
       race: false
@@ -42,6 +43,7 @@ scenarios:
       stepsServed: true
       freshSignIn: false
       sendCaps: capped
+      resendDue: false
       holder: enabled
       endOutcome: ended
       race: false

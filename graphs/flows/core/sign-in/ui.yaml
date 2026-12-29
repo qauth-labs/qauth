@@ -274,7 +274,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignIn.update.refused }
     text: { key: SignIn.update.refused }
     in: [newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -325,11 +324,18 @@ nodes:
     in: [offeringNewPassword, newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
 
+  # An alert's title is a line in it, not its accessible name: an alert has none unless its author gives it one, and
+  # libs/ui gives none.
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignIn.throttled.title }
+    text: { key: SignIn.throttled.title }
+    in: [throttled, lockedOut]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  throttledWait:
+    type: text
+    component: Text
     text: { key: SignIn.throttled.wait, params: { wait: wait } }
     in: [throttled, lockedOut]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -337,7 +343,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignIn.unavailable.title }
+    text: { key: SignIn.unavailable.title }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableDescription:
+    type: text
+    component: Text
     text: { key: SignIn.unavailable.description }
     in: [unavailable]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx

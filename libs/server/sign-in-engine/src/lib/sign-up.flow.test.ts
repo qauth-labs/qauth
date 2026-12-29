@@ -140,6 +140,7 @@ const GOES_ON: Readonly<Record<string, (world: FlowWorld) => void>> = {
 
 /** What the main story leaves open, as no step of it depends on it: one start for each walk. */
 const REST = {
+  resendDue: false,
   captchaServed: true,
   challengeProvider: 'answers',
   endOutcome: 'ended',
@@ -323,6 +324,7 @@ describe(`${id}, the code`, () => {
       check: mails('new_address'),
     },
     'is mailed again when the person asks': {
+      given: { resendDue: true },
       events: [...AT_CODE, 'RESEND'],
       ends: 'offeringCode',
       check: mails('new_address', 'new_address'),
@@ -337,6 +339,7 @@ describe(`${id}, the code`, () => {
       ends: 'offeringCode',
     },
     'is mailed again after a wrong one': {
+      given: { resendDue: true },
       events: [...AT_CODE, 'WRONG_CODE', 'RESEND'],
       ends: 'offeringCode',
     },

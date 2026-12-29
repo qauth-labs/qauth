@@ -251,6 +251,13 @@ context:
     say:
       'false': 'the reset started on its own, with no address yet'
       'true': "the sign-in's password step started it, with the address it held"
+  # Whether a minute has passed since the last code was issued. The page holds "Send a new code" back until then.
+  resendDue:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the last code was issued less than a minute ago'
+      'true': 'a minute or more has passed since the last code was issued'
   # the transaction holds a live code's salt and HMAC, never the code
   codeHeld: { values: [false, true], initial: false }
   # this round asked the capped sender to mail a code, dispatched after the answer
@@ -409,6 +416,7 @@ main:
     stepsServed: true
     freshSignIn: false
     sendCaps: accepted
+    resendDue: false
     holder: enabled
     otherFactor: none
     newPassword: accepted

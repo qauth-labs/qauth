@@ -170,6 +170,7 @@ const playsOf = (given: Given): Readonly<Record<string, Play>> => ({
 
 /** What the main story leaves open, as no step of it depends on it: one start for each walk. */
 const REST = {
+  resendDue: false,
   endOutcome: 'ended',
   race: false,
   factorStep: 'passkey',
@@ -255,6 +256,7 @@ describe(`${id}, the code`, () => {
       check: mails(1),
     },
     'is mailed again when the person asks': {
+      given: { resendDue: true },
       events: [...AT_CODE, 'RESEND'],
       ends: 'offeringCode',
       check: mails(2),
@@ -269,6 +271,7 @@ describe(`${id}, the code`, () => {
       ends: 'offeringCode',
     },
     'is mailed again after a wrong one': {
+      given: { resendDue: true },
       events: [...AT_CODE, 'WRONG_CODE', 'RESEND'],
       ends: 'offeringCode',
     },

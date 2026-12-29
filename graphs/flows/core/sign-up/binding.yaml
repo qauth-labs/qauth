@@ -27,6 +27,7 @@ scenarios:
       passkeyOffered: false
       startCap: open
       sendCaps: accepted
+      resendDue: false
       challenge: notRequired
       captchaServed: true
       challengeProvider: answers
@@ -49,6 +50,7 @@ scenarios:
       passkeyOffered: false
       startCap: full
       sendCaps: accepted
+      resendDue: false
       challenge: notRequired
       captchaServed: true
       challengeProvider: answers
@@ -71,6 +73,7 @@ scenarios:
       passkeyOffered: false
       startCap: open
       sendCaps: capped
+      resendDue: false
       challenge: notRequired
       captchaServed: true
       challengeProvider: answers
@@ -93,6 +96,7 @@ scenarios:
       passkeyOffered: false
       startCap: open
       sendCaps: accepted
+      resendDue: false
       challenge: owed
       captchaServed: true
       challengeProvider: down

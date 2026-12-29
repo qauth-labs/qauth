@@ -19,10 +19,10 @@
 # - The engine's reasons for a refused password are listed one per item of the read's reasons: too_short, too_long,
 #   blocklisted, too_weak. The page checks nothing itself.
 # - Not drawn, because this flow has no state or variable that says when the page shows them: the challenge's error
-#   state for a browser that cannot solve the puzzle or a hosted provider the app cannot run, and the code's resend
-#   wait once it is due. The first page with a passkey (webauthn_create beside the address step, #655) is drawn
-#   here as it starts, since the address on it goes on in this flow; what follows its passkey, a refused one included,
-#   is drawn by flows/core/passkey-sign-up's screens (#652).
+#   state for a browser that cannot solve the puzzle or a hosted provider the app cannot run. The first page with a
+#   passkey (webauthn_create beside the address step, #655) is drawn here as it starts, since the address on it goes on
+#   in this flow; what follows its passkey, a refused one included, is drawn by flows/core/passkey-sign-up's screens
+#   (#652).
 #   registrationClosed, redirected, switchedToSignIn and the other exits lead to the next page or to the ceremony
 #   app's error page, which is not a node of these screens.
 # - startThrottled and sendCapped are refusals of a round: the page that sent the answer stays, with the message the
@@ -236,6 +236,7 @@ nodes:
     component: Text
     text: { key: SignUp.code.resendWait, params: { seconds: seconds } }
     in: [offeringCode, codeRefused]
+    when: not resendDue
     source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
   # The same step answered with no otp, which asks for a new code. The script keeps it disabled until resend_after.
   resendButton:
@@ -247,6 +248,7 @@ nodes:
     text: { key: SignUp.code.resend }
     emits: RESEND
     in: [offeringCode, codeRefused]
+    disabledWhen: 'not resendDue'
     source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
 
   newPasswordPage:
@@ -274,7 +276,6 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignUp.newPassword.refused }
     text: { key: SignUp.newPassword.refused }
     in: [newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -325,11 +326,18 @@ nodes:
     in: [offeringNewPassword, newPasswordRefused]
     source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
 
+  # An alert's title is a line in it, not its accessible name: an alert has none unless its author gives it one, and
+  # libs/ui gives none.
   throttledAlert:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignUp.throttled.title }
+    text: { key: SignUp.throttled.title }
+    in: [startThrottled, sendCapped]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  throttledWait:
+    type: text
+    component: Text
     text: { key: SignUp.throttled.wait, params: { wait: wait } }
     in: [startThrottled, sendCapped]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
@@ -337,7 +345,12 @@ nodes:
     type: alert
     component: Alert
     role: alert
-    name: { key: SignUp.unavailable.title }
+    text: { key: SignUp.unavailable.title }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableDescription:
+    type: text
+    component: Text
     text: { key: SignUp.unavailable.description }
     in: [unavailable]
     source: apps/ceremony-app/src/screens/sign-in/parts.tsx
