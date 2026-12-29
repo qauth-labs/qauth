@@ -657,8 +657,8 @@ states:
         Cache-Control: no-store
       body:
         step: 'urn:qauth:ia:logout_confirm:v1-rc.0'
-        params: '{}'
-        alternatives: '[]'
+        params: {}
+        alternatives: []
         csrf: 'the CSRF value of this step view, for one answer'
         client: 'the client display, when the request named a client'
         brand: "the realm's brand"
@@ -1425,7 +1425,7 @@ states:
     response:
       status: 429
       headers:
-        retry-after: the seconds until the window resets
+        Retry-After: the seconds until the window resets
       body:
         type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
         status: 429
