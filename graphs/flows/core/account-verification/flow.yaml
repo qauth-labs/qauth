@@ -1,6 +1,8 @@
-# The inline verification of an account's address (PRO-15, #638; ADR-017 Decisions 4, 5 and 8, ADR-020 §3): after a
-# correct password, an account whose address is not proved yet gets the email_code step, whatever
-# REQUIRE_VERIFIED_ACCOUNT says. Written before the code (status: proposed), as ADR-021 Decision 4 asks of a new core
+# The inline verification of an account's address (PRO-15, #638; ADR-017 Decisions 4, 5 and 8, ADR-020 §3): under the
+# realm's gate (REQUIRE_VERIFIED_ACCOUNT) and where a mailed code can arrive, an account whose address is not proved
+# yet gets the email_code step after its correct password (Decision 8, amended 2026-11-08). With the gate off it signs
+# in unverified and never gets here; under the gate with no mail deliverable, its first factor is refused instead
+# (#1051). Written before the code (status: proposed), as ADR-021 Decision 4 asks of a new core
 # flow; its states cite the code since. The sign-in engine (flows/core/sign-in) invokes it at rule 8; the CER issue adds
 # the screens (ui.yaml).
 #
@@ -15,6 +17,8 @@
 # - The code: 6 digits from a CSPRNG (8 at registration and recovery, #640 and #642), kept in the transaction only as
 #   its keyed HMAC with a salt of its own, compared in constant time, valid 10 minutes, single use, bound to the
 #   transaction, and burned at the 5th wrong answer of the transaction; a resend never resets that count.
+# - A code is a credential round (#636): before the ladder is read and before anything is compared, the round's limiters
+#   (per end-user IP, per client and per identifier) may refuse it, audited as rate_limited.
 # - Across transactions, a counter of wrong codes per identifier HMAC (the password ladder's key, a counter of its
 #   own) applies the ladder of PRO-12 (#615) from 5 wrong codes: an attempt inside its wait is refused, neither
 #   verified nor counted. It has no hard stop, never suppresses mail, and accepts a correct code outside a wait.
@@ -26,7 +30,8 @@ domain: qauth
 ui: core.account-verification
 title: Verify an account's address after its correct password
 summary: >-
-  A correct password proved an account whose address is not proved yet. The engine mails a 6-digit code to the
+  A correct password proved an account whose address is not proved yet, in a realm that requires verified accounts and
+  can mail them. The engine mails a 6-digit code to the
   transaction's identifier through the capped sender of PRO-14 and asks for it. A right code, answered outside the
   email-code ladder's wait and within 10 minutes, marks the address verified, and the sign-in goes on with no amr
   added. A wrong code is refused and counted, in the transaction and on the ladder; the 5th wrong answer of a
@@ -41,6 +46,10 @@ scope:
     - "what every round runs before rule 8, drawn by flows/core/sign-in: the transport's checks, the MFA policy, the
       limiters, the request checks, the bot challenge, the identifier, and the account read again, which ends the
       transaction for an account that is gone, of another user or disabled since"
+    - 'whether this flow runs at all, drawn by flows/core/sign-in: only while the realm requires verified accounts and a
+      code mailed now can arrive (SMTP set up). With the gate off the sign-in goes on with the address unverified; with
+      no mail under the gate, the first factor is refused as account_not_verified. The engine asks both again on every
+      round'
     - 'an MFA policy that requires a second factor the account lacks: the engine answers the set-up step before this
       flow starts (today a redirect, until #653 adds one), never a code; a second factor the account has is asked for
       after this flow (#653)'
@@ -90,6 +99,13 @@ context:
     say:
       'false': 'the last code was issued less than a minute ago'
       'true': 'a minute or more has passed since the last code was issued'
+  # The limiters of a credential round (#636), when a code is answered: per end-user IP, per client and per identifier.
+  limits:
+    values: [open, held]
+    initial: any
+    say:
+      open: 'no delay and no hard limit holds the round'
+      held: 'a delay or a hard limit of the credential rounds holds'
   # The email-code ladder of the identifier HMAC, across transactions, when a code is answered.
   ladder:
     values: [open, inWait]
@@ -130,6 +146,7 @@ context:
 guards:
   capped: "sendCaps == 'capped'"
   expired: "codeAge == 'expired'"
+  held: "limits == 'held'"
   inWait: "ladder == 'inWait'"
   changed: 'accountChanged'
   resendNotDue: 'not resendDue'
@@ -161,10 +178,12 @@ effects:
   consumeCode: { set: { codeHeld: false } }
   markVerified: { set: { addressVerified: true } }
   # what another transaction or the clock may have changed by the next answer
-  moveOn: { havoc: [sendCaps, codeAge, ladder] }
+  moveOn: { havoc: [sendCaps, codeAge, limits, ladder] }
 
 failures:
   issuingCode: { from: sendCaps, store: [unavailable] }
+  meetingLimits: { from: limiters, store: [unavailable] }
+  meetingLimitsWrong: { from: limiters, store: [unavailable] }
   reservingCodeAttempt: { from: ladder, store: [unavailable] }
   reservingWrongAttempt: { from: ladder, store: [unavailable] }
   markingVerified: { from: accountDirectory, store: [unavailable] }
@@ -175,9 +194,10 @@ main:
     sendCaps: accepted
     codeAge: live
     resendDue: false
+    limits: open
     ladder: open
     accountChanged: false
-  events: [DONE, RIGHT_CODE, DONE, DONE]
+  events: [DONE, RIGHT_CODE, DONE, DONE, DONE]
 
 initial: issuingCode
 states:
@@ -222,9 +242,9 @@ states:
         say: >-
           the code has passed its 10 minutes: refused with code_expired, audited, neither compared nor counted
         source: libs/server/sign-in-engine/src/lib/engine.ts:2598
-      - target: reservingCodeAttempt
+      - target: meetingLimits
         say: 'the code is live'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2608
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2604
 
   checkingResend:
     title: Ask whether a new code is due
@@ -239,6 +259,30 @@ states:
       - target: issuingCode
         say: 'a new code is due; the count of wrong answers stays'
         source: libs/server/sign-in-engine/src/lib/engine.ts:2595
+
+  meetingLimits:
+    title: Meet the limiters of a credential round
+    description: >-
+      A code is a credential round (#636; ADR-017 Decision 7): the limiters per end-user IP, per client and per
+      identifier are asked first, before the ladder and before the code is compared. An expired code and a resend are
+      no credential round.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2604
+    invoke: { external: limiters }
+    on:
+      DONE:
+        - guard: held
+          target: throttled
+          effect: [audit, waitFloor]
+          say: 'a delay or a hard limit holds: refused, neither compared nor counted, audited as rate_limited'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:1431
+        - target: reservingCodeAttempt
+          say: "the round is reserved; the ladder's wait gives it back, and the answer settles it"
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2606
+      FAIL.store:
+        target: unavailable
+        effect: [waitFloor]
+        say: 'the limiter store fails; nothing is compared'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   reservingCodeAttempt:
     title: Reserve the answer on the email-code ladder
@@ -485,9 +529,31 @@ states:
         effect: [audit, waitFloor]
         say: 'the code has passed its 10 minutes: refused with code_expired, neither compared nor counted'
         source: libs/server/sign-in-engine/src/lib/engine.ts:2598
-      - target: reservingWrongAttempt
+      - target: meetingLimitsWrong
         say: 'the code is live'
-        source: libs/server/sign-in-engine/src/lib/engine.ts:2608
+        source: libs/server/sign-in-engine/src/lib/engine.ts:2604
+
+  meetingLimitsWrong:
+    title: Meet the limiters, for a wrong answer
+    description: >-
+      As meetingLimits, for an answer that is not the held code.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:2604
+    invoke: { external: limiters }
+    on:
+      DONE:
+        - guard: held
+          target: throttled
+          effect: [audit, waitFloor]
+          say: 'a delay or a hard limit holds: refused, neither compared nor counted, audited as rate_limited'
+          source: libs/server/sign-in-engine/src/lib/engine.ts:1431
+        - target: reservingWrongAttempt
+          say: "the round is reserved; the ladder's wait gives it back, and the answer settles it"
+          source: libs/server/sign-in-engine/src/lib/engine.ts:2606
+      FAIL.store:
+        target: unavailable
+        effect: [waitFloor]
+        say: 'the limiter store fails; nothing is compared'
+        source: libs/server/sign-in-engine/src/lib/engine.ts:1184
 
   reservingWrongAttempt:
     title: Reserve a wrong answer on the email-code ladder
@@ -537,6 +603,17 @@ states:
       kind: refused
       body: { reason: throttled, retryAfterSeconds: "the send cap's" }
 
+  throttled:
+    type: final
+    title: Refuse the answer for the limiters of a credential round
+    description: >-
+      Too many credential rounds from the end-user IP, of the client or for the identifier (#636). Neither compared nor
+      counted, on the ladder or in the transaction, which stays with its code.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:1432
+    response:
+      kind: refused
+      body: { reason: throttled, retryAfterSeconds: "the limiter's" }
+
   lockedOut:
     type: final
     title: Refuse the answer inside the email-code ladder's wait
@@ -585,7 +662,7 @@ states:
     type: final
     title: Refuse the round while a store is down
     description: >-
-      The send caps, the ladder or the database cannot be reached: fail closed. The transaction stays as far as the
+      The send caps, the limiters, the ladder or the database cannot be reached: fail closed. The transaction stays as far as the
       round took it.
     source: libs/server/sign-in-engine/src/lib/engine.ts:1184
     response:
@@ -599,12 +676,15 @@ assertions:
   - id: no-verification-after-ten-minutes
     never: "state == 'verified' and codeAge == 'expired'"
     say: 'A code works only within its 10 minutes'
+  - id: no-verification-past-a-limit
+    never: "state == 'verified' and limits == 'held'"
+    say: 'A code answered while a limiter holds the round never verifies the address'
   - id: reserve-before-compare
     never: 'codeCompared and not attemptReserved'
     say: 'Every compared code was reserved on the email-code ladder first'
   - id: refusals-compare-nothing
-    never: "state in ['codeExpired', 'lockedOut', 'sendCapped', 'answerRefused'] and codeCompared"
-    say: 'An expired code, an answer inside a wait, a capped send and a malformed answer compare no code'
+    never: "state in ['codeExpired', 'throttled', 'lockedOut', 'sendCapped', 'answerRefused'] and codeCompared"
+    say: 'An expired code, an answer a limiter holds or inside a wait, a capped send and a malformed answer compare no code'
   - id: the-fifth-wrong-answer-burns
     never: "wrongAnswers == 'five' and state != 'burned'"
     say: 'The fifth wrong answer of a transaction burns the code and ends the transaction'
@@ -624,12 +704,12 @@ assertions:
     never: "state == 'verified' and codeHeld"
     say: 'A code works once: the verified exit leaves no code in the transaction'
   - id: every-refusal-is-audited
-    never: "state in ['codeRefused', 'lockedOut', 'sendCapped', 'burned', 'ended', 'answerRefused'] and not audited"
+    never: "state in ['codeRefused', 'throttled', 'lockedOut', 'sendCapped', 'burned', 'ended', 'answerRefused'] and not audited"
     say: >-
       Every refused or ended answer writes an audit record under the subject; so does an expired code answered, while
       a round with no answer that finds the code expired only says so
   - id: every-round-waits-the-floor
     never: >-
-      state in ['offeringCode', 'codeRefused', 'codeExpired', 'sendCapped', 'lockedOut', 'burned', 'ended',
-      'answerRefused', 'unavailable'] and not floorWaited
+      state in ['offeringCode', 'codeRefused', 'codeExpired', 'sendCapped', 'throttled', 'lockedOut', 'burned',
+      'ended', 'answerRefused', 'unavailable'] and not floorWaited
     say: 'Every round that ends here answers no earlier than 500 ms after it arrived'
