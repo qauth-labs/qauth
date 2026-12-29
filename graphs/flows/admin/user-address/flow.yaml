@@ -256,7 +256,7 @@ states:
   addressChanged:
     type: final
     title: Say the address was changed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:631
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:630
     response:
       body:
         outcome: >-

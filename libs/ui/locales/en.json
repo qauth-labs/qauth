@@ -5355,6 +5355,10 @@
     "message": "{page} · {console}",
     "description": "The title of an admin console page in the browser tab. {page} is the page's own title, {console} the console's name (\"Admin console\")."
   },
+  "admin.tab-title": {
+    "message": "{tab} · {page}",
+    "description": "The part of a title before the console's name, on a page with tabs that each load the page again, such as \"Credentials · Account\". {tab} is the tab's name, {page} the page's own title. Keep the tab first: a narrow browser tab shows the start alone."
+  },
   "admin.overview.title": {
     "message": "Overview",
     "description": "The title of the admin console's start page."
@@ -12564,8 +12568,8 @@
     "description": "Shown when a change ran but its answer could not be read."
   },
   "admin.clients.new.title": {
-    "message": "New client",
-    "description": "The title of the new-client page."
+    "message": "Add a client",
+    "description": "The title of the page that creates a client, in the browser tab."
   },
   "admin.clients.new.heading": {
     "message": "Add a client",

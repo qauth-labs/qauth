@@ -356,7 +356,7 @@ states:
   roleAssigned:
     type: final
     title: Say the role was assigned, on the Roles tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:689
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:688
     response:
       body:
         outcome: >-
@@ -366,7 +366,7 @@ states:
   roleRemoved:
     type: final
     title: Say the role was removed, on the Roles tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:693
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:692
     response:
       body:
         outcome: >-
@@ -376,7 +376,7 @@ states:
   groupJoined:
     type: final
     title: Say the account was added to the group, on the Groups tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:697
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:696
     response:
       body:
         outcome: >-
@@ -386,7 +386,7 @@ states:
   groupLeft:
     type: final
     title: Say the account was taken out of the group, on the Groups tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:701
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:700
     response:
       body:
         outcome: >-

@@ -80,18 +80,18 @@ const webhook = createServerOnlyFn(loadWebhook);
 export const Route = createFileRoute('/_signed-in/webhooks_/$subscriptionId')({
   loader: ({ params }) => webhook(params.subscriptionId),
   shouldReload: false,
-  head: ({ matches }) => {
+  head: ({ matches, loaderData }) => {
     const translator = headTranslator(matches);
-    return {
-      meta: [
-        {
-          title: pageTitle(
-            translator,
-            translator.t('admin.webhooks.webhook.title')
-          ),
-        },
-      ],
-    };
+    const tab =
+      loaderData?.kind === 'shown'
+        ? tabName(translator.t, loaderData.tab)
+        : undefined;
+    const title = pageTitle(
+      translator,
+      translator.t('admin.webhooks.webhook.title'),
+      tab
+    );
+    return { meta: [{ title }] };
   },
   component: WebhookPage,
 });

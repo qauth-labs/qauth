@@ -417,7 +417,7 @@ states:
   linkSent:
     type: final
     title: Say the link was mailed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:627
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:626
     response:
       body:
         outcome: >-
@@ -428,7 +428,7 @@ states:
   linkCopied:
     type: final
     title: Say the link was copied, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:629
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:628
     response:
       body:
         outcome: >-
