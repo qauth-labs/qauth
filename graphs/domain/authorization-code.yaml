@@ -73,7 +73,7 @@ actions:
   AuthorizationCode.invalidateForUser:
     # internal: called by the account API's sign-out everywhere, the password and address changes and the admin routes,
     # which no flow draws as an action, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/authorization-codes.repository.ts:154
+    source: libs/infra/db/src/lib/repositories/authorization-codes.repository.ts:164
     body:
       type: object
       required: [userId]
@@ -91,7 +91,7 @@ actions:
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10). The authorization challenge endpoint mints there too, a
     # code of another shape (issuedVia authorization_challenge, no redirectUri), which no flow invokes yet
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:328
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:334
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
@@ -155,13 +155,13 @@ actions:
           The browser session the code would be issued under ended first: a sign-out committed before the mint took
           the session's row FOR SHARE, so no live session records the client and no code is written. Its callers
           answer login_required, or the sign-in.
-        source: apps/auth-server/src/app/helpers/authorization-code.ts:408
+        source: apps/auth-server/src/app/helpers/authorization-code.ts:414
       consent_withdrawn:
         note: >-
           Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
           transaction, before the mint, and a revocation that committed first leaves none that covers the request, so
           no code is written; it answers consent_required, or the consent step.
-        source: apps/auth-server/src/app/helpers/authorization-request.ts:761
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:780
     sideEffects:
       - >-
         a new AuthorizationCode, not used, with expiresAt AUTHORIZATION_CODE_TTL_MS (five minutes) after the mint, which
@@ -178,7 +178,7 @@ actions:
   AuthorizationCode.consume:
     # internal: invoked by core.token, with no route and no actor policy. It is one transaction of the token endpoint:
     # the code is spent, and the refresh token it starts is stored, or neither is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1828
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1964
     body:
       type: object
       required: [id]
@@ -193,7 +193,7 @@ actions:
           The code was spent between the read and this step: another redemption of it committed first, or a sign-out
           or a withdrawn consent spent it. Nothing is written. core.token answers it as a second use of the code
           (invalid_grant), and revokes what the first one issued.
-        source: libs/infra/db/src/lib/repositories/authorization-codes.repository.ts:133
+        source: libs/infra/db/src/lib/repositories/authorization-codes.repository.ts:143
     sideEffects:
       - >-
         the AuthorizationCode gets used = true and usedAt = now, by a compare-and-set on used = false, so of two

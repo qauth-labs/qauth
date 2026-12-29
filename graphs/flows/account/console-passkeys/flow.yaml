@@ -225,7 +225,7 @@ states:
       origin, and, for a first factor, shows the account's first recovery codes, then sends the browser back through
       the console's callback to the page with ?renewed=<id>. A person who cancels at the realm comes back to the same
       address, still signed in to the console (#1507).
-    source: apps/account-console/src/server/console-auth.ts:303
+    source: apps/account-console/src/server/console-auth.ts:308
     on:
       BACK:
         target: readingSetUpBack
@@ -440,7 +440,7 @@ states:
     type: final
     title: Show the new name, close the dialog and say so
     description: "The dialog closes and gives the focus back to Rename; the page says the passkey's new name above the list."
-    source: apps/account-console/src/components/passkeys.tsx:592
+    source: apps/account-console/src/components/passkeys.tsx:593
     response:
       body:
         outcome: 'renamed: the passkey shows its new name, and the page says it'
