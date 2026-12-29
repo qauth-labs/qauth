@@ -88,7 +88,9 @@ const each = (outcome: string) =>
 
 describe('readGallery', () => {
   it('has a capture of each state in each theme at each width', () => {
-    write({ idle: {}, asking: {} });
+    // As a run that makes the baselines reports them: with no word of how they stand to one.
+    const captures = shots().map((one) => ({ ...one, baseline: undefined }));
+    write({ idle: { captures }, asking: { captures } });
     const gallery = read();
     expect(gallery.compared).toBe(false);
     expect(outcomes(gallery)).toEqual({
@@ -157,7 +159,7 @@ describe('readGallery', () => {
         /^a\.flow: asking: not in delurio's report: .*call/
       ),
     ]);
-    expect(judge(1, false, ['a.flow'], [gallery]).status).toBe(1);
+    expect(judge(1, ['a.flow'], [gallery]).status).toBe(1);
   });
 
   it('fails a capture whose picture is not in the folder', () => {
@@ -177,7 +179,6 @@ describe('readGallery', () => {
         }),
       },
     });
-    expect(outcomes(read(false))).toEqual({ idle: each('taken') });
     const gallery = read(true);
     expect(outcomes(gallery)).toEqual({
       idle: {
@@ -190,6 +191,18 @@ describe('readGallery', () => {
       'a.flow: idle: light-360 is not its baseline any more: 12 pixels changed',
       'a.flow: idle: dark-1280 has no baseline',
     ]);
+  });
+
+  it('holds nothing against a new capture of a flow that has no baselines', () => {
+    write({
+      idle: { captures: shots().map((one) => ({ ...one, baseline: 'new' })) },
+    });
+    const gallery = read(false);
+    expect(outcomes(gallery)).toEqual({ idle: each('new') });
+    expect(judge(1, ['a.flow'], [gallery])).toEqual({
+      status: 0,
+      problems: [],
+    });
   });
 
   it.each([
@@ -227,6 +240,7 @@ const captured = (state: string, more: Partial<GalleryState> = {}) => ({
 const changed = {
   captures: [{ name: 'dark-360', outcome: 'changed' as const }],
 };
+const isNew = { captures: [{ name: 'dark-360', outcome: 'new' as const }] };
 const missed = { status: 'not reached' };
 const gallery = (
   compared: boolean,
@@ -248,7 +262,20 @@ describe('judge', () => {
       1,
     ],
     ['1 of one with nothing to show for it', 1, true, [captured('idle')], 1],
-    ['1 of a run held to none', 1, false, [captured('idle')], 0],
+    [
+      '1 of a run held to none, whose captures are new',
+      1,
+      false,
+      [captured('idle', isNew)],
+      0,
+    ],
+    [
+      '1 of a run held to none, with nothing to show for it',
+      1,
+      false,
+      [captured('idle')],
+      1,
+    ],
     [
       '1 of one with a state that is not reached',
       1,
@@ -259,13 +286,13 @@ describe('judge', () => {
     ['2', 2, false, [], 2],
     ['130', 130, true, [captured('idle')], 2],
   ])('makes of delurio’s %s', (_label, code, held, states, status) => {
-    const verdict = judge(code, held, ['a.flow'], [gallery(held, ...states)]);
+    const verdict = judge(code, ['a.flow'], [gallery(held, ...states)]);
     expect(verdict.status).toBe(status);
     expect(verdict.problems.length > 0).toBe(status !== 0);
   });
 
   it('names the flows of a run that left no gallery to read', () => {
-    expect(judge(2, false, ['a.flow', 'b.flow'], []).problems).toEqual([
+    expect(judge(2, ['a.flow', 'b.flow'], []).problems).toEqual([
       'a.flow, b.flow: delurio could not take the gallery (exit 2); its output says of which, and why',
     ]);
   });

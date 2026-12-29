@@ -98,11 +98,12 @@ function captureOf(
     return failed('delurio left no picture of it');
   if (reported.scan === undefined)
     return failed('delurio did not scan it for accessibility');
-  if (!held) return { name: shot, outcome: 'taken' };
   const outcome = MARKS[reported.baseline ?? ''];
-  if (outcome === undefined)
-    return failed('delurio does not say how it stands to its baseline');
-  return { name: shot, outcome, why: reported.changed };
+  if (outcome !== undefined)
+    return { name: shot, outcome, why: reported.changed };
+  return held
+    ? failed('delurio does not say how it stands to its baseline')
+    : { name: shot, outcome: 'taken' };
 }
 
 /**
@@ -163,14 +164,14 @@ const because = (why: string | undefined) =>
   why === undefined || why === '' ? '' : `: ${why}`;
 
 /** What is wrong with a gallery, one line each, with the graph and the state it is of. */
-export function problemsOf({ id, states }: FlowGallery): string[] {
+export function problemsOf({ id, compared, states }: FlowGallery): string[] {
   return states.flatMap(({ state, status, why, captures }) => {
     const wrong = captures.flatMap(({ name: shot, outcome, why: how }) => {
       const at = `${id}: ${state}: ${shot}`;
       if (outcome === 'failed') return [`${at}${because(how)}`];
       if (outcome === 'changed')
         return [`${at} is not its baseline any more${because(how)}`];
-      if (outcome === 'new') return [`${at} has no baseline`];
+      if (outcome === 'new' && compared) return [`${at} has no baseline`];
       return [];
     });
     return status === 'captured' || (status === 'error' && wrong.length > 0)
@@ -187,12 +188,11 @@ export interface Verdict {
 
 /**
  * Judges a run of these flows by delurio's exit code and the galleries read of it. delurio ends a run with 1 for a
- * capture with no baseline too, so of a run that is held to none its 1 says nothing: what was captured
- * does.
+ * capture with no baseline too, which is no fault in a flow that is held to none. Its 1 with no such capture, and
+ * nothing else to show for it, fails the run.
  */
 export function judge(
   code: number,
-  held: boolean,
   flows: readonly string[],
   galleries: readonly FlowGallery[]
 ): Verdict {
@@ -206,7 +206,12 @@ export function judge(
         ...problems,
       ],
     };
-  if (held && code === 1 && problems.length === 0)
+  const isNew = galleries.some(({ states }) =>
+    states.some(({ captures }) =>
+      captures.some(({ outcome }) => outcome === 'new')
+    )
+  );
+  if (code === 1 && problems.length === 0 && !isNew)
     return {
       status: 1,
       problems: [

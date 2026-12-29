@@ -133,7 +133,6 @@ async function main(): Promise<number> {
       }
       const verdict = judge(
         code,
-        held,
         flows.map(({ id }) => id),
         read
       );
