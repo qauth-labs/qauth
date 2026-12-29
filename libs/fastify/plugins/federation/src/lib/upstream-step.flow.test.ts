@@ -10,7 +10,10 @@ import {
   type UpstreamCallbackOutcome,
   type UpstreamStart,
 } from '@qauth-labs/server-federation';
-import { flowWalks, type WalkEvent } from '@qauth-labs/shared-testing/flow-walk';
+import {
+  flowWalks,
+  type WalkEvent,
+} from '@qauth-labs/shared-testing/flow-walk';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -58,7 +61,10 @@ const emailFrom = (source: string) => [
 ];
 
 function methodThat(answers: MethodAnswers): AuthMethod {
-  const signedIn: UpstreamCallbackOutcome = { kind: 'result', result: { sub: 'person-1' } };
+  const signedIn: UpstreamCallbackOutcome = {
+    kind: 'result',
+    result: { sub: 'person-1' },
+  };
   return {
     contract: AUTH_METHOD_CONTRACT,
     type: TYPE,
@@ -97,13 +103,21 @@ function methodThat(answers: MethodAnswers): AuthMethod {
 }
 
 /** A method, its mounted routes and the host's one pending transaction. */
-async function atProvider(answers: MethodAnswers = {}, contextFor = async () => ({}) as never) {
+async function atProvider(
+  answers: MethodAnswers = {},
+  contextFor = async () => ({}) as never
+) {
   const method = methodThat(answers);
   const verify = vi.spyOn(method, 'verify');
-  const started = await startUpstreamStep(method, { uiLocales: [] }, {} as never);
+  const started = await startUpstreamStep(
+    method,
+    { uiLocales: [] },
+    {} as never
+  );
   let pending: UpstreamStart<unknown> | undefined = started;
   let ended: unknown;
-  const ofBrowser = (cookie: string | undefined) => (cookie === FLOW_COOKIE ? pending : undefined);
+  const ofBrowser = (cookie: string | undefined) =>
+    cookie === FLOW_COOKIE ? pending : undefined;
 
   const app = Fastify();
   await app.register(formbody);
@@ -116,7 +130,9 @@ async function atProvider(answers: MethodAnswers = {}, contextFor = async () => 
       return taken;
     },
     complete: async (_method, outcome, _request, reply) => {
-      ended = await completeUpstreamStep(method, outcome).catch((error: unknown) => error);
+      ended = await completeUpstreamStep(method, outcome).catch(
+        (error: unknown) => error
+      );
       return reply.send('ended');
     },
   });
@@ -126,7 +142,10 @@ async function atProvider(answers: MethodAnswers = {}, contextFor = async () => 
     verify,
     isPending: () => pending !== undefined,
     /** The provider sends the browser back, to the method's own callback. */
-    async returns(state: string | undefined = BINDING, cookie: string | undefined = FLOW_COOKIE) {
+    async returns(
+      state: string | undefined = BINDING,
+      cookie: string | undefined = FLOW_COOKIE
+    ) {
       ended = undefined;
       await app.inject({
         method: 'GET',
@@ -174,26 +193,32 @@ const endsAs = (
   answers: MethodAnswers,
   events: WalkEvent[] = RETURNED
 ) =>
-  walk({ given, events, ends }, async () => answerOf(await (await atProvider(answers)).returns()));
+  walk({ given, events, ends }, async () =>
+    answerOf(await (await atProvider(answers)).returns())
+  );
 
 const answers = (value: unknown) => async () => value;
-const throws = async () => Promise.reject(new Error('not caught by the method'));
+const throws = async () =>
+  Promise.reject(new Error('not caught by the method'));
 
 // outside replay: a stretch inside the server, which answers its caller with data: no address leads to it alone
 describe(id, () => {
   it('hands on the identity of a person who signed in at the provider', async () => {
-    await walk({ events: [...RETURNED, 'DONE'], ends: 'identityVerified' }, async () => {
-      const step = await atProvider();
-      expect(step.started).toEqual(START);
-      const ended = await step.returns();
-      expect(ended).toEqual({
-        kind: 'identity',
-        identity: { ...IDENTITY, assuranceLevel: 'low' },
-        attributes: emailFrom(TYPE),
-      });
-      expect(step.isPending()).toBe(false);
-      return answerOf(ended);
-    });
+    await walk(
+      { events: [...RETURNED, 'DONE'], ends: 'identityVerified' },
+      async () => {
+        const step = await atProvider();
+        expect(step.started).toEqual(START);
+        const ended = await step.returns();
+        expect(ended).toEqual({
+          kind: 'identity',
+          identity: { ...IDENTITY, assuranceLevel: 'low' },
+          attributes: emailFrom(TYPE),
+        });
+        expect(step.isPending()).toBe(false);
+        return answerOf(ended);
+      }
+    );
     await walk(
       {
         given: { returnMode: 'formPost', bounceTarget: 'ownGetRoute' },
@@ -209,17 +234,26 @@ describe(id, () => {
   });
 
   it('starts nothing the method cannot start, or answers wrongly', async () => {
-    await walk({ events: ['PICK', 'FAIL.rejected'], ends: 'startFailed' }, async () => {
-      const unread = new Error('no discovery document');
-      await expect(atProvider({ start: () => Promise.reject(unread) })).rejects.toBe(unread);
-    });
+    await walk(
+      { events: ['PICK', 'FAIL.rejected'], ends: 'startFailed' },
+      async () => {
+        const unread = new Error('no discovery document');
+        await expect(
+          atProvider({ start: () => Promise.reject(unread) })
+        ).rejects.toBe(unread);
+      }
+    );
     for (const wrong of [
       { redirectTo: 'http://idp.example/authorize' },
       { transaction: { expires: 1n } },
       { binding: 'short' },
     ]) {
       await walk(
-        { given: { startAnswer: 'invalid' }, events: ['PICK', 'DONE'], ends: 'methodFault' },
+        {
+          given: { startAnswer: 'invalid' },
+          events: ['PICK', 'DONE'],
+          ends: 'methodFault',
+        },
         async () => {
           const step = atProvider({ start: answers({ ...START, ...wrong }) });
           return answerOf(await step.catch((error: unknown) => error));
@@ -229,11 +263,14 @@ describe(id, () => {
   });
 
   it('keeps the transaction of a person who never comes back', async () => {
-    await walk({ events: ['PICK', 'DONE', 'ABANDON'], ends: 'abandoned' }, async () => {
-      const step = await atProvider();
-      expect(step.isPending()).toBe(true);
-      expect(step.verify).not.toHaveBeenCalled();
-    });
+    await walk(
+      { events: ['PICK', 'DONE', 'ABANDON'], ends: 'abandoned' },
+      async () => {
+        const step = await atProvider();
+        expect(step.isPending()).toBe(true);
+        expect(step.verify).not.toHaveBeenCalled();
+      }
+    );
   });
 
   it('sends a form post on to nothing but its own callback', async () => {
@@ -262,19 +299,28 @@ describe(id, () => {
   it('takes a transaction only for the browser and the start it belongs to', async () => {
     const mismatch = (
       given: Readonly<Record<string, string>>,
-      comesBack: (step: Awaited<ReturnType<typeof atProvider>>) => Promise<unknown>,
+      comesBack: (
+        step: Awaited<ReturnType<typeof atProvider>>
+      ) => Promise<unknown>,
       stillPending = true
     ) =>
-      walk({ given, events: RETURNED, ends: 'failedTransactionMismatch' }, async () => {
-        const callback = vi.fn(answers({ kind: 'declined' }));
-        const step = await atProvider({ callback });
-        const ended = await comesBack(step);
-        expect(callback).toHaveBeenCalledTimes(stillPending ? 0 : 1);
-        expect(step.isPending()).toBe(stillPending);
-        return answerOf(ended);
-      });
-    await mismatch({ arrival: 'otherBrowser' }, (step) => step.returns(BINDING, 'flow=another'));
-    await mismatch({ bindingCheck: 'differs' }, (step) => step.returns(OTHER_BINDING));
+      walk(
+        { given, events: RETURNED, ends: 'failedTransactionMismatch' },
+        async () => {
+          const callback = vi.fn(answers({ kind: 'declined' }));
+          const step = await atProvider({ callback });
+          const ended = await comesBack(step);
+          expect(callback).toHaveBeenCalledTimes(stillPending ? 0 : 1);
+          expect(step.isPending()).toBe(stillPending);
+          return answerOf(ended);
+        }
+      );
+    await mismatch({ arrival: 'otherBrowser' }, (step) =>
+      step.returns(BINDING, 'flow=another')
+    );
+    await mismatch({ bindingCheck: 'differs' }, (step) =>
+      step.returns(OTHER_BINDING)
+    );
     await mismatch({ bindingCheck: 'differs' }, (step) => step.returns(''));
     await mismatch(
       { arrival: 'taken' },
@@ -295,23 +341,39 @@ describe(id, () => {
       ['invalid', 'invalid_response', 'failedInvalidResponse'],
       ['unreachable', 'upstream_unavailable', 'failedUpstreamUnavailable'],
     ] as const) {
-      await endsAs({ providerAnswer }, ends, { callback: answers({ kind: 'failed', reason }) });
+      await endsAs({ providerAnswer }, ends, {
+        callback: answers({ kind: 'failed', reason }),
+      });
     }
   });
 
   it('ends as a fault when the callback throws, has no context or answers anything else', async () => {
-    await endsAs({ callbackRun: 'faults' }, 'methodFault', { callback: throws });
+    await endsAs({ callbackRun: 'faults' }, 'methodFault', {
+      callback: throws,
+    });
     await walk(
-      { given: { callbackRun: 'faults' }, events: RETURNED, ends: 'methodFault' },
+      {
+        given: { callbackRun: 'faults' },
+        events: RETURNED,
+        ends: 'methodFault',
+      },
       async () => answerOf(await (await atProvider({}, throws)).returns())
     );
-    for (const outcome of [undefined, { kind: 'signed_in' }, { kind: 'failed', reason: 'other' }]) {
-      await endsAs({ outcomeShape: 'invalid' }, 'methodFault', { callback: answers(outcome) });
+    for (const outcome of [
+      undefined,
+      { kind: 'signed_in' },
+      { kind: 'failed', reason: 'other' },
+    ]) {
+      await endsAs({ outcomeShape: 'invalid' }, 'methodFault', {
+        callback: answers(outcome),
+      });
     }
   });
 
   it('checks the identity and the attributes the method gives', async () => {
-    await endsAs({ verifyAnswer: 'rejects' }, 'failedVerificationRefused', { verify: throws });
+    await endsAs({ verifyAnswer: 'rejects' }, 'failedVerificationRefused', {
+      verify: throws,
+    });
     await endsAs({ verifyAnswer: 'malformed' }, 'methodFault', {
       verify: answers({ ...IDENTITY, externalSub: '' }),
     });
