@@ -159,6 +159,7 @@ const walks = (rows: Readonly<Record<string, FlowWalk>>) => {
           expect(currentStep(at)).toBe('totp');
           beforeNext(at.codes, 'redeem', () => at.change({ others: [] }));
           await at.round(answer('recovery_code', { recovery_code: code }));
+          return undefined;
         },
         OTHER: () => answer('identifier', { login_hint: IDENTIFIER }),
         DECLINE: () => answer('webauthn_create', {}),
