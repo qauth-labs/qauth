@@ -1,8 +1,9 @@
 # ui-checks
 
 The browser checks of QAuth's user interfaces (#557, #572; ADR-020 §5 criteria 5, 6, 7 and 8;
-ADR-021 §3). Each UI project registers its pages in [`pages.json`](./pages.json), and six suites
-run on every page and state there, in Chromium, and three more on the ceremony pages:
+ADR-021 §3). Each UI project registers its pages in [`pages.json`](./pages.json), and five suites
+run on every page and state there, in Chromium, one more on the component gallery and three more
+on the ceremony pages:
 
 | Suite      | What fails it                                                                                                                                                                                                                                                                                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10,7 +11,7 @@ run on every page and state there, in Chromium, and three more on the ceremony p
 | `keyboard` | An interactive element Tab never reaches; an element whose focus changes nothing on the screen; Tab staying on one element (a trap; the parts of a native date or time field each take one); focus never leaving the page.                                                                                                                                                         |
 | `phone`    | At 360 and 320 CSS px: a page wider than the screen (WCAG 1.4.10); a target under 24 by 24 px that no exception covers (axe `target-size`, WCAG 2.5.8); text cut off at twice the browser's text size.                                                                                                                                                                             |
 | `mirror`   | At 1280 px, laid out right to left (`dir="rtl"`): a block, a cell or a line of text that is not where its mirror image is, because a style names the left or the right (#1559).                                                                                                                                                                                                    |
-| `visual`   | A full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/`.                                                                                                                                                                                                                                                                        |
+| `visual`   | On libs/ui's component gallery only: a full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/ui/`.                                                                                                                                                                                                                                |
 | `links`    | A same-origin link on a registered page that leads to a page `pages.json` does not list, so no screen escapes the checks.                                                                                                                                                                                                                                                          |
 | `no-js`    | Ceremony pages, JavaScript off: a page or a flow step that does not work; every form that lacks an `action`, posts without `method="post"` or lacks the step's CSRF input (below); and text no page may show: a stack frame, an error's raw message, SQL, a database error, a client secret, a private key or a token (#708).                                                      |
 | `size`     | Ceremony pages, JavaScript on and a cold cache: more bytes, script bytes or requests than `size-budget.json` allows; a request to another origin; inline script.                                                                                                                                                                                                                   |
@@ -53,7 +54,10 @@ origin, send the browser to one, run inline script, are drawn or shown by a scri
 JavaScript and hide a form that posts elsewhere in a `<noscript>`, or show a stack, SQL, a secret
 or an error's raw message.
 
-The `visual` suite passes only in CI's container, where the baselines were made: another machine's
+The `visual` suite compares libs/ui's component gallery only: ADR-020 §5 criterion 8 asks for visual
+regression tests of the components. The apps' pages have no baselines, since one change to a shared
+part redrew hundreds of full-page images and grew the repository by about 50 MB a day. The suite
+passes only in CI's container, where the baselines were made: another machine's
 fonts and graphics stack move pixels. Run the other suites locally, and read a visual failure in
 the CI artifact.
 
@@ -87,7 +91,8 @@ An app adds itself to `pages.json`:
 ```
 
 Then it adds a `ui-checks` target like `libs/ui/project.json`'s, with its own name in
-`UI_CHECKS_APP`, and runs `nx run ui-checks:update-snapshots` for its baselines. A state is a URL
+`UI_CHECKS_APP`. A new page or state of the gallery (`ui`) also needs its baselines
+(`nx run ui-checks:update-snapshots`). A state is a URL
 that opens the page in that state, so every check reaches it without a script. A state with a
 `locale` is the page asked for in that language: every check opens it in a browser set to that
 locale, which sends it as `Accept-Language`, and an app that has the locale installed shows the
@@ -96,7 +101,7 @@ the checks expect that status of it, and 2xx of every other page. (A header set 
 the page alone loses to the browser's own locale.) The ceremony
 app's pages are registered in its test locale `en-XA` too (accented and 30% longer, #574), so
 the phone, keyboard, accessibility and link checks show that their text comes from the catalog
-and still fits 320 and 360 px. Such a state has no visual baseline: its text is machine-made. delurio's state
+and still fits 320 and 360 px. delurio's state
 gallery (UIP-06, #572) reads the same file.
 
 ## Ceremony pages
@@ -315,21 +320,20 @@ list only holds what still fails.
 ## Updating the baselines
 
 ```bash
-pnpm nx run ui-checks:update-snapshots                 # every app in pages.json
-pnpm nx run ui-checks:update-snapshots -- --app ui     # one app
+pnpm nx run ui-checks:update-snapshots
 ```
 
 It needs Docker. The working tree (tracked files and new ones git does not ignore, but no key or
 `.env` file) goes into a fresh container of the image CI's UI checks run in, as x86-64 like
 CI's runners (emulated on another CPU, since another CPU's Chromium draws other pixels). It
 installs the workspace, runs the `visual` suite with `--update-snapshots=all` and sends the new
-PNGs back; then that app's directory under `snapshots/` is replaced with them. Read
+PNGs back; then `snapshots/ui/` is replaced with them. Read
 `git diff --stat apps/ui-checks/snapshots` and look at every image that changed before you commit
 it.
 
-Without Docker, take CI's: when a project's checks fail, its job runs the `visual` suite again
+Without Docker, take CI's: when the gallery's checks fail, the job `ui-checks (ui)` runs the `visual` suite again
 with `--update-snapshots=changed` and uploads the result as the artifact
-`ui-checks-snapshots-<project>` (with `-<part>` for a split project), in the layout of `snapshots/`. Copy in the PNGs of the pages you meant to change, and only PNGs.
+`ui-checks-snapshots-ui`, in the layout of `snapshots/`. Copy in the PNGs of the components you meant to change, and only PNGs.
 
 ## Moving Playwright
 

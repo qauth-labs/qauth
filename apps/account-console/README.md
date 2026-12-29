@@ -607,7 +607,7 @@ pnpm nx build account-console        # dist/apps/account-console: server/index.m
 ACCOUNT_CONSOLE_SESSION_SECRET="$(openssl rand -base64 48)" pnpm nx start account-console
 pnpm nx test account-console         # the routes, sign-in, sessions, passkeys and actions, against a fake realm
 pnpm nx lint account-console
-pnpm nx ui-checks account-console    # axe, keyboard, phone, links and visual (apps/ui-checks)
+pnpm nx ui-checks account-console    # axe, keyboard, phone and links (apps/ui-checks)
 ```
 
 The unit tests render the app's own routes through the router's server renderer, behind the same

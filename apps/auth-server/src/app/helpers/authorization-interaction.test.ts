@@ -601,12 +601,19 @@ describe('authorizationInteractionStart', () => {
   });
 
   describe('the first step of the interaction a user switch starts (#619)', () => {
+    const REPLY = {} as FastifyReply;
+
     it('is the identifier step the endpoint starts the request with, with no prefill and no session', async () => {
-      const step = await switchedSignInStep(fastify, realmRequest, {
-        ...REQUEST,
-        login_hint: 'alice@example.com',
-      } as InteractionRequest);
-      expect(step).toEqual({ name: stepUrn('identifier'), params: {}, alternatives: [] });
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        { ...REQUEST, login_hint: 'alice@example.com' } as InteractionRequest,
+        undefined
+      );
+      expect(start).toEqual({
+        step: { name: stepUrn('identifier'), params: {}, alternatives: [] },
+      });
       expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, realmRequest, {
         ...REQUEST,
         login_hint: 'alice@example.com',
@@ -620,15 +627,46 @@ describe('authorizationInteractionStart', () => {
         client: CLIENT,
         params: { error: 'invalid_request' },
       });
-      const step = await switchedSignInStep(fastify, realmRequest, REQUEST);
-      expect(step).toMatchObject({ name: stepUrn('identifier') });
+      const start = await switchedSignInStep(fastify, realmRequest, REPLY, REQUEST, undefined);
+      expect(start).toMatchObject({ step: { name: stepUrn('identifier') } });
+    });
+
+    it('is the engine’s first round, as at the endpoint, while passkey sign-in is on (#651)', async () => {
+      const first = {
+        step: { name: stepUrn('webauthn_get'), params: {}, alternatives: [stepUrn('identifier')] },
+        personal: {},
+        signInTransaction: { v: 1 },
+      };
+      const passkeyFirst = vi.fn(async () => first as never);
+      const held = { ...REQUEST, login_hint: 'alice@example.com' } as InteractionRequest;
+      const start = await switchedSignInStep(fastify, realmRequest, REPLY, held, passkeyFirst);
+      expect(start).toBe(first);
+      // The switch pre-fills nothing, whatever the request's `login_hint`.
+      expect(passkeyFirst).toHaveBeenCalledWith(
+        realmRequest,
+        REPLY,
+        expect.anything(),
+        held,
+        false
+      );
+    });
+
+    it('is the identifier step when that round offers none', async () => {
+      const start = await switchedSignInStep(
+        fastify,
+        realmRequest,
+        REPLY,
+        REQUEST,
+        async () => null
+      );
+      expect(start).toMatchObject({ step: { name: stepUrn('identifier') } });
     });
 
     it('fails, changing nothing, when the client no longer qualifies', async () => {
       checkAuthorizationRequest.mockRejectedValueOnce(new InvalidRequestError('gone'));
-      await expect(switchedSignInStep(fastify, realmRequest, REQUEST)).rejects.toBeInstanceOf(
-        InvalidRequestError
-      );
+      await expect(
+        switchedSignInStep(fastify, realmRequest, REPLY, REQUEST, undefined)
+      ).rejects.toBeInstanceOf(InvalidRequestError);
     });
   });
 

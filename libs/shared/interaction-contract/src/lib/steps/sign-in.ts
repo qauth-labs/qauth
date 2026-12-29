@@ -496,7 +496,7 @@ export const upstreamLink = defineStep({
       account: displayText(
         'account',
         254,
-        'The account at the provider the page is about, shortened (`a…@gmail.com`): what the provider gave with the identity, its email address, else its user name, else its name. The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
+        'The account at the provider the page is about, shortened: what the provider gave with the identity, its email address, else its user name, else its name. An email address the provider verified keeps its domain (`a…@gmail.com`); anything else is its first character alone (`a…`). The person reads it to see which account they are about to link. Absent when the provider gave none that can be shown.'
       ),
     },
     []
@@ -561,7 +561,7 @@ export const addAccount = defineStep({
   transports: ['interaction'],
   summary: 'Signs in to another account, keeping the ones signed in.',
   description:
-    'A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the `identifier` step, and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.',
+    'A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the sign-in’s first step (the passkey while the realm or the client asks for it first, else the `identifier` step), and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: EMPTY_CLOSED_OBJECT,

@@ -19,6 +19,8 @@
     for (const part of ['loading', 'details', 'failed']) one(part).hidden = part != name;
     one('loaded').hidden = name != 'details';
     go.disabled = name != 'details';
+    // consent.js holds Continue for a second from here.
+    if (!go.disabled) dispatchEvent(new Event('qauthshown'));
   };
   // A read that does not end has failed, until it does.
   const late = setTimeout(() => show('failed'), 10000);

@@ -324,6 +324,7 @@ entities:
       authTime: { type: [integer, "null"], column: { name: auth_time, type: bigint } }
       amr: { column: { name: amr, type: jsonb } }
       upstream: { type: [string, "null"], column: { name: upstream, type: text } }
+      silentSignIn: { type: [boolean, "null"], column: { name: silent_sign_in, type: boolean } }
       assuranceLevel: { type: [string, "null"], column: { name: assurance_level, type: text } }
       sessionExpiresAt: { type: [integer, "null"], column: { name: session_expires_at, type: bigint } }
       sessionId: { type: [string, "null"], format: uuid, references: Session, column: { name: session_id, type: uuid } }
@@ -1261,6 +1262,7 @@ entities:
       authTime: { type: [integer, "null"], column: { name: auth_time, type: bigint } }
       amr: { column: { name: amr, type: jsonb } }
       upstream: { type: [string, "null"], column: { name: upstream, type: text } }
+      silentSignIn: { type: [boolean, "null"], column: { name: silent_sign_in, type: boolean } }
       scopes: { column: { name: scopes, type: jsonb, default: "'[]'::jsonb" } }
       resource: { column: { name: resource, type: jsonb, default: "'[]'::jsonb" } }
       expiresAt: { type: integer, column: { name: expires_at, type: bigint } }

@@ -56,7 +56,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "Rewrite the visual check's baselines (snapshots/) in the container image CI runs the checks in, so the fonts and the browser build match CI's: needs Docker. `-- --app <project>` rewrites one app's; by default every app in pages.json. A baseline made outside that image differs in its pixels and fails CI."
+        "description": "Rewrite the visual check's baselines (snapshots/ui, the component gallery's; the apps' pages have none) in the container image CI runs the checks in, so the fonts and the browser build match CI's: needs Docker. A baseline made outside that image differs in its pixels and fails CI."
       }
     }
   }
