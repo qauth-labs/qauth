@@ -411,8 +411,9 @@ overrides:
   # One TypeScript in the tree, the stable 7 (#1557). Without this line the
   # packages below, whose ranges stop at 6, would bring TypeScript 6 back. None
   # of them loads its old API in this workspace:
-  # - nx and @nx/js: since 24.2 they have code of their own for the 7.1 API,
-  #   though their range still says `^5.9.0 || ^6.0.0`. 24.1 did not run on 7.
+  # - nx and its plugins: since 24.2 they have code of their own for the 7.1
+  #   API, though their range still says `^5.9.0 || ^6.0.0`. 24.1 did not run
+  #   on 7.
   # - @napi-rs/cli, as a dependency (`^6.0.3`): to write type definitions,
   #   which the crypto-native crate turns off, and in its release commands,
   #   which nothing here runs.
@@ -648,7 +649,7 @@ catalog:
   # Oxlint's type-aware rules (`typeAware` in .oxlintrc.json): a Go program on
   # TypeScript 7 that Oxlint starts by itself, for the rules that read types.
   # Its major and minor are the TypeScript line it is built on. EXACT pin: a
-  # release can change what a rule reports, and oxlint 1.96 asks for 7.0.2008
+  # release can change what a rule reports, and oxlint 1.98 asks for 7.0.2008
   # or later, so a bump is a reviewed change, together with oxlint's.
   oxlint-tsgolint: '7.0.2009'
   supertest: '^7.3.2'
