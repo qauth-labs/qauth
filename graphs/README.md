@@ -96,9 +96,36 @@ To read a flow as a page, with its diagram, every way it ends and its guarantees
 pnpm exec delurio page graphs/flows/core/logout
 ```
 
-writes `graphs/flows/core/logout/viz/`, which is git-ignored. CI runs neither this check nor the kit
-check ("UI graphs", below) yet: #568 will run them on every pull request, with no account and no key.
-It runs `graphs:domain-drift` ("The domain graph", below).
+writes `graphs/flows/core/logout/viz/`, which is git-ignored.
+
+### What CI runs
+
+```sh
+pnpm nx run graphs:verify
+```
+
+runs the three checks that need no server, no network and no account: this one, the kit check ("UI
+graphs", below) and `graphs:domain-drift` ("The domain graph", below). CI's `affected (verify)` job
+runs it on every pull request that changes a graph or the code the checks read, a fork's included, and
+shows each finding on the line it names. On a push to `main` the findings also go to the repository's
+code scanning.
+
+The replays need a running QAuth, so they run in the jobs that start one: `wire-suite` replays every
+flow bound for HTTP ("Replaying a protocol flow", below), and `ui-checks-replay` every flow bound for
+the browser (`apps/ui-checks/README.md`). Both prove who they are to delurio with the short-lived
+token GitHub signs for the job, so the repository stores no key. delurio replays no pull request from
+a fork: there the jobs say so, and the push to `main` replays.
+
+A pull request that changes neither a graph, nor the server, nor a library it is built of, nor the
+replay's scripts replays no flow, and `graphs-coverage` is skipped. The `inputs` of `graphs:replay` say
+which files count. A push to `main` always replays the protocol flows.
+
+`graphs-coverage` then joins their reports and fails on every state and transition no replay reached
+(ADR-021 §3). It has no list of exceptions. Its summary has one row per flow, and what the change
+does to each graph it touches (`delurio diff`). When a change affects no browser replay, it checks the
+flows without screens alone and says so. A flow with no binding has every state unreached, so the
+check is red until each flow has one. Until then its failure does not fail `ci-ok`
+(`REPORTED_ONLY` in `scripts/ci-gate/lib.mjs`).
 
 Moving to a new delurio version, or a new format version, is one pull request that moves the pin
 and the graphs together.
@@ -129,8 +156,8 @@ pnpm nx run graphs:domain-drift
 ```
 
 The second compares the committed files with the code, writes nothing, prints the difference and exits
-2 where there is one. CI runs it on every pull request that touches the tables, the schemas or a
-package they import.
+2 where there is one. CI runs it, as part of `graphs:verify`, on every pull request that touches the
+tables, the schemas or a package they import.
 
 delurio loads the modules in a Node child of its own, with no environment, no network and no writes.
 Node only leaves the types out, so a module on the way cannot hold syntax that compiles to code: an
@@ -371,8 +398,14 @@ copy:
 | a confidential client, client_secret_basic | `setup` keeps the header `client-authentication.mjs basic` prints; `request.headers.Authorization` sends it |
 | a confidential client, client_secret_post  | `request.form` sends `{clients.post.id}` and `{clients.post.secret}`                                        |
 | a confidential client, private_key_jwt     | `setup` keeps the assertion `client-authentication.mjs assertion` prints; `request.form` sends it           |
-| a user with a session                      | `as: verified` and `signIn: true`                                                                           |
+| a user with a session                      | `as: verified`; `setup` keeps the session `sign-in.mjs session` prints; `request.headers.Cookie` sends it   |
 | a user without a session                   | neither                                                                                                     |
+
+A `run` step may use what an earlier `run` printed, and never what a request kept of its answer:
+delurio's engine sends the requests from delur.io, and does not tell the machine that runs the commands
+what it kept. What needs both, such as a sign-in, is one command. `scripts/graph-bindings/sign-in.mjs`
+prints a session, or the access token of a developer, and `spend-limit.mjs` uses up a rate limit.
+`scripts/graph-bindings/bindings.test.ts` holds every binding that is replayed to this.
 
 To add a scenario to a flow, give it a `given` with one value for each variable of the flow that
 starts from any value, the lines of the row above, and its `walks`: the events it sends, in order. A
@@ -389,7 +422,7 @@ guard about a client that no row has, such as one capped at a scope mode, takes 
 `registration-cimd` also needs a host with Client ID Metadata Documents. Its scenarios start
 `apps/auth-server/src/testing/cimd-document-server.ts`, an HTTPS server whose document address
 chooses the answer. QAuth fetches a document from a public address over a verified certificate and in
-no other way, so the job that starts QAuth (#568) gives the machine a public address nobody else
+no other way, so CI's `wire-suite` job gives the machine a public address nobody else
 answers at, makes a CA for the run and trusts it with `NODE_EXTRA_CA_CERTS`. The binding's header
 has the commands.
 
@@ -407,6 +440,20 @@ whose id is `<id>`. ADR-021 allows that for the replay alone. The target passes 
 `delurio replay`, and fails when a step did not match or the replay could not run. Each flow's
 `replay.md`, `replay.json` and `coverage.json` go under `.delurio/replay/`, and `delurio coverage
 <flow folder> --report <coverage.json>` says which states and transitions no walk reached.
+
+`--bound` in place of the flows' names replays every flow with such a binding, in the order they need:
+the token flows first, since what `core.registration-dcr` does to the account would refuse the codes
+they write. CI's `wire-suite` job runs that, on the server it starts for the wire suite.
+
+`delurio replay` also fails for an exit that no walk goes to, such as one whose scenario says why a
+replay cannot reach it (`skip`). `--bound` fails when a walk did not match, or when a flow has no walk at
+all. An exit without a walk is `graphs-coverage`'s to fail on, by its name.
+
+delur.io walks only a few replays of a workspace at once, and so many an hour. `graphs:replay` and
+`ui-checks:replay` wait up to ten minutes for a place, and then fail as delurio does. In CI a replay
+that could not run for another reason is started once more. `--bound` also ends a delurio that is still
+there half a minute after it wrote every report, which version 0.29.0 does after `core.token`, and
+judges the reports.
 
 **A replay creates users and clients and changes the realm.** Run it only against a throwaway server.
 The target refuses to start without `QAUTH_GRAPH_ALLOW_WRITES=1`; `delurio replay` started by hand asks

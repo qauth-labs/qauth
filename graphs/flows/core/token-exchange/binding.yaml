@@ -547,7 +547,7 @@ scenarios:
     walks: [[EXCHANGE_TOKEN]]
 
   expiredSubject:
-    # a subject token that lived for a second
+    # a subject token that lived for three seconds, so that the server has time to sign it
     given:
       parameters: valid
       credential: accepted
@@ -559,7 +559,7 @@ scenarios:
       issuance: issuable
       lifetime: longer
     vars:
-      lifetime: 1
+      lifetime: 3
     setup:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.secret}']
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.ownLifetime}']
@@ -574,7 +574,7 @@ scenarios:
             redirect_uri: '{codeRedirectUri}'
             code_verifier: '{pkce.verifier}'
         keep: { subjectToken: body.access_token }
-      - run: [sleep, '3']
+      - run: [sleep, '5']
     teardown:
       - run: [psql, '{databaseUrl}', --set, ON_ERROR_STOP=1, --command, '{sql.realmLifetime}']
     walks: [[EXCHANGE_TOKEN]]

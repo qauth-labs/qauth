@@ -78,3 +78,8 @@ Thumbs.db
 .cache
 .temp
 tmp
+
+# The browser checks (#557). No image builds them, and they depend implicitly
+# on the project `graphs` (#568), which is in no context: Nx refuses a project
+# graph with a dependency on a project it cannot see.
+apps/ui-checks

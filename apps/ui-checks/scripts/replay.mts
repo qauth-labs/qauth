@@ -11,19 +11,18 @@
  *
  * delurio's engine runs at delur.io and walks the pages from there, through a connection this
  * machine opens. So it needs a project there (DELURIO_PROJECT) and a person signed in with
- * `pnpm exec delurio login`; README.md ("Running a replay") lists what is sent. Without them, the walk
+ * `pnpm exec delurio login`, or in CI the token GitHub signs for the job; README.md ("Running a replay") lists what is sent. Without them, the walk
  * of e2e/self-test-replay.e2e.ts checks the fixture page here.
  *
  * Exit: 0 every step matched, 1 one did not, 2 it could not run (Nx makes every failure 1). A state no walk reached is
- * printed, and fails nothing.
+ * printed, and fails nothing here: CI's `graphs-coverage` job fails on it (scripts/graph-ci).
  */
-import { spawn, spawnSync } from 'node:child_process';
-import { once } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { DELURIO, replay } from '../../../scripts/graph-bindings/delurio.mts';
 import { readDomain } from '../effect-stub/operations.ts';
 import { EFFECT_STUB_PORT, startEffectStub, writeExamples } from '../effect-stub/server.ts';
 import { COPIES, isCopy, startFixture } from '../fixtures/replay/server.ts';
@@ -32,10 +31,6 @@ import { UI_CHECKS_ROOT, WORKSPACE_ROOT } from '../src/registry.ts';
 
 const OUTPUT = join(WORKSPACE_ROOT, 'dist/ui-checks/replay');
 const FIXTURE_GRAPHS = join(UI_CHECKS_ROOT, 'fixtures/replay/graphs');
-const DELURIO = join(
-  dirname(createRequire(import.meta.url).resolve('@delurio/cli/package.json')),
-  'js/cli.js'
-);
 
 function filesNamed(name: string, folder: string): string[] {
   return readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -88,19 +83,16 @@ async function main(): Promise<number> {
     let status = 0;
     for (const [at, { graphs, flows }] of folders.entries()) {
       // delurio reads the folder called `graphs` where it runs.
-      const replay = spawn(
-        process.execPath,
-        [DELURIO, 'replay', ...flows.map(({ id }) => id), '--out', join(OUTPUT, String(at))],
-        { cwd: dirname(graphs), stdio: 'inherit' }
-      );
-      const [code] = (await once(replay, 'exit')) as [number | null];
-      status = Math.max(status, code ?? 2);
+      const args = [...flows.map(({ id }) => id), '--out', join(OUTPUT, String(at))];
+      const retries = process.env['CI'] === 'true' ? 1 : 0;
+      status = Math.max(status, await replay(args, { cwd: dirname(graphs), retries }));
     }
     const reports = filesNamed('coverage.json', OUTPUT).flatMap((file) => ['--report', file]);
     if (reports.length > 0) {
+      const [file = '', ...delurio] = DELURIO;
       const coverage = spawnSync(
-        process.execPath,
-        [DELURIO, 'coverage', ...bound.map(({ folder }) => folder), ...reports],
+        file,
+        [...delurio, 'coverage', ...bound.map(({ folder }) => folder), ...reports],
         { encoding: 'utf8' }
       );
       writeFileSync(join(OUTPUT, 'coverage.txt'), coverage.stdout + coverage.stderr);
