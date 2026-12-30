@@ -1,0 +1,48 @@
+# The realm sessions page (#1510) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The sign-out is a real one, of the console's server and the fake realm, whose approval is given as soon as it is filed
+#   (`with=approves`).
+# - The ended sessions, a sign-out on record, the time field and a sign-out that does not run are walked by
+#   apps/admin-console/src/routes/_signed-in/sessions.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.realm-sessions
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  phrase: Operator
+  person: Grace Hopper
+  reason: denied
+  errorCode: conflict
+
+scenarios:
+  ownRealm:
+    given:
+      { tab: live, sessions: last, realm: own, signOut: none, startedBy: admin }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/sessions'
+
+states:
+  steppingUp:
+    call: { url: '**/actions/step-up', method: POST }
+    # Save opened the step-up dialog, whose Continue sends the change.
+    before:
+      - click: { role: button, name: Continue to approval }
+  signingOut: { url: '{adminConsole}/sessions?revocation=*' }
+  left: { url: '{adminConsole}/users/*?tab=sessions' }
+
+nodes:
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
+  phraseField:
+    before:
+      - fill:
+          { role: textbox, name: Type Operator to confirm, value: Operator }
+  # The page's own button and the dialog's have the same name.
+  confirmButton:
+    role: button
+    name: Sign the realm out
+    within: { role: alertdialog }
+  userLink: { role: link, name: Grace Hopper, nth: 0 } # she is signed in more than once
