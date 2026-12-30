@@ -505,6 +505,14 @@ const CALLS: readonly RealmScopedCall[] = [
       ),
   ],
   [
+    'realmAuthMethodPlugins.vouchesForAccounts',
+    (db) =>
+      createRealmAuthMethodPluginsRepository(db).vouchesForAccounts(
+        REALM_ID,
+        'corp'
+      ),
+  ],
+  [
     'realmUpstreamProviders.find',
     (db) =>
       createRealmUpstreamProvidersRepository(db).find(REALM_ID, 'oidc_google'),
