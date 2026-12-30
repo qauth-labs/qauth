@@ -41,6 +41,7 @@ import {
 
 const VERIFICATION =
   'urn:qauth:event:ssf.stream.verification_requested:v1-rc.0';
+const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const NOW = 1_800_000_000_000;
 const LATER = NOW + 1000;
 const PUSH = 'urn:ietf:rfc:8935';
@@ -174,18 +175,24 @@ describe('SSF poll SETs integration (real Postgres)', () => {
    */
   async function kept(
     stream: Awaited<ReturnType<typeof receiver>>,
-    subject: { type: 'ssf_stream' | 'user'; id: string } = {
+    subject:
+      | { type: 'ssf_stream'; id: string }
+      | { type: 'user'; id: string } = {
       type: 'ssf_stream',
       id: stream.streamId,
     }
   ) {
     const eventId = await defined(ctx).database.db.transaction(async (tx) => {
-      const id = await owner.store.emit(tx, {
-        type: VERIFICATION,
-        realm: stream.realmId,
-        subject,
-        data: {},
-      });
+      const about = { realm: stream.realmId, subject, data: {} };
+      // A verification event is about a stream alone.
+      const id =
+        subject.type === 'user'
+          ? await owner.store.emit(tx, {
+              ...about,
+              type: SIGNED_OUT,
+              actor: subject,
+            })
+          : await owner.store.emit(tx, { ...about, type: VERIFICATION });
       await owner.streams.enqueueForEvent(tx, {
         streamId: stream.streamId,
         eventId: id,
