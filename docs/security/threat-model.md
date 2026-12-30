@@ -219,16 +219,9 @@ switch in the report.
   `pnpm exec nx run-many -t build`.
 - Unit tests: `pnpm exec nx run-many -t test`. Integration tests
   (`test-integration`) need a Docker daemon, because they use testcontainers.
-- A self-contained review image: `tools/security-review/Dockerfile`. It holds
-  the built workspace, PostgreSQL 18 and Redis, so it works with no network.
-  Inside it, `tools/security-review/start-stack.sh` starts the database and
-  Redis, runs the migrations and starts the auth-server on
-  `http://localhost:3000`. Export a switch from the table above before running
-  the script to turn that surface on. The image has no reverse proxy, so no
-  sign-in page opens there: the pages are the ceremony app's. Drive a sign-in
-  through the Interaction API with `curl`, as the script's header shows. To test
-  the pages in a browser, use `docker compose up` instead, whose
-  `http://localhost:3000` serves both.
+- A running QAuth: `docker compose up`, as the README's quick start says. Its
+  `http://localhost:3000` serves the auth server and the sign-in pages. Set a
+  switch from the table above in `.env` to turn that surface on.
 
 ## How a report and a patch should look
 
