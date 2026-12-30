@@ -58,6 +58,14 @@ export const isDateTime = (value: unknown): value is string =>
   ) &&
   !Number.isNaN(Date.parse(value));
 
+/**
+ * Whether the account API made the answer it stamped `at` before the one it
+ * stamped `last`, both RFC 3339: the newer one replaced it, whichever of the
+ * two reached the page first (#1838).
+ */
+export const isReplaced = (at: string, last: string | undefined): boolean =>
+  last !== undefined && Date.parse(at) < Date.parse(last);
+
 /** A set of codes the account API answered, or `undefined` when it is not what the contract states. */
 export function recoveryCodeSetOf(value: unknown): RecoveryCodeSet | undefined {
   if (!isRecord(value) || !Array.isArray(value['codes'])) return undefined;

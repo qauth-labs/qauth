@@ -21,6 +21,7 @@ import { afterFocusReturns } from './after-focus-returns';
 import { RecoveryCodeSheet } from './recovery-code-sheet';
 import {
   type ConsoleRecoveryCodes,
+  isReplaced,
   RECOVERY_CODE_COUNT,
   RECOVERY_CODES_REGENERATE_ACTION,
   type RecoveryCodeSet,
@@ -147,6 +148,25 @@ function IssuedAt({ at }: { readonly at: string }) {
   );
 }
 
+/** The newest set made while the page is open, by the page or by the shell's resume. */
+interface NewestSet {
+  readonly issuedAt: string;
+  /** Its codes, until the person says they saved them. */
+  readonly set: RecoveryCodeSet | null;
+  /** How many sets the page showed: the key of the sheet that shows this one. */
+  readonly sheet: number;
+}
+
+/** What the page shows once `set` is answered: `set`, or `last` when that one replaced it. */
+function newestSet(
+  last: NewestSet | undefined,
+  set: RecoveryCodeSet
+): NewestSet | undefined {
+  return isReplaced(set.issuedAt, last?.issuedAt)
+    ? last
+    : { issuedAt: set.issuedAt, set, sheet: (last?.sheet ?? 0) + 1 };
+}
+
 /** The page's body: how many codes are left, a new set, and the set shown once. */
 function RecoveryCodes({
   codes,
@@ -159,44 +179,31 @@ function RecoveryCodes({
 }) {
   const { t } = useTranslator();
   const resumed = useResumedResult(RECOVERY_CODES_REGENERATE_ACTION);
-  // `undefined` until the page itself shows or forgets a set: then the resumed answer no longer counts.
-  const [setNow, setSetNow] = useState<RecoveryCodeSet | null | undefined>(
-    undefined
-  );
-  const [issued, setIssued] = useState<string | undefined>(undefined);
+  // `undefined` until a set is made: then the preview no longer counts.
+  const [newest, setNewest] = useState<NewestSet | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
-  const [savedNow, setSavedNow] = useState(false);
-  /** How many sets this page made: the key of the sheet that shows the last. */
-  const [sheets, setSheets] = useState(0);
   const savedRef = useRef<HTMLDivElement>(null);
   const focusSaved = useRef(false);
   const headingId = useId();
-  const [readResume, setReadResume] = useState(resumed);
+  const [readResume, setReadResume] = useState<typeof resumed>(undefined);
 
   if (resumed !== readResume) {
     setReadResume(resumed);
-    if (resumed?.kind === 'done') {
-      // The shell's resume made a set after the page's own: the older one
-      // stopped working, so the page shows the new one in its place.
-      setSetNow(undefined);
-      setIssued(undefined);
-      setSavedNow(false);
-      setSheets((count) => count + 1);
-    }
+    const made =
+      resumed?.kind === 'done' ? recoveryCodeSetOf(resumed.data) : undefined;
+    // The shell's resume and the page's own button can both make a set: the
+    // older one stopped working, so the page shows the newer in its place.
+    if (made !== undefined) setNewest((last) => newestSet(last, made));
   }
 
-  const resumedSet =
-    resumed?.kind === 'done' ? recoveryCodeSetOf(resumed.data) : undefined;
   const set =
-    setNow === undefined
-      ? (resumedSet ?? preview?.regenerated)
-      : (setNow ?? undefined);
+    newest === undefined ? preview?.regenerated : (newest.set ?? undefined);
+  const savedNow = newest?.set === null;
   // A new set made here or on the resume: the account holds its ten codes now.
-  const newest =
-    issued ?? resumedSet?.issuedAt ?? preview?.regenerated?.issuedAt;
+  const newestAt = newest?.issuedAt ?? preview?.regenerated?.issuedAt;
   const remaining =
-    newest === undefined ? codes.remaining : RECOVERY_CODE_COUNT;
-  const issuedAt = newest ?? codes.issuedAt;
+    newestAt === undefined ? codes.remaining : RECOVERY_CODE_COUNT;
+  const issuedAt = newestAt ?? codes.issuedAt;
 
   useEffect(() => {
     if (savedNow && focusSaved.current) {
@@ -223,7 +230,7 @@ function RecoveryCodes({
 
   return (
     <div className="flex flex-col gap-6" data-recovery-codes="">
-      {resumed?.kind === 'refused' && setNow === undefined ? (
+      {resumed?.kind === 'refused' && newest === undefined ? (
         <RefusalMessage result={resumed} />
       ) : null}
       {savedNow ? (
@@ -239,12 +246,15 @@ function RecoveryCodes({
       {set === undefined ? null : (
         <RecoveryCodeSheet
           // Each set is a sheet of its own: its box unticked, its heading focused.
-          key={sheets}
+          key={newest?.sheet ?? 0}
           set={set}
           onDone={() => {
             focusSaved.current = true;
-            setSetNow(null);
-            setSavedNow(true);
+            setNewest((last) => ({
+              issuedAt: last?.issuedAt ?? set.issuedAt,
+              set: null,
+              sheet: last?.sheet ?? 0,
+            }));
           }}
         />
       )}
@@ -311,12 +321,7 @@ function RecoveryCodes({
             // The dialog closes first and gives the focus back to its button;
             // then the sheet's heading takes it.
             flushSync(() => setConfirming(false));
-            afterFocusReturns(() => {
-              setSavedNow(false);
-              setIssued(made.issuedAt);
-              setSheets((count) => count + 1);
-              setSetNow(made);
-            });
+            afterFocusReturns(() => setNewest((last) => newestSet(last, made)));
           }}
         />
       ) : null}

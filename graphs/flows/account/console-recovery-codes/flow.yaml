@@ -18,7 +18,8 @@
 # - The action runs through the console's action route (flows/account/console-fresh-authentication), drawn here as
 #   one `external` effect. A new set that waits for a new sign-in leaves the page. The sign-in comes back here whatever
 #   the page's address was (page, #1838), since no other page shows the codes; the shell asks again and resumes it, and
-#   this page shows the new set, in place of one it made itself meanwhile, which stopped working.
+#   this page shows the new set. When it made one itself meanwhile, it shows the newer of the two by issuedAt,
+#   whichever was answered last: the older one stopped working.
 # - Exits: the page's loader answers are HTTP answers, named `recovery_codes_page.<what it shows>` and
 #   `sign_in_required.<cause>`; a change's outcome is what the page says, named in camelCase.
 schema: delurio-graph/0
@@ -118,7 +119,7 @@ states:
         say: >-
           the person presses Make new codes, which the page shows when the account has a passkey or an app: an alert
           dialog asks first
-        source: apps/account-console/src/components/recovery-codes.tsx:297
+        source: apps/account-console/src/components/recovery-codes.tsx:307
 
   readingCodes:
     title: Read how many codes are left, and the person's sign-in methods, through the account API
@@ -148,17 +149,17 @@ states:
       An alert dialog, Make a new set of recovery codes?, which says every code of the current set stops working at
       once and that the new codes are shown once; Keep my codes and Make new codes. It keeps the focus inside while it
       is open, and gives it back to Make new codes when it closes.
-    source: apps/account-console/src/components/recovery-codes.tsx:100
+    source: apps/account-console/src/components/recovery-codes.tsx:101
     on:
       CONFIRM:
         target: regenerating
         effect: [confirm]
         say: 'the person presses Make new codes in the dialog: the page posts the recoveryCodes.regenerate action'
-        source: apps/account-console/src/components/recovery-codes.tsx:92
+        source: apps/account-console/src/components/recovery-codes.tsx:93
       CANCEL:
         target: regenerationClosed
         say: 'Keep my codes or Escape close the dialog: nothing is sent'
-        source: apps/account-console/src/components/recovery-codes.tsx:107
+        source: apps/account-console/src/components/recovery-codes.tsx:108
 
   regenerating:
     title: Make a new set through the console's action route
@@ -173,7 +174,7 @@ states:
           the account API replaced the set, sent the "recovery codes regenerated" notice and answered the ten new codes;
           the dialog closes and gives the focus back to its button, then the codes are a sheet of their own, its box
           unticked, whose heading takes it
-        source: apps/account-console/src/components/recovery-codes.tsx:313
+        source: apps/account-console/src/components/recovery-codes.tsx:323
       FAIL.freshSignIn:
         target: regenerationSignsInAgain
         say: >-
@@ -183,19 +184,19 @@ states:
       FAIL.conflict:
         target: conflictRefused
         say: 'the account has no passkey and no authenticator app, or a recently added one that this sign-in did not use'
-        source: apps/account-console/src/components/recovery-codes.tsx:65
+        source: apps/account-console/src/components/recovery-codes.tsx:66
       FAIL.signedOut:
         target: regenerationSignedOut
         say: 'the session ended, or the account API refused its token'
-        source: apps/account-console/src/components/recovery-codes.tsx:69
+        source: apps/account-console/src/components/recovery-codes.tsx:70
       FAIL.refused:
         target: regenerationRefused
         say: 'any other refusal the account API or the route gave, with its code'
-        source: apps/account-console/src/components/recovery-codes.tsx:69
+        source: apps/account-console/src/components/recovery-codes.tsx:70
       FAIL.unanswered:
         target: regenerationUndecided
         say: 'nothing answered after the request may have reached the account'
-        source: apps/account-console/src/components/recovery-codes.tsx:69
+        source: apps/account-console/src/components/recovery-codes.tsx:70
 
   showingCodes:
     title: Show the new set, once
@@ -222,7 +223,7 @@ states:
         target: confirmingRegeneration
         effect: [unconfirm]
         say: 'the person presses Make new codes again, under the codes: an alert dialog asks first'
-        source: apps/account-console/src/components/recovery-codes.tsx:297
+        source: apps/account-console/src/components/recovery-codes.tsx:307
       LEAVE:
         target: codesLeft
         say: 'the person leaves or reloads the page: it forgets the codes before the browser keeps it'
@@ -241,7 +242,7 @@ states:
   codesSaved:
     type: final
     title: Forget the codes, and say so where the focus moves
-    source: apps/account-console/src/components/recovery-codes.tsx:236
+    source: apps/account-console/src/components/recovery-codes.tsx:243
     response:
       body:
         outcome: 'saved: the codes are gone from the page; each one signs in once if a passkey or the app is lost'
@@ -258,7 +259,7 @@ states:
   regenerationClosed:
     type: final
     title: Close the dialog with no new set, the focus back on Make new codes
-    source: apps/account-console/src/components/recovery-codes.tsx:107
+    source: apps/account-console/src/components/recovery-codes.tsx:108
     response:
       body:
         outcome: 'closed: no new set, the old codes still work, and the focus is back on Make new codes'
@@ -279,7 +280,7 @@ states:
   conflictRefused:
     type: final
     title: Say, in the dialog, that the codes need a passkey or an app the account already trusts
-    source: apps/account-console/src/components/recovery-codes.tsx:65
+    source: apps/account-console/src/components/recovery-codes.tsx:66
     response:
       body:
         outcome: 'conflict: in the dialog, that a passkey or an authenticator app is added first, or a recent one is used to sign in or added again'
@@ -287,7 +288,7 @@ states:
   regenerationSignedOut:
     type: final
     title: Say, in the dialog, that the person was signed out
-    source: apps/account-console/src/components/recovery-codes.tsx:69
+    source: apps/account-console/src/components/recovery-codes.tsx:70
     response:
       body:
         outcome: 'signedOut: in the dialog, that the person was signed out and signs in again to go on'
@@ -295,7 +296,7 @@ states:
   regenerationRefused:
     type: final
     title: Say, in the dialog, that no new set was made, with the refusal's code
-    source: apps/account-console/src/components/recovery-codes.tsx:69
+    source: apps/account-console/src/components/recovery-codes.tsx:70
     response:
       body:
         outcome: 'refused: in the dialog, that the change was not made, with its code'
@@ -303,7 +304,7 @@ states:
   regenerationUndecided:
     type: final
     title: Say, in the dialog, that a new set may have been made, and to check the page
-    source: apps/account-console/src/components/recovery-codes.tsx:69
+    source: apps/account-console/src/components/recovery-codes.tsx:70
     response:
       body:
         outcome: 'undecided: in the dialog, that the change may have been made, with its code, and to reload and check'
@@ -313,7 +314,7 @@ states:
   recovery_codes_page.shown:
     type: final
     title: Say how many codes are left and when they were made, with Make new codes
-    source: apps/account-console/src/components/recovery-codes.tsx:332
+    source: apps/account-console/src/components/recovery-codes.tsx:337
     response:
       status: 200
       headers:
@@ -349,11 +350,11 @@ assertions:
   - id: new-set-only-when-confirmed
     never: "state == 'regenerating' and not confirmed"
     say: 'A new set is made only after the person confirmed it in the alert dialog, since the old codes stop working'
-    source: apps/account-console/src/components/recovery-codes.tsx:92
+    source: apps/account-console/src/components/recovery-codes.tsx:93
   - id: no-new-set-without-a-second-factor
     never: "state == 'confirmingRegeneration' and not secondFactor"
     say: 'An account with no passkey and no authenticator app is offered no new set'
-    source: apps/account-console/src/components/recovery-codes.tsx:208
+    source: apps/account-console/src/components/recovery-codes.tsx:215
   - id: codes-forgotten-only-once-saved
     never: "state == 'codesSaved' and not saved"
     say: 'Done forgets the new codes only once the person ticked that they saved them'

@@ -1,7 +1,14 @@
 import { Alert, Button, Heading, Input, Label, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { Dialog } from '@qauth-labs/ui/interactive';
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 
 import type { ActionResult } from '../server/account-actions';
@@ -26,7 +33,7 @@ import {
 } from './authenticator-app-data';
 import { canCopy, useCopy } from './clipboard';
 import { RecoveryCodeSheet } from './recovery-code-sheet';
-import type { RecoveryCodeSet } from './recovery-codes-data';
+import { isReplaced, type RecoveryCodeSet } from './recovery-codes-data';
 import { MethodPage, useHydrated } from './sign-in-methods';
 
 /**
@@ -433,6 +440,14 @@ function RemoveDialog({
   );
 }
 
+/** The newest set-up started while the page is open, by the page or by the shell's resume. */
+interface NewestSetUp {
+  /** When it lapses, ten minutes after its start: the later one is the newer. */
+  readonly expiresAt?: string;
+  /** Its key, until the page forgets it. */
+  readonly setUp: TotpSetUp | null;
+}
+
 /**
  * The page's body: what the account has, the set-up or the removal, and the
  * recovery codes a first set-up answered.
@@ -453,9 +468,7 @@ function AuthenticatorApp({
   const start = useAccountAction(csrf);
   // `undefined` until the page itself changes it: then the resumed answer and the preview no longer count.
   const [enabledNow, setEnabledNow] = useState<boolean | undefined>(undefined);
-  const [setUpNow, setSetUpNow] = useState<TotpSetUp | null | undefined>(
-    undefined
-  );
+  const [newest, setNewest] = useState<NewestSetUp | undefined>(undefined);
   const [outcomeNow, setOutcomeNow] = useState<
     AuthenticatorAppOutcome | undefined
   >(undefined);
@@ -471,20 +484,24 @@ function AuthenticatorApp({
   );
   const setUpHeadingId = useId();
   const removeHeadingId = useId();
-  const [readStart, setReadStart] = useState(resumedStart);
+  const [readStart, setReadStart] = useState<typeof resumedStart>(undefined);
 
   if (resumedStart !== readStart) {
     setReadStart(resumedStart);
-    if (resumedStart?.kind === 'done') {
-      // The shell's resume started a set-up after the page's own: the older
-      // key adds no app any more, so the page shows the new one in its place.
-      setSetUpNow(undefined);
+    const started =
+      resumedStart?.kind === 'done'
+        ? totpSetUpOf(resumedStart.data)
+        : undefined;
+    // The shell's resume and the page's own button can both start a set-up:
+    // the older key adds no app, so the page shows the newer in its place.
+    if (
+      started !== undefined &&
+      !isReplaced(started.expiresAt, newest?.expiresAt)
+    ) {
+      setNewest({ expiresAt: started.expiresAt, setUp: started });
       setOutcomeNow(undefined);
     }
   }
-
-  const resumedSetUp =
-    resumedStart?.kind === 'done' ? totpSetUpOf(resumedStart.data) : undefined;
   const resumedOutcome: AuthenticatorAppOutcome | undefined =
     resumedRemoval?.kind === 'done'
       ? { kind: 'removed' }
@@ -500,9 +517,7 @@ function AuthenticatorApp({
       ? false
       : app.enabled);
   const setUp =
-    setUpNow === undefined
-      ? (resumedSetUp ?? preview?.setUp)
-      : (setUpNow ?? undefined);
+    newest === undefined ? preview?.setUp : (newest.setUp ?? undefined);
   const outcome = outcomeNow ?? resumedOutcome ?? preview?.outcome;
   const codes =
     codesNow === undefined
@@ -523,14 +538,19 @@ function AuthenticatorApp({
     else startRef.current?.querySelector('button')?.focus();
   });
 
+  /** The key goes; when it was started stays, so an older answer never shows after it. */
+  const forgetSetUp = useCallback(
+    () => setNewest((last) => ({ ...last, setUp: null })),
+    []
+  );
   const settingUp = setUp !== undefined;
   useEffect(() => {
     if (!settingUp) return;
     // The key is forgotten before the back-forward cache keeps the page.
-    const forget = () => flushSync(() => setSetUpNow(null));
+    const forget = () => flushSync(forgetSetUp);
     window.addEventListener('pagehide', forget);
     return () => window.removeEventListener('pagehide', forget);
-  }, [settingUp]);
+  }, [settingUp, forgetSetUp]);
 
   const startResult =
     start.state.kind === 'finished' ? start.state.result : undefined;
@@ -544,7 +564,12 @@ function AuthenticatorApp({
       const opened =
         answer.kind === 'done' ? totpSetUpOf(answer.data) : undefined;
       focusNext.current = opened === undefined ? 'start' : 'set-up';
-      setSetUpNow(opened ?? null);
+      if (opened === undefined) return;
+      setNewest((last) =>
+        isReplaced(opened.expiresAt, last?.expiresAt)
+          ? last
+          : { expiresAt: opened.expiresAt, setUp: opened }
+      );
     });
   };
 
@@ -629,11 +654,11 @@ function AuthenticatorApp({
               key={setUp.secret}
               setUp={setUp}
               csrf={csrf}
-              wrongCode={preview?.wrongCode === true && setUpNow === undefined}
+              wrongCode={preview?.wrongCode === true && newest === undefined}
               onConfirmed={(confirmed) => {
                 focusNext.current =
                   confirmed.recoveryCodes === undefined ? 'outcome' : undefined;
-                setSetUpNow(null);
+                forgetSetUp();
                 setEnabledNow(true);
                 setCodesNow(confirmed.recoveryCodes ?? null);
                 setOutcomeNow({
@@ -645,12 +670,12 @@ function AuthenticatorApp({
               }}
               onCancel={() => {
                 focusNext.current = 'start';
-                setSetUpNow(null);
+                forgetSetUp();
               }}
               onRestart={() => {
                 // Set up takes the focus while the new set-up is on its way.
                 focusNext.current = 'start';
-                setSetUpNow(null);
+                forgetSetUp();
                 begin();
               }}
             />

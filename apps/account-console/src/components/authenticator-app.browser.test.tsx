@@ -46,6 +46,15 @@ function answering(...results: ActionResult[]) {
   return bodies;
 }
 
+/** An answer held back until the test lets it go. */
+function heldBack() {
+  let settle: (() => void) | undefined;
+  const promise = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  return { promise, resolve: () => settle?.() };
+}
+
 const inEnglish = (node: React.ReactNode) => (
   <I18nProvider locale="en">{node}</I18nProvider>
 );
@@ -360,7 +369,7 @@ describe('setting up an authenticator app', () => {
         ? {
             kind: 'done',
             name: 'totp.enrol',
-            data: { secret: later, expiresAt: SET_UP.expiresAt },
+            data: { secret: later, expiresAt: '2026-12-21T09:40:01Z' },
           }
         : { kind: 'confirm', id, name: 'totp.enrol', page: address }
     );
@@ -381,6 +390,61 @@ describe('setting up an authenticator app', () => {
 
     await expect.poll(keyText).toBe(later);
   });
+
+  it.each(['own', 'resumed'] as const)(
+    'keeps the newer key, %s, when the older one is answered late (#1838)',
+    async (newer) => {
+      const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+      const address = `/security/authenticator-app?resume=${id}`;
+      window.history.replaceState(null, '', address);
+      const name = 'totp.enrol';
+      const later = {
+        secret: 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU',
+        expiresAt: '2026-12-21T09:40:01Z',
+      };
+      const answers = {
+        own: heldBack(),
+        resumed: heldBack(),
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          await answers.own.promise;
+          const data = newer === 'own' ? later : SET_UP;
+          return Response.json({ kind: 'done', name, data });
+        })
+      );
+      const post = vi.fn<ActionPost>(async (body) => {
+        if (body['confirmed'] !== true)
+          return { kind: 'confirm', id, name, page: address };
+        await answers.resumed.promise;
+        const data = newer === 'resumed' ? later : SET_UP;
+        return { kind: 'done', name, data };
+      });
+      await render(
+        inEnglish(
+          <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
+            <AuthenticatorAppPage app={OFF} csrf="check" />
+          </ResumedAction>
+        )
+      );
+      // Both are on their way before either is answered.
+      await userEvent.click(button(en.t('account.action.confirm.yes')));
+      await userEvent.click(setUpButton);
+
+      answers[newer].resolve();
+      await expect.poll(keyText).toBe(later.secret);
+      answers[newer === 'own' ? 'resumed' : 'own'].resolve();
+
+      await expect.poll(find('[data-resumed-action]')).toBeNull();
+      // The older answer had time to change the page.
+      await new Promise((settled) => setTimeout(settled, 100));
+      expect(keyText()).toBe(later.secret);
+      // Once cancelled, no key comes back.
+      await userEvent.click(button(en.t('account.totp.set-up.cancel')));
+      await expect.poll(panel).toBeNull();
+    }
+  );
 });
 
 describe('removing the authenticator app', () => {

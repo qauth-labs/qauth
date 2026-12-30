@@ -10,6 +10,7 @@ import {
   type ConsoleRecoveryCodes,
   PREVIEW_RECOVERY_CODES,
   RECOVERY_CODES_FILE_NAME,
+  type RecoveryCodeSet,
 } from './recovery-codes-data';
 
 const en = translatorFor('en');
@@ -24,6 +25,14 @@ const DONE: ActionResult = {
   kind: 'done',
   name: 'recoveryCodes.regenerate',
   data: PREVIEW_RECOVERY_CODES,
+};
+
+/** A set made a second after {@link DONE}'s, which it replaced. */
+const LATER: RecoveryCodeSet = {
+  codes: PREVIEW_RECOVERY_CODES.codes.map((code) =>
+    code.split('').reverse().join('')
+  ),
+  issuedAt: '2026-12-21T09:30:01Z',
 };
 
 beforeEach(() =>
@@ -45,6 +54,15 @@ function answering(...results: ActionResult[]) {
     })
   );
   return bodies;
+}
+
+/** An answer held back until the test lets it go. */
+function heldBack() {
+  let settle: (() => void) | undefined;
+  const promise = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  return { promise, resolve: () => settle?.() };
 }
 
 async function renderPage(codes: ConsoleRecoveryCodes = CODES) {
@@ -293,12 +311,7 @@ describe('the recovery codes page', () => {
       const id = 'AAAAAAAAAAAAAAAAAAAAAA';
       const address = `/security/recovery-codes?resume=${id}`;
       window.history.replaceState(null, '', address);
-      const later = {
-        ...PREVIEW_RECOVERY_CODES,
-        codes: PREVIEW_RECOVERY_CODES.codes.map((code) =>
-          code.split('').reverse().join('')
-        ),
-      };
+      const later = LATER;
       answering(DONE);
       const post = vi.fn<ActionPost>(async (body) =>
         body['confirmed'] === true
@@ -338,6 +351,71 @@ describe('the recovery codes page', () => {
       await expect.poll(() => document.activeElement).toBe(sheetHeading());
     }
   );
+
+  it.each([
+    {
+      what: 'keeps its own set when the resume’s older one is answered late',
+      own: LATER,
+      resumed: PREVIEW_RECOVERY_CODES,
+      first: 'own',
+    },
+    {
+      what: 'keeps the resume’s set when its own older one is answered late',
+      own: PREVIEW_RECOVERY_CODES,
+      resumed: LATER,
+      first: 'resumed',
+    },
+  ] as const)('$what (#1838)', async ({ own, resumed, first }) => {
+    const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+    const address = `/security/recovery-codes?resume=${id}`;
+    window.history.replaceState(null, '', address);
+    const name = 'recoveryCodes.regenerate';
+    const answers = {
+      own: heldBack(),
+      resumed: heldBack(),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await answers.own.promise;
+        return Response.json({ kind: 'done', name, data: own });
+      })
+    );
+    const post = vi.fn<ActionPost>(async (body) => {
+      if (body['confirmed'] !== true)
+        return { kind: 'confirm', id, name, page: address };
+      await answers.resumed.promise;
+      return { kind: 'done', name, data: resumed };
+    });
+    await render(
+      <I18nProvider locale="en">
+        <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
+          <RecoveryCodesPage codes={CODES} csrf="check" />
+        </ResumedAction>
+      </I18nProvider>
+    );
+    // Both are on their way before either is answered.
+    await userEvent.click(
+      page.getByRole('button', { name: en.t('account.action.confirm.yes') })
+    );
+    await regenerate();
+
+    answers[first].resolve();
+    await expect.poll(shownCodes).toEqual([...LATER.codes]);
+    answers[first === 'own' ? 'resumed' : 'own'].resolve();
+
+    // Both answers are in: the shell says nothing more, and the dialog is gone.
+    await expect
+      .poll(() =>
+        document.querySelector('[data-resumed-action], [role="alertdialog"]')
+      )
+      .toBeNull();
+    expect(shownCodes()).toEqual([...LATER.codes]);
+    // Once saved, the older one does not come back either.
+    await userEvent.click(savedBox);
+    await userEvent.click(done);
+    await expect.poll(shownCodes).toEqual([]);
+  });
 
   it('says the first set comes with a first passkey or app, for an account with neither', async () => {
     await renderPage({ remaining: 0, issuedAt: null, secondFactor: false });
