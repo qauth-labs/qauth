@@ -1,0 +1,40 @@
+# The webhook list of the admin console (#1509) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The operator realm of the fake holds three webhooks.
+# - An empty realm, a next page and the documentation's link are walked on the page alone, by
+#   apps/admin-console/src/routes/_signed-in/webhooks.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.webhooks
+# The console's shared binding lets the event DONE pass, and this flow has none: the apps' binding is extended in its place.
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+apps:
+  fakeRealm: http://127.0.0.1:4452 # where the walk's admin signs in
+
+samples:
+  realm: Operator
+  destination: https://siem.example.com/hooks/qauth
+
+scenarios:
+  someWebhooks:
+    given: { webhooks: some, page: first, more: false, deleted: false }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/webhooks'
+
+events:
+  NAVIGATE: # by the console's navigation, as the documentation is another site
+    - click: { role: link, name: Users }
+
+states:
+  webhookOpened:
+    url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001'
+  formOpened:
+    url: '{adminConsole}/webhooks/new*'
+  left:
+    url: '{adminConsole}/users*'
+
+nodes:
+  listPage: { role: main }

@@ -6,6 +6,7 @@
   "Webhooks.deleted": "The webhook was deleted.",
   "Webhooks.add": "Add a webhook",
   "Webhooks.docs": "How webhooks work",
+  "Webhooks.users": "Users",
   "Webhooks.table": "The webhooks of this realm",
   "Webhooks.eventCount": "{count, plural, one {# event type} other {# event types}}",
   "Webhooks.everyEvent": "Every event",

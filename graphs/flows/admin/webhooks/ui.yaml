@@ -3,7 +3,7 @@
 #
 # - The page is rendered on the server and needs no script: each step of it is a link.
 # - A row of the table is drawn once, by its link and its cells.
-# - Not drawn: the shell (flows/admin/server-info/ui.yaml), and what the page says when the webhooks could not be read.
+# - Not drawn: the shell but one link of its navigation (flows/admin/server-info/ui.yaml), and what the page says when the webhooks could not be read.
 schema: delurio-graph/0
 kind: ui
 id: admin.webhooks
@@ -70,6 +70,16 @@ nodes:
     emits: NAVIGATE
     in: [listShown, emptyShown]
     source: apps/admin-console/src/routes/_signed-in/webhooks.tsx:150
+  # One link of the console's navigation, the other way out of the list.
+  usersLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Webhooks.users }
+    text: { key: Webhooks.users }
+    emits: NAVIGATE
+    in: [listShown, emptyShown]
+    source: apps/admin-console/src/components/console-shell.tsx:318
   webhookTable:
     type: list
     component: List
