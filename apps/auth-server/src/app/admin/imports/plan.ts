@@ -55,7 +55,10 @@ import {
  *   nothing and changes nothing. A file holding a section no entry plans
  *   yet is refused, naming it: the import never skips part of a file.
  * - **Deletes.** An item the realm has and the file leaves out stays, unless
- *   the import prunes (`prune: true`).
+ *   the import prunes (`prune: true`). A plan that does not prune lists each
+ *   in `onlyInRealm` (#1839), by its section and its key, so a check of the
+ *   realm against its file sees it: exactly the items the same import would
+ *   delete if it pruned. It is no change, so it is not in the digest.
  * - **What it needs.** The plan's class is the strictest of its changes
  *   (`security` when one is), its effects, permissions and scopes those of
  *   every change: the strictest change gates the import (ADR-019 Decision
@@ -230,6 +233,22 @@ const withheldSchema = z
       "The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file.",
   });
 
+const onlyInRealmSchema = z
+  .array(
+    z.object({
+      section: z
+        .string()
+        .meta({ description: "The section of the realm file, as a change's." }),
+      key: z.string().meta({
+        description: "The item's natural key in that section, as a change's.",
+      }),
+    })
+  )
+  .meta({
+    description:
+      'The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. An item no realm file describes, such as a client a developer owns or one that registered itself, is never listed, nor is a role or a mapper of a client that is listed itself, or a mapper of such a scope.',
+  });
+
 /** The plan of an import. */
 export const importPlanSchema = z
   .object({
@@ -275,8 +294,9 @@ export const importPlanSchema = z
     }),
     changes: z.array(importChangeSchema).meta({
       description:
-        'Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm.',
+        'Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. The file matches the realm when onlyInRealm is empty too.',
     }),
+    onlyInRealm: onlyInRealmSchema,
     withheld: withheldSchema,
   })
   .meta({ id: 'AdminImportPlan' });
@@ -421,6 +441,42 @@ export function withheldFile(
   return copy as unknown as RealmFile;
 }
 
+/**
+ * The items the realm has and `file` leaves out (#1839): those the import
+ * would delete if it pruned. Read from each section's own comparison, not
+ * from a second plan that prunes, which is refused for a file that maps
+ * claims of a client it leaves out.
+ *
+ * A promotion that prunes withholds the deletion of an item that describes
+ * the environment, and one that does not prune offers no path to select it
+ * by: such an item is kept here too, and what it takes with it when it is
+ * deleted, its roles and mappers, stands on its own then.
+ */
+function onlyInRealm(
+  state: ImportState,
+  file: RealmFile,
+  source: ImportSource
+): ImportPlan['onlyInRealm'] {
+  const itemsOf = (listed: RealmFile) =>
+    IMPORT_SECTIONS.flatMap((section) =>
+      section
+        .onlyInRealm({ state, file: listed })
+        .map((item) => ({ section: section.name, ...item }))
+    );
+  let items = itemsOf(file);
+  if (source.type === 'sandbox') {
+    const kept = items
+      .filter((item) => item.environmentBound)
+      .map((item) => promotionPath(item.section, item.key));
+    items = itemsOf(withheldFile(state, file, new Set(kept)));
+  }
+  // A key may be a URL the realm stores with a user name or password.
+  return items.map(({ section, key }) => ({
+    section,
+    key: String(maskUrlCredentials(key)),
+  }));
+}
+
 /** Whether `selected` names `path` or a value under it. */
 const coversSelected = (path: string, selected: readonly string[]): boolean =>
   selected.some((entry) => entry === path || entry.startsWith(`${path}/`));
@@ -537,6 +593,7 @@ export function planImport(
     secretsToSet: [...secrets],
     warnings: [...(warning === undefined ? [] : [warning]), ...warnings],
     changes,
+    onlyInRealm: prune ? [] : onlyInRealm(state, planned, source),
     withheld: withheld.map(({ path, reason }) => ({ path, reason })),
   };
 }
