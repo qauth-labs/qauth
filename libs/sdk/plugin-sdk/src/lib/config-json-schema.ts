@@ -17,7 +17,9 @@ import { isDeepStrictEqual } from 'node:util';
  * `.superRefine()`), a transform and an option JSON Schema has no word for
  * (the `protocol` of `z.url()`) are not in the document. The process that
  * runs the plugin still parses the config with the plugin's schema at every
- * use, and refuses what fails it there.
+ * use, and refuses what fails it there. In one thing the admin side holds a
+ * config to more ({@link ConfigJsonSchemaOptions}): a member the schema does
+ * not name, which a plain Zod object ignores, would be stored and shown.
  *
  * @experimental
  */
@@ -250,6 +252,30 @@ function formatIsChecked(node: SchemaNode): boolean {
 }
 
 /**
+ * What {@link configJsonSchemaIssues} checks beyond the schema.
+ *
+ * @experimental
+ */
+export interface ConfigJsonSchemaOptions {
+  /**
+   * Refuse a member the schema names nowhere in the object where it stands
+   * (#1840), as `unrecognized_keys` at that object, the code of a strict
+   * object. A plain Zod object ignores such a member and writes nothing of it
+   * into its JSON Schema, so without this a mistyped member passes.
+   *
+   * A member is named by the object's own schema, or by a branch of a union
+   * that takes the object. An object the schema leaves open takes any member:
+   * a record, a loose object, one with a catchall, and one it says nothing of
+   * (`z.unknown()`).
+   *
+   * `except` lists members, by path, that are never refused, whichever branch
+   * the config takes: the secret members the server puts back into a config
+   * from its own store.
+   */
+  readonly refuseUnknownMembers?: { readonly except: readonly string[] };
+}
+
+/**
  * Why `config` does not pass `schema`, one `<member path>: <code>` each, as
  * an `AuthMethodConfigError` lists them; empty when it passes. The codes are
  * Zod's (`invalid_type`, `too_small`), and no issue holds a value. A schema
@@ -262,10 +288,17 @@ function formatIsChecked(node: SchemaNode): boolean {
  */
 export function configJsonSchemaIssues(
   schema: SchemaNode,
-  config: unknown
+  config: unknown,
+  options: ConfigJsonSchemaOptions = {}
 ): string[] {
-  return issuesOf(schema, schema, config);
+  return issuesOf(schema, schema, config, options);
 }
+
+/** Whether a schema says anything of the members, or the items, of the value it takes. */
+const saysWhatItHolds = (node: SchemaNode): boolean =>
+  ['properties', 'additionalProperties', 'items', 'prefixItems'].some(
+    (keyword) => keyword in node
+  );
 
 /** A check that went past {@link MAX_DEPTH} or {@link MAX_VISITS}: it says nothing of the config. */
 class UnfinishedCheck extends Error {}
@@ -275,7 +308,12 @@ class UnfinishedCheck extends Error {}
  * check that cannot be finished refuses the config whole: were it one more
  * branch that does not fit, a `oneOf` or a `not` around it would pass.
  */
-function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
+function issuesOf(
+  root: SchemaNode,
+  start: unknown,
+  config: unknown,
+  { refuseUnknownMembers }: ConfigJsonSchemaOptions = {}
+): string[] {
   let visits = 0;
 
   const check = (
@@ -418,8 +456,114 @@ function issuesOf(root: SchemaNode, start: unknown, config: unknown): string[] {
     return issues;
   };
 
+  /**
+   * The parts of `node` that say which members `value` may hold: itself, what
+   * it refers to, each part of an `allOf` and each branch of a union that
+   * takes the value. A union no branch of which does says nothing of them,
+   * unless its constants name one: the config is refused for it already.
+   */
+  const partsFor = (
+    node: unknown,
+    value: unknown,
+    path: readonly string[],
+    depth: number
+  ): SchemaNode[] => {
+    if (depth > MAX_DEPTH || (visits += 1) > MAX_VISITS)
+      throw new UnfinishedCheck();
+    if (!isNode(node)) return [{}];
+    const inner = [
+      ...('$ref' in node ? [resolveRef(root, node['$ref'])] : []),
+      ...((node['allOf'] ?? []) as unknown[]),
+    ];
+    for (const keyword of ['anyOf', 'oneOf'] as const) {
+      const branches = node[keyword];
+      if (!Array.isArray(branches)) continue;
+      const taken = branches.filter(
+        (branch) => check(branch, value, path, depth + 1).length === 0
+      );
+      const named = branches.filter((branch) =>
+        namesBranch(root, branch, value)
+      );
+      inner.push(
+        ...(taken.length > 0 ? taken : named.length === 1 ? named : [true])
+      );
+    }
+    return [
+      ...(inner.length === 0 || saysWhatItHolds(node) ? [node] : []),
+      ...inner.flatMap((part) => partsFor(part, value, path, depth + 1)),
+    ];
+  };
+
+  const excepted = (refuseUnknownMembers?.except ?? []).map((path) =>
+    path.split('.')
+  );
+
+  /**
+   * The issue of each object in `value` that holds a member none of `nodes`,
+   * the schemas that hold for `value`, names.
+   */
+  const unknownMembers = (
+    nodes: readonly unknown[],
+    value: unknown,
+    path: readonly string[],
+    depth: number
+  ): string[] => {
+    if (typeof value !== 'object' || value === null) return [];
+    const parts = nodes.flatMap((node) => partsFor(node, value, path, depth));
+    // A part that says nothing of what the value holds leaves all of it open.
+    if (!parts.every(saysWhatItHolds)) return [];
+    if (Array.isArray(value)) {
+      return value.flatMap((item: unknown, index) =>
+        unknownMembers(
+          parts.map((part) => {
+            const prefix = (part['prefixItems'] ?? []) as unknown[];
+            return index < prefix.length
+              ? prefix[index]
+              : (part['items'] ?? true);
+          }),
+          item,
+          [...path, String(index)],
+          depth + 1
+        )
+      );
+    }
+    let unrecognized = false;
+    const issues: string[] = [];
+    for (const [name, item] of Object.entries(value)) {
+      const at = [...path, name];
+      const taking = parts.flatMap((part) => {
+        const { properties, additionalProperties: rest } = part;
+        if (isNode(properties) && Object.hasOwn(properties, name))
+          return [properties[name]];
+        return rest === undefined || rest === false ? [] : [rest];
+      });
+      if (taking.length === 0) {
+        const ways = excepted.filter((segments) =>
+          at.every((segment, index) => segment === segments[index])
+        );
+        if (ways.some((segments) => segments.length === at.length)) continue;
+        // An object on the way to an excepted member: the member alone may
+        // stand in it.
+        if (ways.length === 0 || !isNode(item)) {
+          unrecognized = true;
+          continue;
+        }
+      }
+      issues.push(...unknownMembers(taking, item, at, depth + 1));
+    }
+    // The object, not the member, as in the check of a strict object.
+    if (unrecognized)
+      issues.push(`${path.join('.') || '(root)'}: unrecognized_keys`);
+    return issues;
+  };
+
   try {
-    return [...new Set(check(start, config, [], 0))];
+    const issues = check(start, config, [], 0);
+    if (refuseUnknownMembers !== undefined) {
+      visits = 0;
+      issues.push(...unknownMembers([start], config, [], 0));
+    }
+    return [...new Set(issues)];
   } catch (error) {
     if (!(error instanceof UnfinishedCheck)) throw error;
     return ['(root): too_big'];

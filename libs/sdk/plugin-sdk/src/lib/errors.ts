@@ -62,7 +62,11 @@ export class AuthMethodFaultError extends Error {
 export class AuthMethodConfigError extends Error {
   /** The method's `type`. */
   readonly methodType: string;
-  /** Each failing member's path and the schema's code, never its value. */
+  /**
+   * Each failing member's path with the schema's code, or with the reason of
+   * a check the server adds to an upstream OpenID Connect preset; never a
+   * value, nor the text of a plugin's own refinement, which may hold one.
+   */
   readonly issues: readonly string[];
 
   constructor(methodType: string, issues: readonly string[]) {

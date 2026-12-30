@@ -237,6 +237,179 @@ describe('configJsonSchemaIssues (#950)', () => {
   });
 });
 
+describe('a member the schema does not name (#1840)', () => {
+  /** The issues with unknown members refused, but those in `except`. */
+  function strictIssues(
+    schema: z.ZodType,
+    config: unknown,
+    except: readonly string[] = []
+  ): string[] {
+    const document = jsonSchema(schema);
+    expect(configJsonSchemaProblems(document)).toEqual([]);
+    return configJsonSchemaIssues(document, config, {
+      refuseUnknownMembers: { except },
+    });
+  }
+
+  const plain = z.object({
+    clientId: z.string(),
+    region: z.string().optional(),
+    mtls: z.object({ url: z.url() }).optional(),
+    hosts: z.array(z.object({ name: z.string() })).optional(),
+  });
+
+  it.each<[string, unknown, string[]]>([
+    [
+      'at the root',
+      { clientId: 'a', regoin: 'hunter2' },
+      ['(root): unrecognized_keys'],
+    ],
+    [
+      'in a nested object',
+      { clientId: 'a', mtls: { url: 'https://a.example', key: 'hunter2' } },
+      ['mtls: unrecognized_keys'],
+    ],
+    [
+      'in an object of a list',
+      { clientId: 'a', hosts: [{ name: 'a' }, { name: 'b', key: 'hunter2' }] },
+      ['hosts.1: unrecognized_keys'],
+    ],
+    [
+      'beside another fault, both named at once',
+      { cleintId: 'hunter2' },
+      ['clientId: invalid_type', '(root): unrecognized_keys'],
+    ],
+  ])(
+    'is refused %s, naming the object and no value',
+    (_case, config, found) => {
+      expect(strictIssues(plain, config)).toEqual(found);
+      // Without the option the check is the one Zod makes of a plain object.
+      expect(issues(plain, config)).toEqual(
+        found.filter((issue) => !issue.endsWith('unrecognized_keys'))
+      );
+    }
+  );
+
+  it('is told once, by the same words, where the schema is strict itself', () => {
+    const schema = z.strictObject({ a: z.string() });
+    expect(strictIssues(schema, { a: 'a', b: 'b' })).toEqual([
+      '(root): unrecognized_keys',
+    ]);
+  });
+
+  it.each<[string, z.ZodType, unknown]>([
+    [
+      'a loose object',
+      z.looseObject({ a: z.string() }),
+      { a: 'a', b: { c: 1 } },
+    ],
+    ['a record', z.record(z.string(), z.string()), { anything: 'a' }],
+    [
+      'an object with a catchall',
+      z.object({ a: z.string() }).catchall(z.number()),
+      { a: 'a', b: 1 },
+    ],
+    ['a member of any shape', z.unknown(), { b: { c: [{ d: 1 }] } }],
+    ['a part that refers to itself', z.json(), { b: { c: [{ d: 1 }] } }],
+    [
+      'an object of two parts, each naming its own',
+      z
+        .object({ a: z.string() })
+        .and(
+          z.union([z.object({ b: z.string() }), z.object({ c: z.string() })])
+        ),
+      { a: 'a', c: 'c' },
+    ],
+    [
+      'a nullable object',
+      z.object({ a: z.string() }).nullable().default(null),
+      { a: 'a' },
+    ],
+  ])('leaves %s as the schema has it', (_case, schema, value) => {
+    expect(strictIssues(member(schema), { m: value })).toEqual([]);
+  });
+
+  it('is looked for in the values of a record, which are objects of their own', () => {
+    const schema = member(z.record(z.string(), z.object({ a: z.string() })));
+    expect(strictIssues(schema, { m: { x: { a: 'a' } } })).toEqual([]);
+    expect(strictIssues(schema, { m: { x: { a: 'a', b: 'b' } } })).toEqual([
+      'm.x: unrecognized_keys',
+    ]);
+  });
+
+  const auth = z.discriminatedUnion('method', [
+    z.object({
+      method: z.literal('secret'),
+      secret: z.string(),
+      hint: z.string().optional(),
+    }),
+    z.object({ method: z.literal('key'), keyId: z.string().optional() }),
+  ]);
+
+  it('is none when the branch the config takes names it', () => {
+    expect(
+      strictIssues(member(auth), {
+        m: { method: 'secret', secret: 's', hint: 'h' },
+      })
+    ).toEqual([]);
+    expect(
+      strictIssues(member(auth), { m: { method: 'key', keyId: 'k' } })
+    ).toEqual([]);
+    // Two branches take the value, and one of them names the member.
+    const either = z.union([
+      z.object({ a: z.string() }),
+      z.object({ a: z.string(), b: z.string() }),
+    ]);
+    expect(strictIssues(member(either), { m: { a: 'a', b: 'b' } })).toEqual([]);
+  });
+
+  it('is one when only a branch the config does not take names it', () => {
+    expect(
+      strictIssues(member(auth), { m: { method: 'key', hint: 'h' } })
+    ).toEqual(['m: unrecognized_keys']);
+    // No branch takes the config, and the constant says which was meant.
+    expect(
+      strictIssues(member(auth), { m: { method: 'secret', hnit: 'h' } })
+    ).toEqual(['m.secret: invalid_type', 'm: unrecognized_keys']);
+    // Nothing says which was meant: one fault is enough.
+    expect(
+      strictIssues(member(auth), { m: { method: 'other', b: 1 } })
+    ).toEqual(['m: invalid_union']);
+  });
+
+  it('is never one the caller excepts, by its whole path', () => {
+    const schema = z.object({
+      auth: z.discriminatedUnion('method', [
+        z.object({
+          method: z.literal('mtls'),
+          tls: z.object({ password: z.string() }),
+        }),
+        z.object({ method: z.literal('none') }),
+      ]),
+    });
+    const kept = (tls: unknown) => ({ auth: { method: 'none', tls } });
+    const except = ['auth.tls.password'];
+    expect(strictIssues(schema, kept({ password: 's' }), except)).toEqual([]);
+    expect(strictIssues(schema, kept({ password: 's' }))).toEqual([
+      'auth: unrecognized_keys',
+    ]);
+    expect(
+      strictIssues(schema, kept({ password: 's', other: 'o' }), except)
+    ).toEqual(['auth.tls: unrecognized_keys']);
+    expect(strictIssues(schema, kept('s'), except)).toEqual([
+      'auth: unrecognized_keys',
+    ]);
+    // A dot in a name spells no path.
+    expect(
+      strictIssues(
+        schema,
+        { auth: { method: 'none' }, 'auth.tls.password': 's' },
+        except
+      )
+    ).toEqual(['(root): unrecognized_keys']);
+  });
+});
+
 describe('configJsonSchemaProblems (#950)', () => {
   const problems = (properties: unknown) =>
     configJsonSchemaProblems({ type: 'object', properties: { m: properties } });
