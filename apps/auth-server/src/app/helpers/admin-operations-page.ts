@@ -186,6 +186,9 @@ operation of the OpenAPI document as \`x-qauth-effects\`
   428 and one whose \`If-Match\` names another version 412, both before the handler, and the handler's write is conditional on that
   version (or loads, classifies and writes in one transaction under \`SELECT … FOR UPDATE\`), so
   it never writes state other than the state it classified.
+- \`users.verify\` and \`users.delete\` read a narrower state than the account, so \`If-Match\` may
+  also name the \`ETag\` \`users.get\` answers (\`loadEntityVersion\`). The handler then compares it
+  again under its lock and answers 412 when it moved. An approval binds the narrower state alone.
 - The admin pipeline classifies every request after validation and before the handler. The
   handler receives the classification and cannot lower it, and every later stage reads the same
   one. The path parameters, query and body it classified are frozen: a stage that changes them

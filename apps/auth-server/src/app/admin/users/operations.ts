@@ -15,6 +15,7 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
+import { accountStateVersion, readAccount } from './accounts';
 import {
   type AccountCredentialState,
   type CredentialProof,
@@ -76,6 +77,14 @@ import {
  * person's, whatever kind it is. The approver tells the account by its id,
  * its creation time and its credentials, which holds for an account with no
  * identifier at all, such as one that signs in with a passkey alone.
+ *
+ * WHAT `If-Match` NAMES (#1835). The state each of the two binds its approval
+ * to is narrower than the account `users.get` answers, and has a version of
+ * its own, which no read answers. A call may name the account's `ETag`
+ * instead ({@link loadAccountEntityVersion}): it then runs only while the
+ * whole account is as it was read. That version is compared and nothing
+ * else: the account it is taken of, whole identifiers included, enters
+ * neither the state the approval binds nor what its approver is shown.
  */
 
 /** The ids of the account operations. */
@@ -164,6 +173,37 @@ async function loadAccountVerificationState(
     userId,
     request.adminPipeline?.transaction
   );
+}
+
+/**
+ * The version of the account the path names, as its `ETag` holds it
+ * (`accountEntityTag`, which `users.get` answers): what `If-Match` of
+ * `users.verify` and `users.delete` may name beside the version their
+ * approval binds (#1835). `null` for an id the realm does not hold, whether
+ * it is unknown, deleted or another realm's: it has no `ETag`.
+ */
+async function loadAccountEntityVersion(
+  request: FastifyRequest,
+  input: ClassifyInput
+): Promise<string | null> {
+  const caller = request.adminPipeline?.authority;
+  if (caller === undefined) {
+    throw new Error("An account's ETag is read only behind the admin pipeline");
+  }
+  const { userId } = (input.params ?? {}) as { userId?: unknown };
+  if (typeof userId !== 'string') return null;
+  try {
+    const { state } = await readAccount(
+      request.server,
+      caller.targetRealm.id,
+      userId,
+      request.adminPipeline?.transaction
+    );
+    return accountStateVersion(state);
+  } catch (error) {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  }
 }
 
 /** The most credentials one approval shows, under the display's cap of 50 lines. */
@@ -441,6 +481,7 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       loadState: loadAccountVerificationState,
       stateVersion: (state: unknown) =>
         accountVerificationStateVersion(state as AccountVerificationState),
+      loadEntityVersion: loadAccountEntityVersion,
       render: renderVerification,
     } as AdminOperationDefinition,
     {
@@ -456,6 +497,7 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       loadState: loadAccountDeletionState,
       stateVersion: (state: unknown) =>
         accountDeletionStateVersion(state as AccountDeletionState),
+      loadEntityVersion: loadAccountEntityVersion,
       render: renderDeletion,
     } as AdminOperationDefinition,
   ]);

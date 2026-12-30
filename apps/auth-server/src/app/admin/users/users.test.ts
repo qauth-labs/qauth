@@ -24,6 +24,7 @@ import { AccountVerificationConflictError } from '../../helpers/account-verifica
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import type { AdminRateLimitCheck } from '../pipeline';
+import { accountEntityTag, readAccount } from './accounts';
 import { maskIdentifier } from './credential-states';
 import {
   type AccountDeletionState,
@@ -657,6 +658,113 @@ describe('the account users.delete meets (#681)', () => {
     expect(
       request.server.repositories.adminGrants.listByUser
     ).toHaveBeenCalledWith(REALM, USER, tx);
+  });
+});
+
+describe('the version of the whole account If-Match may name (#1835)', () => {
+  /** A request behind the pipeline, for an account `users.get` reads whole. */
+  function wholeRequestFor(
+    user: Record<string, unknown> | undefined,
+    transaction?: unknown
+  ) {
+    return {
+      adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction },
+      server: {
+        repositories: {
+          users: {
+            findById: vi.fn(async () => user),
+            findInvitations: async () => [],
+          },
+          userCredentials: {
+            findProofsByUserId: async () => [PASSWORD],
+            listSummariesByUserIds: async () => [
+              {
+                id: 'c2',
+                userId: USER,
+                providerType: 'password',
+                isPrimary: true,
+                disabledAt: null,
+                createdAt: Date.UTC(2026, 10, 1),
+                identifier: 'ada@example.com',
+              },
+            ],
+            findImportedHashFormats: async () => new Map(),
+          },
+          serviceAccounts: { findByUser: async () => undefined },
+          adminGrants: { listByUser: async () => [] },
+          userRecoveryCodes: { currentSet: async () => undefined },
+          userAttributes: { listForAccount: async () => [] },
+        },
+      },
+    } as unknown as FastifyRequest & {
+      server: {
+        repositories: { users: { findById: ReturnType<typeof vi.fn> } };
+      };
+    };
+  }
+  const ada = (overrides: Record<string, unknown> = {}) => ({
+    ...userRow(),
+    firstName: 'Ada',
+    lastName: 'Lovelace',
+    isServiceAccount: false,
+    notValidBefore: null,
+    updatedAt: Date.UTC(2026, 10, 1),
+    lastLoginAt: null,
+    ...overrides,
+  });
+
+  describe.each([
+    { id: 'users.verify', found: operation, call: verifyRequest },
+    { id: 'users.delete', found: deletion, call: deleteRequest },
+  ])('$id', ({ found, call }) => {
+    const entityVersion = (request: FastifyRequest) => {
+      const { loadEntityVersion } = found();
+      if (loadEntityVersion === undefined)
+        throw new Error('the operation gives no second version');
+      return loadEntityVersion(request, { ...call, body: {} });
+    };
+
+    it('is the ETag users.get answers', async () => {
+      const request = wholeRequestFor(ada());
+      const { state } = await readAccount(request.server, REALM, USER);
+      expect(`"${await entityVersion(request)}"`).toBe(accountEntityTag(state));
+    });
+
+    it('moves with a name, which the version its approval binds does not', async () => {
+      const { loadState, stateVersion } = found();
+      const bound = async (request: FastifyRequest) =>
+        stateVersion?.(await loadState?.(request, { ...call, body: {} }));
+      const before = wholeRequestFor(ada());
+      const after = wholeRequestFor(ada({ firstName: 'Augusta' }));
+      expect(await entityVersion(after)).not.toBe(await entityVersion(before));
+      expect(await bound(before)).toBeTypeOf('string');
+      expect(await bound(after)).toBe(await bound(before));
+    });
+
+    it('is none for an id the realm does not hold', async () => {
+      await expect(
+        entityVersion(wholeRequestFor(undefined))
+      ).resolves.toBeNull();
+    });
+
+    it('fails, and says no account is absent, when the read fails', async () => {
+      const request = wholeRequestFor(ada());
+      request.server.repositories.users.findById.mockRejectedValue(
+        new Error('the database is away')
+      );
+      await expect(entityVersion(request)).rejects.toThrow(/is away/);
+    });
+
+    it("reads in the realm, and in the handler's transaction when it runs inside one", async () => {
+      const tx = { id: 'handler-tx' };
+      const request = wholeRequestFor(ada(), tx);
+      await entityVersion(request);
+      expect(request.server.repositories.users.findById).toHaveBeenCalledWith(
+        REALM,
+        USER,
+        tx
+      );
+    });
   });
 });
 
