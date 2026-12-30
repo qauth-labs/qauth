@@ -1,0 +1,40 @@
+# A settings change's save bound to its graph, for delurio's browser replay (#568), on the page that sets the operator
+# realm's two-admin rule: it proposes a security change and shows it with the components the graph is of. What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The change is a real one, of the console's server and the fake realm, whose approval is given five seconds after it
+#   is filed (`with=approvesLater`): long enough to close the dialog while it waits.
+# - An ordinary save, a failure of each kind and the way back to the form:
+#   apps/admin-console/src/components/settings.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.settings-change
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  scope: qauth:admin:security
+  max: '500'
+
+scenarios:
+  # The set names two operations: the walk takes one out, which a second admin must approve too.
+  securityChange:
+    given: { changes: some, saveClass: security, twoAdmin: mandatory }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approvesLater,twoAdmin&to=/two-admin'
+
+states:
+  reviewing:
+    before:
+      - click: { role: checkbox, name: users.totp.delete }
+      - click: { role: button, name: Review the change }
+  saved:
+    text: Two-admin rule saved.
+  # The dialog is closed, and the page under it says that the approval waits.
+  leftWaiting:
+    text: Waiting for the approval…
+
+nodes:
+  settingsPage: { role: main }
+  secondMandatory: # the diff under the dialog says it too
+    { text: A second admin must approve it too., within: { role: dialog } }

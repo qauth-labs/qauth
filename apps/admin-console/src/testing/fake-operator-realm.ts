@@ -226,6 +226,8 @@ export interface FakeOperatorRealmOptions {
    * is no part of. Default: it waits for {@link FakeOperatorRealm.decide} or the approval page.
    */
   readonly decidesApprovals?: 'approved' | 'denied';
+  /** How long after it is filed that decision comes, in milliseconds. Default: at once. */
+  readonly decidesAfter?: number;
 }
 
 /** The key pair a realm signs its tokens with. */
@@ -952,8 +954,14 @@ export async function createFakeOperatorRealm(
     };
     approvals.set(id, approval);
     const filed = json(201, approvalBody(approval));
-    if (options.decidesApprovals !== undefined)
-      approval.status = options.decidesApprovals;
+    const decided = options.decidesApprovals;
+    if (decided !== undefined) {
+      if (options.decidesAfter === undefined) approval.status = decided;
+      else
+        setTimeout(() => {
+          approval.status = decided;
+        }, options.decidesAfter).unref();
+    }
     return filed;
   }
 

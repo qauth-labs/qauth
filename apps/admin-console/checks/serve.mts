@@ -340,6 +340,8 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     smallPages: { realmPageSize: 1 },
     /** Each approval is given as soon as it is filed: the walk is not about the approval page. */
     approves: { decidesApprovals: 'approved' },
+    /** Each approval is given a while after it is filed: the page shows that it waits. */
+    approvesLater: { decidesApprovals: 'approved', decidesAfter: 5000 },
     /** Each approval is denied as soon as it is filed. */
     denies: { decidesApprovals: 'denied' },
   })

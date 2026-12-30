@@ -143,8 +143,78 @@ export const closeStepUp = () =>
     page.getByRole('dialog').getByRole('button', { name: /^(Cancel|Close)$/ })
   );
 
+/**
+ * Answers that the admin API refused the change, and closes the step-up dialog where one is open over it. A change that
+ * named an old version (412) closes its review, and the dialog with it.
+ */
+export async function refuseChange(
+  status: number,
+  code: string,
+  issues?: readonly { readonly pointer: string; readonly message: string }[]
+): Promise<void> {
+  const dialog = page.getByRole('dialog');
+  const open = dialog.query() !== null;
+  await answerStepUp({ kind: 'refused', status, code, issues });
+  if (status === 412) await expect.element(dialog).not.toBeInTheDocument();
+  else if (open) await closeStepUp();
+}
+
+/** What the console says over a page whose change could not be previewed: refused, signed out, or no answer. */
+export const PREVIEW_FAILED = {
+  refused: 'The admin API refused the operation (forbidden).',
+  session: 'Your session ended. Sign in again to go on.',
+  unanswered: /^The console stopped answering/,
+};
+
+/** What each failed answer to a change's preview is, by the event of the graph. */
+export const PREVIEW_FAILURES = {
+  'FAIL.refused': () =>
+    answerStepUp({ kind: 'refused', status: 403, code: 'forbidden' }),
+  'FAIL.session': () => answerStepUp({ kind: 'signedOut' }),
+  'FAIL.unanswered': () => loseStepUp(),
+};
+
+/** Answers a change's preview as the admin API does: what it changes, and the version of the entry it read. */
+export const answerPreview = (
+  etag: string,
+  changes: readonly {
+    readonly path: string;
+    readonly before: unknown;
+    readonly after: unknown;
+  }[]
+) =>
+  answerStepUp({
+    kind: 'preview',
+    preview: {
+      class: 'security',
+      approvalRequired: true,
+      twoAdmin: false,
+      eligibleApprovers: null,
+      etag,
+      changes: changes.map((change) => ({ ...change, direction: 'neutral' })),
+    },
+  });
+
+/** The review called `title` is open over the page, with the diff and both its buttons. */
+export async function expectReview(title: string): Promise<void> {
+  await expect.element(heading(title)).toBeVisible();
+  await expect
+    .element(page.getByRole('table', { name: 'The changes this save makes' }))
+    .toBeVisible();
+  await expect.element(button('Save changes')).toBeEnabled();
+  await expect.element(button('Back to editing')).toBeEnabled();
+}
+
+/** The page says why the change was not made, and its review stays. */
+export async function expectNotMade(why: string): Promise<void> {
+  await expect.poll(main).toContain(why);
+  await expect.element(button('Save changes')).toBeEnabled();
+}
+
 export interface Way {
   readonly what: string;
+  /** The state the way starts from, where another walk covers how to get there. */
+  readonly from?: string;
   readonly given?: Now;
   readonly events: readonly WalkEvent[];
   readonly ends: string;
@@ -178,8 +248,8 @@ export function walkPages(
     return found;
   };
 
-  it.each(ways)('$what', ({ given, events: sends, ends }) =>
-    walk({ given, events: sends, ends }, async (path) => {
+  it.each(ways)('$what', ({ from, given, events: sends, ends }) =>
+    walk({ from, given, events: sends, ends }, async (path) => {
       let now = path.given;
       const left = [...sends];
       await open(now);
