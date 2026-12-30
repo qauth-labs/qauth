@@ -287,7 +287,7 @@ states:
       verifier through the egress client and checks the provider's answer; it may compare state with its transaction
       again, at no cost. The contract test kit holds every method to these rules: PKCE with S256, and a decline is
       declined, not a failure.
-    source: libs/sdk/plugin-sdk/src/testing/contract-kit.ts:282
+    source: libs/sdk/plugin-sdk/src/testing/contract-kit.ts:285
     always:
       - guard: callbackFaults
         target: methodFault
