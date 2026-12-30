@@ -6,8 +6,10 @@
  *
  * `release-npm.yml` builds the feed as a dry run on a pull request that changes
  * what a release packs, and attaches it to the draft release a tag starts;
- * `export.test.ts` builds it on every code change. `site-rebuild.yml` asks the
- * site to rebuild once a release is published.
+ * `export.test.ts` builds it on every code change. `compare.mts` lists what
+ * changed between two feeds, for the person who cuts a release. Once a release
+ * is published, `site-rebuild.yml` asks the site to rebuild and waits until it
+ * shows that release (`wait.mts`).
  *
  *   node scripts/site-status/export.mts <version> <out-file>
  *
@@ -29,7 +31,8 @@ export const SITE_STATUS_FORMAT = 'qauth-status/1-rc.0';
 
 const STATES: readonly FeatureState[] = ['shipped', 'partial', 'planned'];
 const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const VERSION_RE = /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/;
+/** A version a feed names: X.Y.Z or X.Y.Z-rc.N. */
+export const VERSION_RE = /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/;
 /** The states whose summary must list open work, so the issue-state check can see it close. */
 const UNFINISHED: readonly FeatureState[] = ['partial', 'planned'];
 
