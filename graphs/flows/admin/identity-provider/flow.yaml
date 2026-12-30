@@ -270,12 +270,12 @@ states:
   opening:
     title: Open the provider's page
     description: upstreamProviders.get on the realm the pages act on, with the provider's version and its linked accounts.
-    source: apps/admin-console/src/server/identity-providers.ts:292
+    source: apps/admin-console/src/server/identity-providers.ts:291
     always:
       - guard: providerGone
         target: providerNotFound
         say: 'the realm has no provider of that type'
-        source: apps/admin-console/src/server/identity-providers.ts:318
+        source: apps/admin-console/src/server/identity-providers.ts:317
       - target: providerShown
         say: 'the admin API answers the provider'
         source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:114
