@@ -9,11 +9,11 @@ import {
 } from './administration';
 import {
   isRealmRefused,
-  isSignedOut,
   loadConsoleView,
   logged,
   type RealmSummary,
   requireSignedIn,
+  throwIfSignedOut,
 } from './console-data';
 import { currentRequest } from './request-context';
 import { type Admin, type ClientChoices, clientChoices } from './scopes';
@@ -161,7 +161,7 @@ async function accountOf(
   try {
     return (await admin.users.get({ path: { realmId, userId } })).data;
   } catch (error) {
-    if (isSignedOut(error)) throw error;
+    throwIfSignedOut(error);
     if (!isRealmRefused(error))
       logged(error, 'the console could not read a developer account');
     return null;
@@ -207,7 +207,7 @@ async function approvalRequiredOf(
         : undefined;
     return typeof value === 'boolean' ? value : null;
   } catch (error) {
-    if (isSignedOut(error)) throw error;
+    throwIfSignedOut(error);
     if (!isRealmRefused(error))
       logged(error, 'the console could not read the realm policies');
     return null;
