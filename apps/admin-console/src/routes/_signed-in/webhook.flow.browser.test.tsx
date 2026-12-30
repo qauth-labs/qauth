@@ -234,7 +234,8 @@ describe('admin.webhook, on the page', () => {
           .element(page.getByText('The signing secret was changed.'))
           .toBeVisible();
         await expect.element(oldSecret).not.toBeInTheDocument();
-        expect(main()).not.toContain('whsec_');
+        // The dialog that held the secret stood outside the page's main part.
+        expect(document.body.textContent).not.toContain('whsec_');
       },
       rotatedUnread: async () => {
         await expect
