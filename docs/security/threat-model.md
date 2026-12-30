@@ -49,8 +49,9 @@ The parts that matter:
   each wrapped by a key-encryption key (KEK). The KEK comes from the operator's
   environment, or from an external key service or a PKCS#11 token
   (`KEK_PROVIDER`).
-- The operator chooses the packages of upstream sign-in plugins. A plugin runs
-  inside the auth server's process and is trusted code.
+- The operator chooses the packages of upstream sign-in plugins
+  (`AUTH_METHOD_PLUGINS`). A plugin runs inside the auth server's process and is
+  trusted code.
 
 An attacker who already controls the database, Redis, the host or the
 operator's configuration is out of scope.
@@ -68,16 +69,18 @@ operator's configuration is out of scope.
   step.
 - **The admin listener.** The admin API is not on the public port. It binds to
   `127.0.0.1:3002` by default and takes only DPoP-bound tokens for the admin
-  audience.
-  With the consoles' Compose file, the admin and account consoles share the
-  auth server's network namespace and reach its loopback listeners; the token
-  is then the control.
+  audience. With the consoles' Compose file, the admin and account consoles
+  share the auth server's network namespace and reach its loopback listeners;
+  the token is then the control.
 - **Admin against admin.** Admins do not trust each other fully. A role holds
   only some permissions, a grant covers one realm or every realm, and a
   security operation needs an approval, by a second person where the operator
   requires one.
 - **Service accounts.** A service account holds admin authority like a person
-  does. Its credential is the key of the OAuth client bound to it.
+  does. Its credential is the key of the OAuth client bound to it, or a workload
+  token of a CI job. The operator realm's policy `admin.workloadIssuers` names
+  the issuer, audience and subject of the tokens it trusts, so that issuer is
+  trusted with the account's authority.
 
 ## Where untrusted input enters
 
@@ -87,10 +90,10 @@ Every HTTP route takes untrusted input. The routes live in
 
 | Area                | Routes                                                                                                                                                                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Discovery           | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`                                                                                                                                                                                    |
-| OAuth / OIDC        | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo`                                                                                                                                                |
+| Discovery           | `GET /.well-known/oauth-authorization-server`, `GET /.well-known/openid-configuration`, `GET /.well-known/jwks.json`, `GET /.well-known/ssf-configuration`, the app association files, `GET /pqc/signature`                                                                                             |
+| OAuth / OIDC        | `GET`/`POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/introspect`, `POST /oauth/revoke`, `POST /oauth/register`, `GET`/`POST /oauth/userinfo`, `GET`/`POST /oauth/end-session`                                                                                                               |
 | Interaction API     | `GET /interaction/v1-rc.0/:id` and its reads, `POST …/answer`, `…/cancel`, `…/locale`, `GET /interaction/v1-rc.0/upstream/:type/start`, `GET /interaction/v1-rc.0/upstream/:type/icon/:digest`, `GET /interaction/v1-rc.0/client/:clientId/logo/:digest`, `GET /interaction/v1-rc.0/brand/logo/:digest` |
-| Browser pages       | `GET /auth/pass`, `GET /device`, `GET /upstream/:type/callback`                                                                                                                                                                                                                                         |
+| Browser pages       | `GET /auth/pass`, `GET /auth/security-log`, `POST /auth/admin-enrolment`, `GET /device`, the callbacks of the upstream providers under `/upstream/:type/`                                                                                                                                               |
 | Ceremony app        | `GET /ui/interaction/:id`, `GET /ui/error`, `GET /ui/admin-enrolment`                                                                                                                                                                                                                                   |
 | Wallet response leg | `GET /oid4vp/request/:handle`, `POST /oid4vp/response`, `GET /interaction/v1-rc.0/wallet/return`, `GET /interaction/v1-rc.0/wallet/link`, `POST /interaction/v1-rc.0/wallet/link/confirm`                                                                                                               |
 | Management API      | `/api/clients` (list, create, read, update, delete, regenerate secret), `/api/clients/:clientId/api-keys`                                                                                                                                                                                               |
@@ -100,7 +103,7 @@ Every HTTP route takes untrusted input. The routes live in
 | Developer API       | `/developer/v1-rc.1/*`: a developer, for the clients and resource servers they own                                                                                                                                                                                                                      |
 | Admin API           | `/admin/v1-rc.0/*`, on its own listener, while `ADMIN_API_ENABLED` is on                                                                                                                                                                                                                                |
 | SSF transmitter     | `/ssf/*`: a receiver client that holds `ssf:stream`, while `SSF_TRANSMITTER_ENABLED` is on                                                                                                                                                                                                              |
-| Operations          | `GET /health`, `GET /metrics`, `GET /`                                                                                                                                                                                                                                                                  |
+| Operations          | `GET /health`, `GET /ready`, `GET /`. The metrics are on the internal listener only (`GET /internal/metrics`)                                                                                                                                                                                           |
 
 `POST /oauth/token` carries the most logic. It serves `authorization_code`,
 `refresh_token`, `client_credentials`, RFC 8693 token exchange, and the
@@ -112,24 +115,25 @@ Other untrusted input:
   Metadata Documents, a client's `jwks_uri` for `private_key_jwt` and ID-JAG
   issuer keys go through the egress client (`libs/server/egress`, ADR-019
   Decision 8). The deployment egress allowlist never opens a private address
-  for them; it may open one only for the operator-set ID-JAG discovery URL, for
-  the realms an entry names.
+  for them. It may open one only for a destination the operator or a realm
+  admin set, such as the discovery URL of an ID-JAG or workload issuer, an
+  upstream provider or a webhook, for the realms an entry names.
   Token Status Lists named by a wallet credential are fetched by
   `libs/server/federation/src/status/`, only under an operator allowlist of
   URI prefixes.
 - **Wallet presentations.** SD-JWT VCs, key-binding JWTs, key attestations and
   `x5c` chains, posted to `/oid4vp/response`.
-- **Tokens and assertions.** Bearer access tokens on every protected route,
-  refresh tokens, client assertions, ID-JAG assertions and subject or actor
-  tokens in a token exchange.
+- **Tokens and assertions.** Access tokens on every protected route, refresh
+  tokens, client assertions, ID-JAG assertions, workload tokens and subject or
+  actor tokens in a token exchange.
 - **Cookies and form fields** a browser posts to the Interaction API and the
   verification form, including the CSRF values.
 - **Dynamic Client Registration bodies.**
 - **Upstream providers.** Their discovery documents, keys, token and userinfo
   answers, and the claims in them.
 - **Files an operator or admin loads.** Realm files, user import files and
-  exports of another identity server. The person is trusted to run the import; the file may come
-  from somebody else.
+  exports of another identity server. The person is trusted to run the import;
+  the file may come from somebody else.
 
 QAuth also sends requests out to addresses an admin or a client names: webhooks,
 back-channel logout and SSF streams. They go through the egress client. Their
@@ -150,7 +154,9 @@ on, and name the switch in the report.
 | `ADMIN_API_ENABLED`                         | `false` | The admin API and its listener                                                                                                  |
 | `FIRST_PARTY_LOGIN_ENABLED`                 | `false` | The authorization challenge endpoint, for first-party apps (ADR-017)                                                            |
 | `SSF_TRANSMITTER_ENABLED`                   | `false` | The SSF transmitter; each realm has a switch of its own too                                                                     |
-| `PLUGIN_API_ENABLED`                        | `false` | Upstream sign-in plugins                                                                                                        |
+| `PLUGIN_API_ENABLED`                        | `false` | Upstream sign-in plugins outside QAuth's first-party list. A first-party one needs only `AUTH_METHOD_PLUGINS`                   |
+| `WEBAUTHN_ENABLED`                          | `false` | Passkeys: sign-in, enrolment, and the approval of admin operations                                                              |
+| `DPOP_ENABLED`                              | `false` | DPoP-bound tokens (RFC 9449). The admin API requires it                                                                         |
 
 ## What matters most and least
 
