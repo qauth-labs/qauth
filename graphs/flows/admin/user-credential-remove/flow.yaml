@@ -290,7 +290,7 @@ states:
   removed:
     type: final
     title: Say the credential was removed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:635
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:634
     response:
       body:
         outcome: >-

@@ -445,10 +445,19 @@ function SignOut({ view }: { readonly view: ConsoleView }) {
   );
 }
 
-/** A page's title: the page, then the console. */
-export function pageTitle(translator: Translator, page: string): string {
+/**
+ * A page's title: the page, then the console. A page with tabs that each load
+ * it again names the tab first, so no two of its tabs share a title (WCAG 2.2,
+ * 2.4.2 Page Titled).
+ */
+export function pageTitle(
+  translator: Translator,
+  page: string,
+  tab?: string
+): string {
   return translator.t('admin.page-title', {
-    page,
+    page:
+      tab === undefined ? page : translator.t('admin.tab-title', { tab, page }),
     console: translator.t('admin.name'),
   });
 }

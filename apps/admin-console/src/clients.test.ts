@@ -168,7 +168,7 @@ describe('the new-client page', () => {
   it('shows the type-first wizard, and the full form on request', async () => {
     const { page } = await signedIn();
     const wizard = await page('/clients/new');
-    expect(wizard).toContain('<title>New client · Admin console</title>');
+    expect(wizard).toContain('<title>Add a client · Admin console</title>');
     expect(wizard).toContain('href="/clients/new?form=advanced"');
     const advanced = await page('/clients/new?form=advanced');
     expect(advanced).toContain(en.t('admin.clients.advanced.heading'));
@@ -182,7 +182,7 @@ describe('a client’s page', () => {
   it('shows its facts, the environment it runs in and its tabs, Settings first', async () => {
     const { page } = await signedIn();
     const html = await page(`/clients/${DOCS_APP_ID}`);
-    expect(html).toContain('<title>Client · Admin console</title>');
+    expect(html).toContain('<title>Settings · Client · Admin console</title>');
     expect(html).toContain('docs-app');
     expect(html).toContain(
       escaped(

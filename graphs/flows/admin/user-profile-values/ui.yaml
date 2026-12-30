@@ -57,7 +57,7 @@ nodes:
     text: { key: UserProfileValues.heading }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:857
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:856
   # The second when the realm has a profile field.
   profileBody:
     type: text
@@ -65,7 +65,7 @@ nodes:
     text: { oneOf: [UserProfileValues.body, UserProfileValues.bodySchema] }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:860
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:859
   firstNameField:
     type: field
     component: TextField
@@ -74,7 +74,7 @@ nodes:
     value: { literal: '' }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:878
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:877
   lastNameField:
     type: field
     component: TextField
@@ -83,7 +83,7 @@ nodes:
     value: { literal: '' }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:892
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:891
 
   # A field an admin edits: its control, disabled while a review is open.
   adminValueField:
@@ -165,7 +165,7 @@ nodes:
     in: [accountShown, reviewing, saving, notMade, accountMoved]
     disabledIn: [reviewing, saving, notMade, accountMoved]
     disabledWhen: 'not reviewable'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:914
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:913
 
   # The review: the change's diff, then the save (flows/admin/settings-change/ui.yaml).
   reviewHeading:

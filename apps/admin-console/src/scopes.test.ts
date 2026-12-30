@@ -161,7 +161,7 @@ describe('a scope’s page', () => {
   it('shows the scope with its version, its texts as plain text, and its form', async () => {
     const { page } = await signedIn();
     const html = await page(`/scopes/${INVOICES_SCOPE_ID}`);
-    expect(html).toContain('<title>Scope · Admin console</title>');
+    expect(html).toContain('<title>Settings · Scope · Admin console</title>');
     expect(html).toContain('href="/scopes" aria-current="page"');
     expect(html).toContain(`scope-${INVOICES_SCOPE_ID}-2`);
     expect(html).toContain('Ihre Rechnungen lesen');

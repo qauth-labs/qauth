@@ -433,14 +433,14 @@ nodes:
     text: { oneOf: [UserData.clientHost, UserData.clientUnverified] }
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:673
+    source: apps/admin-console/src/components/user-data.tsx:676
   clientDeclared:
     type: text
     component: Text
     text: { key: UserData.declared, params: { name: name } }
     when: canRevoke
     in: [consentsShown, confirming, reviewing, sending, sendNotMade]
-    source: apps/admin-console/src/components/user-data.tsx:699
+    source: apps/admin-console/src/components/user-data.tsx:702
   consentScopes:
     type: text
     component: Text
@@ -483,14 +483,14 @@ nodes:
     text: { key: UserData.linkedCredentials }
     emits: NAVIGATE
     in: [linkedShown]
-    source: apps/admin-console/src/components/user-data.tsx:502
+    source: apps/admin-console/src/components/user-data.tsx:503
   # One linked account, or that there is none.
   linkedRow:
     type: text
     component: Text
     text: { oneOf: [UserData.linkedProvider, UserData.linkedNone] }
     in: [linkedShown]
-    source: apps/admin-console/src/components/user-data.tsx:532
+    source: apps/admin-console/src/components/user-data.tsx:535
 
   # The Overview's export.
   exportHeading:
@@ -499,13 +499,13 @@ nodes:
     role: heading
     text: { key: UserData.exportHeading }
     in: [overviewShown, exporting, exported]
-    source: apps/admin-console/src/components/user-data.tsx:580
+    source: apps/admin-console/src/components/user-data.tsx:583
   exportBody:
     type: text
     component: Text
     text: { key: UserData.exportBody }
     in: [overviewShown, exporting, exported]
-    source: apps/admin-console/src/components/user-data.tsx:583
+    source: apps/admin-console/src/components/user-data.tsx:586
   downloadLink:
     type: action
     component: LinkButton
@@ -514,7 +514,7 @@ nodes:
     text: { key: UserData.download }
     emits: EXPORT
     in: [overviewShown]
-    source: apps/admin-console/src/components/user-data.tsx:585
+    source: apps/admin-console/src/components/user-data.tsx:588
 
   # The confirmation: an alert dialog with Cancel and the change.
   confirmDialog:

@@ -7493,7 +7493,7 @@ test.describe('the admin console’s keys and realm sessions screens', () => {
     await expect(page.locator('[data-retirement="none"]')).toBeVisible();
     await page
       .getByRole('link', {
-        name: 'See how far the sign-out of its sessions is',
+        name: 'Follow the sign-out of its sessions under Realm sessions',
       })
       .click();
     await expect(
