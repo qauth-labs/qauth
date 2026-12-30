@@ -4,8 +4,6 @@ import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 
-import { MAPPER_OPERATIONS } from '../../server/mappers';
-import type { ScopeView } from '../../server/scopes';
 import { OPERATOR_VIEW } from '../../testing/operator-view';
 import {
   button,
@@ -18,9 +16,14 @@ import {
   press,
   says,
   saysNot,
-  securityOf,
   walkPage,
 } from '../../testing/provider-page';
+import {
+  claimOf,
+  SCOPE_MAPPERS_AT,
+  scopeMapper,
+  scopeMappersView,
+} from '../../testing/scope-mappers';
 import { Route } from './scopes_.$scopeId';
 
 /**
@@ -41,15 +44,7 @@ vi.mock('../_signed-in', () => ({ useConsoleView: () => OPERATOR_VIEW }));
 const en = translatorFor('en');
 const { walk } = flowWalks('admin/mappers', commands);
 
-type Mapper = AdminSchemas.AdminTokenMapper;
-
-const SCOPE_ID = 'f4000000-0000-4000-8000-000000000011';
-const AT = `/scopes/${SCOPE_ID}?tab=mappers`;
 const MOST = 50;
-const TIMES = {
-  createdAt: '2026-11-01T08:00:00.000Z',
-  updatedAt: '2026-11-01T08:00:00.000Z',
-};
 
 const NAME = en.t('admin.mappers.field.name');
 const CLAIM = en.t('admin.mappers.claim.name');
@@ -69,31 +64,16 @@ const NEW = en.t('admin.mappers.create.heading');
 const editOf = (mapper: string) => en.t('admin.mappers.edit-label', { mapper });
 const deleteOf = (mapper: string) =>
   en.t('admin.mappers.delete.open-label', { mapper });
-const claimOf = (mapper: string) => mapper.toLowerCase();
 
-const mapper = (index: number, name: string): Mapper => ({
-  id: `f6000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-  client_id: null,
-  scope: 'invoices:read',
-  name,
-  definition: {
-    type: 'attribute',
-    claim: [claimOf(name)],
-    tokens: ['access_token'],
-    attribute: 'department',
-  },
-  version: 4,
-  ...TIMES,
-});
-const TWO = [mapper(1, 'Department'), mapper(2, 'Office')];
+const TWO = [scopeMapper(1, 'Department'), scopeMapper(2, 'Office')];
 const HELD = {
   none: [],
   some: TWO,
   full: [
     ...TWO,
-    ...Array.from({ length: MOST - 2 }, (_, i) => mapper(i + 3, `M${i}`)),
+    ...Array.from({ length: MOST - 2 }, (_, i) => scopeMapper(i + 3, `M${i}`)),
   ],
-} satisfies Record<string, Mapper[]>;
+} satisfies Record<string, AdminSchemas.AdminTokenMapper[]>;
 
 interface Given {
   readonly mappers: keyof typeof HELD;
@@ -120,36 +100,8 @@ const Page = Route.options.component as NonNullable<
 >;
 const open = () => {
   const data = vi.spyOn(Route, 'useLoaderData');
-  return openPage(AT, (url) => {
-    data.mockReturnValue({
-      kind: 'shown',
-      realm: OPERATOR_VIEW.selected,
-      scope: {
-        id: SCOPE_ID,
-        scope: 'invoices:read',
-        text: { en: 'Read your invoices' },
-        sensitive: false,
-        clients: 'any_client',
-        system: false,
-        version: 2,
-        ...TIMES,
-      },
-      etag: '"scope-2"',
-      done: null,
-      tab: 'mappers',
-      clients: null,
-      mappers: {
-        kind: 'shown',
-        attachment: { scope: 'invoices:read' },
-        mappers: HELD[given.mappers],
-        more: false,
-        resources: [],
-        fields: ['department', 'office'],
-        done: url.searchParams.get('done') as 'mapper-created' | null,
-        security: securityOf(MAPPER_OPERATIONS),
-      },
-      security: {},
-    } satisfies ScopeView as never);
+  return openPage(SCOPE_MAPPERS_AT, (url) => {
+    data.mockReturnValue(scopeMappersView(HELD[given.mappers], url) as never);
     return <Page />;
   });
 };
@@ -231,10 +183,10 @@ const reloaded = async () => {
   await follow(en.t('admin.users.moved-action'));
   moved = false;
   edited = null;
-  await opened.load(AT);
+  await opened.load(SCOPE_MAPPERS_AT);
 };
 const loadedAgain = async (done: string, text: string) => {
-  await opened.load(`${AT}&done=${done}`);
+  await opened.load(`${SCOPE_MAPPERS_AT}&done=${done}`);
   await says(text);
   await expect
     .poll(() => document.activeElement?.hasAttribute('data-outcome'))

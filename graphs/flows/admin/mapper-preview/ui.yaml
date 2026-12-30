@@ -8,6 +8,7 @@
 #   is named so, and a note says when more accounts match than the search offers; neither is drawn.
 # - What a mapper adds is drawn for the access token: the ID token's and userinfo's blocks beside it are drawn alike,
 #   each its name, then its claims as JSON or that it adds nothing; the JSON itself is not drawn.
+# - The session that ended sends the browser to another page, so nothing of the preview is drawn there.
 # - Not drawn: the tab around it (flows/admin/mappers/ui.yaml); a mapper the editor holds is offered first, and as not
 #   complete yet, disabled, while its fields make none.
 schema: delurio-graph/0
@@ -22,8 +23,8 @@ kit: ../../../kits/libs-ui
 task: { key: MapperPreview.task }
 changes: { key: MapperPreview.changes }
 samples:
-  mapper: department
-  account: 'Ada Lovelace (ada@example.com)'
+  mapper: Department
+  account: 'Grace Hopper (grace@example.com)'
   reason: 'resource: the realm has not registered and approved this resource'
 
 nodes:
@@ -39,7 +40,6 @@ nodes:
         dryRunning,
         claimsShown,
         previewFailed,
-        signedOut,
       ]
     frame: never
     source: apps/admin-console/src/components/mappers.tsx:1576
@@ -57,7 +57,6 @@ nodes:
         dryRunning,
         claimsShown,
         previewFailed,
-        signedOut,
       ]
     source: apps/admin-console/src/components/mappers.tsx:1581
   body:
@@ -73,7 +72,6 @@ nodes:
         dryRunning,
         claimsShown,
         previewFailed,
-        signedOut,
       ]
     source: apps/admin-console/src/components/mappers.tsx:1584
   noMapperText:
@@ -81,15 +79,7 @@ nodes:
     component: Text
     text: { key: MapperPreview.noMapper }
     when: "mapper == 'none'"
-    in:
-      [
-        previewShown,
-        searching,
-        noAccount,
-        accountsShown,
-        previewFailed,
-        signedOut,
-      ]
+    in: [previewShown, searching, noAccount, accountsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1589
   mapperSelect:
     type: field
@@ -107,7 +97,6 @@ nodes:
         dryRunning,
         claimsShown,
         previewFailed,
-        signedOut,
       ]
     source: apps/admin-console/src/components/mappers.tsx:1591
   queryField:
@@ -125,7 +114,6 @@ nodes:
         dryRunning,
         claimsShown,
         previewFailed,
-        signedOut,
       ]
     source: apps/admin-console/src/components/mappers.tsx:1606
   findButton:
@@ -160,21 +148,21 @@ nodes:
         dryRunning,
         claimsShown,
         previewFailed,
-        signedOut,
       ]
     source: apps/admin-console/src/components/mappers.tsx:1622
   noAccountText:
     type: text
     component: Text
     text: { key: MapperPreview.noAccount }
-    in: [noAccount]
+    when: "listed == 'none'"
+    in: [searching, noAccount, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1626
   accountsLegend:
     type: text
     component: Text
     text: { key: MapperPreview.accounts }
-    when: listed
-    in: [accountsShown, dryRunning, claimsShown, previewFailed]
+    when: "listed == 'accounts'"
+    in: [searching, accountsShown, dryRunning, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1630
   accountChoice:
     type: field
@@ -182,8 +170,8 @@ nodes:
     role: radio
     text: { key: MapperPreview.account, params: { account: account } }
     emits: PICK
-    when: listed
-    in: [accountsShown, dryRunning, claimsShown, previewFailed]
+    when: "listed == 'accounts'"
+    in: [searching, accountsShown, dryRunning, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1633
   runButton:
     type: action
@@ -226,7 +214,7 @@ nodes:
     in: [previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1665
 
-  # What the mapper adds, in a live region.
+  # What the mapper adds, in a live region: a new search leaves it, and a new run clears it.
   resultHeading:
     type: text
     component: Heading
@@ -236,37 +224,43 @@ nodes:
         key: MapperPreview.result,
         params: { mapper: mapper, account: account },
       }
-    in: [claimsShown]
+    when: previewed
+    in: [searching, noAccount, accountsShown, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1707
   claimsOnly:
     type: text
     component: Text
     text: { key: MapperPreview.claimsOnly }
-    in: [claimsShown]
+    when: previewed
+    in: [searching, noAccount, accountsShown, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1713
   accessTokenLabel:
     type: text
     component: Text
     text: { key: MapperPreview.accessToken }
-    in: [claimsShown]
+    when: previewed
+    in: [searching, noAccount, accountsShown, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1721
   nothingText:
     type: text
     component: Text
     text: { key: MapperPreview.nothing }
-    in: [claimsShown]
+    when: previewed
+    in: [searching, noAccount, accountsShown, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1723
   audienceLabel:
     type: text
     component: Text
     text: { key: MapperPreview.audience }
-    in: [claimsShown]
+    when: previewed
+    in: [searching, noAccount, accountsShown, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1736
   noAudienceText:
     type: text
     component: Text
     text: { key: MapperPreview.noAudience }
-    in: [claimsShown]
+    when: previewed
+    in: [searching, noAccount, accountsShown, claimsShown, previewFailed]
     source: apps/admin-console/src/components/mappers.tsx:1740
 
 rules:
