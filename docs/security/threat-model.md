@@ -35,9 +35,9 @@ The parts that matter:
 ## Deployment assumptions
 
 - TLS is terminated by a reverse proxy in front of the auth-server.
-- `TRUST_PROXY` names that proxy and the developer portal by address, never
-  a range clients can connect from. With it unset, no forwarded header is
-  trusted, and every caller shares the proxy's address. The portal's own
+- `TRUST_PROXY` names that proxy, the developer portal and the two consoles by
+  address, never a range clients can connect from. With it unset, no forwarded
+  header is trusted, and every caller shares the proxy's address. The portal's own
   `PORTAL_TRUST_PROXY` names the proxy in front of the portal, by address.
   Each named proxy appends the address it accepted the connection from to
   `X-Forwarded-For`.

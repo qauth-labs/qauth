@@ -556,7 +556,11 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // 663 → 664 with the 2026-12-28 note in ADR-022: one external link, to the
     // PQC Operator Runbook.
-    expect(extractAllLinks()).toHaveLength(664);
+    //
+    // 664 → 726 with the internal review before v0.4.0 (#1508): 59 external
+    // links (the issue, 57 advisories and their list), two → ROUTE (ADR-018 and
+    // the threat model) and one to SECURITY.md (→ BLOB).
+    expect(extractAllLinks()).toHaveLength(726);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -710,7 +714,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // note, and the review's note → the PQC Operator Runbook).
     // The 2026-12-28 note in ADR-022: 334 → 335 external (the PQC Operator
     // Runbook).
-    expect(untouchedExternalOrAnchor).toBe(335 + 40);
+    // The internal review before v0.4.0 (#1508): 335 → 394 external.
+    expect(untouchedExternalOrAnchor).toBe(394 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -740,7 +745,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // The store decision of #1248: 259 → 260 route (ADR-022 → ADR-005).
     // Hybrid signing on by default (#1195): 260 → 262 route (ADR-005 →
     // ADR-022, ADR-022 → ADR-005).
-    expect(rewrittenToRoute).toBe(262);
+    // The internal review before v0.4.0 (#1508): 262 → 264 route.
+    expect(rewrittenToRoute).toBe(264);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
@@ -750,7 +756,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // The 2026-12-05 #1190 amendment to ADR-005: 26 → 27 blob (the spec pin
     // log, where the watched sources are).
-    expect(rewrittenToBlob).toBe(27);
+    //
+    // The internal review before v0.4.0 (#1508): 27 → 28 blob (SECURITY.md).
+    expect(rewrittenToBlob).toBe(28);
     expect(leftUnresolved).toBe(0);
   });
 });
