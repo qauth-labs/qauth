@@ -13,12 +13,16 @@ import { render } from 'vitest-browser-react';
  * server. After each step of the graph the page has to show the state the graph names.
  */
 
-const { createClientFn, navigate } = vi.hoisted(() => ({
+const { createClientFn, navigate, normalizeCreateInput } = vi.hoisted(() => ({
   createClientFn: vi.fn(),
+  normalizeCreateInput: vi.fn(),
   navigate: vi.fn(),
 }));
 
-vi.mock('../../server/actions/clients', () => ({ createClientFn }));
+vi.mock('../../server/actions/clients', () => ({
+  createClientFn,
+  normalizeCreateInput,
+}));
 vi.mock('../../server/actions/portal-issuer', () => ({
   portalIssuerFn: vi.fn(),
 }));
@@ -65,6 +69,7 @@ let answerCreate: {
 beforeEach(() => {
   followed = null;
   navigate.mockReset();
+  normalizeCreateInput.mockReset().mockImplementation((input) => input);
   createClientFn.mockReset().mockImplementation(
     () =>
       new Promise((resolve, reject) => {
@@ -92,13 +97,14 @@ async function enterValid() {
   }
 }
 
-const refuse = (code: string, message: string) =>
-  answerCreate.resolve({ ok: false, error: { code, message, status: 400 } });
+const refuse = (code: string, message: string, status = 400) =>
+  answerCreate.resolve({ ok: false, error: { code, message, status } });
 
 /** A create that got no answer: the portal's server says so, or the call to it fails. */
 const NO_ANSWER = {
   'the portal says the network failed': () =>
-    refuse('NETWORK_ERROR', 'fetch failed'),
+    refuse('NETWORK_ERROR', 'fetch failed', 0),
+  'a gateway gave up on it': () => refuse('UNKNOWN', 'HTTP 504', 504),
   'the call to the portal fails': () =>
     answerCreate.reject(new TypeError('Failed to fetch')),
 } as const;
@@ -428,13 +434,13 @@ describe('the full form', () => {
       'https://app.example.com/callback'
     );
     await userEvent.click(button('Create client'));
-    await expect.poll(() => createClientFn.mock.calls.length).toBe(1);
   }
 
   it.each(Object.entries(NO_ANSWER))(
     'says that the client may exist, and leads to the client list alone: %s',
     async (_how, noAnswer) => {
       await sendFullForm();
+      await expect.poll(() => createClientFn.mock.calls.length).toBe(1);
       noAnswer();
       const alert = page.getByRole('alert');
       await expect.element(alert.getByText(MAY_EXIST)).toBeVisible();
@@ -448,10 +454,24 @@ describe('the full form', () => {
 
   it('says why the API refused the client, and takes it again', async () => {
     await sendFullForm();
+    await expect.poll(() => createClientFn.mock.calls.length).toBe(1);
     refuse('VALIDATION_ERROR', 'That scope is not allowed.');
     await expect
       .element(page.getByRole('alert'))
       .toHaveTextContent('That scope is not allowed.');
     await expect.element(button('Create client')).toBeEnabled();
+  });
+
+  it('says what the portal takes no client with, sends nothing and keeps the form', async () => {
+    normalizeCreateInput.mockImplementation(() => {
+      throw new Error('Name must be at most 255 characters.');
+    });
+    await sendFullForm();
+    await expect
+      .element(page.getByRole('alert'))
+      .toHaveTextContent('Name must be at most 255 characters.');
+    await expect.element(textbox('Name')).toHaveValue(NAME);
+    await expect.element(button('Create client')).toBeEnabled();
+    expect(createClientFn).not.toHaveBeenCalled();
   });
 });

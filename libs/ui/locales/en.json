@@ -983,6 +983,10 @@
     "message": "The change was not made.",
     "description": "The first line of an error in the dialog when the change failed or its approval was refused. The reason follows it."
   },
+  "ui.step-up-dialog.may-have-run": {
+    "message": "The change may have been made.",
+    "description": "The first line of the same error when no answer came back, so nobody can tell whether the change was made. The reason follows it."
+  },
   "ui.step-up-dialog.retry": {
     "message": "Try again",
     "description": "The dialog's button that asks for the approval again after a failure."

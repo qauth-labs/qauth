@@ -349,20 +349,57 @@ describe('a save that got no answer', () => {
     expect(onUnanswered).not.toHaveBeenCalled();
   });
 
-  it.each(['admin_api_unavailable', 'bad_response'])(
-    'is told to the page when the admin API gave the console no answer it could read (%s)',
-    async (code) => {
+  it.each([
+    ['the admin API could not be reached', 502, 'admin_api_unavailable'],
+    ['its answer could not be read', 502, 'bad_response'],
+    ['a gateway gave up on it', 504, 'unknown'],
+  ])(
+    'is said, and never called a refusal, when %s',
+    async (_what, status, code) => {
       const onUnanswered = vi.fn();
       const container = await mountReview(vi.fn(), undefined, {
         security: false,
         onUnanswered,
       });
-      answer({ kind: 'refused', status: 502, code });
+      answer({ kind: 'refused', status, code });
       await userEvent.click(button('Save changes'));
-      await expect.poll(() => container.textContent).toContain(code);
+      await underTheDiff(container);
+      expect(container.textContent).not.toContain('refused the operation');
       expect(onUnanswered).toHaveBeenCalledTimes(1);
     }
   );
+
+  it('is said when the answer is JSON that is not the console’s own', async () => {
+    const container = await mountReview(vi.fn());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ message: 'Gateway Timeout' }, { status: 504 })
+      )
+    );
+    await userEvent.click(button('Save changes'));
+    await userEvent.click(button('Continue to approval'));
+    const failure = dialog.getByRole('alert');
+    await expect
+      .element(failure)
+      .toMatchTextContent('The change may have been made.');
+    await expect
+      .element(failure)
+      .not.toMatchTextContent('The change was not made.');
+    await underTheDiff(container);
+  });
+
+  it('is not said of an error the admin API named', async () => {
+    const container = await mountReview(vi.fn(), undefined, {
+      security: false,
+    });
+    answer({ kind: 'refused', status: 500, code: 'server_error' });
+    await userEvent.click(button('Save changes'));
+    await expect
+      .poll(() => container.textContent)
+      .toContain('The admin API refused the operation (server_error).');
+    await expect.element(lost).not.toBeInTheDocument();
+  });
 });
 
 describe('the preview of a security operation', () => {

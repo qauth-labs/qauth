@@ -86,8 +86,8 @@ async function openNewClient(url: string) {
 
 let opened: Awaited<ReturnType<typeof openNewClient>>;
 let given: Readonly<Record<string, unknown>> = {};
-/** The code of the refusal that stands for a missing answer, where the console itself answers the page. */
-let unread: string | undefined;
+/** The refusal that stands for a missing answer, where the console itself answers the page. */
+let unread: { readonly status: number; readonly code: string } | undefined;
 const shared = changeSteps(() => opened);
 
 const link = (name: string) => page.getByRole('link', { name, exact: true });
@@ -172,7 +172,7 @@ const steps = {
     'FAIL.unanswered': () =>
       unread === undefined
         ? shared.events['FAIL.unanswered']()
-        : shared.refuse(502, unread),
+        : opened.answer({ kind: 'refused', ...unread }),
     ADVANCED: async () => {
       await userEvent.click(link(en.t('ui.client-wizard.type.advanced')));
       given = { ...given, form: 'advanced' };
@@ -293,7 +293,12 @@ const steps = {
       await expect.poll(opened.went).toBe(`/clients/${CLIENT.id}?done=created`);
       await expect.element(reveal).not.toBeInTheDocument();
     },
-    notAnswered: shared.states.notMade,
+    notAnswered: async () => {
+      await expect
+        .poll(() => document.querySelector('[data-change]')?.textContent)
+        .toContain(en.t('admin.step-up.lost'));
+      expect(document.querySelector('[data-change] table')).not.toBeNull();
+    },
     createUnread: () => mayExist(en.t('admin.clients.create.unread')),
     leftUnanswered: () => mayExist(en.t('ui.client-wizard.review.unanswered')),
   },
@@ -302,7 +307,7 @@ const steps = {
 const ADVANCED = { form: 'advanced', draft: 'complete' };
 const MISSING = { form: 'advanced', draft: 'missing' };
 
-const WAYS: readonly (Way & { readonly unread?: string })[] = [
+const WAYS: readonly (Way & { readonly unread?: typeof unread })[] = [
   {
     what: 'the wizard, its review left twice, its details again, then a client',
     events: [
@@ -344,9 +349,12 @@ const WAYS: readonly (Way & { readonly unread?: string })[] = [
     ],
     ends: 'leftUnanswered',
   },
-  ...['admin_api_unavailable', 'bad_response'].map((code) => ({
-    what: `the wizard, whose create the console could not read the answer of (${code})`,
-    unread: code,
+  ...[
+    { status: 502, code: 'admin_api_unavailable' },
+    { status: 504, code: 'unknown' },
+  ].map((refusal) => ({
+    what: `the wizard, whose create the console got no answer of its own to (${refusal.code})`,
+    unread: refusal,
     events: ['CREATE', 'SAVE', 'FAIL.unanswered', 'CANCEL'],
     ends: 'leftUnanswered',
   })),
@@ -423,12 +431,12 @@ const OUTCOMES: Readonly<Record<string, string>> = {
 
 // outside replay: a create that does not run, an answer nobody can read, and the ways back
 describe('a new client, step by step', () => {
-  it.each(WAYS)('$what', ({ given: start, events, ends, unread: code }) =>
+  it.each(WAYS)('$what', ({ given: start, events, ends, unread: refusal }) =>
     walk(
       { given: { draft: 'complete', ...start }, events, ends },
       async (path) => {
         given = path.given;
-        unread = code;
+        unread = refusal;
         opened = await openNewClient(
           isAdvanced() ? '/clients/new?form=advanced' : '/clients/new'
         );

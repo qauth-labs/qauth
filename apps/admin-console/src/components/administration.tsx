@@ -13,12 +13,7 @@ import type { ListFailure, SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
 import type { OperationRequestInput, StepUpResult } from '../server/step-up';
 import { useStepUpState } from './settings';
-import {
-  ApprovalNotice,
-  mayHaveRun,
-  StepUpOutcome,
-  useSecurityOperation,
-} from './step-up';
+import { ApprovalNotice, StepUpOutcome, useSecurityOperation } from './step-up';
 
 /**
  * THE ADMINISTRATION SCREENS' GLUE (#679): the admins, admin roles and
@@ -128,7 +123,7 @@ export function ChangeReview({
   readonly onDone: (result: DoneResult) => void;
   /** Called once when the admin API refuses the change, besides the refusal the review shows. */
   readonly onRefused?: (result: RefusedResult) => void;
-  /** Called for each save that may have run although no answer says so ({@link mayHaveRun}). */
+  /** Called for each save that got no answer, so that it may have run or not. */
   readonly onUnanswered?: () => void;
   /** What the change is, above the diff. */
   readonly children?: ReactNode;
@@ -155,8 +150,9 @@ export function ChangeReview({
   const start = (note?: string) => {
     setLost(false);
     void run(change.operation, change.request, note).then((answer) => {
-      setLost(answer === undefined);
-      if (mayHaveRun(answer)) onUnanswered?.();
+      if (answer !== undefined) return;
+      setLost(true);
+      onUnanswered?.();
     });
   };
   return (

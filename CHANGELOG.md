@@ -22,10 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A save that gets no answer says so** ([#1833]). When the admin console sent a
   change and no answer came back, the change may have run or not. The review
   says that now, under the changes, until the next save is sent; before, it
-  looked as if nothing had been saved. A new client whose answer is lost or
-  cannot be read is no longer called "not created": the add-app wizard and the
-  full form, in the admin console and in the developer portal, say that the
-  client may already exist, link to the client list and offer no second create.
+  looked as if nothing had been saved. The same holds when the admin API gave
+  the console no answer it could read, which the console called a refusal. A new
+  client whose answer is lost or cannot be read is no longer called "not
+  created": the add-app wizard and the full form, in the admin console and in
+  the developer portal, say that the client may already exist and lead to the
+  client list.
 
 ## [0.4.0] - 2026-12-30
 

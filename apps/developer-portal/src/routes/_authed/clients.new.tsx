@@ -28,9 +28,15 @@ import {
   ClientForm,
   type ClientFormValues,
 } from '../../components/client-form';
-import { createClientFn } from '../../server/actions/clients';
+import {
+  createClientFn,
+  normalizeCreateInput,
+} from '../../server/actions/clients';
 import { portalIssuerFn } from '../../server/actions/portal-issuer';
-import type { ClientWithSecret } from '../../server/auth-server-client';
+import type {
+  ClientWithSecret,
+  CreateClientInput,
+} from '../../server/auth-server-client';
 
 /**
  * Reads `/clients/new`'s query: `?type=<answer>` opens the wizard at that
@@ -142,19 +148,28 @@ function AdvancedForm() {
   const [created, setCreated] = useState<ClientWithSecret | null>(null);
 
   async function handleSubmit(values: ClientFormValues) {
-    setBusy(true);
     setError(undefined);
-    const result = await createClientFn({
-      data: {
+    let data: CreateClientInput;
+    try {
+      // The server function's own check, run first: once it is called, what it
+      // throws cannot be told from a lost connection.
+      data = normalizeCreateInput({
         name: values.name,
         description: values.description || null,
         redirectUris: values.redirectUris,
         scopes: values.scopes,
         grantTypes: values.grantTypes,
         tokenEndpointAuthMethod: values.tokenEndpointAuthMethod,
-      },
-      // A call that throws, such as on a lost connection, gave no answer either.
-    }).catch(() => null);
+      });
+    } catch (refused) {
+      setError(
+        refused instanceof Error ? refused.message : 'Some fields are invalid.'
+      );
+      return;
+    }
+    setBusy(true);
+    // A call that throws, such as on a lost connection, gave no answer either.
+    const result = await createClientFn({ data }).catch(() => null);
     setBusy(false);
 
     if (result === null) {
