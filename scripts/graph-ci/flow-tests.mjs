@@ -4,9 +4,11 @@
  * a flow graph where no replay can, and leaves the `delurio-coverage/0` report each of them writes in
  * dist/flow-reports, for `coverage.mjs --tests`.
  *
- * Which tests: every one that imports `@qauth-labs/shared-testing/flow-walk`, so a new one needs no
- * list; `flow-walk-browser` is the same for a test on a page. The `*.integration.test.ts` among them start
- * Postgres and Redis in Docker, and the `*.browser.test.tsx` run in the pinned Playwright's Chromium.
+ * Which tests: every one that is named `*.flow.*test.ts(x)` or imports `@qauth-labs/shared-testing/flow-walk`,
+ * so a new one needs no list; `flow-walk-browser` is the same for a test on a page. The name finds a test that
+ * walks through a helper of its app (`apps/admin-console/src/testing/page-walk.tsx`). The `*.integration.test.ts`
+ * among them start Postgres and Redis in Docker, and the `*.browser.test.tsx` run in the pinned Playwright's
+ * Chromium.
  * One more, FIXTURE_TEST, imports no library of the repository, as nothing under apps/ui-checks may.
  *
  * Exit: 0 every test passed, 1 one did not, or there is none.
@@ -24,6 +26,7 @@ const UI_CHECKS = join(ROOT, 'apps/ui-checks');
 const PLAYWRIGHT = join(UI_CHECKS, 'node_modules/@playwright/test/cli.js');
 const REPORTS = join(ROOT, 'dist/flow-reports');
 const FLOW_WALK = /from '@qauth-labs\/shared-testing\/flow-walk(-browser)?'/;
+const FLOW_TEST = /\.flow(\.browser|\.integration)?\.test\.tsx?$/;
 /** The Playwright test that walks the replay's fixture page, from apps/ui-checks. */
 export const FIXTURE_TEST = [
   'e2e/self-test-replay.e2e.ts',
@@ -52,7 +55,10 @@ function testsUnder(folder) {
 export function flowTests() {
   const files = ['apps', 'libs']
     .flatMap((folder) => testsUnder(join(ROOT, folder)))
-    .filter((file) => FLOW_WALK.test(readFileSync(file, 'utf8')))
+    .filter(
+      (file) =>
+        FLOW_TEST.test(file) || FLOW_WALK.test(readFileSync(file, 'utf8'))
+    )
     .map((file) => relative(ROOT, file))
     .sort((a, b) => (a < b ? -1 : 1));
   const configOf = (file) => {

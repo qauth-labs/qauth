@@ -1079,8 +1079,10 @@ What a person does on a page alone, such as going back in a wizard or cancelling
 the real page in Chromium. The server functions the page calls are stubs there; what the real server answers
 is walked by a test of its own.
 
-`pnpm nx run graphs:flow-tests` runs every test that imports either (the integration suites among them need
-Docker, and the browser tests the pinned Playwright's Chromium) and leaves the `delurio-coverage/0` reports in `dist/flow-reports`.
+`pnpm nx run graphs:flow-tests` runs every test that is named `*.flow.*test.ts(x)` or imports either (the
+integration suites among them need Docker, and the browser tests the pinned Playwright's Chromium) and leaves
+the `delurio-coverage/0` reports in `dist/flow-reports`. A test that walks through a helper of its app is
+found by its name alone.
 
 ## Navigation graphs
 

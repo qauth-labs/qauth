@@ -241,6 +241,8 @@ describe('flow-tests.mjs', () => {
     expect(tests['vitest.unit.config.mts']).toEqual(
       expect.arrayContaining([
         'apps/developer-portal/src/routes/_authed/clients.new.flow.browser.test.tsx',
+        // It walks through the console's own helper, and imports no `flow-walk` itself.
+        'apps/admin-console/src/routes/_signed-in/groups.flow.browser.test.tsx',
       ])
     );
   });

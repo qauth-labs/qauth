@@ -130,7 +130,7 @@
         "cwd": "{workspaceRoot}"
       },
       "metadata": {
-        "description": "Run QAuth's own tests that walk a flow graph where no replay can (ADR-021 §3), every test that imports `@qauth-labs/shared-testing/flow-walk` or, on a page in Chromium, `flow-walk-browser`, and leave their `delurio-coverage/0` reports in dist/flow-reports. A test says where its walk starts and what it sends, the graph says which states and transitions that is, and the walk counts only when the real code answered what the graph's last state answers. The integration suites among them need Docker. The projects' own `test` and `test-integration` run the same files, but the graphs are not among their inputs; this target is never cached, and CI's `flow-tests` job runs it whenever the protocol flows are replayed, a change to a graph included."
+        "description": "Run QAuth's own tests that walk a flow graph where no replay can (ADR-021 §3), every test named `*.flow.*test.ts(x)` or importing `@qauth-labs/shared-testing/flow-walk` or, on a page in Chromium, `flow-walk-browser`, and leave their `delurio-coverage/0` reports in dist/flow-reports. A test says where its walk starts and what it sends, the graph says which states and transitions that is, and the walk counts only when the real code answered what the graph's last state answers. The integration suites among them need Docker. The projects' own `test` and `test-integration` run the same files, but the graphs are not among their inputs; this target is never cached, and CI's `flow-tests` job runs it whenever the protocol flows are replayed, a change to a graph included."
       }
     },
     "kit-check": {
