@@ -96,7 +96,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:700
+    source: apps/account-console/src/components/authenticator-app.tsx:711
   heading:
     type: text
     component: Heading
@@ -314,7 +314,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:563
+    source: apps/account-console/src/components/authenticator-app.tsx:574
   statusOff:
     type: text
     component: Text
@@ -338,7 +338,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:563
+    source: apps/account-console/src/components/authenticator-app.tsx:574
   removeHeading:
     type: text
     component: Heading
@@ -360,7 +360,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:572
+    source: apps/account-console/src/components/authenticator-app.tsx:583
   removeLead:
     type: text
     component: Text
@@ -381,7 +381,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:574
+    source: apps/account-console/src/components/authenticator-app.tsx:585
   removeButton:
     type: action
     component: Button
@@ -406,7 +406,7 @@ nodes:
       - removalClosed
       - removalSignsInAgain
       - recoveryCodesLeft
-    source: apps/account-console/src/components/authenticator-app.tsx:576
+    source: apps/account-console/src/components/authenticator-app.tsx:587
   setUpHeading:
     type: text
     component: Heading
@@ -431,7 +431,7 @@ nodes:
       - confirmSignedOut
       - confirmRefused
       - confirmUndecided
-    source: apps/account-console/src/components/authenticator-app.tsx:593
+    source: apps/account-console/src/components/authenticator-app.tsx:604
   setUpLead:
     type: text
     component: Text
@@ -447,7 +447,7 @@ nodes:
       - setUpCancelled
       - appRemoved
       - alreadyRemoved
-    source: apps/account-console/src/components/authenticator-app.tsx:597
+    source: apps/account-console/src/components/authenticator-app.tsx:608
   setUpButton:
     type: action
     component: Button
@@ -468,7 +468,7 @@ nodes:
       - appRemoved
       - alreadyRemoved
     disabledIn: [startSignsInAgain]
-    source: apps/account-console/src/components/authenticator-app.tsx:602
+    source: apps/account-console/src/components/authenticator-app.tsx:613
   conflictAlert:
     type: alert
     component: Alert

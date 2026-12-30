@@ -60,7 +60,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:330
+    source: apps/account-console/src/components/recovery-codes.tsx:343
   heading:
     type: text
     component: Heading
@@ -106,7 +106,7 @@ nodes:
     text: { key: RecoveryCodes.none }
     when: 'not secondFactor'
     in: [recovery_codes_page.shown]
-    source: apps/account-console/src/components/recovery-codes.tsx:198
+    source: apps/account-console/src/components/recovery-codes.tsx:211
   addPasskeyLink:
     type: action
     component: LinkButton
@@ -116,7 +116,7 @@ nodes:
     text: { key: RecoveryCodes.addPasskey }
     when: 'not secondFactor'
     in: [recovery_codes_page.shown]
-    source: apps/account-console/src/components/recovery-codes.tsx:200
+    source: apps/account-console/src/components/recovery-codes.tsx:213
   setUpAppLink:
     type: action
     component: LinkButton
@@ -126,7 +126,7 @@ nodes:
     text: { key: RecoveryCodes.setUpApp }
     when: 'not secondFactor'
     in: [recovery_codes_page.shown]
-    source: apps/account-console/src/components/recovery-codes.tsx:203
+    source: apps/account-console/src/components/recovery-codes.tsx:216
   savedStatus:
     type: status
     component: Status
@@ -134,7 +134,7 @@ nodes:
     tone: success
     text: { key: RecoveryCodes.saved }
     in: [codesSaved]
-    source: apps/account-console/src/components/recovery-codes.tsx:223
+    source: apps/account-console/src/components/recovery-codes.tsx:236
   sheetHeading:
     type: text
     component: Heading
@@ -241,7 +241,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:244
+    source: apps/account-console/src/components/recovery-codes.tsx:257
   remainingLabel:
     type: text
     component: Text
@@ -261,7 +261,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:250
+    source: apps/account-console/src/components/recovery-codes.tsx:263
   remaining:
     type: text
     component: Text
@@ -281,7 +281,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:251
+    source: apps/account-console/src/components/recovery-codes.tsx:264
   issuedLabel:
     type: text
     component: Text
@@ -301,7 +301,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:260
+    source: apps/account-console/src/components/recovery-codes.tsx:273
   issued:
     type: text
     component: Text
@@ -341,7 +341,7 @@ nodes:
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    source: apps/account-console/src/components/recovery-codes.tsx:270
+    source: apps/account-console/src/components/recovery-codes.tsx:283
   usedUpAlert:
     type: alert
     component: Alert
@@ -361,7 +361,7 @@ nodes:
       - regenerationSignedOut
       - regenerationRefused
       - regenerationUndecided
-    source: apps/account-console/src/components/recovery-codes.tsx:267
+    source: apps/account-console/src/components/recovery-codes.tsx:280
   regenerateHeading:
     type: text
     component: Heading
@@ -382,7 +382,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:280
+    source: apps/account-console/src/components/recovery-codes.tsx:293
   regenerateLead:
     type: text
     component: Text
@@ -402,7 +402,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:282
+    source: apps/account-console/src/components/recovery-codes.tsx:295
   regenerateButton:
     type: action
     component: Button
@@ -426,7 +426,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/recovery-codes.tsx:284
+    source: apps/account-console/src/components/recovery-codes.tsx:297
   regenerateDialog:
     type: page
     component: Page

@@ -171,6 +171,19 @@ function RecoveryCodes({
   const savedRef = useRef<HTMLDivElement>(null);
   const focusSaved = useRef(false);
   const headingId = useId();
+  const [readResume, setReadResume] = useState(resumed);
+
+  if (resumed !== readResume) {
+    setReadResume(resumed);
+    if (resumed?.kind === 'done') {
+      // The shell's resume made a set after the page's own: the older one
+      // stopped working, so the page shows the new one in its place.
+      setSetNow(undefined);
+      setIssued(undefined);
+      setSavedNow(false);
+      setSheets((count) => count + 1);
+    }
+  }
 
   const resumedSet =
     resumed?.kind === 'done' ? recoveryCodeSetOf(resumed.data) : undefined;

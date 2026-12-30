@@ -348,6 +348,39 @@ describe('setting up an authenticator app', () => {
     // The shell says nothing of it: the page does.
     expect(find('[data-resumed-action]')()).toBeNull();
   });
+
+  it('shows the key the resume made in place of the page’s own, which it stopped (#1838)', async () => {
+    const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+    const address = `/security/authenticator-app?resume=${id}`;
+    window.history.replaceState(null, '', address);
+    const later = 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU';
+    answering({ kind: 'done', name: 'totp.enrol', data: SET_UP });
+    const post = vi.fn<ActionPost>(async (body) =>
+      body['confirmed'] === true
+        ? {
+            kind: 'done',
+            name: 'totp.enrol',
+            data: { secret: later, expiresAt: SET_UP.expiresAt },
+          }
+        : { kind: 'confirm', id, name: 'totp.enrol', page: address }
+    );
+    await render(
+      inEnglish(
+        <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
+          <AuthenticatorAppPage app={OFF} csrf="check" />
+        </ResumedAction>
+      )
+    );
+    const yes = button(en.t('account.action.confirm.yes'));
+    await expect.element(yes).toBeVisible();
+    // The page's own button, while the shell still asks.
+    await userEvent.click(setUpButton);
+    await expect.poll(keyText).toBe(SECRET);
+
+    await userEvent.click(yes);
+
+    await expect.poll(keyText).toBe(later);
+  });
 });
 
 describe('removing the authenticator app', () => {

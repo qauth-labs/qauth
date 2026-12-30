@@ -151,13 +151,13 @@ states:
         say: >-
           the person presses Set up, which the page shows when the account has no app and enables once its script
           runs: the page posts the totp.enrol action
-        source: apps/account-console/src/components/authenticator-app.tsx:602
+        source: apps/account-console/src/components/authenticator-app.tsx:613
       OPEN_REMOVE:
         guard: hasApp
         target: confirmingRemoval
         effect: [unconfirm]
         say: 'the person presses Remove, which the page shows when the account has an app: an alert dialog asks first'
-        source: apps/account-console/src/components/authenticator-app.tsx:576
+        source: apps/account-console/src/components/authenticator-app.tsx:587
 
   readingMethods:
     title: Read the person's sign-in methods through the account API
@@ -235,7 +235,7 @@ states:
       CANCEL:
         target: setUpCancelled
         say: 'Cancel forgets the set-up, which lapses on its own: nothing is sent'
-        source: apps/account-console/src/components/authenticator-app.tsx:635
+        source: apps/account-console/src/components/authenticator-app.tsx:646
 
   confirmingCode:
     title: Check the first code through the console's action route
@@ -252,11 +252,11 @@ states:
           say: >-
             the account API bound the app, sent the "authenticator app added" notice and answered the account's first
             recovery codes
-          source: apps/account-console/src/components/authenticator-app.tsx:627
+          source: apps/account-console/src/components/authenticator-app.tsx:638
         - target: appAdded
           effect: [turnOn]
           say: 'the account API bound the app and sent the "authenticator app added" notice'
-          source: apps/account-console/src/components/authenticator-app.tsx:628
+          source: apps/account-console/src/components/authenticator-app.tsx:639
       FAIL.wrongCode:
         target: wrongCode
         say: 'the code is not valid for the key: nothing is bound'
@@ -307,7 +307,7 @@ states:
         target: confirmingRemoval
         effect: [unconfirm]
         say: 'the person presses Remove, which the page shows under the codes: an alert dialog asks first'
-        source: apps/account-console/src/components/authenticator-app.tsx:576
+        source: apps/account-console/src/components/authenticator-app.tsx:587
       LEAVE:
         target: recoveryCodesLeft
         say: 'the person leaves or reloads the page: it forgets the codes before the browser keeps it'
@@ -430,7 +430,7 @@ states:
   setUpCancelled:
     type: final
     title: Forget the set-up, the focus back on Set up
-    source: apps/account-console/src/components/authenticator-app.tsx:635
+    source: apps/account-console/src/components/authenticator-app.tsx:646
     response:
       body:
         outcome: 'cancelled: the key and its QR code are gone from the page, and the focus is back on Set up'
@@ -503,7 +503,7 @@ states:
   recoveryCodesForgotten:
     type: final
     title: Forget the recovery codes; the app stays added
-    source: apps/account-console/src/components/authenticator-app.tsx:553
+    source: apps/account-console/src/components/authenticator-app.tsx:564
     response:
       body:
         outcome: >-
@@ -535,7 +535,7 @@ states:
     description: >-
       The dialog closes first, so the focus returns to Remove before the button leaves the page; then the focus moves
       to what the page says, and the page offers Set up.
-    source: apps/account-console/src/components/authenticator-app.tsx:656
+    source: apps/account-console/src/components/authenticator-app.tsx:667
     response:
       body:
         outcome: "removed: signing in no longer asks for the app's code, and the account is to be deleted from the app too"
@@ -596,7 +596,7 @@ states:
   authenticator_app_page.shown:
     type: final
     title: Say whether the account has an authenticator app, with Set up or Remove
-    source: apps/account-console/src/components/authenticator-app.tsx:689
+    source: apps/account-console/src/components/authenticator-app.tsx:700
     response:
       status: 200
       headers:

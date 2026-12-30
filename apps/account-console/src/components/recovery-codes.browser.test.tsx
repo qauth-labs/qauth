@@ -287,6 +287,58 @@ describe('the recovery codes page', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it.each(['still shown', 'saved already'] as const)(
+    'shows the set the resume made in place of the page’s own, %s, which it stopped (#1838)',
+    async (own) => {
+      const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+      const address = `/security/recovery-codes?resume=${id}`;
+      window.history.replaceState(null, '', address);
+      const later = {
+        ...PREVIEW_RECOVERY_CODES,
+        codes: PREVIEW_RECOVERY_CODES.codes.map((code) =>
+          code.split('').reverse().join('')
+        ),
+      };
+      answering(DONE);
+      const post = vi.fn<ActionPost>(async (body) =>
+        body['confirmed'] === true
+          ? { kind: 'done', name: 'recoveryCodes.regenerate', data: later }
+          : {
+              kind: 'confirm',
+              id,
+              name: 'recoveryCodes.regenerate',
+              page: address,
+            }
+      );
+      await render(
+        <I18nProvider locale="en">
+          <ResumedAction csrf="check" post={post} navigate={vi.fn()}>
+            <RecoveryCodesPage codes={CODES} csrf="check" />
+          </ResumedAction>
+        </I18nProvider>
+      );
+      const yes = page.getByRole('button', {
+        name: en.t('account.action.confirm.yes'),
+      });
+      await expect.element(yes).toBeVisible();
+      // The page's own button, while the shell still asks.
+      await regenerate();
+      await expect.poll(shownCodes).toEqual([...PREVIEW_RECOVERY_CODES.codes]);
+      await userEvent.click(savedBox);
+      if (own === 'saved already') {
+        await userEvent.click(done);
+        await expect.poll(shownCodes).toEqual([]);
+      }
+
+      await userEvent.click(yes);
+
+      await expect.poll(shownCodes).toEqual(later.codes);
+      await expect.element(savedBox).not.toBeChecked();
+      expect(document.querySelector('[data-recovery-codes-saved]')).toBeNull();
+      await expect.poll(() => document.activeElement).toBe(sheetHeading());
+    }
+  );
+
   it('says the first set comes with a first passkey or app, for an account with neither', async () => {
     await renderPage({ remaining: 0, issuedAt: null, secondFactor: false });
     expect(document.body.textContent).toContain(

@@ -306,12 +306,12 @@ entries:
     to: passkeys
     how: link
     label: Nav.addPasskey
-    source: apps/account-console/src/components/recovery-codes.tsx:200
+    source: apps/account-console/src/components/recovery-codes.tsx:213
   - from: recoveryCodes
     to: authenticatorApp
     how: link
     label: Nav.setUpAuthenticatorApp
-    source: apps/account-console/src/components/recovery-codes.tsx:203
+    source: apps/account-console/src/components/recovery-codes.tsx:216
   # An account that signs in with linked sign-ins alone is told to add a passkey first (#1507).
   - from: linkedSignIns
     to: passkeys

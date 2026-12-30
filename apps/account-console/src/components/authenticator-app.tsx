@@ -471,6 +471,17 @@ function AuthenticatorApp({
   );
   const setUpHeadingId = useId();
   const removeHeadingId = useId();
+  const [readStart, setReadStart] = useState(resumedStart);
+
+  if (resumedStart !== readStart) {
+    setReadStart(resumedStart);
+    if (resumedStart?.kind === 'done') {
+      // The shell's resume started a set-up after the page's own: the older
+      // key adds no app any more, so the page shows the new one in its place.
+      setSetUpNow(undefined);
+      setOutcomeNow(undefined);
+    }
+  }
 
   const resumedSetUp =
     resumedStart?.kind === 'done' ? totpSetUpOf(resumedStart.data) : undefined;
