@@ -1,7 +1,6 @@
 {
   "ClientLogo.task": "Upload or remove a client's logo",
   "ClientLogo.changes": "The logo is saved as soon as it is uploaded, and removed as soon as its removal is confirmed: it needs no review and no passkey. The admin API checks and re-encodes every upload.",
-  "ClientLogo.client": "Client",
   "ClientLogo.section": "Logo",
   "ClientLogo.body": "A picture of the client for the admins of this console. No sign-in or consent page shows it. A logo is saved as soon as you upload it, and removed as soon as you confirm: it needs no review and no passkey.",
   "ClientLogo.refused": "Your role does not let you read this client's logo.",

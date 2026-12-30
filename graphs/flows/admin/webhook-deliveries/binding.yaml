@@ -48,6 +48,8 @@ states:
     call: { url: '**/actions/step-up', method: POST }
   sentAgain:
     url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries&done=redelivered'
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
   left:
     url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001'
 

@@ -1,7 +1,6 @@
 {
   "Deliveries.task": "See what a webhook sent and send a delivery again",
   "Deliveries.changes": "Sending a delivery again gives the destination the same event once more, under the same id. It needs your passkey and an approval first.",
-  "Deliveries.pageHeading": "Webhook",
   "Deliveries.destinationValue": "{destination}",
   "Deliveries.eventValue": "{event}",
   "Deliveries.changesCaption": "The changes this save makes",

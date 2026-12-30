@@ -45,17 +45,8 @@ nodes:
       - removed
       - client_logo_section.refused
       - client_logo_section.failed
-      - client_page.failed
     frame: never
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:482
-  # In place of the client's name, where the client's own read failed.
-  failedHeading:
-    type: text
-    component: Heading
-    role: heading
-    text: { key: ClientLogo.client }
-    in: [client_page.failed]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:157
   sectionHeading:
     type: text
     component: Heading
@@ -104,7 +95,7 @@ nodes:
     role: alert
     tone: danger
     text: { oneOf: [ClientLogo.failedWithTrace, ClientLogo.failed] }
-    in: [client_logo_section.failed, client_page.failed]
+    in: [client_logo_section.failed]
     source: apps/admin-console/src/components/administration.tsx:183
 
   # The logo's row: a group its name labels.
