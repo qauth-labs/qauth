@@ -205,6 +205,8 @@ export interface FakeOperatorRealmOptions {
   readonly realmPageSize?: number;
   /** Simple mode (#1505): the operator realm is the deployment's only realm. Default `false`. */
   readonly simpleMode?: boolean;
+  /** No live realm has its paired sandbox yet (`fake-realms.ts`). Default `false`. */
+  readonly unpaired?: boolean;
   /**
    * Whether a realm is seen by the sign-in that created it alone (`fake-realms.ts`, #1505), as the
    * browser checks need, which share the fake and run in parallel. Default `false`.
@@ -464,6 +466,7 @@ export async function createFakeOperatorRealm(
     issuer,
     operator,
     simpleMode: options.simpleMode === true,
+    unpaired: options.unpaired === true,
     privateToSession: options.privateRealms === true,
     etagOf: administration.etagOf,
     raiseVersion: administration.raiseVersion,

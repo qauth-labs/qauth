@@ -328,6 +328,8 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     alone: { eligibleApprovers: 0 },
     /** The operator realm is the deployment's only realm. */
     simpleMode: { simpleMode: true },
+    /** No live realm has its paired sandbox yet. */
+    unpaired: { unpaired: true },
     /** A page of `realms.list` holds one realm. */
     smallPages: { realmPageSize: 1 },
     /** Each approval is given as soon as it is filed: the walk is not about the approval page. */
