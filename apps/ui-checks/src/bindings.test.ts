@@ -139,6 +139,23 @@ describe('the flows a browser replay walks', () => {
       expect(existsSync(join(folder, 'gallery')), id).toBe(false);
   });
 
+  it('have their gallery taken by CI where they are held to baselines', () => {
+    const ci = readFileSync(
+      join(WORKSPACE_ROOT, '.github/workflows/ci.yml'),
+      'utf8'
+    );
+    const [, named = ''] =
+      /^ +run: pnpm exec nx run ui-checks:gallery .*-- (.+)$/m.exec(ci) ?? [];
+    const held = flows.filter((flow) => baselineOf(flow) !== undefined);
+
+    expect(named.split(' ')).toEqual(
+      expect.arrayContaining(held.map(({ id }) => id))
+    );
+    expect(flows.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(named.split(' '))
+    );
+  });
+
   it('have one baseline of each state, theme and width they are held to, and no other', () => {
     // A missing one is made by `ui-checks:update-snapshots` (README.md, "Updating the baselines").
     for (const flow of flows) {

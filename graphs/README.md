@@ -362,6 +362,7 @@ rm -r graphs/flows/account/revoke-consent graphs/domain/consent-revoke.yaml
 | `pnpm nx run graphs:claims`       | every operation and page has [a graph or a reason](#claims), and changed code its changed graph                             | the git history                                          |
 | `pnpm nx run graphs:replay`       | a running QAuth answers as the [protocol flows](#replaying-a-protocol-flow) say                                             | a throwaway server, a project at delur.io                |
 | `pnpm nx run ui-checks:replay`    | the pages do what the [flows with screens](#bindings-of-a-flow-with-screens) say, in a browser                              | a project at delur.io, and an app with made-up data only |
+| `pnpm nx run ui-checks:gallery`   | every state of the [flows with screens](#bindings-of-a-flow-with-screens) is reached, and looks as its baseline             | a project at delur.io, and an app with made-up data only |
 | `pnpm nx run graphs:flow-tests`   | the real code answers as the flows say, [where no replay can walk them](#walking-a-flow-in-a-test)                          | Docker                                                   |
 
 The exit codes are delurio's, and QAuth's scripts beside it keep to them:
@@ -376,8 +377,9 @@ The exit codes are delurio's, and QAuth's scripts beside it keep to them:
 Nx itself exits `1` whatever failed, so read the last line of each check. delurio's `check` and `claims`
 end with the code (`…; exit 2`), and the scripts beside it with their count of errors (`graph-domain: …`,
 `graphs:kit-check: …`): `graphs:check` runs one of each, and both must be clean. A replay has codes of
-its own: `0` when every step matched, `1` when one did not, and `2` when it could not run. The flow
-tests end with `0` when every test passed and `1` when one did not.
+its own: `0` when every step matched, `1` when one did not, and `2` when it could not run. The state
+gallery has the same three, for its captures. The flow tests end with `0` when every test passed and `1`
+when one did not.
 
 ## Checking the graphs
 
@@ -431,6 +433,11 @@ flow bound for HTTP ("Replaying a protocol flow", below), and `ui-checks-replay`
 the browser (`apps/ui-checks/README.md`). Both prove who they are to delurio with the short-lived
 token GitHub signs for the job, so the repository stores no key. delurio replays no pull request from
 a fork: there the jobs say so, and the push to `main` replays.
+
+`ui-checks-replay` first takes the state gallery (`ui-checks:gallery`) of the flows its step names, and
+fails on a state it does not reach and on a capture that is not its baseline any more. The artifact
+`graphs-gallery` has the pictures, of a changed one also what was expected and the difference, and the
+accessibility findings (`apps/ui-checks/README.md`, "The state gallery").
 
 A pull request that changes neither a graph, nor the server, nor a library it is built of, nor the
 replay's scripts replays no flow, and `graphs-coverage` is skipped. The `inputs` of `graphs:replay` say
