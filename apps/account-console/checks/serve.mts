@@ -348,9 +348,10 @@ function openAsNewPerson(url: URL, response: ServerResponse): void {
   const signsIn = url.searchParams.get('signIn') !== 'false';
   const stay = url.searchParams.get('stay');
   response.writeHead(302, {
+    // `/.` begins the path, so nothing in `to` can change the host. A browser drops it.
     location: signsIn
       ? `/auth/login?returnTo=${encodeURIComponent(to)}`
-      : `${FRONT}${to}`,
+      : `${FRONT}/.${to}`,
     'set-cookie': [
       `${OWN_BROWSER_COOKIE}=1; Path=/`,
       `${FAKE_REALM_PERSON_COOKIE}=${person}; Path=/`,

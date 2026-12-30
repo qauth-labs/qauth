@@ -1071,9 +1071,10 @@ function openAsNewPerson(url: URL, response: ServerResponse): void {
       ? SIGN_UP_OFF_MARKER
       : SIGNED_OUT_MARKER;
   response.writeHead(302, {
+    // `/.` begins the path, so nothing in `to` can change the host. A browser drops it.
     location: signsIn
       ? `/auth/login?returnTo=${encodeURIComponent(to)}`
-      : `${FRONT}${to}`,
+      : `${FRONT}/.${to}`,
     'set-cookie': [
       `${marker}; Path=/`,
       `${REALM_ASKS_COOKIE}=${signsIn ? 'apps' : 'all'}; Path=/`,
