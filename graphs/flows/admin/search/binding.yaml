@@ -2,7 +2,7 @@
 # graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
 #
 # - A browser walks the search box and the search page. The flow's two other ways in are no page: the admin API's
-#   search (CALL) is walked on the real server by apps/auth-server/src/app/admin-search.flow.integration.test.ts, and
+#   search (CALL) is walked on the real server by apps/auth-server/src/app/admin-users.flow.integration.test.ts, and
 #   the console's action (POST_SEARCH) by apps/admin-console/src/search.flow.test.ts, so neither is bound here.
 # - An event is bound once for the whole flow, and FAIL.signedOut and FAIL.failed end both the box's search and the
 #   page's. They are bound to the box, whose action is stubbed; the page's own are walked by search.flow.test.ts.

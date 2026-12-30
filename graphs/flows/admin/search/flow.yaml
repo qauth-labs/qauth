@@ -58,7 +58,6 @@ scope:
       plain text, and a request with a method other than POST answers 405"
     - "the pause of 200 ms before the palette searches, the aborting of a search a newer query replaces, and the
       palette that opens with Ctrl+K or ⌘K, which are the browser's and move nothing in the graph"
-    - 'an emptied field, which returns the palette to its empty state and searches nothing'
     - 'the keyboard moves of the palette (Down, Up, Enter, Escape) beyond the ones it draws, and the focus it gives
       its field when it opens and returns on close (libs/ui/src/interactive/command-palette.tsx)'
     - 'a search that finds a result of a group a console of a later version does not know: a group is added, never
@@ -80,9 +79,9 @@ context:
       none: 'no Authorization header, or one with no token'
       refused: >-
         a token the guard refuses: under the Bearer scheme, of an issuer no enabled realm has, of another audience,
-        delegated, or of an account that is not active
+        delegated, of an account that is not active, or bound to another key than the one its DPoP proof is under
       expired: 'an admin token that has expired'
-      badProof: 'a valid token whose DPoP proof is missing, used, for another request or under another key'
+      badProof: 'a valid token whose DPoP proof is missing, used or for another request'
   caller:
     values:
       [viewer, usersReader, noPermission, readScopeMissing, otherRealmAdmin]
@@ -726,6 +725,7 @@ states:
   search_answered.users_and_sessions:
     type: final
     title: Answer the accounts and the session the query finds, to a caller without clients.read
+    description: 'The answer has no clients and no tokens: they are absent, not empty.'
     source: apps/auth-server/src/app/helpers/search.ts:338
     response:
       status: 200
@@ -735,8 +735,6 @@ states:
       body:
         users: 'the accounts whose name, address or id holds the query, at most limit of them, each { id, name, identifier, enabled }'
         sessions: 'the session whose sid the query is, when the realm holds one; none otherwise'
-        clients: 'absent, not empty'
-        tokens: 'absent, not empty'
 
   invalid_token.no_token:
     type: final

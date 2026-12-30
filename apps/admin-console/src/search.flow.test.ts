@@ -253,16 +253,16 @@ describe('the search page', () => {
   // The groups that no query shows beside an account, which the replay leaves out.
   it.each([
     {
-      group: 'sessions',
+      group: 'admin.search.group.sessions' as const,
       id: SEARCHED_SESSION_ID,
       href: `/users/${GRACE_USER_ID}?tab=sessions`,
     },
     {
-      group: 'tokens',
+      group: 'admin.search.group.tokens' as const,
       id: SEARCHED_TOKEN_ID,
       href: `/search?q=${SEARCHED_TOKEN_ID}`,
     },
-  ])('lists what an ID finds among the $group', ({ group, id, href }) =>
+  ])('lists what a whole ID finds: $group', ({ group, id, href }) =>
     walk(
       {
         given: { consoleQuery: 'words' },
@@ -272,7 +272,7 @@ describe('the search page', () => {
       async () => {
         const { browser } = await openConsole();
         const answer = await flowAnswer(await browser.fetch(`/search?q=${id}`));
-        expect(answer.body).toContain(en.t(`admin.search.group.${group}`));
+        expect(answer.body).toContain(en.t(group));
         expect(answer.body).toContain(`href="${href}"`);
         return answer;
       }
