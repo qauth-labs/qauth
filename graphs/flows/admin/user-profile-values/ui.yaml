@@ -226,7 +226,7 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [UserProfileValues.refusedChange, UserProfileValues.lost] }
+    text: { key: UserProfileValues.refusedChange }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:163
   # The account changed since the page loaded (412): the review closed, and the page says so.

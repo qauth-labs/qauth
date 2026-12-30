@@ -53,7 +53,7 @@ states:
 
 events:
   # The link has a `download` attribute, whose request no page sees: here the address is opened instead, by an admin
-  # who may not read the account. What the console's route answers is held by apps/admin-console/src/users.flow.test.ts.
+  # who may not read the account. What the console's route answers is held by apps/admin-console/src/user-data.test.ts.
   FAIL.notRun:
     - goto: '{adminConsole}/__checks/person?fail=GET%20users/e1000000-0000-4000-8000-000000000001/export&status=403&code=forbidden&to=/users/e1000000-0000-4000-8000-000000000001/export'
 
