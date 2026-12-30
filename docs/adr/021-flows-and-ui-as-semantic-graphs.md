@@ -33,10 +33,9 @@
 > Decision 3 is restated for the change.
 >
 > **Amended 2026-12-30** (#568): delurio now gives its replay engine, still closed, to some workspaces, QAuth's
-> among them, to run on their own machine. CI's replay of the flows with screens uses it there. It still needs a
-> project and a sign-in at delur.io, which hands out the engine and gets the report, so a pull request from a fork is
-> still not replayed. The replay of the protocol flows and the state gallery stay at delur.io, as delurio takes
-> neither on the machine that asks yet. Decision 3 is restated for the change.
+> among them, to run on their own machine. CI's replays, of the flows with screens and of the protocol flows, use it there. They
+> still need a project and a sign-in at delur.io, which hands out the engine and gets the report, so a pull request
+> from a fork is still not replayed. The state gallery stays at delur.io. Decision 3 is restated for the change.
 
 ## Context
 
@@ -253,7 +252,7 @@ that runs on the machine that asked, for a project there. A CI job proves itself
 token its CI gives it, so the repository holds no key of delurio's; a person signs in. The graphs and
 the bindings are sent, which are public, and so are a picture of each step that fails and the values a
 step uses, and for the gallery every state's page and the baselines it is compared with, so both run on made-up
-data only. CI's replay of the flows with screens runs the engine on the job's own machine instead (amendment of
+data only. CI's replays run the engine on the job's own machine instead (amendment of
 2026-12-30): delurio hands it out for the same token, and gets the report alone, without a picture. delurio replays no pull request from a fork. A walk
 QAuth keeps in `apps/ui-checks` needs no account and runs on every pull request: it holds the page the
 replay is proven on to its graph, and no other flow, so it is no second engine.

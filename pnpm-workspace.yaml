@@ -19,17 +19,17 @@ verifyDepsBeforeRun: warn
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   # The owner's own package and its six prebuilt platform packages,
-  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.32.0).
-  # 0.32.0 is the first release with `delurio replay --here`, which walks the
-  # flows on the machine that asks (#568); the owner vouched for it on
-  # 2026-12-30. Published 2026-12-30T08:29:05Z: remove after 2027-01-06T08:30Z.
-  - '@delurio/cli@0.32.0'
-  - '@delurio/cli-darwin-arm64@0.32.0'
-  - '@delurio/cli-linux-arm64-gnu@0.32.0'
-  - '@delurio/cli-linux-arm64-musl@0.32.0'
-  - '@delurio/cli-linux-x64-gnu@0.32.0'
-  - '@delurio/cli-linux-x64-musl@0.32.0'
-  - '@delurio/cli-win32-x64-msvc@0.32.0'
+  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.32.1).
+  # 0.32.1 is the first release whose `delurio replay --here` walks the flows
+  # with no screen on the machine that asks (#568). Published
+  # 2026-12-30T11:39:19Z: remove after 2027-01-06T11:40Z.
+  - '@delurio/cli@0.32.1'
+  - '@delurio/cli-darwin-arm64@0.32.1'
+  - '@delurio/cli-linux-arm64-gnu@0.32.1'
+  - '@delurio/cli-linux-arm64-musl@0.32.1'
+  - '@delurio/cli-linux-x64-gnu@0.32.1'
+  - '@delurio/cli-linux-x64-musl@0.32.1'
+  - '@delurio/cli-win32-x64-msvc@0.32.1'
   # Nx, its plugins in use and its prebuilt platform packages, provenance-signed
   # (nrwl/nx). 24.2 is the first line that runs on TypeScript 7, which lets
   # TypeScript 6 leave the tree (#1557); the owner vouched for it on 2026-12-29.
@@ -629,10 +629,11 @@ catalog:
   # in a graph's own words that names nothing (`citation-unknown`); 0.31.0 adds
   # `delurio replay --gallery` and the `gallery` of a binding, which
   # `nx run ui-checks:gallery` uses (#567). 0.32.0 adds `delurio replay --here`,
-  # which CI's replay of the screens uses (#568), and judges no graph differently.
+  # which CI's replays use (#568), and 0.32.1 lets it walk a flow with no screen;
+  # neither judges a graph differently.
   # Provenance-signed; no advisory names it, its six platform packages or elkjs
   # 0.12.1, its one other dependency (checked 2026-12-30).
-  '@delurio/cli': '0.32.0'
+  '@delurio/cli': '0.32.1'
   drizzle-kit: '^0.31.11'
   esbuild: '^0.28.2'
   # Loaded by Oxlint as a JS plugin (.oxlintrc.json), so import and export order

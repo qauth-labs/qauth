@@ -1451,10 +1451,11 @@ jobs:
   #
   # Then, on the same server, delurio replays the protocol flows (#568, ADR-021
   # §3): every flow graph whose binding is for HTTP is walked, and each state it
-  # reaches is held to what the graph says the server answers. The engine runs at
-  # delur.io and reaches the server through a connection this job opens; the job
-  # proves itself with the short-lived token GitHub signs for it
-  # (`id-token: write`), so the repository stores no key. GitHub grants that to a
+  # reaches is held to what the graph says the server answers. The engine runs on
+  # this machine (`--here`): delurio fetches it from delur.io, checks its
+  # signature and sends the report there. The job proves itself with the
+  # short-lived token GitHub signs for it (`id-token: write`), so the repository
+  # stores no key. GitHub grants that to a
   # job and not to a step, so the job's other steps could ask for a token too; a
   # job of its own would build the image a second time. After the wire suite,
   # as the walks change the realm, its clients and its accounts. A pull request
@@ -1466,9 +1467,9 @@ jobs:
     needs: [changes, ui-checks-plan]
     if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-26.04
-    # The suite's job takes about 5 minutes and the replays may take 40, their
+    # The suite's job takes about 5 minutes and the replays may take 25, their
     # own limit below.
-    timeout-minutes: 55
+    timeout-minutes: 40
     permissions:
       contents: read
       id-token: write
@@ -1734,14 +1735,12 @@ jobs:
       # this machine: psql is the runner image's, and valkey-cli is redis-cli of
       # the job's own cache container, which speaks the same protocol, so nothing
       # is installed. A step that did not match fails the job, and so does a
-      # replay that could not run, as when delur.io does not answer: run the job
-      # again then. The walks take about 15 minutes, and the limit leaves each of
-      # the two runs its ten of waiting for a place there
-      # (scripts/graph-bindings/delurio.mts). They stay at delur.io, as delurio
-      # 0.32.0 walks no flow without a screen on this machine (`--here`).
+      # replay that could not run, as when delur.io does not give the engine: run
+      # the job again then. With `--here` the walks need no place at delur.io and
+      # no browser.
       - name: Replay the protocol flows
         if: env.FROM_FORK != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false'
-        timeout-minutes: 40
+        timeout-minutes: 25
         env:
           # The QAuth project at delur.io. An id, not a secret: a run there is
           # allowed by the job's token.
@@ -1759,7 +1758,7 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP/bin/valkey-cli"
           PATH="$RUNNER_TEMP/bin:$PATH" pnpm exec nx run graphs:replay --output-style=static -- \
-            --bound --out dist/graph-replay
+            --bound --here --out dist/graph-replay
 
       - name: Say that a fork's pull request is not replayed
         if: env.FROM_FORK == 'true'

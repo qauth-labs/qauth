@@ -6,7 +6,7 @@
  *   spend-limit.mjs <url> <count> <content type> <body>
  *
  * It sends the request `count` times, many at once, from this machine: the address a replay's own
- * requests come from too. delurio's `repeat` sends them one after another from delur.io, which takes
+ * requests come from too. delurio's `repeat` sends them one after another, which from delur.io takes
  * longer than the minute the count of `/oauth/token` is kept for.
  */
 const AT_ONCE = 25;

@@ -28,7 +28,7 @@ This guide says what is QAuth's own. delurio documents the rest:
 | The commands                                 | [README.md][readme], or `pnpm exec delurio --help`  |
 | What a release changed                       | [CHANGELOG.md][changelog]                           |
 
-QAuth pins delurio **0.32.0**, and the links are to that release. Where this file says SPEC.md, it
+QAuth pins delurio **0.32.1**, and the links are to that release. Where this file says SPEC.md, it
 means delurio's.
 
 **The format is outside QAuth's 1.0 stability promise** (ADR-021 Decision 6): it is delurio's, and it
@@ -44,13 +44,13 @@ bumps the pin and changes the graphs with it:
 3. Name the new version above and in the links below. `pnpm nx test docs-checks` fails until both are
    the pinned one.
 
-[spec]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md
-[flow]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#2-flow-kind-flow
-[ui]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#4-ui-kind-ui
-[domain]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#5-domain-kind-domain
-[findings]: https://github.com/delurio-labs/delurio/blob/v0.32.0/SPEC.md#10-checks-and-findings
-[readme]: https://github.com/delurio-labs/delurio/blob/v0.32.0/README.md
-[changelog]: https://github.com/delurio-labs/delurio/blob/v0.32.0/CHANGELOG.md
+[spec]: https://github.com/delurio-labs/delurio/blob/v0.32.1/SPEC.md
+[flow]: https://github.com/delurio-labs/delurio/blob/v0.32.1/SPEC.md#2-flow-kind-flow
+[ui]: https://github.com/delurio-labs/delurio/blob/v0.32.1/SPEC.md#4-ui-kind-ui
+[domain]: https://github.com/delurio-labs/delurio/blob/v0.32.1/SPEC.md#5-domain-kind-domain
+[findings]: https://github.com/delurio-labs/delurio/blob/v0.32.1/SPEC.md#10-checks-and-findings
+[readme]: https://github.com/delurio-labs/delurio/blob/v0.32.1/README.md
+[changelog]: https://github.com/delurio-labs/delurio/blob/v0.32.1/CHANGELOG.md
 
 ## Layout
 
@@ -807,8 +807,8 @@ copy:
 | a user without a session                   | neither                                                                                                     |
 
 A `run` step may use what an earlier `run` printed, and never what a request kept of its answer:
-delurio's engine sends the requests from delur.io, and does not tell the machine that runs the commands
-what it kept. What needs both, such as a sign-in, is one command. `scripts/graph-bindings/sign-in.mjs`
+delurio's engine sends the requests, from delur.io unless the replay runs with `--here`, and does not
+tell the commands what it kept. What needs both, such as a sign-in, is one command. `scripts/graph-bindings/sign-in.mjs`
 prints a session, or the access token of a developer, and `spend-limit.mjs` uses up a rate limit.
 `scripts/graph-bindings/bindings.test.ts` holds every binding that is replayed to this.
 
@@ -835,14 +835,15 @@ has the commands.
 
 ```sh
 pnpm exec delurio login
-QAUTH_GRAPH_ALLOW_WRITES=1 pnpm nx run graphs:replay -- fixtures.health fixtures.callers --project <id>
+QAUTH_GRAPH_ALLOW_WRITES=1 pnpm nx run graphs:replay -- fixtures.health fixtures.callers --project <id> --here
 ```
 
 has delurio's engine send each walk of the named flows to the QAuth that runs on this machine, and
-holds every state it reaches to the answer the graph gives. The engine runs at delur.io and reaches
-the server through a connection this machine opens, so a replay needs an account there and a project,
-whose id is `<id>`. ADR-021 allows that for the replay alone. delurio 0.32.0 refuses a flow without a screen
-with `--here`, which walks the [flows with screens](#bindings-of-a-flow-with-screens) on this machine.
+holds every state it reaches to the answer the graph gives. With `--here` the engine runs on this machine
+too: delurio fetches it once from delur.io, checks its signature and sends the report there. Without it
+the engine runs at delur.io and reaches the server through a connection this machine opens; that is for a
+machine the engine is not made for (`apps/ui-checks/README.md`, "Running a replay"). Both need an account
+there and a project, whose id is `<id>`. ADR-021 allows that for the replay alone.
 
 The target passes its arguments to `delurio replay`, and fails when a step did not match or the replay
 could not run. Each flow's
@@ -857,8 +858,8 @@ they write. CI's `wire-suite` job runs that, on the server it starts for the wir
 replay cannot reach it (`skip`). `--bound` fails when a walk did not match, or when a flow has no walk at
 all. An exit without a walk is `graphs-coverage`'s to fail on, by its name.
 
-delur.io walks only a few replays of a workspace at once, and so many an hour. `graphs:replay`, and
-`ui-checks:replay` without `--here`, wait up to ten minutes for a place, and then fail as delurio
+delur.io walks only a few replays of a workspace at once, and so many an hour. Without `--here`,
+`graphs:replay` and `ui-checks:replay` wait up to ten minutes for a place, and then fail as delurio
 does. In CI a replay that could not run for another reason is started once more. `--bound` also ends a
 delurio that is still there half a minute after it wrote every report, which version 0.29.0 does after `core.token`, and
 judges the reports.

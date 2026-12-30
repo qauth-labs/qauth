@@ -11,8 +11,8 @@
  *     key with --dpop, and with --code-twice revoked again, since its code was used a second time.
  *
  * This is one command and not a row of requests in the binding because of where each of them runs:
- * delurio's engine sends a binding's requests from delur.io, and its commands run on this machine,
- * which is not told what the engine kept of an answer. The id of an interaction is in the path of a
+ * delurio's engine sends a binding's requests, here or at delur.io, and its commands run on this
+ * machine and are not told what the engine kept of an answer. The id of an interaction is in the path of a
  * `Location` and the code is in a URL inside a JSON answer. No `keep` reads a part of either, so
  * every way there goes through a command that would need what the engine kept.
  */
