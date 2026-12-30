@@ -1,0 +1,106 @@
+# The service accounts page (#679) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A preview and a change are real ones, of the console's server and the fake realm, whose approval is given as soon as
+#   it is filed (`with=approves`). A preview that asks for a fresh sign-in is answered by the replay (`fail`).
+# - A list the admin API refuses, one it cannot answer and a session that ended are answered before a browser has a page:
+#   apps/admin-console/src/clients.flow.test.ts walks them. An entry that does not pass and a preview or a change that
+#   fails are walked by apps/admin-console/src/components/service-accounts.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.service-accounts
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+# A walk changes the first account and the first issuer of the lists, and reads the second, which stays as it is
+# (`with=twoServiceAccounts`).
+samples:
+  realm: Operator
+  serviceAccount: ci-deployer
+  clientId: nightly-backup
+  state: enabled
+  time: November 1, 2026 at 12:00 AM
+  roles: viewer on Acme
+  issuerUrl: https://gitlab.example.com
+  audience: qauth-backup
+  subject: project_path:acme/backup:*
+
+scenarios:
+  operatorRealm:
+    given: { pageRealm: operator, entry: valid, issuers: readable }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves,twoServiceAccounts&to=/service-accounts'
+  otherRealm:
+    given: { pageRealm: other, entry: valid, issuers: readable }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/service-accounts?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+
+states:
+  previewing:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"/auth/login?fresh&returnTo=%2Fservice-accounts"}'
+  # Each change is a security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  # The sign-in of the fake realm answers at once, and comes back to where the console's answer says.
+  signInAgain: { url: '{adminConsole}/service-accounts' }
+
+nodes:
+  serviceAccountsPage: { role: main }
+  outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  accountName: { role: heading, name: nightly-backup }
+  grantButton: { role: button, name: '/^Grant a role to /', nth: 0 }
+  toggleButton: { role: button, name: '/^(Disable|Enable) /', nth: 0 }
+  deleteButton: { role: button, name: '/^Delete /', nth: 0 }
+  issuerActsAs: { text: nightly-backup, nth: 2 } # its account's name and client_id come first
+  removeIssuerButton:
+    { role: button, name: '/^Remove the workload issuer /', nth: 0 }
+  accountReview:
+    before:
+      - fill: { role: textbox, name: Name, value: release-bot }
+      - fill: { role: textbox, name: Client ID, value: release-bot }
+      - fill:
+          {
+            role: textbox,
+            name: Public keys (JWKS),
+            value: '{"keys":[{"kty":"OKP","crv":"Ed25519","x":"public","kid":"key-1"}]}',
+          }
+  issuerReview:
+    before:
+      - fill:
+          { role: textbox, name: Issuer, value: 'https://gitlab.example.com' }
+      - fill: { role: textbox, name: Audience, value: qauth-admin }
+      - fill:
+          { role: textbox, name: Subject, value: 'project_path:acme/infra:*' }
+  keysSource:
+    {
+      role: combobox,
+      name: Public keys from,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  roleSelect:
+    {
+      role: combobox,
+      name: Role,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  targetSelect:
+    {
+      role: combobox,
+      name: Applies to,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  actsAsSelect:
+    {
+      role: combobox,
+      name: Acts as,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }

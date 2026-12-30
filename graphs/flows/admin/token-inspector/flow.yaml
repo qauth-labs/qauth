@@ -82,9 +82,9 @@ context:
       none: 'no Authorization header, or one with no token'
       refused: >-
         a token the guard refuses: under the Bearer scheme, of an issuer no enabled realm has, of another audience,
-        delegated, or of an account that is not active
+        delegated, of an account that is not active, or with a proof made with another key than the token is bound to
       expired: 'an admin token that has expired'
-      badProof: 'a valid token whose DPoP proof is missing, used, for another request or under another key'
+      badProof: 'a valid token whose DPoP proof is missing, used or for another request'
   caller:
     values: [inspector, readScopeMissing, noPermission, otherRealmAdmin]
     initial: any
@@ -94,11 +94,12 @@ context:
       noPermission: 'an admin whose role holds no clients.read, whatever else it holds, such as users.read alone'
       otherRealmAdmin: "an admin of another realm, whose grants do not cover the realm the path names: realm A's token on realm B"
   body:
-    values: [valid, malformed]
+    values: [valid, malformed, notJson]
     initial: any
     say:
       valid: 'a JSON body { token } whose token is 1 to 16,384 characters, on a path whose realm id is a UUID'
-      malformed: 'a body that is not that: no token, an empty one, one of more than 16,384 characters, or not JSON'
+      malformed: 'JSON that is not that: no token, an empty one or one of more than 16,384 characters'
+      notJson: 'a body that is no JSON at all'
   inspections:
     values: [underLimit, overLimit]
     initial: any
@@ -192,6 +193,7 @@ guards:
   tokenExpired: "token == 'expired'"
   proofRefused: "token == 'badProof'"
   outsideGrants: "caller == 'otherRealmAdmin'"
+  bodyNotJson: "body == 'notJson'"
   bodyMalformed: "body == 'malformed'"
   roleLacksPermission: "caller == 'noPermission'"
   scopeLacksRead: "caller == 'readScopeMissing'"
@@ -317,6 +319,10 @@ states:
       one field, token, a string of 1 to 16,384 characters.
     source: apps/auth-server/src/app/helpers/token-inspection.ts:420
     always:
+      - guard: bodyNotJson
+        target: bad_request.not_json
+        say: 'the body cannot be read as JSON, so the schema never sees it'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:308
       - guard: bodyMalformed
         target: validation_error.body
         say: 'the schema refuses the path or the body'
@@ -620,7 +626,8 @@ states:
 
   token_read.key_current:
     type: final
-    title: Report a token of the realm, signed by a key that is active or next
+    title: Report a token of the realm, signed by a key the realm still verifies tokens with
+    description: "An Authority Tree token's tree_id rides in treeId, which is null for any other token."
     source: apps/auth-server/src/app/helpers/token-inspection.ts:393
     response:
       status: 200
@@ -630,20 +637,32 @@ states:
       body:
         issuedByRealm: true
         tokenType: >-
-          access_token, id_token, logout_token or unknown (a token of the realm's keys that is none of those, such as an
-          identity assertion grant), from the token's signed typ and its claims
-        key: '{ kid, algorithm, purpose, state active or next } of the key whose signature verified'
-        claims: >-
-          subject, clientId (the client_id claim, or an ID or logout token's azp or only audience), audience, scopes,
-          jti, sid, treeId, issuedAt and expiresAt as RFC 3339 times, and expired, as the token carries them
-        revocation: >-
-          { token: whether the jti is on the denylist, null for a token that is not an access token or has no jti,
-          session: whether the session its sid names was revoked, null when it names none or the realm holds none by
-          that id, key: false }
+          access_token, id_token, logout_token, id_jag (an identity assertion grant) or unknown (any other token of the
+          realm's keys), from the token's signed typ and its claims
+        key:
+          kid: 'the id of the key whose signature verified'
+          algorithm: 'the algorithm it signs with'
+          purpose: 'token_signing, or ml_dsa_token_signing for a plain ML-DSA token'
+          state: 'active, or retired inside its window'
+        subject: 'its sub'
+        client_id: "its client_id claim, or an ID or logout token's azp or only audience"
+        audience: 'its aud, as a list'
+        scopes: 'its scope, as a list'
+        jti: 'its jti, null for a token without one'
+        sid: 'its sid, null for a token without one'
+        issuedAt: 'its iat, as an RFC 3339 time'
+        expiresAt: 'its exp, as an RFC 3339 time'
+        expired: 'whether its exp has passed'
+        revocation:
+          token: 'whether the jti is on the denylist, null for a token that is not an access token or has no jti'
+          session: 'whether the session its sid names was revoked, null when it names none or the realm holds none by that id'
+          key: false
 
   token_read.key_ended:
     type: final
     title: Report a token of the realm, signed by a key the realm no longer verifies tokens with
+    description: >-
+      The report never makes a route take the token, and a compromised key verifies nothing any more.
     source: apps/auth-server/src/app/helpers/token-inspection.ts:414
     response:
       status: 200
@@ -652,12 +671,27 @@ states:
         Cache-Control: no-store
       body:
         issuedByRealm: true
-        tokenType: 'access_token, id_token, logout_token or unknown, as for a token of a current key'
-        key: '{ kid, algorithm, purpose, state: compromised, retired (past its window) or next }'
-        claims: 'as for a token of a current key'
-        revocation: >-
-          { token: as for a token of a current key, session: as for a token of a current key, key: true }; the report
-          never makes a route take the token, and a compromised key verifies nothing any more
+        tokenType: >-
+          access_token, id_token, logout_token, id_jag (an identity assertion grant) or unknown (any other token of the
+          realm's keys), from the token's signed typ and its claims
+        key:
+          kid: 'the id of the key whose signature verified'
+          algorithm: 'the algorithm it signs with'
+          purpose: 'token_signing, or ml_dsa_token_signing for a plain ML-DSA token'
+          state: 'compromised, retired (past its window) or next'
+        subject: 'its sub'
+        client_id: "its client_id claim, or an ID or logout token's azp or only audience"
+        audience: 'its aud, as a list'
+        scopes: 'its scope, as a list'
+        jti: 'its jti, null for a token without one'
+        sid: 'its sid, null for a token without one'
+        issuedAt: 'its iat, as an RFC 3339 time'
+        expiresAt: 'its exp, as an RFC 3339 time'
+        expired: 'whether its exp has passed'
+        revocation:
+          token: 'whether the jti is on the denylist, null for a token that is not an access token or has no jti'
+          session: 'whether the session its sid names was revoked, null when it names none or the realm holds none by that id'
+          key: true
 
   not_issued.not_a_jwt:
     type: final
@@ -765,6 +799,18 @@ states:
         type: https://docs.qauth.dev/reference/problem-types/#not-found
         status: 404
         code: not_found
+        trace_id: the request id
+
+  bad_request.not_json:
+    type: final
+    title: Refuse a body that is no JSON
+    source: apps/auth-server/src/app/plugins/error-handler.ts:308
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
         trace_id: the request id
 
   validation_error.body:

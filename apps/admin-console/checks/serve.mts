@@ -338,6 +338,8 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     twoApprovers: { administration: { secondAdminApproves: true } },
     /** No live realm has its paired sandbox yet. */
     unpaired: { unpaired: true },
+    /** The operator realm has a second service account and workload issuer. */
+    twoServiceAccounts: { twoServiceAccounts: true },
     /** A page of `realms.list` holds one realm. */
     smallPages: { realmPageSize: 1 },
     /** Each approval is given as soon as it is filed: the walk is not about the approval page. */

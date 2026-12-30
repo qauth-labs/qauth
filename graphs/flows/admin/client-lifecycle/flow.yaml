@@ -118,6 +118,9 @@ effects:
   typePhrase: { set: { typed: true } }
   markMoved: { set: { moved: true } }
   readAgain: { set: { moved: false, change: none, typed: false } }
+  suspended: { set: { status: suspended } }
+  # What a developer switched off stays off, and the tab then offers the same.
+  enabled: { set: { status: enabled } }
 
 failures:
   steppingUp:
@@ -241,9 +244,11 @@ states:
           source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:561
         - guard: suspending
           target: clientSuspended
+          effect: [suspended]
           say: 'the client was suspended: the console loads the tab again with ?done=disabled'
           source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:568
         - target: clientEnabled
+          effect: [enabled]
           say: 'the client was enabled: the console loads the tab again with ?done=enabled'
           source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:568
       FAIL.notRun:
@@ -278,6 +283,12 @@ states:
         - target: dangerShown
           say: 'the admin presses Back to editing: the review closes'
           source: apps/admin-console/src/components/client-review.tsx:76
+      RELOAD:
+        target: dangerShown
+        guard: wasMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the client as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
 
   dangerMoved:
     title: Say the client changed since the page loaded

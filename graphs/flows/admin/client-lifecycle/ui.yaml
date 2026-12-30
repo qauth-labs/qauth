@@ -27,6 +27,9 @@ samples:
   errorCode: conflict
 
 focus:
+  # The deletion's dialog: Cancel and Escape give the focus back to the button, a confirm gives it to the review.
+  dangerShown: deleteButton
+  reviewing: reviewNote
   clientSuspended: doneNotice
   clientEnabled: doneNotice
 
@@ -64,7 +67,8 @@ nodes:
     role: alert
     tone: warning
     text: { key: ClientLifecycle.moved }
-    in: [dangerMoved]
+    when: wasMoved
+    in: [steppingUp, notMade, dangerMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
@@ -73,7 +77,8 @@ nodes:
     name: { key: ClientLifecycle.reload }
     text: { key: ClientLifecycle.reload }
     emits: RELOAD
-    in: [dangerMoved]
+    when: wasMoved
+    in: [notMade, dangerMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   heading:
     type: text
@@ -398,8 +403,6 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:
   - id: a-deletion-is-typed

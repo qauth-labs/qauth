@@ -76,7 +76,8 @@ nodes:
     role: alert
     tone: warning
     text: { key: ClientSecrets.moved }
-    in: [secretsMoved]
+    when: wasMoved
+    in: [steppingUp, notMade, secretsMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
@@ -85,7 +86,8 @@ nodes:
     name: { key: ClientSecrets.reload }
     text: { key: ClientSecrets.reload }
     emits: RELOAD
-    in: [secretsMoved]
+    when: wasMoved
+    in: [notMade, secretsMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   secretsHeading:
     type: text
@@ -330,11 +332,11 @@ nodes:
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:163
 
-  # The new secret, once.
+  # The new secret, once (libs/ui/src/interactive/secret-reveal.tsx).
   revealDialog:
     type: page
     component: Page
-    role: alertdialog
+    role: dialog
     name: { labelledBy: revealTitle }
     in: [revealing]
     source: libs/ui/src/client-access/secrets-panel.tsx:310
@@ -345,6 +347,24 @@ nodes:
     text: { key: ClientSecrets.revealTitle }
     in: [revealing]
     source: libs/ui/src/client-access/secrets-panel.tsx:311
+  revealWarning:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientSecrets.revealWarning }
+    in: [revealing]
+    source: libs/ui/src/interactive/secret-reveal.tsx:74
+  storedButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientSecrets.stored }
+    text: { key: ClientSecrets.stored }
+    emits: CLOSE
+    in: [revealing]
+    source: libs/ui/src/interactive/secret-reveal.tsx:64
 
 edges:
   - { labelledBy: [revealDialog, revealTitle] }

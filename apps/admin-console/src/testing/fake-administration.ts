@@ -222,6 +222,11 @@ export interface FakeAdministrationOptions {
   /** The realm's issuer, which an enrolment link is under. */
   readonly issuer: string;
   readonly seeds: FakeAdministrationSeeds;
+  /**
+   * The operator realm has a second service account, and trusts a second workload issuer that acts as
+   * it: a list still shows one once the first is gone. Default `false`.
+   */
+  readonly twoServiceAccounts?: boolean;
 }
 
 /** The operator realm's second security admin, who approves once a week has passed. */
@@ -598,6 +603,35 @@ export function createFakeAdministration(
       createdAt: SEEDED,
     },
   ];
+  if (options.twoServiceAccounts === true) {
+    const userId = 'c3000000-0000-4000-8000-0000000000a2';
+    serviceAccounts.push({
+      id: 'd4000000-0000-4000-8000-000000000002',
+      realmId: operatorRealmId,
+      name: 'nightly-backup',
+      userId,
+      client_id: 'nightly-backup',
+      enabled: true,
+      createdAt: SEEDED,
+    });
+    accounts.push({
+      id: userId,
+      realmId: operatorRealmId,
+      kind: 'service_account',
+      enabled: true,
+      createdAt: SEEDED,
+      credentials: [],
+      grants: [
+        {
+          id: 'a1000000-0000-4000-8000-000000000021',
+          role: { builtIn: 'viewer' },
+          targetRealmId: tenantRealmId,
+          createdAt: SEEDED,
+        },
+      ],
+      approvesFrom: null,
+    });
+  }
   // Every realm's policies (#695), from the settings metadata's defaults. The operator realm
   // trusts one CI issuer, and makes deleting an account's passkey or authenticator app two-admin:
   // ADR-019's first examples of an operation a realm makes two-admin.
@@ -653,6 +687,16 @@ export function createFakeAdministration(
       subject: 'repo:acme/infra:ref:refs/heads/main',
       serviceAccount: 'ci-deployer',
     },
+    ...(options.twoServiceAccounts === true
+      ? [
+          {
+            issuer: 'https://gitlab.example.com',
+            audience: 'qauth-backup',
+            subject: 'project_path:acme/backup:*',
+            serviceAccount: 'nightly-backup',
+          },
+        ]
+      : []),
   ]);
   // Acme's environment ceiling is laxer than production (#696), so a check can tighten it.
   policies.seed(tenantRealmId, 'posture.maxEnvironmentLaxity', 'development');

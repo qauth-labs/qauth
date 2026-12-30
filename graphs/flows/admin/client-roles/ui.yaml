@@ -156,7 +156,8 @@ nodes:
     role: alert
     tone: danger
     text: { key: ClientRoles.required }
-    in: [createRefused]
+    when: nameMissed
+    in: [createRefused, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:999
   nameField:
     type: field

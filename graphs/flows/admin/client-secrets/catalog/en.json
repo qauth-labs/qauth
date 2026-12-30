@@ -32,5 +32,7 @@
   "ClientSecrets.refusedChange": "The admin API refused the operation ({errorCode}).",
   "ClientSecrets.signInAgain": "This operation needs a sign-in from the last five minutes.",
   "ClientSecrets.signedOut": "Your session ended. Sign in again to go on.",
-  "ClientSecrets.revealTitle": "New client secret"
+  "ClientSecrets.revealTitle": "New client secret",
+  "ClientSecrets.revealWarning": "Copy this secret now. For your security, it will <strong>not</strong> be shown again. If you lose it you will have to regenerate it.",
+  "ClientSecrets.stored": "I've stored the secret"
 }

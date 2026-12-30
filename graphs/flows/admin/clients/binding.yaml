@@ -1,0 +1,55 @@
+# The admin console's client list (#701) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A list the admin API refuses, one it cannot answer and a session that ended are answered before a browser has a page:
+#   apps/admin-console/src/clients.flow.test.ts walks them.
+schema: delurio-graph/0
+kind: binding
+flow: admin.clients
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+# One client of the fake realm, of those the list shows.
+samples:
+  realm: Operator
+  name: Nightly export
+  clientId: nightly-export
+  kind: Machine to machine
+  status: Enabled
+  environment: Production
+
+# A filter is set in each list, so the link that clears it is there, and the search box is empty.
+scenarios:
+  listed:
+    given: { answer: clients, deletedBefore: false }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/clients?status=enabled'
+  listedAfterADeletion:
+    given: { answer: clients, deletedBefore: true }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/clients?status=enabled%26done=deleted'
+  noMatch:
+    given: { answer: noMatch, deletedBefore: false }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/clients?status=disabled'
+  emptyRealm:
+    given: { answer: emptyRealm, deletedBefore: false }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/clients?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b'
+    samples: { realm: Globex }
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+
+nodes:
+  clientsPage: { role: main }
+  deletedNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  kindSelect:
+    {
+      role: combobox,
+      name: Kind,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  # The row's facts and its last use are one paragraph.
+  rowFacts: { text: '/Machine to machine · Enabled · Production/' }
+  rowUsed: { text: '/Last used November 20, 2026/', nth: 0 }

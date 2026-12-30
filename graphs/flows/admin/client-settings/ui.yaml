@@ -185,7 +185,8 @@ nodes:
     role: alert
     tone: warning
     text: { key: ClientSettings.moved }
-    in: [clientMoved]
+    when: wasMoved
+    in: [reviewing, saving, steppingUp, notMade, clientMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
@@ -194,7 +195,8 @@ nodes:
     name: { key: ClientSettings.reload }
     text: { key: ClientSettings.reload }
     emits: RELOAD
-    in: [clientMoved]
+    when: wasMoved
+    in: [notMade, clientMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   # Why the preview could not be had.
   previewAlert:
@@ -253,7 +255,7 @@ nodes:
       ]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:439
 
-  # The tab's form: disabled while a preview or a review is open, while the page holds no current version, and for a
+  # The tab's form, of which the Settings tab has two: disabled while a preview or a review is open, while the page holds no current version, and for a
   # client registered from its document.
   formHeading:
     type: text
@@ -287,7 +289,7 @@ nodes:
     type: text
     component: Text
     text: { key: ClientSettings.signInBody }
-    when: "form == 'signIn'"
+    when: "form in ['settings', 'signIn']"
     in:
       [
         clientShown,
@@ -326,7 +328,7 @@ nodes:
     role: textbox
     text: { key: ClientSettings.fieldName }
     value: { key: ClientSettings.name, params: { client: client } }
-    when: "form == 'settings'"
+    when: "form in ['settings', 'signIn']"
     in:
       [
         clientShown,
@@ -350,7 +352,7 @@ nodes:
     role: textbox
     text: { key: ClientSettings.fieldAccessLifetime }
     value: { literal: '' }
-    when: "form == 'settings'"
+    when: "form in ['settings', 'signIn']"
     in:
       [
         clientShown,
@@ -377,7 +379,7 @@ nodes:
         oneOf: [ClientSettings.lifetimeRealm, ClientSettings.lifetimeUnknown],
         params: { seconds: seconds },
       }
-    when: "form == 'settings'"
+    when: "form in ['settings', 'signIn']"
     in:
       [
         clientShown,
@@ -420,7 +422,7 @@ nodes:
     role: combobox
     text: { key: ClientSettings.fieldMfa }
     value: { key: ClientSettings.realmMfa, params: { mfa: mfa } }
-    when: "form == 'signIn'"
+    when: "form in ['settings', 'signIn']"
     in:
       [
         clientShown,
@@ -554,8 +556,7 @@ nodes:
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [saving, steppingUp]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
-  # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, the session ended, or
-  # the console stopped answering.
+  # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
     component: Alert
@@ -569,9 +570,9 @@ nodes:
             ClientSettings.refusedChange,
             ClientSettings.signInAgain,
             ClientSettings.signedOut,
-            ClientSettings.lost,
           ],
       }
+    when: 'not saveUnanswered'
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:163
 

@@ -212,6 +212,8 @@ export interface FakeOperatorRealmOptions {
   readonly simpleMode?: boolean;
   /** No live realm has its paired sandbox yet (`fake-realms.ts`). Default `false`. */
   readonly unpaired?: boolean;
+  /** The operator realm has a second service account and workload issuer. Default `false`. */
+  readonly twoServiceAccounts?: boolean;
   /**
    * Whether a realm is seen by the sign-in that created it alone (`fake-realms.ts`, #1505), as the
    * browser checks need, which share the fake and run in parallel. Default `false`.
@@ -467,6 +469,7 @@ export async function createFakeOperatorRealm(
     acmeAdminSubject: ACME_ADMIN_SUBJECT,
     issuer,
     seeds: options.administration ?? {},
+    twoServiceAccounts: options.twoServiceAccounts === true,
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 

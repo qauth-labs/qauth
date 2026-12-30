@@ -105,6 +105,12 @@ context:
     say:
       some: 'the realm has a role the client does not hold as itself'
       none: 'it has none to offer: the roles could not be read, the realm has none, or the client holds each'
+  nameMissed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the form of a new client role says nothing'
+      'true': 'Review the change was pressed there with no name, and not with one since: the form says Fill this in'
   change:
     values: [none, createRole, assignRole, removeRole]
     initial: none
@@ -128,15 +134,20 @@ guards:
   creating: "change == 'createRole'"
   assigning: "change == 'assignRole'"
   wasMoved: 'moved'
+  stillMissed: 'nameMissed'
 
 effects:
   fixName: { set: { name: given } }
-  chooseCreate: { set: { change: createRole } }
+  missName: { set: { nameMissed: true } }
+  chooseCreate: { set: { change: createRole, nameMissed: false } }
   chooseAssign: { set: { change: assignRole } }
   chooseRemove: { set: { change: removeRole } }
   markMoved: { set: { moved: true } }
   readAgain:
-    { set: { moved: false, change: none }, havoc: [roles, holds, offer] }
+    {
+      set: { moved: false, change: none, nameMissed: false },
+      havoc: [roles, holds, offer],
+    }
 
 failures:
   savingRole:
@@ -196,6 +207,7 @@ states:
       CREATE:
         - guard: 'canCreate and nameMissing'
           target: createRefused
+          effect: [missName]
           say: 'the admin presses Review the change with no name: nothing is sent'
           source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:915
         - guard: canCreate
@@ -233,7 +245,9 @@ states:
 
   createRefused:
     title: Say the new role needs a name
-    description: 'An error alert over the form, Fill this in. Nothing is sent.'
+    description: >-
+      An error alert over the form, Fill this in. Nothing is sent. The alert stays while another change is reviewed, until
+      Review the change is pressed with a name.
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:999
     on:
       TYPE:
@@ -292,9 +306,13 @@ states:
           say: "the admin presses Save changes on the service account's roles: the step-up dialog opens, and its Continue files the approval"
           source: libs/ui/src/interactive/diff-before-save.tsx:142
       CANCEL:
-        target: rolesShown
-        say: 'the admin presses Back to editing: the review closes, nothing is sent, and the form keeps what was typed'
-        source: apps/admin-console/src/components/client-review.tsx:76
+        - guard: stillMissed
+          target: createRefused
+          say: 'the admin presses Back to editing: the review closes, and the form of a new role still says it needs a name'
+          source: apps/admin-console/src/components/client-review.tsx:76
+        - target: rolesShown
+          say: 'the admin presses Back to editing: the review closes, nothing is sent, and the form keeps what was typed'
+          source: apps/admin-console/src/components/client-review.tsx:76
 
   savingRole:
     title: Create the role through the step-up function
@@ -361,9 +379,13 @@ states:
           say: "the admin presses Save changes again on the service account's roles"
           source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
-        target: rolesShown
-        say: 'the admin presses Back to editing: the review closes'
-        source: apps/admin-console/src/components/client-review.tsx:76
+        - guard: stillMissed
+          target: createRefused
+          say: 'the admin presses Back to editing: the review closes, and the form of a new role still says it needs a name'
+          source: apps/admin-console/src/components/client-review.tsx:76
+        - target: rolesShown
+          say: 'the admin presses Back to editing: the review closes'
+          source: apps/admin-console/src/components/client-review.tsx:76
       RELOAD:
         target: rolesShown
         guard: wasMoved
