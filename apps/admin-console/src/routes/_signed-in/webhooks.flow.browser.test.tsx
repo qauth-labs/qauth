@@ -13,6 +13,7 @@ import {
   heading,
   loadPage,
   main,
+  type Now,
   posts,
   press,
   saveThroughStepUp,
@@ -62,26 +63,26 @@ const WEBHOOK = {
 
 // outside replay: the replay takes the shortest way to each exit of the list, and opens no other site
 describe('admin.webhooks, on the page', () => {
-  const list = (given: Readonly<Record<string, unknown>>, later: boolean) =>
+  const list = (now: Now, later: boolean) =>
     loadPage(WebhooksRoute, {
       kind: 'shown',
       realm: VIEW.selected,
-      webhooks: given['webhooks'] === 'some' ? [WEBHOOK] : [],
-      nextCursor: given['more'] === true ? 'page-2' : null,
+      webhooks: now['webhooks'] === 'some' ? [WEBHOOK] : [],
+      nextCursor: now['more'] === true ? 'page-2' : null,
       later,
-      deleted: !later && given['deleted'] === true,
+      deleted: !later && now['deleted'] === true,
     });
   const deleted = page.getByText('The webhook was deleted.');
 
   walkPages('admin/webhooks', {
-    open: (given) => list(given, given['page'] === 'later'),
+    open: (now) => list(now, now['page'] === 'later'),
     events: {
       OPEN_WEBHOOK: () => follow(WEBHOOK.url),
       ADD: () => follow('Add a webhook'),
-      NEXT: async (given) => {
+      NEXT: async (now) => {
         await follow('Next page');
         await expectSentTo('/webhooks?cursor=page-2');
-        await list(given, true);
+        await list(now, true);
       },
       NAVIGATE: () => follow('How webhooks work'),
     },
@@ -92,10 +93,10 @@ describe('admin.webhooks, on the page', () => {
             page.getByRole('table', { name: 'The webhooks of this realm' })
           )
           .toBeVisible(),
-      emptyShown: async (given) => {
+      emptyShown: async (now) => {
         await expect.element(heading('No webhook yet')).toBeVisible();
         await expect.element(page.getByRole('table')).not.toBeInTheDocument();
-        if (given['deleted'] === true)
+        if (now['deleted'] === true)
           await expect.element(deleted).toBeVisible();
       },
       webhookOpened: () => expectSentTo(`/webhooks/${ID}`),

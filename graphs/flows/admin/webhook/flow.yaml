@@ -131,6 +131,7 @@ guards:
   rotating: "change == 'rotate'"
   deleting: "change == 'delete'"
   unread: 'not answerRead'
+  oldKept: "overlap == 'some'"
   stale: moved
 
 effects:
@@ -144,6 +145,9 @@ effects:
   askDelete: { set: { change: delete, formSays: nothing } }
   openDialog: { set: { typed: false } }
   chooseOverlap: { havoc: [overlap] }
+  # A rotation puts the secret before it in the place of an older one, or leaves none.
+  keepOld: { set: { oldSecret: running } }
+  endOld: { set: { oldSecret: none } }
   typePhrase: { set: { typed: true } }
   markMoved: { set: { moved: true } }
   # The page reads the webhook again, as it now stands.
@@ -393,9 +397,17 @@ states:
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:609
     on:
       CLOSE:
-        target: rotated
-        say: 'the admin presses I’ve stored the secret: the page loads again with ?done=rotated'
-        source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:612
+        - guard: oldKept
+          target: rotated
+          effect: [keepOld]
+          say:
+            'the admin presses I’ve stored the secret: the page loads again with ?done=rotated, and shows until when the
+            old secret is valid'
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:612
+        - target: rotated
+          effect: [endOld]
+          say: 'the admin presses it after they stopped the old secret: the page shows no old secret'
+          source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:612
 
   updated:
     type: final

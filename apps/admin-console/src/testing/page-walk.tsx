@@ -21,7 +21,11 @@ import type { ConsoleView, RealmSummary } from '../server/console-data';
  * noted ({@link sentTo}) and not loaded.
  */
 
-type Given = WalkPath['given'];
+/**
+ * What the flow's context says on the page now: the start of the walk, with what each event's `then` said since. What an
+ * effect of the graph sets is not in it.
+ */
+export type Now = WalkPath['given'];
 
 const OPERATOR: RealmSummary = {
   id: '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01',
@@ -141,24 +145,27 @@ export const closeStepUp = () =>
 
 export interface Way {
   readonly what: string;
-  readonly given?: Given;
+  readonly given?: Now;
   readonly events: readonly WalkEvent[];
   readonly ends: string;
 }
 
 export interface PageWalks {
   /** Opens the page the flow starts on. */
-  readonly open: (given: Given) => unknown;
+  readonly open: (now: Now) => unknown;
   /** What each event of the graph is on the page. */
-  readonly events: Readonly<Record<string, (given: Given) => unknown>>;
+  readonly events: Readonly<Record<string, (now: Now) => unknown>>;
   /** What the page shows in each state it stops in. */
-  readonly states: Readonly<Record<string, (given: Given) => unknown>>;
+  readonly states: Readonly<Record<string, (now: Now) => unknown>>;
   /** What a transition shows beyond its state, by the name delurio gives it (`<state>|<event>|<alternative>`). */
-  readonly taken?: Readonly<Record<string, (given: Given) => unknown>>;
+  readonly taken?: Readonly<Record<string, (now: Now) => unknown>>;
   readonly ways: readonly Way[];
 }
 
-/** One test for each way: the events happen on the page in order, and each state it stops in is looked at. */
+/**
+ * One test for each way: the events happen on the page in order, and each state it stops in is looked at. A way names
+ * each of its events, `DONE` too.
+ */
 export function walkPages(
   folder: string,
   { open, events, states, taken = {}, ways }: PageWalks
@@ -173,16 +180,20 @@ export function walkPages(
 
   it.each(ways)('$what', ({ given, events: sends, ends }) =>
     walk({ given, events: sends, ends }, async (path) => {
-      await open(path.given);
+      let now = path.given;
+      const left = [...sends];
+      await open(now);
       for (const [at, state] of path.states.entries()) {
         const next = path.transitions[at];
         const event = next?.split('|')[1];
         // A state that is left by itself is on no screen.
         if (event === 'always') continue;
-        await known(states, state)(path.given);
+        await known(states, state)(now);
         if (next === undefined || event === undefined) break;
-        await known(events, event)(path.given);
-        await taken[next]?.(path.given);
+        const send = left.shift();
+        if (typeof send === 'object') now = { ...now, ...send.then };
+        await known(events, event)(now);
+        await taken[next]?.(now);
       }
       return { body: { outcome: ends } };
     })
