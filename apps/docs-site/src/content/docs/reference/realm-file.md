@@ -717,11 +717,13 @@ nothing.
   `key`. They are exactly the items the same import would delete with
   `prune: true`; when the import prunes, the list is empty and each is a change.
   The import leaves them as they are, so they are not in `changes`, and the
-  `digest` does not cover them. The file matches the realm when both lists are
-  empty. An item no realm file describes is never listed, such as a client a
-  developer owns or one that registered itself, and neither is a system scope. A
-  [promotion](#promoting-a-sandbox) lists no item that it would withhold from
-  deletion, since that item describes the live realm's environment.
+  `digest` does not cover them. A user name and password of a URL in a `key` show
+  as `***`. An item no realm file describes is never listed, such as a client a
+  developer owns, one that registered itself or a service account's
+  ([the whole list](/operate/realm-file/#what-only-the-realm-has)), and neither is
+  a system scope, whose text stays as it is. A [promotion](#promoting-a-sandbox)
+  lists no item that it would withhold from deletion, since that item describes
+  the live realm's environment.
 - **A scope's direction**: a scope added or removed loosens, and so does a
   change of its text, which is what users consent to; `sensitive` turned
   on tightens and turned off loosens; `clients` loosens when it opens the

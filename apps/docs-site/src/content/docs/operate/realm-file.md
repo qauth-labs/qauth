@@ -211,11 +211,22 @@ a change of the plan, and the list is not there.
 
 - A section that the file does not have says nothing about the realm: a file with
   no `clients` names no client.
-- An item that no realm file describes is never named: a client that a developer
-  owns or that registered itself, a resource server that a developer registered,
-  a system scope.
 - The roles and mappers of a client that is named are not named themselves, since
   they would go with it.
+
+**A green check says nothing about what no realm file describes.** `diff` never
+names:
+
+- a client that a developer owns, that registered itself or that a metadata
+  document describes (CIMD), the system client, and a client that no operator
+  provisioned, such as a row written to the database by hand;
+- the client of a [service account](/operate/service-accounts/);
+- a resource server that a developer registered;
+- an identity provider whose stored settings this release cannot read.
+
+Nor does it see a changed text of a system scope, such as `openid`, that the file
+leaves out: list the scope in the file to check it. The realm's admin audit log
+has every change that somebody made through the admin API.
 
 `diff --exit-code` counts these items since 0.4.2, and needs a server that
 reports them. Against an older server it says on standard error that the server
@@ -652,19 +663,20 @@ once:
   `qauth realm import --realm <id> --file <file> --wait`, which waits for
   the approval when the plan needs one;
 - on a schedule: `qauth realm diff --realm <id> --file <file> --exit-code`,
-  which fails the job with exit code 4 when the realm drifted from the file: a
-  value differs, the realm lacks an item of the file, or it has one that the file
-  leaves out, such as a client that somebody added by hand.
+  which fails the job with exit code 4 when the realm drifted from the file: an
+  item of the file has another value in the realm or is not there, or the realm
+  has an item that the file leaves out
+  ([what it does not see](#what-only-the-realm-has)).
 
 When the check fails for an item that only the realm has, the job's log names it.
-Then do one of these:
+Find out who added it and why. **If it does not belong in the realm, delete it
+there.** If it does, do one of these:
 
-- put the item in the file, if it belongs there (`qauth realm export` writes its
-  entry), or delete it from the realm if it does not;
-- leave its whole section out of the file, if the file is not to describe that
-  section;
+- put the item in the file: `qauth realm export` writes its entry;
+- leave its whole section out of the file. The check then sees nothing of that
+  section, neither a new item nor a changed value;
 - pass `--partial`, if the file describes only a part of the realm on purpose.
-  The check then no longer sees an item that somebody adds by hand.
+  The check then no longer fails for an item that somebody adds by hand.
 
 **Example, GitHub Actions:** the realm file is `acme.realm.json` in a
 repository `acme/realms`. A push to `main` that changes it imports it, then

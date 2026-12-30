@@ -4739,13 +4739,16 @@ says on standard error that the server does not report such items, and counts th
 changes alone.
 
 The output names each item
-([What only the realm has](/operate/realm-file/#what-only-the-realm-has)). There
-are three ways out:
+([What only the realm has](/operate/realm-file/#what-only-the-realm-has)). Find
+out who added it and why, and **delete it from the realm if it does not belong
+there.** For one that does, there are three ways out:
 
 - put the item in the file; `qauth realm export` writes its entry;
-- leave its whole section out of the file, which then says nothing about it;
+- leave its whole section out of the file. The check then sees nothing of that
+  section, neither a new item nor a changed value;
 - pass `--partial`, when the file describes only a part of the realm on purpose.
-  The items are still printed and no longer counted.
+  The items are still printed and no longer counted, so the check no longer fails
+  for one that somebody adds by hand.
 
 To see them **before the upgrade,** run `qauth realm diff --prune` with the same
 file: every item it would delete is one of them. When the server refuses the file

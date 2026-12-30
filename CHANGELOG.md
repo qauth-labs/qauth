@@ -32,8 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   describes only a part of the realm. Against a server that does not send the
   member, `--exit-code` says so on standard error and counts the changes alone.
   **Upgrading:** a scheduled check that is green today turns red when the realm
-  holds an item its file lacks. Put the item in the file, leave its whole section
-  out, or pass `--partial`. See the
+  holds an item its file lacks. Delete an item that does not belong in the realm.
+  For one that does, put it in the file, leave its whole section out, or pass
+  `--partial`. See the
   [upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-realm-drift-check-counts-what-only-the-realm-has).
 
 ## [0.4.0] - 2026-12-30
