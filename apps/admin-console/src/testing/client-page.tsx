@@ -294,6 +294,8 @@ export function reviewSteps(open: () => OpenClientPage, tab: ClientTab) {
     open().answer({ kind: 'refused', status, code });
   };
   return {
+    /** What the last refusal says. */
+    reason: () => reason,
     events: {
       SAVE: async () => {
         await closeDialog();
@@ -309,6 +311,14 @@ export function reviewSteps(open: () => OpenClientPage, tab: ClientTab) {
       },
       'FAIL.refused': () => refuse(409, 'conflict'),
       'FAIL.moved': () => refuse(412, 'precondition_failed'),
+      'FAIL.session': () => {
+        reason = en.t('admin.step-up.signed-out');
+        open().answer({ kind: 'signedOut' });
+      },
+      'FAIL.unanswered': () => {
+        reason = en.t('admin.step-up.lost');
+        open().drop();
+      },
       // A dialog that is still open covers the page's link.
       RELOAD: async () => {
         await closeDialog();

@@ -76,7 +76,8 @@ nodes:
     role: alert
     tone: warning
     text: { key: ClientSecrets.moved }
-    in: [secretsMoved]
+    when: wasMoved
+    in: [steppingUp, notMade, secretsMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
@@ -85,7 +86,8 @@ nodes:
     name: { key: ClientSecrets.reload }
     text: { key: ClientSecrets.reload }
     emits: RELOAD
-    in: [secretsMoved]
+    when: wasMoved
+    in: [notMade, secretsMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   secretsHeading:
     type: text

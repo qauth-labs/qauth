@@ -291,6 +291,12 @@ states:
         - target: secretsShown
           say: 'the admin presses Back to editing: the review closes, and the panel says nothing more'
           source: apps/admin-console/src/components/client-review.tsx:76
+      RELOAD:
+        target: secretsShown
+        guard: wasMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the client as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
 
   revealing:
     title: Show the new secret once

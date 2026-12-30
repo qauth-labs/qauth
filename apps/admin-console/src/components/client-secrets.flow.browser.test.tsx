@@ -125,6 +125,11 @@ const WAYS: readonly Way[] = [
     ends: 'secretsShown',
   },
   {
+    what: 'the page loaded again from the review, once the client moved',
+    events: ['ADD', 'SAVE', 'FAIL.moved', 'RELOAD'],
+    ends: 'secretsShown',
+  },
+  {
     what: 'Back to the clients, once the client moved',
     events: [...MOVED, 'NAVIGATE'],
     ends: 'left',

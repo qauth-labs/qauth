@@ -67,7 +67,8 @@ nodes:
     role: alert
     tone: warning
     text: { key: ClientLifecycle.moved }
-    in: [dangerMoved]
+    when: wasMoved
+    in: [steppingUp, notMade, dangerMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
@@ -76,7 +77,8 @@ nodes:
     name: { key: ClientLifecycle.reload }
     text: { key: ClientLifecycle.reload }
     emits: RELOAD
-    in: [dangerMoved]
+    when: wasMoved
+    in: [notMade, dangerMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   heading:
     type: text

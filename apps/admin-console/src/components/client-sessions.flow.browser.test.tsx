@@ -58,15 +58,9 @@ const FAMILY = {
 
 let opened: OpenClientPage;
 let confirmLabel = '';
-let failure = '';
 const shared = reviewSteps(() => opened, 'sessions');
 const dialog = page.getByRole('alertdialog');
 const revokeAll = button(en.t('ui.client-sessions.all-open'));
-
-const refuse = (status: number, code: string) => {
-  failure = en.t('admin.step-up.refused', { errorCode: code });
-  opened.answer({ kind: 'refused', status, code });
-};
 
 const steps = {
   events: {
@@ -94,17 +88,8 @@ const steps = {
               name: en.t('ui.client-sessions.cancel'),
             })
           ),
-    'FAIL.refused': () => refuse(409, 'conflict'),
     'FAIL.gone': () =>
       opened.answer({ kind: 'refused', status: 404, code: 'not_found' }),
-    'FAIL.session': () => {
-      failure = en.t('admin.step-up.signed-out');
-      opened.answer({ kind: 'signedOut' });
-    },
-    'FAIL.unanswered': () => {
-      failure = en.t('admin.step-up.lost');
-      opened.drop();
-    },
   },
   states: {
     ...shared.states,
@@ -141,7 +126,9 @@ const steps = {
         )
         .toBeDisabled(),
     sendFailed: () =>
-      expect.element(dialog.getByRole('alert')).toHaveTextContent(failure),
+      expect
+        .element(dialog.getByRole('alert'))
+        .toHaveTextContent(shared.reason()),
     endedMeanwhile: async () => {
       await expect
         .element(dialog.getByRole('alert'))
@@ -197,6 +184,12 @@ const WAYS: readonly Way[] = [
     what: 'the page loaded again, once the client moved',
     given: GIVEN,
     events: [...MOVED, 'RELOAD', 'END', 'CANCEL'],
+    ends: 'tabShown',
+  },
+  {
+    what: 'the page loaded again from the review, once the client moved',
+    given: GIVEN,
+    events: ['REVOKE_ALL', 'SAVE', 'FAIL.moved', 'RELOAD'],
     ends: 'tabShown',
   },
   {
