@@ -3,7 +3,7 @@ title: PQC Operator Runbook
 description: How an operator runs hybrid post-quantum signing, on by default, and turns it off — the two settings, how each realm moves to its key set, the resource servers' policy, the Redis, JWKS and introspection sizes to plan for, rotation and emergency retirement of a hybrid set, the TLS terminator, and the logs and events to watch.
 sidebar:
   order: 6
-lastVerified: '2026-12-08'
+lastVerified: '2026-12-30'
 ---
 
 This page is for the operator of the QAuth server: what hybrid post-quantum
@@ -159,8 +159,10 @@ Only `token_signing` has post-quantum keys.
 
 The boot step runs for the default realm only. Another realm gets its token
 keys from [`auth-server:keys:create`](/operate/keys/#adding-a-key-auth-serverkeyscreate),
-run with the server's environment. Under the defaults, a `token_signing` key
-comes as the set of three:
+run with the server's environment, and, where the roles have database users of
+their own, with `DATABASE_URL` set to the tables' owner, since it records each
+key in the audit log. Under the defaults, a `token_signing` key comes as the set
+of three:
 
 ```bash
 pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing
@@ -493,8 +495,9 @@ To take a realm off it, make its next set by hand:
 1. Set `SIGNING_ALGORITHM_MODE` to the mode without the suffix, such as
    `ecdsa-p384+ml-dsa-87`, on every process, and restart. The boot warns about
    it.
-2. On a host that holds the KEK, create the next set. It gets no SLH-DSA key,
-   because the mode names none:
+2. On a host that holds the KEK, create the next set, as the tables' owner where
+   the roles have database users of their own. It gets no SLH-DSA key, because
+   the mode names none:
 
    ```bash
    pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing --status=next --companion=ML-DSA-87
@@ -633,7 +636,8 @@ name.
 ### Adding a set ahead of the schedule
 
 `auth-server:keys:create --purpose=token_signing --status=next`, run with the
-server's environment, creates a `next` set at once. It refuses a realm that
+server's environment (as [the tables' owner](/operate/keys/#adding-a-key-auth-serverkeyscreate)
+where the roles have database users of their own), creates a `next` set at once. It refuses a realm that
 already holds a `next` key ("already holds a next"), as a realm waiting for
 its move does. The scheduled rotation still switches to it only once the
 active set has served its period (`KEY_ROTATION_PERIOD_DAYS`, 90 days by
