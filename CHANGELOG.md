@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
   waits for a place at delur.io any more. Only the state gallery still runs there.
+- **The docs name the versions of QAuth's provider plugins that run on 0.4**:
+  `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
+  the preset page and the upgrade guide say so.
 
 ## [0.4.0] - 2026-12-30
 
