@@ -33,7 +33,9 @@ samples:
   operations: realms.delete
   twoAdmin.operations:
     - operation: realms.delete
+      needsSecond: true
     - operation: adminGrants.create
+      needsSecond: false
   twoAdmin.retired:
     - operation: realms.legacyExport
 
@@ -293,10 +295,11 @@ nodes:
         saved,
       ]
     source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:228
+  # A set that is not the default, which is empty, says so.
   settingSummary:
     type: text
     component: Text
-    text: { key: TwoAdmin.summary }
+    text: { oneOf: [TwoAdmin.summary, TwoAdmin.summaryChanged] }
     in:
       [
         editing,
@@ -365,7 +368,7 @@ nodes:
     component: Checkbox
     role: checkbox
     text: { key: TwoAdmin.operation, params: { operation: row.operation } }
-    checked: false
+    checked: row.needsSecond
     repeat: twoAdmin.operations
     in:
       [

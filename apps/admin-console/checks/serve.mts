@@ -328,6 +328,14 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     alone: { eligibleApprovers: 0 },
     /** The operator realm is the deployment's only realm. */
     simpleMode: { simpleMode: true },
+    /** The tenant realm's own admin holds a second role. */
+    secondRole: { administration: { tenantSecondRole: true } },
+    /** The tenant realm has a second admin of its own, and two custom roles. */
+    secondAdmin: {
+      administration: { tenantSecondAdmin: true, tenantCustomRoles: true },
+    },
+    /** Two of the operator realm's admins may approve now. */
+    twoApprovers: { administration: { secondAdminApproves: true } },
     /** A page of `realms.list` holds one realm. */
     smallPages: { realmPageSize: 1 },
     /** Each approval is given as soon as it is filed: the walk is not about the approval page. */
@@ -348,6 +356,7 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
  * - `age=<seconds>`: how long ago the sign-in was, for a security operation that asks for a fresh one;
  * - `fail=<METHOD> <path after the realm>`: the admin API's call that fails, with `status` and `code`,
  *   or with `unreachable=true` as a call nothing answers. Without `fail`, `status` fails every call.
+ * - `stale=true`: a page with only the sign-out form of a session that ended, in place of `to`.
  */
 async function openAsNewPerson(
   url: URL,

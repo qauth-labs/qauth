@@ -1,0 +1,68 @@
+# The admins page of the admin console (#679) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm, whose approval is given as
+#   soon as it is filed (`with=approves`).
+# - A list the admin API refuses or fails is a real answer of the fake realm to the console's server (`fail` of
+#   `/__checks/person`), so the walk to it opens the page anew, as an admin of a realm that answers so.
+# - Cancelling, trying again and every other way through the page:
+#   apps/admin-console/src/routes/_signed-in/administration.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.admins
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Acme
+  traceId: fake-trace-0001
+
+scenarios:
+  # Acme's one admin, with two roles.
+  twoRoles:
+    given: { pageRealm: other, lastRole: false }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves,secondRole&to=/admins?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  # Acme's two admins, with one role each: the walk's is the first.
+  lastRole:
+    given: { pageRealm: other, lastRole: true }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves,secondAdmin&to=/admins?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20admins&status=401&code=unauthorized&to=/admins?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20admins&status=403&code=forbidden&to=/admins?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20admins&status=500&to=/admins?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+states:
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
+  # A security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+
+nodes:
+  adminsPage: { role: main }
+  accountList: { css: main section > ul } # it has no name, and each account holds a list of roles
+  outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  # The link and its times are the walk's own.
+  enrolmentUrl: { role: code, text: '/enrol#token=fake-enrolment-[0-9a-f-]+$/' }
+  enrolmentExpires:
+    {
+      text: '/^Give this link to the person it is for\. It works once and expires at .+ \(UTC\)\./',
+    }
+  # The role to give is not the one the account holds already, which the form offers first.
+  reviewButton:
+    before:
+      - fill: { role: combobox, name: Role, value: security-admin }
+  roleSelect:
+    {
+      role: combobox,
+      name: Role,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }

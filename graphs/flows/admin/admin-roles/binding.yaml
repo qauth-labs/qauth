@@ -1,0 +1,57 @@
+# The admin roles page of the admin console (#679) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm, whose approval is given as
+#   soon as it is filed (`with=approves`).
+# - A list the admin API refuses or fails is a real answer of the fake realm to the console's server (`fail` of
+#   `/__checks/person`), so the walk to it opens the page anew, as an admin of a realm that answers so.
+# - Cancelling, trying again and every other way through the page:
+#   apps/admin-console/src/routes/_signed-in/administration.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.admin-roles
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Acme
+  traceId: fake-trace-0001
+
+scenarios:
+  # Acme's two custom roles, which no admin holds: the walk's is the first.
+  roles:
+    given: { pageRealm: other, entry: valid }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves,secondAdmin&to=/admin-roles?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20admin-roles&status=401&code=unauthorized&to=/admin-roles?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20admin-roles&status=403&code=forbidden&to=/admin-roles?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20admin-roles&status=500&to=/admin-roles?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+states:
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
+  # A security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+
+nodes:
+  rolesPage: { role: main }
+  outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  permissionClass:
+    role: group
+    name: '/^(?:Read|Write|Security: each use needs an approval)$/' # a fieldset, named by its legend
+  builtInDescription: { text: 'Reads everything an admin can read.' } # the viewer's
+  # The time of the change is the walk's own.
+  customUpdated: { text: '/^[A-Z][a-z]+ [0-9]+, 20[0-9]{2} at [0-9:]+ [AP]M$/' }
+  reviewButton:
+    before:
+      - fill: { role: textbox, name: Name, value: help-desk }
+        optional: true # an edit has no name to type
+      - click: { role: checkbox, name: users.read }

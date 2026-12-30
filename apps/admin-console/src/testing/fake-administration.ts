@@ -198,6 +198,18 @@ export interface FakeAdministration {
   ): { readonly label: string; readonly value: string }[];
 }
 
+/** What the administration holds besides its seeds, each off by default. */
+export interface FakeAdministrationSeeds {
+  /** The tenant realm's own admin holds a second role, `editor`. */
+  readonly tenantSecondRole?: boolean;
+  /** The tenant realm has a second admin of its own, after the first in the list. */
+  readonly tenantSecondAdmin?: boolean;
+  /** The tenant realm has two custom roles, `auditor` and `log-reader`, which no admin holds. */
+  readonly tenantCustomRoles?: boolean;
+  /** The operator realm's second security admin may approve now: two admins can. */
+  readonly secondAdminApproves?: boolean;
+}
+
 export interface FakeAdministrationOptions {
   readonly operatorRealmId: string;
   readonly tenantRealmId: string;
@@ -209,6 +221,7 @@ export interface FakeAdministrationOptions {
   readonly acmeAdminSubject: string;
   /** The realm's issuer, which an enrolment link is under. */
   readonly issuer: string;
+  readonly seeds: FakeAdministrationSeeds;
 }
 
 /** The operator realm's second security admin, who approves once a week has passed. */
@@ -380,8 +393,14 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
 export function createFakeAdministration(
   options: FakeAdministrationOptions
 ): FakeAdministration {
-  const { operatorRealmId, tenantRealmId, emptyRealmId, adminSubject, issuer } =
-    options;
+  const {
+    operatorRealmId,
+    tenantRealmId,
+    emptyRealmId,
+    adminSubject,
+    issuer,
+    seeds,
+  } = options;
   const SEEDED = '2026-11-01T00:00:00.000Z';
   const accounts: FakeAccount[] = [
     {
@@ -421,7 +440,10 @@ export function createFakeAdministration(
         },
       ],
       // Granted a week before: it approves once the week is over.
-      approvesFrom: '2030-01-01T09:00:00.000Z',
+      approvesFrom:
+        seeds.secondAdminApproves === true
+          ? '2026-11-08T00:00:00.000Z'
+          : '2030-01-01T09:00:00.000Z',
     },
     {
       // A security admin of Acme alone, from the operator realm: the requester of the approvals
@@ -477,9 +499,40 @@ export function createFakeAdministration(
           targetRealmId: tenantRealmId,
           createdAt: SEEDED,
         },
+        ...(seeds.tenantSecondRole === true
+          ? [
+              {
+                id: 'a1000000-0000-4000-8000-000000000007',
+                role: { builtIn: 'editor' },
+                targetRealmId: tenantRealmId,
+                createdAt: SEEDED,
+              },
+            ]
+          : []),
       ],
       approvesFrom: null,
     },
+    ...(seeds.tenantSecondAdmin === true
+      ? [
+          {
+            id: '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d',
+            realmId: tenantRealmId,
+            kind: 'person' as const,
+            enabled: true,
+            createdAt: SEEDED,
+            credentials: [],
+            grants: [
+              {
+                id: 'a1000000-0000-4000-8000-000000000008',
+                role: { builtIn: 'viewer' },
+                targetRealmId: tenantRealmId,
+                createdAt: SEEDED,
+              },
+            ],
+            approvesFrom: null,
+          },
+        ]
+      : []),
     {
       id: 'c3000000-0000-4000-8000-0000000000a1',
       realmId: operatorRealmId,
@@ -522,6 +575,17 @@ export function createFakeAdministration(
       createdAt: SEEDED,
       updatedAt: SEEDED,
     },
+    ...(seeds.tenantCustomRoles === true
+      ? ['auditor', 'log-reader'].map((name, index) => ({
+          id: `b2000000-0000-4000-8000-00000000001${index}`,
+          realmId: tenantRealmId,
+          name,
+          permissions: ['admins.read', 'events.read'],
+          disabled: false,
+          createdAt: SEEDED,
+          updatedAt: SEEDED,
+        }))
+      : []),
   ];
   const serviceAccounts: FakeServiceAccount[] = [
     {

@@ -45,7 +45,10 @@ import {
   SignJWT,
 } from 'jose';
 
-import { createFakeAdministration } from './fake-administration.ts';
+import {
+  createFakeAdministration,
+  type FakeAdministrationSeeds,
+} from './fake-administration.ts';
 import { ADVERTISED_GRANT_TYPES } from './fake-clients.ts';
 import {
   createFakeRealms,
@@ -203,6 +206,8 @@ export interface FakeOperatorRealmOptions {
    * leaves the paired sandboxes past the first page (#707). Default: every realm.
    */
   readonly realmPageSize?: number;
+  /** What the realms' administration holds besides its seeds. Default: nothing. */
+  readonly administration?: FakeAdministrationSeeds;
   /** Simple mode (#1505): the operator realm is the deployment's only realm. Default `false`. */
   readonly simpleMode?: boolean;
   /**
@@ -455,6 +460,7 @@ export async function createFakeOperatorRealm(
     adminSubject: ADMIN_SUBJECT,
     acmeAdminSubject: ACME_ADMIN_SUBJECT,
     issuer,
+    seeds: options.administration ?? {},
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 
