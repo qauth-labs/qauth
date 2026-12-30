@@ -274,6 +274,24 @@ describe('dependency-audit issue --rust', () => {
     expect(result.stdout).toContain('- `libs/addon/Cargo.lock`, 45 packages');
   });
 
+  // `cargo audit` can miss a yanked crate without saying so.
+  it('lists what `cargo deny` alone reports', async () => {
+    const yanked = JSON.stringify({
+      type: 'diagnostic',
+      fields: {
+        code: 'yanked',
+        severity: 'error',
+        graphs: [{ Krate: { name: 'once_cell', version: '1.20.0' } }],
+      },
+    });
+
+    const result = await runRust(cargoAudit(), `${yanked}\n${DENY_CLEAN}`);
+
+    expect(result.status).toBe(EXIT_OK);
+    expect(calls()).toEqual([LIST, `POST ${ISSUES}`]);
+    expect(seen[1]?.body?.body).toContain('| `once_cell` | yanked |');
+  });
+
   it('closes the open issue when both reports are clean', async () => {
     openIssues = [
       { number: 9, user: { login: BOT }, body: `${RUST_ISSUE_MARKER}\none` },

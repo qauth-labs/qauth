@@ -145,6 +145,16 @@ describe('parseCargoAudit', () => {
     });
   });
 
+  // An advisory against the tool must not hide those against the crates.
+  it('reads the report when an advisory for cargo-audit itself follows', () => {
+    const report = cargoAudit([vulnerability()]);
+    const own = 'Title:     a defect\nID:        RUSTSEC-2026-0199\n\n';
+
+    expect(parseCargoAudit(`${report}\n${own}`)).toEqual(
+      parseCargoAudit(report)
+    );
+  });
+
   it.each([
     // What a failed fetch of the database leaves: nothing on stdout.
     ['nothing', '', 'is not JSON'],

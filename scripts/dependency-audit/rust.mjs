@@ -5,10 +5,10 @@
  *
  * Both tools read the RustSec database, and neither replaces the other.
  * `cargo deny` reports an unsound crate only when the workspace itself depends
- * on it, and `cargo audit` every one. When `cargo audit --json` cannot ask the
- * registry which versions are yanked, its report looks like one with none
- * yanked; `cargo deny` says so in its own. So a lockfile is checked only when
- * both reports can be read, and what either finds counts.
+ * on it, and `cargo audit` every one. When `cargo audit --json` could not look a
+ * crate up in the registry, its report does not say that the crate may be
+ * yanked; that of `cargo deny` does. So a lockfile is checked only when both
+ * reports can be read, and what either finds counts.
  *
  * As in `lib.mjs`, a report that does not have the shape below is refused
  * rather than read in part.
@@ -56,7 +56,10 @@ const isCount = (value) => Number.isInteger(value) && value > 0;
  */
 
 /**
- * Read what `cargo audit --json` printed.
+ * Read what `cargo audit --json` printed: the report, on one line. When the
+ * installed `cargo audit` has an advisory itself, that follows as plain text.
+ * It is not about the lockfile, so it is left to the step's log, and to
+ * crypto-native.yml's gate, which fails on it.
  *
  * @param {string} text the report, as printed
  * @returns {{ packages: number, findings: RustFinding[] }}
@@ -65,7 +68,7 @@ const isCount = (value) => Number.isInteger(value) && value > 0;
 export function parseCargoAudit(text) {
   let report;
   try {
-    report = JSON.parse(text);
+    report = JSON.parse(text.split('\n', 1)[0]);
   } catch {
     throw new ReportError('is not JSON');
   }
