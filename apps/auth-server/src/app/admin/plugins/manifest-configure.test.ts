@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
 import type { RealmAuthMethodPluginState } from '@qauth-labs/fastify-plugin-db';
+import {
+  EXAMPLE_TENANT_PRESET_ID,
+  EXAMPLE_TENANT_PRESET_PACKAGE,
+  exampleTenantIssuer,
+  exampleTenantPresetPackage,
+} from '@qauth-labs/fastify-plugin-federation/src/testing/upstream-oidc-fixtures';
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import { defined } from '@qauth-labs/shared-testing/defined';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import {
   serializerCompiler,
   validatorCompiler,
@@ -332,6 +338,36 @@ describe('a configure checked against the manifest (#950)', () => {
     ).resolves.toBe(SECRET);
   });
 
+  // #1840: an approval keeps and shows the members it is filed with.
+  it('refuses a member the schema does not name before an approval is filed', async () => {
+    const plugins = await describedBy([throwing.packageName]);
+    await boot(plugins);
+    const load = (config: unknown) =>
+      Promise.resolve(
+        defined(UPDATE.loadState)(
+          {
+            server: app,
+            adminPipeline: { authority: { targetRealm: { id: REALM } } },
+          } as unknown as FastifyRequest,
+          {
+            method: 'POST',
+            params: { plugin: INSTALLED_PLUGIN_ID },
+            query: {},
+            body: { version: 0, config },
+          }
+        )
+      );
+    // The secret the config lacks travels apart: no word of it here.
+    await expect(load(CONFIG)).resolves.toMatchObject({ version: 0 });
+    const refused = await load({ ...CONFIG, clientSecert: SECRET }).catch(
+      (error: unknown) => error
+    );
+    expect(refused).toMatchObject({ statusCode: 400 });
+    expect(String(refused)).toContain('((root): unrecognized_keys)');
+    expect(String(refused)).not.toContain(SECRET);
+    expect(String(refused)).not.toContain('clientSecert');
+  });
+
   // #1840: what an earlier release stored is checked when it is turned on.
   it('refuses to enable a stored config with a member the schema does not name, until a configure leaves it out', async () => {
     const plugins = await describedBy([throwing.packageName]);
@@ -416,6 +452,48 @@ describe('a configure checked against the manifest (#950)', () => {
       expect(again.json<{ message: string }>().message).toBe(REFUSAL);
       expect(saved).toHaveLength(1);
     });
+
+    // Acceptance criterion: a preset whose issuer URL contains the client secret.
+    it.each([
+      ['tenant', { tenant: SECRET, clientId: 'qauth' }],
+      [
+        'tokenEndpoint',
+        {
+          tenant: 'alpha',
+          clientId: 'qauth',
+          tokenEndpoint: `${exampleTenantIssuer('alpha')}/${SECRET}/token`,
+        },
+      ],
+    ])(
+      "is refused in a preset's provider URL, through %s",
+      async (member, config) => {
+        const plugins = await describedBy(
+          [EXAMPLE_TENANT_PRESET_PACKAGE],
+          fixturePluginPackages({
+            [EXAMPLE_TENANT_PRESET_PACKAGE]: exampleTenantPresetPackage(),
+          })
+        );
+        await boot(plugins);
+        const response = await post(EXAMPLE_TENANT_PRESET_ID, 'config', {
+          version: 0,
+          config,
+          secrets: {
+            clientSecret: await sealed(
+              plugins,
+              EXAMPLE_TENANT_PRESET_ID,
+              'clientSecret',
+              SECRET
+            ),
+          },
+        });
+        expect(response.statusCode, response.body).toBe(400);
+        expect(response.body).toContain(
+          `(${member} contains the value of clientSecret)`
+        );
+        expect(response.body).not.toContain(SECRET);
+        expect(saved).toEqual([]);
+      }
+    );
 
     it('keeps a stored config that has one from being enabled', async () => {
       const binding = {

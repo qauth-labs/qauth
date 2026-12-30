@@ -202,7 +202,9 @@ the manifest alone:
 - a member the schema does not name, in the object where it stands. A plain
   `z.object()` ignores one; the admin API does not, since it would store and show
   it in the clear. Use `z.looseObject()`, `.catchall()` or `z.record()` for an
-  object that takes members you do not know;
+  object that takes members you do not know, and name in the schema a member that
+  only a `z.preprocess()` reads. The test kits check your scenario's configs for
+  this too;
 - for a preset, a member that contains the value of a secret member.
 
 What stays for the sign-in, since only your code knows it: a refinement or a

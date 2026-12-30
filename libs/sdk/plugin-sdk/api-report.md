@@ -149,7 +149,6 @@ in place of its code (#950). A plugin does not import it.
 - `authMethodTypeProblems`
 - `completeUpstreamStep`
 - `configJsonSchemaIssues`
-- `ConfigJsonSchemaOptions` (type)
 - `configJsonSchemaProblems`
 - `configMemberAt`
 - `configSpellsMemberOf`
@@ -168,6 +167,7 @@ in place of its code (#950). A plugin does not import it.
 - `routeProblems`
 - `startUpstreamStep`
 - `storableTransaction`
+- `unknownConfigMembers`
 - `upstreamBindingMatches`
 - `upstreamRedirectProblem`
 - `UpstreamStepCompletion` (type)

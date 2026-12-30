@@ -24,9 +24,9 @@
 
 export {
   configJsonSchemaIssues,
-  type ConfigJsonSchemaOptions,
   configJsonSchemaProblems,
   configWithSchemaDefaults,
+  unknownConfigMembers,
 } from './lib/config-json-schema.js';
 export * from './lib/context.js';
 export * from './lib/engine.js';

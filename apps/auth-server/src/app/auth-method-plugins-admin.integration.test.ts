@@ -590,6 +590,29 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
     expect(await rowsText('admin_approvals', realm.id)).toBe('');
   });
 
+  // #1840: a secret under a mistyped name is a plain member to the server.
+  it('refuses a member the schema does not name, before any approval stores it', async () => {
+    const realm = await tenant('alpha');
+    const requester = await adminWith(realm.id, 'security-admin');
+
+    const filed = await send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals`,
+      requester.token,
+      {
+        operation: 'plugins.update',
+        params: { plugin: 'corp' },
+        body: { version: 0, config: { ...CONFIG, clientSecert: SECRET } },
+      }
+    );
+    expect(filed.statusCode, filed.body).toBe(400);
+    expect(filed.json<{ detail?: string }>().detail).toContain(
+      '(root): unrecognized_keys'
+    );
+    expect(filed.body).not.toContain(SECRET);
+    expect(await rowsText('admin_approvals', realm.id)).toBe('');
+  });
+
   it("refuses a config the plugin's schema refuses, naming the member and never its value", async () => {
     const realm = await tenant('alpha');
     const requester = await adminWith(realm.id, 'security-admin');

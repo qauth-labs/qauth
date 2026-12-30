@@ -90,6 +90,7 @@ export {
   repeatedSecretMembers,
   skippedAuthMethodPluginMessage,
   startUpstreamStep,
+  unknownConfigMembers,
   UPSTREAM_STEP_URN,
   withConfigMembers,
   withoutConfigMembers,
