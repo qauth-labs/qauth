@@ -123,8 +123,12 @@ export interface BoundFlow {
   readonly folder: string;
 }
 
-/** The most walks delur.io makes in one run (MAX_RUN_WALKS): it makes none of a flow that comes after them. */
-export const MAX_RUN_WALKS = 200;
+/**
+ * The most walks of one run. delur.io makes 200 in one, and none of a flow that comes after them, but it
+ * also ends a run after 15 minutes, and the replay then starts again from its first flow. The account
+ * console's walks take about 4.5 seconds each, so 200 of them end just before that or just after it.
+ */
+export const MAX_RUN_WALKS = 120;
 
 const flowSchema = z.looseObject({
   states: z.record(z.string(), z.looseObject({ type: z.string().optional() })),
