@@ -788,7 +788,7 @@ release the plugin is for. A release is on npm's `latest` dist-tag, the first be
 and a release candidate is on `next`. Zod is a peer dependency, so install it beside the SDK:
 
 ```sh
-npm install @qauth-labs/plugin-sdk@0.3.1 zod
+npm install @qauth-labs/plugin-sdk@0.4.0 zod
 ```
 
 **Export the method.** The package's entry point exports its method as `authMethod`
@@ -856,7 +856,7 @@ the method's schema is built with the server's Zod ([secret members](#packaging-
   },
   "files": ["dist", "qauth-plugin.json"],
   "scripts": { "build": "tsc -p tsconfig.json && node dist/build-manifest.js" },
-  "dependencies": { "@qauth-labs/plugin-sdk": "0.3.1" },
+  "dependencies": { "@qauth-labs/plugin-sdk": "0.4.0" },
   "peerDependencies": { "zod": "^4.6.7" }
 }
 ```
