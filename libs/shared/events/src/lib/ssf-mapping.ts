@@ -622,21 +622,27 @@ export function validateSsfMapping(definition: EventTypeDefinition): string[] {
 
 /** How {@link initiatingEntityOf} reads the actor, for the docs page. */
 export const INITIATING_ENTITIES_DOC =
-  '`user` for a person acting on their own account, `admin` for an administrator (a person acting on another account in an admin event, or an operator on the server host), and `system` for QAuth itself. A client acting for itself names none.';
+  "`user` for a person acting on their own account, `admin` for an administrator (a person acting on another person's account, a person in an admin event about no account, or an operator on the server host), and `system` for QAuth itself. A client acting for itself names none.";
 
 /**
  * The `initiating_entity` an event's actor stands for, when it names one
- * (CAEP 1.0 §2). A person who acts on their own account is its user, in an
- * admin event as well: the deletion of one's own account is recorded as an
- * admin event (`user.deleted`, #692), and no administrator made it.
+ * (CAEP 1.0 §2). The actor and the subject decide, not the category: a person
+ * who acts on their own account is its user, in an admin event as well (the
+ * deletion of one's own account is recorded as `user.deleted`, #692), and a
+ * person who acts on another person's account is an admin, in a user event as
+ * well (a consent or a passkey an admin removed, #1842). The category decides
+ * only where the event does not name both accounts.
+ *
+ * A type whose actor acts on another account and is no admin fixes the value
+ * in its mapping (`initiatingEntity`), as `user.unclaimed_ended` does.
  */
 export function initiatingEntityOf(
   event: Pick<EventEnvelope, 'actor' | 'category' | 'subject'>
 ): InitiatingEntity | undefined {
   switch (event.actor?.type) {
     case 'user':
-      if (event.subject?.type === 'user' && event.subject.id === event.actor.id)
-        return 'user';
+      if (event.subject?.type === 'user' && event.actor.id !== undefined)
+        return event.subject.id === event.actor.id ? 'user' : 'admin';
       return event.category === 'admin' ? 'admin' : 'user';
     case 'operator_cli':
       return 'admin';

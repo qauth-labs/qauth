@@ -3,7 +3,7 @@ title: Keys
 description: How QAuth keeps its keys in each realm's encrypted key store behind a KEK — what the store holds, how keys are imported, replaced and added with auth-server:keys:create, a provider-issued client-assertion key such as Sign in with Apple's, the rotation windows, and the JWKS rule for relying parties.
 sidebar:
   order: 2
-lastVerified: '2026-12-25'
+lastVerified: '2026-12-30'
 ---
 
 Every realm keeps its keys in its own encrypted key store in Postgres, one set
@@ -404,10 +404,10 @@ The rotation creates a key, which only a process that holds the KEK can seal.
 A process that runs the `admin` role without `signer` answers `keys.rotate`
 with `503`, changes nothing and leaves the approval unused
 ([below](#keys-in-the-admin-api-and-the-console)). There, and on any other
-deployment, `auth-server:keys:create --status next` on a signer host publishes
-a next key, and the scheduled rotation activates it when it is due: once the
-active key's period has run and the next key has been published for the whole
-window.
+deployment, `auth-server:keys:create --status next` on a signer host, run as the
+tables' owner ([below](#adding-a-key-auth-serverkeyscreate)), publishes a next
+key, and the scheduled rotation activates it when it is due: once the active
+key's period has run and the next key has been published for the whole window.
 
 A key that belongs to something else rotates with its owner, not here: a
 webhook's signing secret through `webhooks.rotateSecret`, and a provider
@@ -694,6 +694,25 @@ and exits `0`. A usage error exits `2`, and any other error, such as a realm
 that already has an active key of that purpose and algorithm, exits `1` with a
 message on stderr. It takes the realm's advisory lock, so it does not race a
 booting node.
+
+The command records what it created, by the operating-system user that ran it,
+in the transaction that stores the keys
+([#1842](https://github.com/qauth-labs/qauth/issues/1842)):
+
+- an [`admin.change_applied`](/reference/events/#adminchange_applied-v1-rc0)
+  event for each key, with the operation `keys.create`, the actor
+  `operator_cli` and the key's `kid` as its target. A hybrid set gets one event
+  per key. Read them with `events.list` of the admin API or on the admin
+  console's events page;
+- a row in the realm's admin audit log, the table `admin_audit_log`: the
+  operation `keys.create`, the actor kind `host_operator`, and every key of the
+  run.
+
+Both name each key's `kid`, purpose, algorithm and status, and the scope of a
+scoped key, and never its private key, sealed or not. When the record cannot be
+written, the command stores no key and exits `1`. Its database user must be
+allowed to write the keys, the event log and the audit log: in a deployment that
+splits the roles, the owner's, not the signer's. A refused run records nothing.
 
 A new active RS256 key signs the realm's ID tokens as soon as each process
 reads the realm's key list again, within a minute, and discovery lists `RS256`

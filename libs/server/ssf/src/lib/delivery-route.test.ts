@@ -413,6 +413,8 @@ describe('the SETs of mapped event types (#540)', () => {
     }),
     // The first mailbox proof of an address ended its unclaimed account (#641).
     [userUnclaimedEnded.type]: event(userUnclaimedEnded.type, {
+      // The person who proved the mailbox, by the id of their new account.
+      actor: { type: 'user', id: '0192a000-0000-7000-8000-0000000000b2' },
       client: { id: 'notes-app' },
       data: {
         successor: '0192a000-0000-7000-8000-0000000000b2',
@@ -772,6 +774,27 @@ describe('the SETs of mapped event types (#540)', () => {
         },
       },
     });
+  });
+
+  it('sends an admin’s removal of a credential and of a consent as an admin’s, though both are user events (#1842)', async () => {
+    for (const [type, uri] of [
+      [userCredentialRemoved.type, CAEP_CREDENTIAL_CHANGE],
+      [consentRevoked.type, CAEP_TOKEN_CLAIMS_CHANGE],
+    ] as const) {
+      const own = await signed(sampleOf(type));
+      expect(own.claims, type).toMatchObject({
+        events: { [uri]: { initiating_entity: 'user' } },
+      });
+      const byAdmin = await signed({
+        ...sampleOf(type),
+        actor: { type: 'user', id: '0192a000-0000-7000-8000-0000000000a9' },
+      });
+      expect(byAdmin.outcome, type).toEqual({ ok: true, statusCode: 202 });
+      expect(byAdmin.claims, type).toMatchObject({
+        sub_id: { format: 'iss_sub', iss: ISSUER, sub: USER },
+        events: { [uri]: { initiating_entity: 'admin' } },
+      });
+    }
   });
 
   it('sends no credential-change for a binding recorded without its authenticator, as an older release recorded it', async () => {

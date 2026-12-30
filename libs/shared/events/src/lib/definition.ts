@@ -95,9 +95,10 @@ export type InitiatingEntity = (typeof INITIATING_ENTITIES)[number];
  *
  * Every SET of a mapped type carries `event_timestamp`, the event's `time` in
  * seconds, and `initiating_entity` (CAEP 1.0 §2): `initiatingEntity` when the
- * mapping fixes it, otherwise read from the actor (a user is `user`, or
- * `admin` on an admin event; an operator on the server host is `admin`;
- * QAuth itself is `system`; a client acting for itself names none).
+ * mapping fixes it, otherwise read from the actor and the subject (a person is
+ * `user` on their own account and `admin` on another person's; an operator on
+ * the server host is `admin`; QAuth itself is `system`; a client acting for
+ * itself names none).
  */
 export interface SsfEventMapping {
   /**
@@ -123,7 +124,7 @@ export interface SsfEventMapping {
    * event tells of the user's dealings with that one client.
    */
   readonly clientOnly?: true;
-  /** `initiating_entity`, when it does not follow from the actor. */
+  /** `initiating_entity`, when it does not follow from the actor and the subject. */
   readonly initiatingEntity?: InitiatingEntity;
   /** The event's own members, such as `credential_type` and `change_type`. */
   readonly members?: Readonly<Record<string, SsfMemberSource>>;
