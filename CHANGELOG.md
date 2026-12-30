@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
 
+### Fixed
+
+- **Deleting or verifying an account through the admin API takes the account's
+  `ETag`** ([#1835]). `users.delete` and `users.verify` ask for `If-Match`, and
+  answered `412` to the `ETag` that `users.get` gave: only `*` worked. Send the
+  `ETag` now to act on the account only as you read it. Once the account changed
+  or is gone, the call answers `412` and changes nothing. `If-Match: *` works as
+  before, and an approval still holds only for the account as it stood when the
+  approval was filed.
+
 ## [0.4.0] - 2026-12-30
 
 The account console manages a person's profile, address, sign-in methods,
@@ -11532,6 +11542,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1835]: https://github.com/qauth-labs/qauth/issues/1835
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
