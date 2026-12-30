@@ -24,12 +24,12 @@ import { AccountVerificationConflictError } from '../../helpers/account-verifica
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
 import type { AdminRateLimitCheck } from '../pipeline';
+import { maskIdentifier } from './credential-states';
 import {
   type AccountDeletionState,
   accountDeletionStateVersion,
   type AccountVerificationState,
   accountVerificationStateVersion,
-  maskIdentifier,
   USER_OPERATION_IDS,
 } from './operations';
 import {

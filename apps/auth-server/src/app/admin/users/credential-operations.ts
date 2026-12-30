@@ -18,7 +18,7 @@ import {
   contactAddressOf,
   readAccount,
 } from './accounts';
-import { maskIdentifier } from './operations';
+import { maskIdentifier } from './credential-states';
 
 /**
  * THE ADMIN API'S OPERATIONS ON A USER'S CREDENTIALS (ADR-019 Decision 7,
