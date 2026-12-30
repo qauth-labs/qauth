@@ -13,10 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
   waits for a place at delur.io any more. Only the state gallery still runs there.
-- **CI checks the Rust advisories every day** ([#1812]). The crates of the
-  native post-quantum addon were checked only when a change touched it. Now the
-  daily dependency audit runs `cargo audit` and `cargo deny` on `main` too, and
-  keeps one issue of the advisories and yanked crates it finds.
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
@@ -11536,7 +11532,6 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
-[#1812]: https://github.com/qauth-labs/qauth/issues/1812
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

@@ -26,7 +26,6 @@ workflows:
         - 'actions/setup-node@v7.2.0'
         - 'github/gh-actions-lock@verify/v0.5.1'
         - 'pnpm/action-setup@v6.1.1'
-        - 'taiki-e/install-action@v2.90.11'
     '.github/workflows/distributed-e2e-nightly.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
