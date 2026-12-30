@@ -129,6 +129,7 @@ const waits = async () => {
   await says(en.t('admin.brand.logo.saving'));
   await expect.element(field).toBeDisabled();
   if (shown !== null) await expect.element(button(REMOVE)).toBeDisabled();
+  await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
 };
 const refuse = (
   status: number,
@@ -156,6 +157,7 @@ const steps = {
     REMOVE: () => press(REMOVE),
     CONFIRM: async () => {
       confirmed += 1;
+      message = '';
       await userEvent.click(
         dialog.getByRole('button', { name: en.t('admin.brand.logo.confirm') })
       );
@@ -216,6 +218,11 @@ const steps = {
     },
     confirmingRemoval: async () => {
       await expect.element(dialog).toBeVisible();
+      // The dialog hides the page behind it, where the error of the last change stays.
+      const behind = page.getByRole('alert', { includeHidden: true });
+      await (message === ''
+        ? expect.element(behind).not.toBeInTheDocument()
+        : expect.element(behind).toHaveTextContent(message));
       expect(removalsPosted()).toBe(confirmed);
     },
     removing: async () => {
@@ -281,22 +288,18 @@ const WAYS: readonly Way[] = [
     ends: 'removed',
   },
   {
-    what: 'a removal refused, then one nobody answered',
+    what: 'a removal refused, cancelled the next time with its error kept, then one nobody answered',
     given: { stored: 'some' },
     events: [
-      'REMOVE',
-      'CONFIRM',
-      'FAIL.refused',
-      'REMOVE',
-      'CONFIRM',
-      'FAIL.unanswered',
+      ...['REMOVE', 'CONFIRM', 'FAIL.refused', 'REMOVE', 'CANCEL'],
+      ...['REMOVE', 'CONFIRM', 'FAIL.unanswered'],
     ],
     ends: 'notMade',
   },
   {
-    what: 'a removal after a file that cannot be a logo',
+    what: 'a removal cancelled after a file that cannot be a logo, whose error stays, then confirmed',
     given: { stored: 'some', file: 'tooLarge' },
-    events: ['CHOOSE_FILE', 'REMOVE', 'CONFIRM', 'DONE'],
+    events: ['CHOOSE_FILE', 'REMOVE', 'CANCEL', 'REMOVE', 'CONFIRM', 'DONE'],
     ends: 'removed',
   },
 ];
@@ -312,6 +315,7 @@ describe('the logo of a client, step by step', () => {
     walk({ from: 'showing', given, events, ends }, async (path) => {
       shown = path.given['stored'] === 'some' ? STORED : null;
       confirmed = 0;
+      message = '';
       const asked = events.flatMap((event) =>
         typeof event === 'string' ? [] : [String(event.then['file'])]
       );
