@@ -129,12 +129,22 @@ console's `/realms` pages run these operations but the split, which `qauth realm
   any other answers `503` and creates nothing.
 - **Deletion.** `realms.delete` takes the realm's accounts, clients, keys, sessions, grants,
   policies and secrets, and frees its hosts. Its audit log and events stay, and the deletion's
-  `admin.change_applied` event joins the operator realm's chain. A deletion of the operator realm,
-  or of a live realm whose sandbox exists, is refused with `409` before an approval can be filed,
-  and so is a deletion of the only realm beside the operator realm, which would undo the
-  operator-realm split. The approval binds the realm's `ETag`, its version, which moves with its
-  policies, when it is disabled or enabled, and when its hosts change: an approval filed before
-  such a change no longer runs (`412`).
+  `admin.change_applied` event joins the operator realm's chain. The approval binds the realm's
+  `ETag`, its version, which moves with its policies, when it is disabled or enabled, and when its
+  hosts change: an approval filed before such a change no longer runs (`412`). Four realms are not
+  deleted, and the answer is `409` before an approval can be filed:
+  - the operator realm;
+  - the default realm, which the server creates at start when it is missing: it would come back
+    empty, with new keys. To delete it, first set
+    [`DEFAULT_REALM_NAME` and `JWT_ISSUER`](/operate/configuration/) to another realm and its
+    issuer, and restart every node;
+  - a live realm whose sandbox exists: delete the sandbox first;
+  - the only realm beside the operator realm, which would undo the operator-realm split.
+
+  A deletion waits for the approved operations of the realm that are running. When two approved
+  deletions of one realm run at once, one deletes it and the other answers `403`
+  `approval_required`: its approval went with the realm.
+
 - **Other nodes.** The node that makes a change forgets its cached hosts at once. Another node
   answers a host as it was for up to 30 seconds.
 - **The operator-realm split comes first.** In simple mode the default realm is also the operator
