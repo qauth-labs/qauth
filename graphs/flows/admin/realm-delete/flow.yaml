@@ -271,7 +271,7 @@ states:
       held, so no sandbox is created for the realm meanwhile, and no other deletion runs: the realm is there. The route
       still answers 404 to a realm it does not find (lifecycle-routes.ts, `lockPolicyRecord`), which no call reaches. The
       default realm is refused here again, by the id it had when the call was classified, so no call reaches that either.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:836
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:837
     always:
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
@@ -284,7 +284,7 @@ states:
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies, whether it is enabled, or its hosts changed since the approval was filed'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:851
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:852
       - target: deletingRealm
         say: 'the realm is as it was approved'
 
@@ -296,19 +296,19 @@ states:
       log and its events stay. The audit row's diff names the realm as it stood; the admin.change_applied event joins
       the operator realm's chain, which the admin API still reads. Once the call commits, this process forgets its
       cached hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:853
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:854
     always:
       - target: deleted
         effect: [removeRealm]
         say: 'the realm is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:859
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:860
 
   # The answers.
 
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:868
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:869
     response:
       status: 204
 
@@ -470,4 +470,4 @@ assertions:
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:851
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:852

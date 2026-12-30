@@ -824,17 +824,18 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       const caller = requestAdminCaller(request);
       const realmId = caller.targetRealm.id;
       const tx = adminTransaction(request);
-      const { realms, adminApprovals } = request.server.repositories;
       const locked = await orRealmBusy(operations.delete.id, async () => {
         // No sandbox is created for it meanwhile: a sandbox's creation takes
         // the same lock. The transaction holds it since before its approval
         // was consumed (`lockFirst`), so one deletion runs at a time.
-        await realms.lockProvisioning(tx as SandboxRealmTransaction);
+        await request.server.repositories.realms.lockProvisioning(
+          tx as SandboxRealmTransaction
+        );
         // The realm's other approvals before the realm's row: an operation
         // that consumed one may still wait for that row, and the deletion
         // deletes the approval, so each such operation ends first (#1836).
-        await adminApprovals.lockOpen(realmId, tx);
-        return realms.lockPolicyRecord(realmId, tx);
+        await request.server.repositories.adminApprovals.lockOpen(realmId, tx);
+        return request.server.repositories.realms.lockPolicyRecord(realmId, tx);
       });
       // The realm again, in the call's transaction and under its row lock:
       // it is deleted only as it was classified and approved.
