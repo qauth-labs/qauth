@@ -219,9 +219,8 @@ failures:
         conflict,
         precondition_failed,
         server_error,
-        bad_response,
       ]
-    unanswered: [network, timeout]
+    unanswered: [network, timeout, admin_api_unavailable, bad_response]
 
 # The main story: an admin adds a field, reviews the admin API's preview, and saves it at once.
 main:
@@ -510,28 +509,28 @@ states:
     description: >-
       realms.policies.update with the ETag the preview read, a write the function runs at once. Save shows it is busy,
       and Back to editing waits.
-    source: apps/admin-console/src/components/administration.tsx:157
+    source: apps/admin-console/src/components/administration.tsx:152
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: saved
         say: "the change ran: the function answers the admin API's answer, the policies as saved"
-        source: apps/admin-console/src/components/administration.tsx:148
+        source: apps/admin-console/src/components/administration.tsx:143
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, such as for policies changed since the preview (412)'
-        source: apps/admin-console/src/components/administration.tsx:181
+        source: apps/admin-console/src/components/administration.tsx:177
       FAIL.unanswered:
         target: notMade
         say: 'the console stops answering: the change may have run or not, and the review says so'
-        source: apps/admin-console/src/components/administration.tsx:183
+        source: apps/admin-console/src/components/administration.tsx:180
 
   notMade:
     title: Say the change was not made, or may not have been
     description: >-
       Under the diff, what the step-up function answered: nothing changed. Where the console stopped answering, that
       the change may have run or not, and to reload the page. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
     on:
       SAVE:
         target: saving
@@ -570,7 +569,7 @@ states:
   user_profile_page.refused:
     type: final
     title: Tell an admin their role does not let them read the realm's settings
-    source: apps/admin-console/src/components/administration.tsx:199
+    source: apps/admin-console/src/components/administration.tsx:195
     response:
       status: 200
       headers:
@@ -581,7 +580,7 @@ states:
   user_profile_page.failed:
     type: final
     title: Say the realm's profile fields could not be read
-    source: apps/admin-console/src/components/administration.tsx:202
+    source: apps/admin-console/src/components/administration.tsx:198
     response:
       status: 200
       headers:

@@ -195,7 +195,7 @@ nodes:
     role: heading
     text: { key: NewWebhook.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   reviewNote:
     type: text
     component: Text
@@ -248,7 +248,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
   # The signing secret, once: Escape and the backdrop do not close the dialog.
   secretDialog:
     type: page

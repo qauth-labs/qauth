@@ -484,7 +484,7 @@ nodes:
     role: heading
     text: { key: ClientCreate.reviewHeading }
     in: [reviewing, steppingUp, notMade, notAnswered]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   reviewNote:
     type: text
     component: Text
@@ -536,16 +536,16 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
-  # Nobody can tell whether it ran: the console stopped answering, or the admin API gave it no answer it could read.
+    source: apps/admin-console/src/components/administration.tsx:177
+  # Nobody can tell whether it ran: no answer came back, or none the console could read.
   notAnsweredAlert:
     type: alert
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [ClientCreate.lost, ClientCreate.refusedChange] }
+    text: { key: ClientCreate.lost }
     in: [notAnswered]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:180
 
   # The new client's secret, once.
   revealDialog:

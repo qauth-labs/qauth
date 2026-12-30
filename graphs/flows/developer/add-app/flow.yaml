@@ -157,8 +157,9 @@ failures:
     unauthenticated: [UNAUTHENTICATED]
     refused:
       [VALIDATION_ERROR, FORBIDDEN, CONFLICT, RATE_LIMITED, NOT_FOUND, UNKNOWN]
-    # The portal's server got no answer it could read from the developer API, or the server function itself throws.
-    unanswered: [NETWORK_ERROR, thrown]
+    # The portal's server got no answer it could read from the developer API, or a server error that names no cause,
+    # such as a gateway's timeout; or the server function itself throws.
+    unanswered: [NETWORK_ERROR, UNKNOWN_5XX, thrown]
 
 # The main story: the developer picks a web app with a backend, enters its details, and creates the client.
 main:
@@ -174,7 +175,7 @@ states:
     description: >-
       /clients/new carries ?type=<answer> when a link names one; a value that is no answer is dropped, so the first step
       opens. An answer opens its details, and the MCP server's answer opens the resource server step.
-    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:42
+    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:48
     always:
       - guard: noAnswer
         target: choosingType
@@ -460,7 +461,7 @@ states:
       FAIL.unauthenticated:
         target: signInRequired
         say: "the developer's session ended, or the token is refused: the page sends the browser to /login"
-        source: apps/developer-portal/src/routes/_authed/clients.new.tsx:85
+        source: apps/developer-portal/src/routes/_authed/clients.new.tsx:91
       FAIL.refused:
         target: createRefused
         say: 'the API refuses: the message is shown on the review'
@@ -523,7 +524,7 @@ states:
   signInRequired:
     type: final
     title: Send the browser to the sign-in page, the session having ended
-    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:85
+    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:91
     response:
       body:
         outcome: >-

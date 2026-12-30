@@ -520,7 +520,7 @@ nodes:
     role: heading
     text: { key: ClientSettings.reviewHeading }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   reviewNote:
     type: text
     component: Text
@@ -574,7 +574,7 @@ nodes:
       }
     when: 'not saveUnanswered'
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
   # Nobody can tell whether it ran: the console stopped answering the save.
   unansweredAlert:
     type: alert
@@ -584,7 +584,7 @@ nodes:
     text: { key: ClientSettings.lost }
     when: saveUnanswered
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:180
 
 rules:
   - id: a-change-is-the-admin-apis-diff

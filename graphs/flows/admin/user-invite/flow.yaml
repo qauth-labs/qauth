@@ -137,12 +137,12 @@ states:
       The invitation's diff, as the console describes it: the account, from none to a new account with no password,
       marked loosening; the names given; the contact address; and the set-up link, mailed to that address and good
       once for 72 hours, or none. users.create is a write, so the page says the save needs no approval.
-    source: apps/admin-console/src/components/administration.tsx:114
+    source: apps/admin-console/src/components/administration.tsx:109
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes: no step-up dialog opens, and the invitation runs at once'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         target: inviting
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
@@ -155,7 +155,7 @@ states:
       function, which sends it to the admin API as the admin. A write files no approval: the admin API creates the
       account in the call, and sends the set-up link once the account is stored; a mail its transport refuses is
       logged there, and the console is not told.
-    source: apps/admin-console/src/components/administration.tsx:157
+    source: apps/admin-console/src/components/administration.tsx:152
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -171,7 +171,7 @@ states:
         say: >-
           the admin API refuses it, such as for a role that may not create accounts or a realm that cannot send mail;
           it fails, or its answer cannot be read; or the session ended
-        source: apps/admin-console/src/components/administration.tsx:181
+        source: apps/admin-console/src/components/administration.tsx:177
 
   notMade:
     title: Say the invitation was not made
@@ -180,12 +180,12 @@ states:
       ended. After a refusal no account was created. After a failure (server_error) or an answer the console could
       not read (bad_response) the account may have been created all the same: the list shows it once the page loads
       again. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         target: inviting
         say: 'the admin goes back to the form'

@@ -176,7 +176,7 @@ nodes:
         stepUpFailed,
         signInAgain,
       ]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:103
+    source: libs/ui/src/interactive/step-up-dialog.tsx:107
   stepUpTitle:
     type: text
     component: Heading
@@ -190,7 +190,7 @@ nodes:
         stepUpFailed,
         signInAgain,
       ]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:103
+    source: libs/ui/src/interactive/step-up-dialog.tsx:107
   stepUpBody:
     type: text
     component: Text
@@ -203,7 +203,7 @@ nodes:
         stepUpFailed,
         signInAgain,
       ]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:140
+    source: libs/ui/src/interactive/step-up-dialog.tsx:144
   secondRecommended:
     type: text
     component: Text
@@ -217,7 +217,7 @@ nodes:
         stepUpFailed,
         signInAgain,
       ]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:147
+    source: libs/ui/src/interactive/step-up-dialog.tsx:151
   secondMandatory:
     type: text
     component: Text
@@ -231,7 +231,7 @@ nodes:
         stepUpFailed,
         signInAgain,
       ]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:147
+    source: libs/ui/src/interactive/step-up-dialog.tsx:151
   noteField:
     type: field
     component: TextField
@@ -240,20 +240,20 @@ nodes:
     value: { literal: '' }
     in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed]
     readOnlyIn: [filingApproval, waitingForApproval]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:163
+    source: libs/ui/src/interactive/step-up-dialog.tsx:167
   noteHelp:
     type: text
     component: Text
     text: { key: SettingsChange.noteHelp, params: { max: max } }
     in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:160
+    source: libs/ui/src/interactive/step-up-dialog.tsx:164
   pendingStatus:
     type: status
     component: Status
     role: status
     text: { key: SettingsChange.pending }
     in: [filingApproval]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:185
+    source: libs/ui/src/interactive/step-up-dialog.tsx:189
   waitingOwn:
     type: status
     component: Status
@@ -262,7 +262,7 @@ nodes:
     text: { key: SettingsChange.waitingOwn }
     when: 'not secondMandatory'
     in: [waitingForApproval]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:190
+    source: libs/ui/src/interactive/step-up-dialog.tsx:194
   waitingSecond:
     type: status
     component: Status
@@ -271,7 +271,7 @@ nodes:
     text: { key: SettingsChange.waitingSecond }
     when: secondMandatory
     in: [waitingForApproval]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:190
+    source: libs/ui/src/interactive/step-up-dialog.tsx:194
   approvalLink:
     type: action
     component: LinkButton
@@ -280,15 +280,16 @@ nodes:
     text: { key: SettingsChange.openApproval }
     emits: NAVIGATE
     in: [waitingForApproval]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:197
+    source: libs/ui/src/interactive/step-up-dialog.tsx:201
   stepUpError:
     type: alert
     component: Alert
     role: alert
     tone: danger
-    text: { key: SettingsChange.stepUpFailed }
+    text:
+      { oneOf: [SettingsChange.stepUpFailed, SettingsChange.stepUpMayHaveRun] }
     in: [stepUpFailed]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:204
+    source: libs/ui/src/interactive/step-up-dialog.tsx:208
   signInAgainAlert:
     type: alert
     component: Alert
@@ -296,7 +297,7 @@ nodes:
     tone: warning
     text: { key: SettingsChange.signInAgain }
     in: [signInAgain]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:214
+    source: libs/ui/src/interactive/step-up-dialog.tsx:225
   signInAgainLink:
     type: action
     component: LinkButton
@@ -305,7 +306,7 @@ nodes:
     text: { key: SettingsChange.signInAgainLink }
     emits: NAVIGATE
     in: [signInAgain]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:217
+    source: libs/ui/src/interactive/step-up-dialog.tsx:228
   cancelStepUp:
     type: action
     component: Button
@@ -316,7 +317,7 @@ nodes:
     emits: CLOSE
     in: [stepUpReady, filingApproval, stepUpFailed]
     disabledIn: [filingApproval]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:110
+    source: libs/ui/src/interactive/step-up-dialog.tsx:114
   startButton:
     type: action
     component: Button
@@ -328,7 +329,7 @@ nodes:
     in: [stepUpReady, filingApproval]
     disabledIn: [filingApproval]
     whenGone: closeButton
-    source: libs/ui/src/interactive/step-up-dialog.tsx:118
+    source: libs/ui/src/interactive/step-up-dialog.tsx:122
   retryButton:
     type: action
     component: Button
@@ -338,7 +339,7 @@ nodes:
     text: { key: SettingsChange.retry }
     emits: START
     in: [stepUpFailed]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:118
+    source: libs/ui/src/interactive/step-up-dialog.tsx:122
   closeButton:
     type: action
     component: Button
@@ -348,7 +349,7 @@ nodes:
     text: { key: SettingsChange.close }
     emits: CLOSE
     in: [waitingForApproval, signInAgain]
-    source: libs/ui/src/interactive/step-up-dialog.tsx:127
+    source: libs/ui/src/interactive/step-up-dialog.tsx:131
 
 edges:
   - { labelledBy: [stepUpDialog, stepUpTitle] }

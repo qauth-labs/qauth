@@ -145,7 +145,7 @@ nodes:
     tone: info
     text: { key: Search.refused }
     in: [search_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:199
+    source: apps/admin-console/src/components/administration.tsx:195
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -154,7 +154,7 @@ nodes:
     tone: danger
     text: { oneOf: [Search.failedWithTrace, Search.failed] }
     in: [search_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:202
+    source: apps/admin-console/src/components/administration.tsx:198
   noneText:
     type: text
     component: Text

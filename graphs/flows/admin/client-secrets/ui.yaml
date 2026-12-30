@@ -278,7 +278,7 @@ nodes:
     role: heading
     text: { oneOf: [ClientSecrets.addReview, ClientSecrets.retireReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   reviewNote:
     type: text
     component: Text
@@ -330,7 +330,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
 
   # The new secret, once (libs/ui/src/interactive/secret-reveal.tsx).
   revealDialog:

@@ -238,7 +238,7 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         - guard: wizard
           target: wizardLeft
@@ -254,7 +254,7 @@ states:
       The page's security operation posts clients.create, with the body the wizard's plan or the form makes, to the
       console's step-up function; the admin API files its approval, which the admin approves with a passkey on the
       approval page, and the client is created once.
-    source: apps/admin-console/src/components/administration.tsx:157
+    source: apps/admin-console/src/components/administration.tsx:152
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -278,26 +278,26 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the client, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:181
+        source: apps/admin-console/src/components/administration.tsx:177
       FAIL.unanswered:
         target: notAnswered
         effect: [loseSave]
         say: >-
           the console stops answering, or the admin API gives it no answer it can read: the client may have been
           created or not
-        source: apps/admin-console/src/components/step-up.tsx:140
+        source: apps/admin-console/src/components/step-up.tsx:150
 
   notMade:
     title: Say the client was not created
     description: >-
       Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
       a link to sign in again, or that the session ended. Nothing was created, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         - guard: mayExist
           target: leftUnanswered
@@ -314,15 +314,15 @@ states:
   notAnswered:
     title: Say that the client may have been created or not
     description: >-
-      Under the diff, that the console stopped answering, so the operation may have run or not; or, where the admin API
-      gave the console no answer it could read, the refusal with that code. It stays once the step-up dialog is closed,
-      until the next save is sent, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:183
+      Under the diff, that the console stopped answering, so the operation may have run or not, and to reload the page;
+      the same where the admin API gave the console no answer it could read. It stays once the step-up dialog is
+      closed, until the next save is sent, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:180
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         target: leftUnanswered
         say: 'the admin presses Back to editing: the review closes'

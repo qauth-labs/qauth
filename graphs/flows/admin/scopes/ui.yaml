@@ -75,7 +75,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:530
+    source: apps/admin-console/src/components/administration.tsx:526
   scopesBody:
     type: text
     component: Text
@@ -90,7 +90,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:533
+    source: apps/admin-console/src/components/administration.tsx:529
   # The removal before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -252,7 +252,7 @@ nodes:
     role: heading
     text: { key: Scopes.createReview }
     in: [reviewingCreate, savingScope, createNotMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   createEffect:
     type: text
     component: Text
@@ -797,7 +797,7 @@ nodes:
     role: heading
     text: { oneOf: [Scopes.updateReview, Scopes.deleteReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   # What the change does, or what the removal does.
   reviewNote:
     type: text
@@ -877,7 +877,7 @@ nodes:
           ],
       }
     in: [createNotMade, notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

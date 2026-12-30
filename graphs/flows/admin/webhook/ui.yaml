@@ -819,7 +819,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   # What the change does.
   reviewNote:
     type: text
@@ -885,7 +885,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
   # The new signing secret, once: Escape and the backdrop do not close the dialog.
   secretDialog:
     type: page

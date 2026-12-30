@@ -605,7 +605,7 @@ nodes:
           [UserData.reviewEnd, UserData.reviewSignOut, UserData.reviewRevoke],
       }
     in: [reviewing, sending, sendNotMade, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   reviewNote:
     type: text
     component: Text
@@ -653,7 +653,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserData.refusedChange, UserData.signedOut] }
     in: [sendNotMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
   # Why the sign-out did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -671,7 +671,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

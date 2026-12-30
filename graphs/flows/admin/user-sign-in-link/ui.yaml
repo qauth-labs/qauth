@@ -363,7 +363,7 @@ nodes:
         steppingUp,
         copyNotMade,
       ]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   reviewNote:
     type: text
     component: Text
@@ -457,7 +457,7 @@ nodes:
           ],
       }
     in: [sendNotMade, copyNotMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert

@@ -69,13 +69,13 @@ nodes:
     role: heading
     text: { key: ResourceServers.pageHeading }
     in: [listShown, deleted]
-    source: apps/admin-console/src/components/administration.tsx:530
+    source: apps/admin-console/src/components/administration.tsx:526
   listBody:
     type: text
     component: Text
     text: { key: ResourceServers.pageBody, params: { realm: realm } }
     in: [listShown, deleted]
-    source: apps/admin-console/src/components/administration.tsx:533
+    source: apps/admin-console/src/components/administration.tsx:529
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -1082,7 +1082,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   # What the save does: an approval or a rejection of one a developer registered says they are told by mail.
   reviewNote:
     type: text
@@ -1148,7 +1148,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

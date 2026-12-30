@@ -713,7 +713,7 @@ nodes:
         params: { mapper: mapper },
       }
     in: [reviewing, steppingUp, notMade, movedNotMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   reviewNote:
     type: text
     component: Text
@@ -770,7 +770,7 @@ nodes:
           ],
       }
     in: [notMade, movedNotMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

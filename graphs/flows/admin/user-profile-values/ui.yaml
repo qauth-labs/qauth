@@ -182,7 +182,7 @@ nodes:
     role: heading
     text: { key: UserProfileValues.reviewHeading }
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   changesTable:
     type: list
     component: List
@@ -228,7 +228,7 @@ nodes:
     tone: warning
     text: { oneOf: [UserProfileValues.refusedChange, UserProfileValues.lost] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
   # The account changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert

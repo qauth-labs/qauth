@@ -75,7 +75,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:530
+    source: apps/admin-console/src/components/administration.tsx:526
   rolesBody:
     type: text
     component: Text
@@ -90,7 +90,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:533
+    source: apps/admin-console/src/components/administration.tsx:529
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status
@@ -204,7 +204,7 @@ nodes:
     role: heading
     text: { key: Roles.createReview }
     in: [reviewingCreate, savingRole, createNotMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   createEffect:
     type: text
     component: Text
@@ -633,7 +633,7 @@ nodes:
     role: heading
     text: { oneOf: [Roles.updateReview, Roles.deleteReview] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   # A rename's note, or what the deletion does. A change of the description alone has none.
   reviewNote:
     type: text
@@ -704,7 +704,7 @@ nodes:
     tone: warning
     text: { oneOf: [Roles.refusedChange, Roles.signedOut] }
     in: [createNotMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
   # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
   notMadeAlert:
     type: alert
@@ -722,7 +722,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

@@ -389,7 +389,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:164
   # What the change does, where the page says it.
   # Assigning a role says none, nor does removing one no group gives, or a group with no role.
   reviewNote:
@@ -449,7 +449,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
 
 rules:
   - id: change-through-the-step-up

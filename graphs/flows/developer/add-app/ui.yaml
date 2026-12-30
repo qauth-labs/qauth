@@ -59,7 +59,7 @@ nodes:
         clientMayExist,
         clientCreated,
       ]
-    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:59
+    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:65
   pageHeading:
     type: text
     component: Heading
@@ -78,7 +78,7 @@ nodes:
         clientMayExist,
         clientCreated,
       ]
-    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:93
+    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:99
   backToClients:
     type: action
     component: LinkButton
@@ -99,7 +99,7 @@ nodes:
         clientMayExist,
         clientCreated,
       ]
-    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:61
+    source: apps/developer-portal/src/routes/_authed/clients.new.tsx:67
   stepsList:
     type: list
     component: List

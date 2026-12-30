@@ -462,7 +462,7 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         target: providerShown
         effect: [leaveReview]
@@ -476,7 +476,7 @@ states:
       upstreamProviders.disable or upstreamProviders.delete, each with If-Match naming the provider's version, to the
       console's step-up function, which files its approval; the admin approves it with a passkey on the approval page, a
       second admin too where the realm's two-admin rule names the operation, and it runs once.
-    source: apps/admin-console/src/components/administration.tsx:155
+    source: apps/admin-console/src/components/administration.tsx:150
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -501,7 +501,7 @@ states:
           the approval is declined, withdrawn, expired or used, the admin API refuses it (an address that is not public,
           or turning on a provider with no client secret, among them), the sign-in is older than five minutes, or the
           session ended
-        source: apps/admin-console/src/components/administration.tsx:181
+        source: apps/admin-console/src/components/administration.tsx:177
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -513,12 +513,12 @@ states:
     description: >-
       Under the diff, what the step-up answered. Nothing changed, and the diff stays. When the provider changed since
       the page loaded, a warning over the review says so, with a link that loads the page again.
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         target: providerShown
         effect: [leaveReview]

@@ -269,7 +269,7 @@ states:
       SAVE:
         target: sending
         say: 'the admin presses Save changes: no step-up dialog opens, and the change runs at once'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         - guard: onAccount
           target: tabShown
@@ -287,7 +287,7 @@ states:
       The page posts the operation to the console's step-up function, which sends it to the admin API as the admin. A
       write files no approval: the action is required or cleared, or the job is started (or the one that runs for the
       same group and action is answered), in the call.
-    source: apps/admin-console/src/components/administration.tsx:157
+    source: apps/admin-console/src/components/administration.tsx:152
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -312,19 +312,19 @@ states:
         say: >-
           the admin API refuses it, such as for an admin's account (409), an action the person reported (409), or
           one no longer owed (404); it fails, or its answer cannot be read; or the session ended
-        source: apps/admin-console/src/components/administration.tsx:181
+        source: apps/admin-console/src/components/administration.tsx:177
 
   notMade:
     title: Say the write was not made
     description: >-
       Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
       ended. The diff stays.
-    source: apps/admin-console/src/components/administration.tsx:181
+    source: apps/admin-console/src/components/administration.tsx:177
     on:
       SAVE:
         target: sending
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:175
+        source: apps/admin-console/src/components/administration.tsx:171
       CANCEL:
         - guard: onAccount
           target: tabShown
