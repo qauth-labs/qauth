@@ -82,7 +82,7 @@ context:
     say:
       othersDeleted: 'the other realms beside the operator realm were deleted after the classification'
       same: 'under the locks the realm is as it was classified and approved'
-      gone: 'a concurrent deletion removed it after the classification'
+      gone: 'a concurrent deletion removed it after the classification, and its approvals with it, before the transaction consumed one'
       sandboxAdded: 'a sandbox was created for it after the classification'
       moved: 'its policies, whether it is enabled, or its hosts changed after the approval was filed: its ETag is another'
   deleted: { values: [false, true], initial: false }
@@ -98,7 +98,7 @@ guards:
   lastUnderLock: "underLock == 'othersDeleted'"
   staleIfMatch: "ifMatch == 'stale'"
   noApproval: "approval == 'missing'"
-  goneUnderLock: "underLock == 'gone'"
+  goneWithApproval: "underLock == 'gone'"
   sandboxUnderLock: "underLock == 'sandboxAdded'"
   movedUnderLock: "underLock == 'moved'"
 
@@ -207,6 +207,10 @@ states:
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
         source: apps/auth-server/src/app/admin/pipeline.ts:1083
+      - guard: goneWithApproval
+        target: approval_required.no_approval
+        say: 'a concurrent deletion took the realm and this approval with it: there is none left to consume'
+        source: apps/auth-server/src/app/admin/pipeline.ts:1448
       - target: lockingRealm
         say: 'the approval holds, and the handler transaction consumes it'
 
@@ -215,13 +219,11 @@ states:
     description: >-
       In the handler's transaction: the realm provisioning lock, which a sandbox's creation takes too, so none is
       created for the realm meanwhile; then the realm's row, locked FOR NO KEY UPDATE; then the realm again, which is
-      deleted only as it was classified and approved.
+      deleted only as it was classified and approved. The realm is there: this transaction holds the row of its own
+      approval, which a deletion of the realm takes with it, so no other deletion commits while it waits. The route
+      still answers 404 to a realm it does not find (lifecycle-routes.ts, `lockPolicyRecord`), which no call reaches.
     source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:831
     always:
-      - guard: goneUnderLock
-        target: not_found.realm_gone
-        say: 'a concurrent deletion removed it'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:839
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
         say: 'a sandbox was created for it since the classification'
@@ -355,17 +357,6 @@ states:
         type: https://docs.qauth.dev/reference/problem-types/#approval-required
         status: 403
         code: approval_required
-
-  not_found.realm_gone:
-    type: final
-    title: Answer a realm a concurrent deletion removed as missing
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:840
-    response:
-      status: 404
-      body:
-        type: https://docs.qauth.dev/reference/problem-types/#not-found
-        status: 404
-        code: not_found
 
 assertions:
   - id: no-deletion-without-approval
