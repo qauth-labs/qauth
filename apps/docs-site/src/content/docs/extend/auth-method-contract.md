@@ -355,10 +355,16 @@ A configure and an enable refuse with `400` what the manifest alone shows is wro
 - **A member the schema does not name**, in the object where it stands, as a strict object does:
   `(root): unrecognized_keys`. The answer names the object, since the member's name came with the
   request. A plain `z.object()` ignores such a member, so without this rule a mistyped one, or a
-  secret under a wrong name, would be stored and shown in the clear. A member of the union branch
-  that takes the config is named; one that only another branch has is not. A stored secret the realm
-  keeps is never refused for this. An object the schema leaves open stays open: a `z.record()`, a
-  `z.looseObject()`, one with a `.catchall()`, and a `z.unknown()`.
+  secret under a wrong name, would be stored and shown in the clear. A configure is refused for it
+  before an approval is filed, since an approval keeps the values it shows.
+  - In a union, any branch the object can be names its members. A branch whose constants differ, such
+    as another `method`, is none of them.
+  - An object the schema leaves open stays open: a `z.record()`, a `z.looseObject()`, one with a
+    `.catchall()`, and a `z.unknown()`.
+  - A member that only a `z.preprocess()` reads is not in the JSON Schema: name it in the schema, or
+    the configure is refused.
+  - A stored secret is no such member, so this rule does not refuse one kept from another branch. A
+    branch that is a strict object still does, as [above](#packaging-a-plugin).
 - **For a preset, a secret repeated in the clear**: another member that contains the value of a secret
   member, such as a URL with the client secret in its path. The answer names the two members.
 

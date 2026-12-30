@@ -4733,8 +4733,8 @@ before ([#1840](https://github.com/qauth-labs/qauth/issues/1840)). It sees both 
 code. `plugins.update`, `plugins.enable` and `upstreamProviders.enable` give the same answer:
 
 - **A member the plugin's schema does not name**, such as a mistyped one: `(root): unrecognized_keys`,
-  or the path of the object that holds it. The plugin ignored it, and QAuth stored, showed and audited
-  it in the clear.
+  or the path of the object that holds it. A plugin ignores such a member, and QAuth stored, showed and
+  audited it in the clear. A configure is refused before its approval is filed.
 - **For an upstream provider preset, a plain member that contains the value of a secret one**, such as
   an address with the client secret in it. The answer names both members. Sign-in through such a
   provider failed already if the preset uses the member.
@@ -4744,7 +4744,9 @@ it off and on. No step is needed for the upgrade itself.
 
 **After the upgrade,** read each plugin's `config` with `plugins.get` and look for a member the plugin
 does not document. Configure the plugin again without it. If it held a secret, set a new one at the
-provider: the old one is in the audit log.
+provider: the old one is in the audit log and in the approval of that configure. If sign-in needs the
+member, the plugin reads it without naming it in its schema: ask its author for a version that names
+it, and leave the provider on until then.
 
 **Some faults still show only at sign-in**, because only the plugin's code knows them: a rule it
 checks in code, and, for a preset, an issuer or an endpoint that is not the provider's. Test a sign-in

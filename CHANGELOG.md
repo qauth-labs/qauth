@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the plugin's schema does not name, and, for an upstream provider preset, a
   member that contains the value of a secret one. Both were stored and shown in
   the clear. A provider that is on stays on until somebody saves or enables it
-  again. The [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
+  again. The plugin SDK's test kits find the first in a scenario's config. The
+  [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
   says what to look for.
 
 ### Fixed
