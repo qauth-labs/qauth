@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   switch is on. The `api` role reads one more column for it, with no migration.
   Where you apply the roles' grants by hand, apply it first
   ([upgrade guide](https://docs.qauth.dev/operate/upgrades/#the-api-role-reads-whether-a-sign-in-plugin-is-on)).
-  The accounts of a plugin removed from the deployment count while the realm has
-  it on.
+  The accounts of a plugin removed from the deployment, which every process
+  refused before, count while the realm's settings of it are on: the guide says
+  how to turn off one you no longer trust.
 
 ## [0.4.0] - 2026-12-30
 

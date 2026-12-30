@@ -4751,11 +4751,37 @@ Without it, the registration of an agent client by such an account fails with
 `500`, logs `permission denied for table realm_auth_method_plugins` and creates
 no client.
 
-**A plugin you removed from the deployment** keeps its settings in each realm,
-and the accounts it created may own an agent while they are on. The admin API no
-longer shows the plugin then. If its accounts must not count, turn it off in the
-realm before you remove it. When two plugins of the same `type` have settings in
-a realm, both must be on with the switch on.
+**The accounts of a plugin that is no longer loaded count now.** Every process
+refused them before. A removed plugin leaves its settings in each realm, and
+they decide, as an admin last left them. The same holds for a plugin that
+`PLUGIN_API_ENABLED=false` keeps out, and for one whose `id` another package
+took over, which the admin API shows as off, with `mismatch`. If the accounts of
+such a plugin must not count:
+
+- Where the plugin or its successor under the same `id` is installed, turn the
+  stored settings off with `plugins.disable`. Do so before you remove a plugin.
+- The admin API does not reach a plugin that is already removed or kept out.
+  **Before the upgrade,** list the settings that are on, as the owner of the
+  tables:
+
+  ```sql
+  SELECT r.name AS realm, p.plugin_id, p.plugin_package, p.plugin_type
+    FROM realm_auth_method_plugins p JOIN realms r ON r.id = p.realm_id
+   WHERE p.enabled AND p.marks_verified AND p.plugin_type IS NOT NULL;
+  ```
+
+  Then turn off each one you no longer trust:
+
+  ```sql
+  UPDATE realm_auth_method_plugins SET enabled = false, version = version + 1
+   WHERE plugin_id = '<plugin_id>';
+  ```
+
+**When a plugin with another `id` takes over a `type`,** leave the old plugin on
+as you remove it. Every plugin with settings for the type must be on with its
+switch on, so an old one that is off keeps the accounts of its successor from
+counting, and the admin API cannot turn it on again once it is removed. Turning
+the successor off is enough to stop them all.
 
 ## Upgrading within 1.x
 

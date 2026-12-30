@@ -83,7 +83,8 @@ async function providerSwitchOf(
  * An AuthMethod plugin removed from the deployment leaves the realm's state
  * of it, and the accounts it created count while that state is on with its
  * verified switch on: the stored switch is the realm's word on them, not
- * whether the plugin can still sign anybody in.
+ * whether the plugin can still sign anybody in. So does a state that signs
+ * nobody in because another package took over the plugin's id (#949).
  */
 export async function checkVerifiedOwner(
   fastify: VerifiedOwnerServer,

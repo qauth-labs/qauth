@@ -499,6 +499,11 @@ it again:
   found, and the configure below removes the ones the other plugin left;
 - `plugins.enable` is refused with `400`.
 
+The stored switches still decide one thing, whichever package is installed: whether an account that
+a plugin of the state's `type` created counts as verified, and so
+[may own an agent](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account). When the
+accounts of the package you replaced must not count, call `plugins.disable`.
+
 A configure (`plugins.update`) under the installed plugin writes the state again for it, off, with
 each secret sealed again for it: a secret it does not send again is not kept. An approved enable
 then turns it on. `plugins.disable` turns the stored switch off and keeps the rest, so the state

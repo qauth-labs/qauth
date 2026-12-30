@@ -220,9 +220,10 @@ export interface RealmAuthMethodPluginsRepository {
    * verified switch (#714) is on. `false` when the realm holds no state of the
    * type. When states of two plugin ids name the type, each must be on with
    * its switch on: an admin cannot turn off the state of a plugin that is no
-   * longer installed, so turning off the one that is has to be enough. It
-   * reads the realm id, the type and the two switches alone, the only columns
-   * of the table the `api` role's database user may read.
+   * longer installed, so turning off the one that is has to be enough. A state
+   * left off by a removed plugin therefore holds back its successor's accounts
+   * too. It reads the realm id, the type and the two switches alone, the only
+   * columns of the table the `api` role's database user may read.
    */
   vouchesForAccounts(
     realmId: string,

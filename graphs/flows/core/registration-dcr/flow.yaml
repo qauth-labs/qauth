@@ -53,8 +53,8 @@ scope:
       nothing'
     - 'a failure to record user.agent_ownership_refused, which turns the refusal into a 500 server_error'
     - 'a primary credential whose data is malformed, which proves nothing and is refused as account_not_verified'
-    - "an AuthMethod plugin's identity whose plugin the deployment no longer has: the realm's row of it still decides,
-      as on or off as the realm left it"
+    - "an AuthMethod plugin's identity whose plugin the deployment no longer has, or whose id another package took over:
+      the realm's row of it still decides, as on or off as the realm left it"
     - "an AuthMethod plugin's identity whose type two of the realm's rows name: it is vouched for only while each row is
       on with its verified switch on"
     - 'the count of the clients and the insert are not one transaction, so registrations in flight together can pass the
@@ -581,13 +581,13 @@ states:
     description: >-
       And the account's own row after it, for an operator's verification, which counts with no primary credential left
       too.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:92
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:93
     invoke: { action: UserCredential.findPrimaryByUserId }
     on:
       DONE:
         target: decidingOwner
         say: 'the credential that created the account, or none'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:98
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:99
       FAIL.server:
         target: server_error.primary
         say: 'the database fails; nothing is written'
@@ -600,7 +600,7 @@ states:
       - guard: upstreamIdentity
         target: readingProvider
         say: "an upstream identity: its provider's switch decides"
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:106
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:107
       - guard: operatorVerified
         target: checkingLogoutDestination
         say: 'an operator verified the account, whatever its primary identity proves (#1052)'
@@ -625,20 +625,20 @@ states:
         say:
           "a confirmed password, a passkey registered with user verification, or a wallet credential QAuth's verifier
           wrote: a verified owner"
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:135
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:136
 
   readingProvider:
     title: Read the realm's provider of the identity's type
     description: >-
       A generic OpenID Connect provider and an AuthMethod plugin are each read from the realm's row of it, never from
       the plugins the process loaded: a process that serves only the api role loads none.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:107
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:108
     invoke: { external: realmUpstreamProviders }
     on:
       DONE:
         target: decidingProvider
         say: 'the provider while the realm offers it, or none'
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:109
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:110
       FAIL.server:
         target: server_error.provider
         say: 'the database fails; nothing is written'
@@ -656,7 +656,7 @@ states:
         say: >-
           QAuth checked the sign-in that created the account, and the switch is on, or an operator verified the
           account: a verified owner
-        source: apps/auth-server/src/app/helpers/verified-owner.ts:135
+        source: apps/auth-server/src/app/helpers/verified-owner.ts:136
 
   checkingLogoutDestination:
     title: Check where the back-channel logout URI leads
@@ -1041,7 +1041,7 @@ states:
     title: Refuse an agent to an account with no primary identity
     description: >-
       user.agent_ownership_refused is recorded with the reason no_primary_identity and the identity none.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:142
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:143
     response:
       status: 403
       headers:
@@ -1057,7 +1057,7 @@ states:
       user.agent_ownership_refused is recorded with the reason account_not_verified and the primary identity's kind: a
       password whose mailbox code was never entered, a passkey registered without user verification, an upstream
       identity its provider does not vouch for, or a type with no proof.
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:142
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:143
     response:
       status: 403
       headers:
@@ -1288,7 +1288,7 @@ states:
   server_error.primary:
     type: final
     title: Fail on a database error while the primary credential is read
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:92
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:93
     response:
       status: 500
       headers:
@@ -1299,7 +1299,7 @@ states:
   server_error.provider:
     type: final
     title: Fail on a database error while the provider is read
-    source: apps/auth-server/src/app/helpers/verified-owner.ts:107
+    source: apps/auth-server/src/app/helpers/verified-owner.ts:108
     response:
       status: 500
       headers:

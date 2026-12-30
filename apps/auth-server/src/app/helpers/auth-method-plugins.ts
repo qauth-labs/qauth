@@ -421,8 +421,8 @@ export function authMethodPluginStateBinding(
  * Why the realm's stored state `row` is not the state of the installed
  * `plugin` (#949), or `null` when it is: the package and the type that wrote
  * it are the plugin's own. A version upgrade of the same package, under the
- * same type, matches. A state that does not match is off whatever its
- * `enabled` says, and its secrets do not open: they were sealed under a
+ * same type, matches. A state that does not match signs nobody in whatever
+ * its `enabled` says, and its secrets do not open: they were sealed under a
  * context that names the package and the type
  * ({@link authMethodPluginSecretContext}).
  */
