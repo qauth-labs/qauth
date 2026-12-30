@@ -1015,7 +1015,8 @@ The sign-in and sign-up flows under `flows/core/`, `core.select-account`, `core.
 flows under `flows/account/` that change something on a page of the account console are bound to the
 console on its own check server, signed in to a fake realm (`bindings/account-console.binding.yaml`),
 the flows under `flows/developer/` with screens to the developer portal in the same way
-(`bindings/developer-portal.binding.yaml`),
+(`bindings/developer-portal.binding.yaml`), the flows under `flows/admin/` with screens to the admin console
+(`bindings/admin-console.binding.yaml`),
 and the worked example to a page of its own (`apps/ui-checks/fixtures/replay`), which extends
 `bindings/effects.binding.yaml`. A flow with screens is bound to a browser alone: delurio refuses to
 replay it over HTTP.

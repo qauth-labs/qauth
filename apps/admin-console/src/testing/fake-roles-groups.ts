@@ -167,7 +167,10 @@ const JOB_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 
 /** The clients of each realm a client role may name, by the realm's place. */
-const CLIENTS = { operator: ['docs-app'], tenant: ['acme-portal'] } as const;
+const CLIENTS = {
+  operator: ['docs-app', 'nightly-export'],
+  tenant: ['acme-portal'],
+} as const;
 
 /** The admin API's rules on names and values (`@qauth-labs/shared-validation`). */
 const ROLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;

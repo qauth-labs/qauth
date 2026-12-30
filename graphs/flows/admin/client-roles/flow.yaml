@@ -175,6 +175,7 @@ failures:
 main:
   given:
     managed: true
+    roles: none
     name: given
   events: [CREATE, SAVE, DONE]
 

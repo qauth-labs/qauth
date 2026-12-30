@@ -210,6 +210,23 @@ export interface FakeOperatorRealmOptions {
    * browser checks need, which share the fake and run in parallel. Default `false`.
    */
   readonly privateRealms?: boolean;
+  /**
+   * The key the realm signs its tokens with, from {@link createSigningKeyPair}. Default: a key of its
+   * own. The browser checks serve one realm for each walk of a replay behind one issuer, whose key
+   * the console reads once.
+   */
+  readonly signingKey?: SigningKeyPair;
+  /**
+   * How each approval is decided as soon as it is filed, for a page whose step-up the approval page
+   * is no part of. Default: it waits for {@link FakeOperatorRealm.decide} or the approval page.
+   */
+  readonly decidesApprovals?: 'approved' | 'denied';
+}
+
+/** The key pair a realm signs its tokens with. */
+export interface SigningKeyPair {
+  readonly privateKey: CryptoKey;
+  readonly publicKey: CryptoKey;
 }
 
 /** What a realm's own pages show of it ({@link FakeOperatorRealm.pageSettingsOf}). */
@@ -295,6 +312,10 @@ export interface FakeOperatorRealm {
   signInAs(subject: string): void;
   /** Make the admin's sign-in older than five minutes, as a security operation refuses. */
   ageSignIn(seconds: number): void;
+  /** Whether this realm issued `credential`: a code, an access token or a refresh token. */
+  issued(credential: string): boolean;
+  /** Whether the approval `approvalId` was filed at this realm. */
+  hasApproval(approvalId: string): boolean;
   /** Every token the realm issued: access, refresh and ID tokens. */
   readonly issuedTokens: () => readonly string[];
   /**
@@ -316,6 +337,10 @@ export interface AdminFailureOptions {
   /** Answer nothing: the call fails as a network failure does. */
   readonly unreachable?: boolean;
 }
+
+/** A key pair for {@link FakeOperatorRealmOptions.signingKey}. */
+export const createSigningKeyPair = (): Promise<SigningKeyPair> =>
+  generateKeyPair('ES256');
 
 /** A private JWK and its public half, for the console's client. */
 export async function createClientKeyPair(): Promise<{
@@ -370,7 +395,8 @@ export async function createFakeOperatorRealm(
   const adminOrigin = new URL(options.adminApiUrl).origin;
   const operator = options.operator ?? true;
   const realmId = operator ? OPERATOR_REALM_ID : TENANT_REALM_ID;
-  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const { privateKey, publicKey } =
+    options.signingKey ?? (await createSigningKeyPair());
   const signingJwk = {
     ...(await exportJWK(publicKey)),
     kid: 'fake-realm-key',
@@ -913,7 +939,10 @@ export async function createFakeOperatorRealm(
       usedAt: null,
     };
     approvals.set(id, approval);
-    return json(201, approvalBody(approval));
+    const filed = json(201, approvalBody(approval));
+    if (options.decidesApprovals !== undefined)
+      approval.status = options.decidesApprovals;
+    return filed;
   }
 
   /** The approval's status as shown: one still pending past its expiry has expired. */
@@ -1418,6 +1447,11 @@ export async function createFakeOperatorRealm(
       });
       return { brand, localization, logos };
     },
+    issued: (credential) =>
+      codes.has(credential) ||
+      accessTokens.has(credential) ||
+      refreshTokens.has(credential),
+    hasApproval: (approvalId) => approvals.has(approvalId),
     issuedTokens: () => [...issued],
     signInAs(subject) {
       nextSubject = subject;
