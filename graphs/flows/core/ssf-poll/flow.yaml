@@ -198,14 +198,14 @@ states:
       Each SET of setErrs is deleted and its delivery marked failed with set_ and the error's code, never the
       receiver's own words; then each SET of ack is deleted. A jti that waits on no SET of this stream, another stream's
       included, is ignored. A request that reports nothing changes nothing here.
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:86
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:94
     invoke: { external: setStore }
     on:
       DONE:
         target: readingSets
         effect: [endReported]
         say: 'none of them is given again'
-        source: apps/auth-server/src/app/helpers/ssf-poll.ts:87
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:95
       FAIL.server:
         target: server_error.report
         say: 'Postgres cannot delete them'
@@ -216,25 +216,25 @@ states:
     description: >-
       At most maxEvents, at most 100, and one more to tell whether more wait. The stream, its receiver and its realm are
       read with them, so a stream paused, or a receiver suspended, while a poll waits gives nothing.
-    source: libs/infra/db/src/lib/repositories/ssf-poll-sets.repository.ts:94
+    source: libs/infra/db/src/lib/repositories/ssf-poll-sets.repository.ts:76
     invoke: { external: setStore }
     on:
       DONE:
         - guard: setsToGive
           target: keepingSignatures
           say: 'SETs wait'
-          source: apps/auth-server/src/app/helpers/ssf-poll.ts:121
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:129
         - guard: setsToTell
           target: answered.more_available
           say: 'SETs wait, and the receiver asked for none'
-          source: apps/auth-server/src/app/helpers/ssf-poll.ts:100
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:108
         - guard: atOnce
           target: answered.nothing_waits
           say: 'none waits, and the receiver wants an answer at once'
-          source: apps/auth-server/src/app/helpers/ssf-poll.ts:101
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:109
         - target: findingPlace
           say: 'none waits: the poll waits for one'
-          source: apps/auth-server/src/app/helpers/ssf-poll.ts:102
+          source: apps/auth-server/src/app/helpers/ssf-poll.ts:110
       FAIL.server:
         target: server_error.sets
         say: 'Postgres cannot be read'
@@ -250,7 +250,7 @@ states:
       - guard: holdsPlace
         target: waiting
         say: 'the poll waited already: another one took the SET that woke it'
-        source: apps/auth-server/src/app/helpers/ssf-poll.ts:113
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:121
       - guard: processTaken
         target: answered.process_full
         say: 'the process holds as many polls as it may'
@@ -283,7 +283,7 @@ states:
       DISCONNECT:
         target: clientGone
         say: 'the receiver closed the connection'
-        source: apps/auth-server/src/app/helpers/ssf-poll.ts:148
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:190
       SERVER_STOPS:
         target: answered.server_stops
         say: 'the server begins to close'
@@ -293,16 +293,16 @@ states:
     title: "Serve the SETs' post-quantum signatures again"
     description: >-
       A hybrid SET's detached signatures were kept for a day when it was signed, and it may have waited longer. Its row
-      holds them too: they go to the store the reference endpoint reads, for a day from now. A SET that is not hybrid has
-      none.
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:126
+      holds them too: those the store keeps for less than twelve hours more go there again, for a day from now, and the
+      reference endpoint reads them there. A SET that is not hybrid has none.
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:174
     invoke: { external: signatureStore }
     on:
       DONE:
         target: answered.sets
         effect: [handOut]
         say: 'the receiver can verify what it is handed'
-        source: apps/auth-server/src/app/helpers/ssf-poll.ts:136
+        source: apps/auth-server/src/app/helpers/ssf-poll.ts:131
       FAIL.server:
         target: server_error.signatures
         say: 'the signature store is down: a SET no receiver could verify is not handed out, and waits on'
@@ -313,7 +313,7 @@ states:
   answered.sets:
     type: final
     title: 'Hand the SETs out'
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:136
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:131
     response:
       status: 200
       headers:
@@ -326,7 +326,7 @@ states:
   answered.more_available:
     type: final
     title: 'Say that SETs wait'
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:139
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:134
     response:
       status: 200
       headers:
@@ -339,7 +339,7 @@ states:
   answered.nothing_waits:
     type: final
     title: 'Answer at once that none waits'
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:139
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:134
     response:
       status: 200
       headers:
@@ -391,7 +391,7 @@ states:
   clientGone:
     type: final
     title: 'Give the place back; nobody reads an answer'
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:116
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:124
 
   validation_error.body:
     type: final
@@ -486,7 +486,7 @@ states:
     type: final
     title: 'Refuse a third poll that would wait on the stream'
     description: 'What it reported is ended all the same; the receiver reports it again with its next poll.'
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:103
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:111
     response:
       status: 429
       headers:
@@ -549,4 +549,4 @@ assertions:
   - id: nobody-else-ends-a-set
     never: "reported and (caller != 'receiver' or stream != 'polled')"
     say: 'Only the receiver of the stream ends its SETs'
-    source: apps/auth-server/src/app/helpers/ssf-poll.ts:87
+    source: apps/auth-server/src/app/helpers/ssf-poll.ts:95
