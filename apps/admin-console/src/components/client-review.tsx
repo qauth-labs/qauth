@@ -21,42 +21,52 @@ export interface AskedReview {
   readonly change: ProposedChange;
 }
 
+/** What a review settles with when the admin leaves it. */
+export interface LeftReview {
+  readonly kind: 'left';
+  /** A save of it got no answer, so the change may have run; `false` when nothing of it ran. */
+  readonly mayHaveRun: boolean;
+}
+
 /**
  * A review a part of the page waits on (#701): the shared add-app wizard's create, and the shared
  * secret and session panels' changes, call the page and wait for what it answers. `ask` shows the
  * change's review, its diff and, for a security operation, the step-up; it settles with the admin
- * API's answer once the change ran, or `null` when the admin leaves the review. The review takes
- * the focus when it opens. A refusal stays in the review, which the admin leaves; `onRefused` hears
+ * API's answer once the change ran, or with a {@link LeftReview} when the admin leaves the review,
+ * which says whether a save of it may have run all the same. The review takes the focus when it
+ * opens. A refusal stays in the review, which the admin leaves; `onRefused` hears
  * of it too, so a page can say its client moved on.
  */
 export function useAskedReview(
   csrf: string,
   onRefused?: (result: RefusedResult) => void
 ): {
-  readonly ask: (review: AskedReview) => Promise<DoneResult | null>;
+  readonly ask: (review: AskedReview) => Promise<DoneResult | LeftReview>;
   readonly open: boolean;
   readonly element: ReactNode;
 } {
   const [asked, setAsked] = useState<{
     readonly review: AskedReview;
-    readonly settle: (result: DoneResult | null) => void;
+    readonly settle: (result: DoneResult | LeftReview) => void;
   } | null>(null);
+  // Whether a save of the open review may have run: true from then on, whatever a later save answers.
+  const unanswered = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (asked !== null) ref.current?.focus();
   }, [asked]);
 
-  const ask = useCallback(
-    (review: AskedReview) =>
-      new Promise<DoneResult | null>((resolve) => {
-        setAsked((current) => {
-          // A second ask replaces the first, which settles as left.
-          current?.settle(null);
-          return { review, settle: resolve };
-        });
-      }),
-    []
-  );
+  const ask = useCallback((review: AskedReview) => {
+    const left = { kind: 'left', mayHaveRun: unanswered.current } as const;
+    unanswered.current = false;
+    return new Promise<DoneResult | LeftReview>((resolve) => {
+      setAsked((current) => {
+        // A second ask replaces the first, which settles as left.
+        current?.settle(left);
+        return { review, settle: resolve };
+      });
+    });
+  }, []);
 
   const done = useCallback(
     (result: DoneResult) => {
@@ -74,10 +84,13 @@ export function useAskedReview(
           change={asked.review.change}
           csrf={csrf}
           onCancel={() => {
-            asked.settle(null);
+            asked.settle({ kind: 'left', mayHaveRun: unanswered.current });
             setAsked(null);
           }}
           onDone={done}
+          onUnanswered={() => {
+            unanswered.current = true;
+          }}
           {...(onRefused === undefined ? {} : { onRefused })}
         >
           <Text>{asked.review.note}</Text>

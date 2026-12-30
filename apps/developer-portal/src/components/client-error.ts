@@ -43,3 +43,11 @@ export function clientErrorMessage(error: ApiError): string {
       return 'Something went wrong. Please try again.';
   }
 }
+
+/**
+ * Whether a call that failed so may have done its work all the same: no answer the portal's server
+ * can read came back (`auth-server-client.ts`).
+ */
+export function mayHaveRun(error: ApiError): boolean {
+  return error.code === 'NETWORK_ERROR';
+}

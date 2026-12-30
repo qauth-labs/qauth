@@ -13,7 +13,12 @@ import type { ListFailure, SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
 import type { OperationRequestInput, StepUpResult } from '../server/step-up';
 import { useStepUpState } from './settings';
-import { ApprovalNotice, StepUpOutcome, useSecurityOperation } from './step-up';
+import {
+  ApprovalNotice,
+  mayHaveRun,
+  StepUpOutcome,
+  useSecurityOperation,
+} from './step-up';
 
 /**
  * THE ADMINISTRATION SCREENS' GLUE (#679): the admins, admin roles and
@@ -102,6 +107,9 @@ export type RefusedResult = Extract<StepUpResult, { readonly kind: 'refused' }>;
  * the diff, with its link, once the dialog is closed: the change can still
  * run, and its answer (a new admin's one-time enrolment link) is shown only
  * once the review is still there to take it.
+ *
+ * A save that got no answer may have run or not: the review says so under the
+ * diff, also once the dialog is closed, until the next save is sent.
  */
 export function ChangeReview({
   heading,
@@ -110,6 +118,7 @@ export function ChangeReview({
   onCancel,
   onDone,
   onRefused,
+  onUnanswered,
   children,
 }: {
   readonly heading: string;
@@ -119,14 +128,19 @@ export function ChangeReview({
   readonly onDone: (result: DoneResult) => void;
   /** Called once when the admin API refuses the change, besides the refusal the review shows. */
   readonly onRefused?: (result: RefusedResult) => void;
+  /** Called for each save that may have run although no answer says so ({@link mayHaveRun}). */
+  readonly onUnanswered?: () => void;
   /** What the change is, above the diff. */
   readonly children?: ReactNode;
 }) {
   const headingId = useId();
+  const { t } = useTranslator();
   const { state, run, reset } = useSecurityOperation(csrf);
   const stepUpState = useStepUpState(state);
   const result = state.kind === 'finished' ? state.result : undefined;
   const waiting = state.kind === 'waiting' ? state.approval : undefined;
+  // Kept apart from `state`, which Save resets as it opens the dialog again: nothing was sent then.
+  const [lost, setLost] = useState(false);
   const reported = useRef(false);
   useEffect(() => {
     if (result?.kind === 'done' && !reported.current) {
@@ -139,7 +153,11 @@ export function ChangeReview({
     if (refusal !== undefined) onRefused?.(refusal);
   }, [refusal, onRefused]);
   const start = (note?: string) => {
-    void run(change.operation, change.request, note);
+    setLost(false);
+    void run(change.operation, change.request, note).then((answer) => {
+      setLost(answer === undefined);
+      if (mayHaveRun(answer)) onUnanswered?.();
+    });
   };
   return (
     <section
@@ -163,6 +181,7 @@ export function ChangeReview({
       {result !== undefined && result.kind !== 'done' ? (
         <StepUpOutcome result={result} />
       ) : null}
+      {lost ? <Alert variant="error">{t('admin.step-up.lost')}</Alert> : null}
     </section>
   );
 }

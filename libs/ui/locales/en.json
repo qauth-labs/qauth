@@ -319,9 +319,17 @@
     "message": "The client was not created",
     "description": "The title of the error when the server refused to create the client."
   },
-  "ui.client-wizard.review.unreachable": {
-    "message": "The server could not be reached. Your details are kept: try again.",
-    "description": "The error shown in the add-app wizard's review when creating the client failed before the server answered, such as a lost connection."
+  "ui.client-wizard.review.may-exist": {
+    "message": "The client may already exist",
+    "description": "The title of the warning shown after a new client was sent when nobody can tell whether it was created, or its answer could not be read. A message under it says which, and a link leads to the client list."
+  },
+  "ui.client-wizard.review.unanswered": {
+    "message": "No answer came back, so the client may have been created or not. Look for it in the client list before you create it again.",
+    "description": "Under the same title, when creating the client got no answer, such as after a lost connection."
+  },
+  "ui.client-wizard.review.clients": {
+    "message": "Go to the client list",
+    "description": "The link under the same warning. It is the only way on: the page does not offer to create the client again."
   },
   "ui.client-wizard.review.type": {
     "message": "Kind of app",

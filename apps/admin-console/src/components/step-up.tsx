@@ -132,6 +132,21 @@ export type SecurityOperationState =
   | { readonly kind: 'lost' };
 
 /**
+ * Whether an operation that ended with `answer` may have run although nobody can tell: the console
+ * stopped answering (`undefined`), or the admin API gave the console no answer it could read. The
+ * console's server answers the second as a refusal with one of these two codes (`server/step-up.ts`,
+ * `server/handler.ts`).
+ */
+export function mayHaveRun(answer: StepUpResult | undefined): boolean {
+  return (
+    answer === undefined ||
+    (answer.kind === 'refused' &&
+      (answer.code === 'admin_api_unavailable' ||
+        answer.code === 'bad_response'))
+  );
+}
+
+/**
  * Run security operations from a page, and follow where the last one stands. `reset` forgets a
  * finished one, so the next starts from idle; it does nothing while one runs. `run` resolves with
  * the function's last answer, or `undefined` when the console stopped answering (`lost`): it never

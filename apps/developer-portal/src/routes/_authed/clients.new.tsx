@@ -1,13 +1,20 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@qauth-labs/ui';
+import {
+  Alert,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@qauth-labs/ui';
 import {
   AddAppWizard,
   type ClientPlan,
   type CreateOutcome,
   isAppType,
 } from '@qauth-labs/ui/client-wizard';
+import { useTranslator } from '@qauth-labs/ui/i18n';
 import { SecretReveal } from '@qauth-labs/ui/interactive';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   createdClientOf,
@@ -16,7 +23,7 @@ import {
   PORTAL_HOST,
   PORTAL_WIZARD_LINKS,
 } from '../../components/add-app';
-import { clientErrorMessage } from '../../components/client-error';
+import { clientErrorMessage, mayHaveRun } from '../../components/client-error';
 import {
   ClientForm,
   type ClientFormValues,
@@ -77,6 +84,7 @@ function Wizard({ search }: { search: NewClientSearch }) {
     if (result.error.code === 'UNAUTHENTICATED') {
       await router.navigate({ to: '/login' });
     }
+    if (mayHaveRun(result.error)) return { ok: false, mayExist: true };
     return { ok: false, message: clientErrorMessage(result.error) };
   }
 
@@ -96,10 +104,39 @@ function Wizard({ search }: { search: NewClientSearch }) {
   );
 }
 
+/**
+ * That a client sent from the full form may exist, in the wizard's words, with
+ * the way to the client list. It takes the focus: the form that had it is gone.
+ */
+function ClientMayExist() {
+  const { t } = useTranslator();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <Alert
+      ref={ref}
+      tabIndex={-1}
+      variant="warning"
+      title={t('ui.client-wizard.review.may-exist')}
+    >
+      <p>{t('ui.client-wizard.review.unanswered')}</p>
+      <p>
+        <Link to="/clients" className="underline underline-offset-4">
+          {t('ui.client-wizard.review.clients')}
+        </Link>
+      </p>
+    </Alert>
+  );
+}
+
 function AdvancedForm() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  // No answer came: the client may exist, so the form is not offered again.
+  const [mayExist, setMayExist] = useState(false);
   // Holds the one-time secret response. Cleared (and never persisted) once the
   // developer acknowledges the secret display.
   const [created, setCreated] = useState<ClientWithSecret | null>(null);
@@ -116,15 +153,24 @@ function AdvancedForm() {
         grantTypes: values.grantTypes,
         tokenEndpointAuthMethod: values.tokenEndpointAuthMethod,
       },
-    });
+      // A call that throws, such as on a lost connection, gave no answer either.
+    }).catch(() => null);
     setBusy(false);
 
+    if (result === null) {
+      setMayExist(true);
+      return;
+    }
     if (result.ok) {
       setCreated(result.data);
       return;
     }
     if (result.error.code === 'UNAUTHENTICATED') {
       await router.navigate({ to: '/login' });
+      return;
+    }
+    if (mayHaveRun(result.error)) {
+      setMayExist(true);
       return;
     }
     setError(clientErrorMessage(result.error));
@@ -150,13 +196,17 @@ function AdvancedForm() {
           <CardTitle>New OAuth client</CardTitle>
         </CardHeader>
         <CardContent>
-          <ClientForm
-            submitLabel="Create client"
-            busy={busy}
-            error={error}
-            onSubmit={(v) => void handleSubmit(v)}
-            onCancel={() => void router.navigate({ to: '/clients' })}
-          />
+          {mayExist ? (
+            <ClientMayExist />
+          ) : (
+            <ClientForm
+              submitLabel="Create client"
+              busy={busy}
+              error={error}
+              onSubmit={(v) => void handleSubmit(v)}
+              onCancel={() => void router.navigate({ to: '/clients' })}
+            />
+          )}
         </CardContent>
       </Card>
 
