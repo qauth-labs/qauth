@@ -4738,7 +4738,10 @@ its host. To delete it:
    it, or the server does not start: take each host of
    `DEFAULT_REALM_ENDPOINT_HOSTS` (`auth-server` in the Compose file) off the
    former default realm with `realms.hosts.remove`, or out of the setting, and
-   set or unset `WEBAUTHN_RP_ID` for the new realm's host.
+   set or unset `WEBAUTHN_RP_ID` for the new realm's host. Unset the
+   [key variables](#remove-the-key-variables) too, `SESSION_COOKIE_SECRET` among
+   them: the start would import the former default realm's keys into the other
+   realm, or refuse to.
 2. Restart every node. While you do, the nodes' settings differ, so a node starts
    beside a running one only with `CONFIG_DIGEST_ROLLOUT=true`.
 3. Once no node runs with the old settings, delete the former default realm.
