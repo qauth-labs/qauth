@@ -456,7 +456,7 @@ describe('SSF poll SETs integration (real Postgres)', () => {
     // Given back, it would be signed again and wait another seven days.
     expect(await rowOf(eventId)).toMatchObject({ status: 'delivered' });
     expect(await api.pollSets.expire('not_acknowledged', 10, LATER)).toEqual([
-      { streamId: stream.streamId, count: 1 },
+      { realmId: stream.realmId, streamId: stream.streamId, count: 1 },
     ]);
     expect(await rowOf(eventId)).toMatchObject({
       status: 'failed',
