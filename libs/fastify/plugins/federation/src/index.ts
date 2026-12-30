@@ -87,6 +87,7 @@ export {
   MAX_AUTH_METHOD_SECRET_LENGTH,
   parseAuthMethodConfig,
   presentedUpstreamBinding,
+  repeatedSecretMembers,
   skippedAuthMethodPluginMessage,
   startUpstreamStep,
   UPSTREAM_STEP_URN,

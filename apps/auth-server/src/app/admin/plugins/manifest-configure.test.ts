@@ -103,8 +103,14 @@ describe('a configure checked against the manifest (#950)', () => {
     app = undefined;
   });
 
-  /** The plugin routes over `plugins`, and a realm that never configured one. */
-  async function boot(plugins: AuthMethodPluginDescriptions): Promise<void> {
+  /**
+   * The plugin routes over `plugins`, and a realm that never configured one,
+   * or whose stored row is `stored`, at version 1.
+   */
+  async function boot(
+    plugins: AuthMethodPluginDescriptions,
+    stored?: Record<string, unknown>
+  ): Promise<void> {
     const instance = Fastify({ logger: false });
     app = instance;
     instance.setValidatorCompiler(validatorCompiler);
@@ -120,7 +126,11 @@ describe('a configure checked against the manifest (#950)', () => {
           sealScope: (params) => pluginSealScope(plugins, params),
         }) satisfies AdminOperationRoute,
     });
-    let row: Record<string, unknown> | undefined;
+    let row: Record<string, unknown> | undefined =
+      stored === undefined
+        ? undefined
+        : { realmId: REALM, ...stored, version: 1 };
+    const versionBefore = stored === undefined ? 0 : 1;
     instance.decorate('repositories', {
       realmAuthMethodPlugins: {
         find: async () => row,
@@ -137,7 +147,7 @@ describe('a configure checked against the manifest (#950)', () => {
             ...stored,
             pluginPackage: binding?.package ?? null,
             pluginType: binding?.type ?? null,
-            version: saved.length,
+            version: versionBefore + saved.length,
           };
           return row;
         },
@@ -217,6 +227,13 @@ describe('a configure checked against the manifest (#950)', () => {
       CONFIG,
       's'.repeat(257),
       'clientSecret: too_big',
+    ],
+    // #1840: the plugin's schema is a plain object, which ignores the member.
+    [
+      'a secret under a name the schema does not have',
+      { ...CONFIG, clientSecert: SECRET },
+      SECRET,
+      '(root): unrecognized_keys',
     ],
   ])(
     'refuses %s, naming it and no value',
@@ -313,6 +330,137 @@ describe('a configure checked against the manifest (#950)', () => {
         defined(defined(saved[1]).secrets['clientSecret'])
       )
     ).resolves.toBe(SECRET);
+  });
+
+  // #1840: what an earlier release stored is checked when it is turned on.
+  it('refuses to enable a stored config with a member the schema does not name, until a configure leaves it out', async () => {
+    const plugins = await describedBy([throwing.packageName]);
+    const binding = {
+      id: INSTALLED_PLUGIN_ID,
+      package: throwing.packageName,
+      type: INSTALLED_PLUGIN_TYPE,
+    };
+    const secrets = {
+      clientSecret: await authMethodPluginSecretCipher({
+        signer: SIGNER.signer,
+      }).seal(REALM, binding, 'clientSecret', SECRET),
+    };
+    await boot(plugins, {
+      pluginId: INSTALLED_PLUGIN_ID,
+      pluginPackage: throwing.packageName,
+      pluginType: INSTALLED_PLUGIN_TYPE,
+      enabled: false,
+      config: { ...CONFIG, tenant: 'a-value-of-no-member' },
+      secrets,
+    });
+    const refused = await post(INSTALLED_PLUGIN_ID, 'enable', { version: 1 });
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.body).toContain('(root): unrecognized_keys');
+    expect(refused.body).not.toContain('a-value-of-no-member');
+    expect(saved).toEqual([]);
+
+    const configured = await post(INSTALLED_PLUGIN_ID, 'config', {
+      version: 1,
+      config: CONFIG,
+    });
+    expect(configured.statusCode, configured.body).toBe(200);
+    const enabled = await post(INSTALLED_PLUGIN_ID, 'enable', { version: 2 });
+    expect(enabled.statusCode, enabled.body).toBe(200);
+    expect(saved[1]).toMatchObject({ enabled: true, config: CONFIG, secrets });
+  });
+
+  // #1840: what only the preset's code checked before, at every sign-in.
+  describe('a secret repeated in a plain member', () => {
+    const preset = () =>
+      describedBy(
+        [SIGNED_SECRET_PRESET_PACKAGE],
+        fixturePluginPackages({
+          [SIGNED_SECRET_PRESET_PACKAGE]: signedSecretPresetPackage(),
+        })
+      );
+    const REFUSAL =
+      'The configuration repeats a secret in the clear (servicesId contains the value of clientSecret)';
+    const repeating = { servicesId: `com.example.${SECRET}` };
+
+    it('is refused for a preset, naming the two members and no value', async () => {
+      const plugins = await preset();
+      await boot(plugins);
+      const clientSecret = await sealed(
+        plugins,
+        SIGNED_SECRET_PRESET_ID,
+        'clientSecret',
+        SECRET
+      );
+      const response = await post(SIGNED_SECRET_PRESET_ID, 'config', {
+        version: 0,
+        config: repeating,
+        secrets: { clientSecret },
+      });
+      expect(response.statusCode, response.body).toBe(400);
+      expect(response.json<{ message: string }>().message).toBe(REFUSAL);
+      expect(response.body).not.toContain(SECRET);
+      expect(saved).toEqual([]);
+
+      // A secret kept from before counts as one set now.
+      const kept = await post(SIGNED_SECRET_PRESET_ID, 'config', {
+        version: 0,
+        config: { servicesId: 'com.example.signin' },
+        secrets: { clientSecret },
+      });
+      expect(kept.statusCode, kept.body).toBe(200);
+      const again = await post(SIGNED_SECRET_PRESET_ID, 'config', {
+        version: 1,
+        config: repeating,
+      });
+      expect(again.statusCode, again.body).toBe(400);
+      expect(again.json<{ message: string }>().message).toBe(REFUSAL);
+      expect(saved).toHaveLength(1);
+    });
+
+    it('keeps a stored config that has one from being enabled', async () => {
+      const binding = {
+        id: SIGNED_SECRET_PRESET_ID,
+        package: SIGNED_SECRET_PRESET_PACKAGE,
+        type: SIGNED_SECRET_PRESET_TYPE,
+      };
+      await boot(await preset(), {
+        pluginId: SIGNED_SECRET_PRESET_ID,
+        pluginPackage: SIGNED_SECRET_PRESET_PACKAGE,
+        pluginType: SIGNED_SECRET_PRESET_TYPE,
+        enabled: false,
+        config: repeating,
+        secrets: {
+          clientSecret: await authMethodPluginSecretCipher({
+            signer: SIGNER.signer,
+          }).seal(REALM, binding, 'clientSecret', SECRET),
+        },
+      });
+      const response = await post(SIGNED_SECRET_PRESET_ID, 'enable', {
+        version: 1,
+      });
+      expect(response.statusCode, response.body).toBe(400);
+      expect(response.json<{ message: string }>().message).toBe(REFUSAL);
+      expect(response.body).not.toContain(SECRET);
+      expect(saved).toEqual([]);
+    });
+
+    it('is not looked for in a plugin that is no preset, whose code alone knows where its secret goes', async () => {
+      const plugins = await describedBy([throwing.packageName]);
+      await boot(plugins);
+      const response = await post(INSTALLED_PLUGIN_ID, 'config', {
+        version: 0,
+        config: { ...CONFIG, clientId: `id-${SECRET}` },
+        secrets: {
+          clientSecret: await sealed(
+            plugins,
+            INSTALLED_PLUGIN_ID,
+            'clientSecret',
+            SECRET
+          ),
+        },
+      });
+      expect(response.statusCode, response.body).toBe(200);
+    });
   });
 
   // #1073: the client the signer signs for, read from the members the manifest names.

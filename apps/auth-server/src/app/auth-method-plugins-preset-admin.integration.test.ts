@@ -444,6 +444,43 @@ describe("a preset plugin's kept secret through plugins.update (#1031, real cont
     });
   });
 
+  // #1840: the client secret in the issuer's path, and in the path of a URL
+  // member, would be stored, shown and sent in the clear.
+  it.each([
+    ['tenant', { ...CONFIG, tenant: SECRET }],
+    [
+      'tokenEndpoint',
+      {
+        ...CONFIG,
+        tokenEndpoint: `${exampleTenantIssuer('alpha')}/${SECRET}/token`,
+      },
+    ],
+  ])(
+    'refuses a configure whose provider URL contains the client secret, in %s, and stores nothing',
+    async (member, config) => {
+      const realm = await tenantRealm('alpha');
+      const requester = await securityAdmin(realm.id);
+      const sealed = await seal(realm.id, requester.token, SECRET);
+      const refused = await sendApproved(
+        realm.id,
+        requester,
+        'plugins.update',
+        '/config',
+        {
+          version: 0,
+          config,
+          secrets: { [EXAMPLE_TENANT_PRESET_SECRET_PATH]: { sealed } },
+        }
+      );
+      expect(refused.statusCode, refused.body).toBe(400);
+      expect(refused.json<{ detail?: string }>().detail).toContain(
+        `${member} contains the value of ${EXAMPLE_TENANT_PRESET_SECRET_PATH}`
+      );
+      expect(refused.body).not.toContain(SECRET);
+      expect(await stored(realm.id)).toBeUndefined();
+    }
+  );
+
   // Acceptance criterion: an update that changes neither the issuer nor the
   // token endpoint keeps the stored secret.
   it('keeps the stored secret for a configure that changes neither the issuer nor the token endpoint', async () => {

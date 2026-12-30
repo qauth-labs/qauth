@@ -8,6 +8,7 @@ import {
   configWithSchemaDefaults,
   declaredUpstreamAssertionClient,
   type DescribedAuthMethodPlugin,
+  repeatedSecretMembers,
   withConfigMembers,
   withoutConfigMembers,
 } from '@qauth-labs/fastify-plugin-federation';
@@ -88,25 +89,56 @@ export async function storedSecrets(
   return plaintexts;
 }
 
+/** How many faults of a config one refusal names at most. */
+const MAX_NAMED_FAULTS = 16;
+
 /**
- * Refuse a config the JSON Schema of the plugin's manifest refuses (#950),
- * with 400, naming each failing member and the schema's code, never a value.
- * Answers the config with its secrets in it: never stored, logged or
- * answered.
+ * Refuse, with 400, a config the plugin's manifest says is wrong: what a
+ * configure and an enable both check. Three faults, none of which needs the
+ * plugin's code:
+ *
+ * - a member the JSON Schema of the config refuses (#950);
+ * - a member the schema names nowhere, in the object where it stands (#1840).
+ *   The plugin ignores it, and it would be stored, shown and recorded in the
+ *   clear, as a secret under a mistyped name would. A secret member kept from
+ *   before is none, whichever branch of a union the config takes now;
+ * - for an upstream OpenID Connect preset, a plain member that contains the
+ *   value of a secret one (#1840). It is looked for in the opened secrets, so
+ *   it runs only in a handler, after the approval: it is no way to test a
+ *   guess of a stored secret.
+ *
+ * The refusal names each failing member, or the object that holds it, and
+ * never a value. Answers the config with its secrets in it: never stored,
+ * logged or answered.
  */
 export function requireValidConfig(
   plugin: DescribedAuthMethodPlugin,
   config: Readonly<Record<string, unknown>>,
   secrets: ReadonlyMap<string, string>
 ): Record<string, unknown> {
-  const whole = withConfigMembers(
-    withoutConfigMembers(config, plugin.secretPaths),
-    secrets
-  );
-  const issues = configJsonSchemaIssues(plugin.configSchema, whole);
+  const plain = withoutConfigMembers(config, plugin.secretPaths);
+  // First: an issue below may name a member by a name the request made up.
+  const repeated =
+    plugin.kind === 'upstream-oidc-preset'
+      ? repeatedSecretMembers(plugin.configSchema, plain, secrets)
+      : [];
+  if (repeated.length > 0) {
+    throw new BadRequestError(
+      `The configuration repeats a secret in the clear (${repeated
+        .slice(0, MAX_NAMED_FAULTS)
+        .map(
+          ({ member, secret }) => `${member} contains the value of ${secret}`
+        )
+        .join('; ')})`
+    );
+  }
+  const whole = withConfigMembers(plain, secrets);
+  const issues = configJsonSchemaIssues(plugin.configSchema, whole, {
+    refuseUnknownMembers: { except: plugin.secretPaths },
+  });
   if (issues.length > 0) {
     throw new BadRequestError(
-      `The configuration does not pass the plugin's config schema (${issues.slice(0, 16).join('; ')})`
+      `The configuration does not pass the plugin's config schema (${issues.slice(0, MAX_NAMED_FAULTS).join('; ')})`
     );
   }
   return whole;
@@ -153,11 +185,12 @@ export function assertionClientOf(
 /**
  * The state that turns `plugin` on in the realm whose state of it is `row`,
  * or `undefined` when it is on already. A plugin is turned on only with a
- * config its manifest's schema accepts, its stored secrets included.
+ * config its manifest accepts ({@link requireValidConfig}), its stored
+ * secrets included.
  *
  * @throws BadRequestError for a state another package or type wrote, which a
  *   configure writes again for this plugin first (#949), and for a config the
- *   schema refuses
+ *   manifest refuses
  */
 export async function enabledPluginState(
   fastify: Pick<FastifyInstance, 'signer'>,
