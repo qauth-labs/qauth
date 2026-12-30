@@ -469,8 +469,7 @@ nodes:
     component: Alert
     role: alert
     tone: danger
-    text:
-      { oneOf: [RealmFile.promoteFailedWithTrace, RealmFile.promoteFailed] }
+    text: { oneOf: [RealmFile.promoteFailedWithTrace, RealmFile.promoteFailed] }
     in: [promotionFailed]
     source: apps/admin-console/src/components/administration.tsx:183
   promotionInvalidAlert:

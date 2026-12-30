@@ -2787,15 +2787,7 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn:
-      [
-        previewing,
-        reviewing,
-        saving,
-        steppingUp,
-        notMade,
-        saved,
-      ]
+    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, saved]
     disabledWhen: 'not reviewable'
     source: apps/admin-console/src/components/realm-policy.tsx:448
   # While the password is sealed, the page leaves both buttons enabled (busy is set by the preview alone). A press then
@@ -2828,15 +2820,7 @@ nodes:
         notMade,
         saved,
       ]
-    disabledIn:
-      [
-        previewing,
-        reviewing,
-        saving,
-        steppingUp,
-        notMade,
-        saved,
-      ]
+    disabledIn: [previewing, reviewing, saving, steppingUp, notMade, saved]
     disabledWhen: 'not resettable'
     source: apps/admin-console/src/components/realm-policy.tsx:456
   resetButtonSealing:

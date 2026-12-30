@@ -123,8 +123,7 @@ nodes:
           }
   phraseField:
     before:
-      - fill:
-          { role: textbox, name: Type Globex to confirm, value: Globex }
+      - fill: { role: textbox, name: Type Globex to confirm, value: Globex }
   # The page, the dialog and the review each say what a change does in the same words.
   deleteBody:
     text: '/^Deleting a realm removes its accounts/'

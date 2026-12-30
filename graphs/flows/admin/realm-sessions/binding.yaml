@@ -38,8 +38,7 @@ nodes:
   reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   phraseField:
     before:
-      - fill:
-          { role: textbox, name: Type Operator to confirm, value: Operator }
+      - fill: { role: textbox, name: Type Operator to confirm, value: Operator }
   # The page's own button and the dialog's have the same name.
   confirmButton:
     role: button

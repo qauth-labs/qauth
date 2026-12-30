@@ -78,8 +78,10 @@ nodes:
   exportPage: { role: main }
   importPage: { role: main }
   appliedStatus: { css: '[data-outcome]' } # the block that takes the focus holds the message
-  invalidIssue: { skip: 'the refusal the fake realm is told to give names no member' }
-  invalidTrace: { skip: 'the refusal the fake realm is told to give has no trace id' }
+  invalidIssue:
+    { skip: 'the refusal the fake realm is told to give names no member' }
+  invalidTrace:
+    { skip: 'the refusal the fake realm is told to give has no trace id' }
   # The page plans a file as soon as it is chosen. The press after it opens a file chooser that nobody answers.
   fileInput:
     before:

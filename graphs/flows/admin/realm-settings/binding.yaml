@@ -71,5 +71,8 @@ states:
 nodes:
   settingsPage: { role: main }
   outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
-  notDefaultMark: { skip: 'only a setting off its default has the mark, and no setting is until the save' }
+  notDefaultMark:
+    {
+      skip: 'only a setting off its default has the mark, and no setting is until the save',
+    }
   accessTokenField: { skip: 'it holds the 600 the walk typed' }

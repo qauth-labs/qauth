@@ -48,11 +48,7 @@ nodes:
     before:
       - fill: { role: textbox, name: Name, value: Initech }
       - fill:
-          {
-            role: textbox,
-            name: Issuer,
-            value: 'https://auth.initech.example',
-          }
+          { role: textbox, name: Issuer, value: 'https://auth.initech.example' }
   stateFilter:
     {
       role: combobox,
