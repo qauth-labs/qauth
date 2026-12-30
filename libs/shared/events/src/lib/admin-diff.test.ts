@@ -670,6 +670,13 @@ describe('masking', () => {
     );
   });
 
+  it('masks a private key that replaces another whole, under a harmless name', () => {
+    const key = (d: string) => ({ kty: 'OKP', crv: 'Ed25519', x: d, d });
+    expect(
+      buildAdminDiff({ verifier: key('YQ') }, { verifier: key('Yg') })
+    ).toEqual([{ path: '/verifier', before: MASK, after: MASK }]);
+  });
+
   it('masks an ML-DSA private key: an AKP JWK with `priv` or `seed`', () => {
     const publicAkp = { kty: 'AKP', alg: 'ML-DSA-65', pub: 'cHVi' };
     for (const member of ['priv', 'seed']) {

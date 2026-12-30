@@ -17,7 +17,7 @@ the JSON Schema files under `apps/docs-site/public/schemas/events/`.
 | `lib/types/*.ts`            | The registered types, by area                                                                            |
 | `lib/registry.ts`           | `EVENT_TYPES`, `getEventType`, `parseEvent`, `validateRegistry`                                          |
 | `lib/payload-rules.ts`      | The payload rules and their scanner (`scanPayload`, `scanJsonSchema`)                                    |
-| `lib/admin-diff.ts`         | An admin event's diff: `buildAdminDiff` (changed fields, secrets masked as `***`) and `scanAdminDiff`    |
+| `lib/admin-diff.ts`         | An admin event's diff: `buildAdminDiff`, `shortenedAdminDiff` for one of any size, and `scanAdminDiff`   |
 | `lib/always-on.ts`          | `findEventNames`: the names of keys or fields that name events and no allow list explains                |
 | `lib/legacy.ts`             | Today's audit and log event names, mapped to registered types                                            |
 | `lib/json-schema.ts`        | The published JSON Schema of the envelope and of each type                                               |

@@ -1448,7 +1448,9 @@ function prepareAnswer(
 /**
  * Stage 9's first half: the `admin.change_applied` event of what the handler
  * changed (ADR-020 §3, #1841), before the audit row, so every transaction
- * takes the locks of the two chains in one order. None for a call that changed
+ * takes the locks of the two chains in one order, and after every row the
+ * handler locked: a handler that writes an admin event itself writes it last
+ * for the same reason. None for a call that changed
  * nothing, for one whose handler wrote an event of the category `admin` for
  * the change itself, and for an operation that
  * {@link OPERATIONS_WITHOUT_CHANGE_EVENT} lists.

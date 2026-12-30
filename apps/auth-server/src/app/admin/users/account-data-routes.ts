@@ -384,9 +384,11 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
           },
           annotations: {},
         } as AdminChange,
-        // An account with no live session may still have held these, and no
-        // event of a session tells that they were ended.
-        { hidden: codes + tokens > 0 ? ['issuedTokens'] : [] }
+        // No event of a session tells that codes and tokens ended too, and an
+        // account with no live session may still have held some.
+        codes + tokens > 0
+          ? { hidden: ['issuedTokens'], ownEventsArePartial: true }
+          : {}
       );
       reply.header('cache-control', 'no-store');
       return { endedSessions: ended.length };

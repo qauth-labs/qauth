@@ -135,7 +135,9 @@ log records them, as it records every call:
 **The target.** `data.target` names the thing the operation changed: a client by its `client_id`,
 anything else by the id the admin API gives it. An operation on a part of a thing, such as a
 client's secret, a member of a group or a session of an account, names the thing, and its diff
-shows the part.
+shows the part. A realm-file import names the realm, and lists each change of its plan at a path of
+its own, `/plan/0000` and on, with its `section`, `item`, `field`, `op`, `before` and
+`after`.
 
 **The diff.** `data.diff` lists what the operation changed, one entry per field:
 

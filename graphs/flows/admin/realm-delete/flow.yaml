@@ -210,7 +210,7 @@ states:
       - guard: goneWithApproval
         target: approval_required.no_approval
         say: 'a concurrent deletion took the realm and this approval with it: there is none left to consume'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1536
+        source: apps/auth-server/src/app/admin/pipeline.ts:1538
       - target: lockingRealm
         say: 'the approval holds, and the handler transaction consumes it'
 

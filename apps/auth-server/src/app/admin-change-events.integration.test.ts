@@ -547,8 +547,8 @@ describe('the admin event of a change (#1841, real containers)', () => {
       after: { digest: plan.digest },
     });
     expect(data.diff[1]).toMatchObject({
-      path: '/roles/role-0000',
-      after: { role: 'role-0000' },
+      path: '/plan/0000',
+      after: { section: 'roles', item: 'role-0000', op: 'create' },
     });
   }, 120_000);
 });

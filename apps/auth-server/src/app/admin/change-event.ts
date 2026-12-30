@@ -14,8 +14,7 @@ import {
  * The pipeline writes one for every change a handler records (#1841,
  * `./applied-change.ts`). A handler writes its own only where that one would
  * not do: the realm lifecycle routes (#517) act on another realm than the one
- * whose chain keeps the event, or on two, and a realm-file import (#518)
- * shows each of its changes at its own path. The pipeline then writes none.
+ * whose chain keeps the event, or on two. The pipeline then writes none.
  */
 
 /** What an `admin.change_applied` event records. */

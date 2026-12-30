@@ -318,12 +318,12 @@ states:
           target: retired.never_signed
           effect: [takeOut]
           say: 'the key never signed: no session ends'
-          source: apps/auth-server/src/app/admin/keys/routes.ts:459
+          source: apps/auth-server/src/app/admin/keys/routes.ts:451
         - target: retired
           effect: [takeOut, signOut]
           starts: { flow: admin.realm-sign-out-run }
           say: 'the call commits; every node refuses the key within seconds, and the sessions end after the answer'
-          source: apps/auth-server/src/app/admin/keys/routes.ts:503
+          source: apps/auth-server/src/app/admin/keys/routes.ts:507
       FAIL.moved:
         target: precondition_failed.key_moved
         say: "the keys moved between the approval's check and the lock"
@@ -366,7 +366,7 @@ states:
       Every node drops the keys from its JWKS and refuses every token they signed within seconds, whatever its expiry.
       The answer's sessionRevocation is the sign-out of the sessions used since the key began to sign, whose progress
       realms.sessionRevocations.get reads.
-    source: apps/auth-server/src/app/admin/keys/routes.ts:511
+    source: apps/auth-server/src/app/admin/keys/routes.ts:515
     response:
       status: 200
       headers: { Cache-Control: no-store }
@@ -380,7 +380,7 @@ states:
   retired.never_signed:
     type: final
     title: Answer the keys that went, with no session to end
-    source: apps/auth-server/src/app/admin/keys/routes.ts:511
+    source: apps/auth-server/src/app/admin/keys/routes.ts:515
     response:
       status: 200
       headers: { Cache-Control: no-store }
@@ -536,7 +536,7 @@ assertions:
   - id: a-key-that-signed-is-retired-with-its-sessions
     never: "retired and signed == 'yes' and not signOutStarted and state == 'retired'"
     say: 'Retiring a key that signed signs out what was used since it began to'
-    source: apps/auth-server/src/app/admin/keys/routes.ts:460
+    source: apps/auth-server/src/app/admin/keys/routes.ts:452
   - id: only-a-token-key-is-retired
     never: "retired and key not in ['activeToken', 'otherToken']"
     say: 'An emergency retirement takes out a token-signing key alone, and once'

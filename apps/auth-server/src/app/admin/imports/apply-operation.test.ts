@@ -461,20 +461,20 @@ describe("an import's event (#1841)", () => {
     });
   };
 
-  it('lists each change of the plan at a path of its own, with the digest the approval bound', () => {
-    const plan = planOf({
-      policies: { password: { minLength: 8 } },
-      clients: [APP],
-      roles: [{ role: 'support', description: 'Answers tickets' }],
-    });
+  it('lists each change as the plan has it, at a path of its own, with the digest the approval bound', () => {
+    // An item named after a secret is shown as any other.
+    const portal = { ...APP, client_id: 'auth-portal' };
+    const plan = planOf(
+      {
+        policies: { password: { minLength: 8 } },
+        clients: [{ ...portal, name: 'Portal' }],
+        roles: [{ role: 'token-reader', description: 'Reads tokens' }],
+      },
+      stateOf([portal])
+    );
     const { changes, omitted } = eventDiff(plan);
     expect(omitted).toBe(0);
     expect(changes).toEqual([
-      ...plan.changes
-        .filter((change) => change.section === 'clients')
-        .map((change) =>
-          expect.objectContaining({ path: `/clients/${change.key}` })
-        ),
       {
         path: '/import',
         after: {
@@ -484,16 +484,29 @@ describe("an import's event (#1841)", () => {
           withheldCount: 0,
         },
       },
-      expect.objectContaining({
-        path: '/policies/password.minLength',
-        after: 8,
-      }),
+      ...plan.changes.map((change, index) => ({
+        path: `/plan/000${index}`,
+        after: {
+          section: change.section,
+          item: change.key,
+          field: change.path === '' ? null : change.path,
+          op: change.op,
+          before: change.before,
+          after: change.after,
+        },
+      })),
       { path: '/policiesVersion', before: 4, after: 5 },
-      expect.objectContaining({
-        path: '/roles/support',
-        after: expect.objectContaining({ description: 'Answers tickets' }),
-      }),
     ]);
+    expect(changes).toContainEqual(
+      expect.objectContaining({
+        after: expect.objectContaining({
+          item: 'auth-portal',
+          field: 'name',
+          before: 'App',
+          after: 'Portal',
+        }),
+      })
+    );
   });
 
   it('shortens an import of more changes than one diff holds, and says how many it leaves out', () => {
@@ -505,8 +518,9 @@ describe("an import's event (#1841)", () => {
     expect(plan.changes).toHaveLength(1100);
     const { changes, omitted } = eventDiff(plan);
     expect(changes).toHaveLength(ADMIN_DIFF_MAX_CHANGES);
-    // The digest and the source are listed too, first of all.
+    // What the import was is never what is left out.
     expect(changes[0]?.path).toBe('/import');
+    expect(changes[1]?.path).toBe('/plan/0000');
     expect(omitted).toBe(1101 - ADMIN_DIFF_MAX_CHANGES);
   });
 });

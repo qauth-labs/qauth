@@ -72,6 +72,7 @@ import {
   type AdminTransaction,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { clientCreateLines, CREATE_HEADER_LINES } from './approval-lines';
@@ -489,29 +490,17 @@ function clientEventOptions(
   };
 }
 
-/** The fields whose change {@link recordTrustChanges} records whole. */
+/**
+ * The fields whose change the events of {@link recordTrustChanges} tell by
+ * themselves: they are of the category `admin`, so a change of these alone has
+ * no `admin.change_applied` beside them. They show a policy or a DPoP binding
+ * only as it now is, so a change of either has one.
+ */
 const TRUST_FIELDS: ReadonlySet<ClientFieldName> = new Set([
   'firstPartyProfile',
-  'firstPartyPolicy',
   'firstPartyReason',
   'verifiedDomain',
 ]);
-
-/**
- * Whether the trust events of `after` record every one of the `changed`
- * fields. They are of the category `admin`, so such a change has no
- * `admin.change_applied` beside them; any other field needs one.
- */
-const trustEventsRecord = (
-  changed: readonly ClientFieldName[],
-  after: AdminClient
-): boolean =>
-  changed.every(
-    (field) =>
-      TRUST_FIELDS.has(field) ||
-      (field === 'dpopBoundAccessTokens' &&
-        after.firstPartyProfile === 'native_backend')
-  );
 
 /** The flows, PKCE and DPoP members a `native_backend` client's event carries. */
 function policyMembersOf(client: AdminClient) {
@@ -959,7 +948,11 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           change: { before: audited(state), after: audited(after) },
           annotations: {},
         } as AdminChange,
-        { ownEventsArePartial: !trustEventsRecord(changed, after) }
+        {
+          ownEventsArePartial: !changed.every((field) =>
+            TRUST_FIELDS.has(field)
+          ),
+        }
       );
       reply.header('etag', etagOf(after)).header('cache-control', 'no-store');
       return after;
@@ -1172,10 +1165,16 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           );
         }
       }
-      recordAdminChange(request, state.client_id, {
-        change: { before: audited(state), after: audited(after) },
-        annotations: {},
-      } as AdminChange);
+      recordAdminChange(
+        request,
+        state.client_id,
+        {
+          change: { before: audited(state), after: audited(after) },
+          annotations: {},
+        } as AdminChange,
+        // The event of a lifted suspension does not tell of the switch.
+        { ownEventsArePartial: switchOn }
+      );
       reply.header('etag', etagOf(after)).header('cache-control', 'no-store');
       return after;
     }
@@ -1594,7 +1593,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         realmId,
         request.params.clientId
       );
-      const revoked = await revokeAllClientAccess(
+      const { spentCodes, ...revoked } = await revokeAllClientAccess(
         request.server,
         request,
         sessionsTarget(request, request.params.clientId)
@@ -1603,6 +1602,14 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         change: { before: null, after: { ...revoked } },
         annotations: {},
       } as AdminChange);
+      // The client held nothing: the row shows the zeros.
+      if (
+        spentCodes === 0 &&
+        revoked.revokedRefreshTokens === 0 &&
+        revoked.endedSessions === 0
+      ) {
+        recordUnchanged(request);
+      }
       reply.header('cache-control', 'no-store');
       return revoked;
     }

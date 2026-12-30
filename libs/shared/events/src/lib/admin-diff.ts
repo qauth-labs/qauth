@@ -418,7 +418,7 @@ const ONE_TIME_LINK_STEMS: readonly string[] = [
 
 /**
  * Last words that say a field describes a secret rather than holds it: its
- * id, type, method, lifetime, policy, use, work factor or address.
+ * id, type, method, lifetime, policy, use, work factor, address or source.
  * `accessTokenTtl`, `tokenEndpointAuthMethod`, `passwordMinScore`,
  * `jwksUri`, `signingKeyId`, `keyUse`, `saltRounds` and `authServer` are
  * shown; `clientSecretHash` and `signingKey` are not.
@@ -464,6 +464,7 @@ export const DESCRIBING_WORDS: ReadonlySet<string> = new Set([
   'mode',
   'format',
   'version',
+  'source',
   // What a key is for (a JWK's `use` and `key_ops`, X.509 key usage).
   'use',
   'usage',
@@ -910,7 +911,10 @@ function diffObjects(
         !byPair &&
         !namesASecret(key) &&
         isPlainObject(old) &&
-        isPlainObject(now)
+        isPlainObject(now) &&
+        // A private key is masked whole, never diffed inside.
+        !isSecretShaped(old) &&
+        !isSecretShaped(now)
       ) {
         diffObjects(old, now, path, walk);
         continue;

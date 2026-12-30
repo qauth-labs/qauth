@@ -276,11 +276,18 @@ function storeRefusal(error: unknown, realmId: string): unknown {
   return error;
 }
 
-/** What `applyPlan` writes with, in the admin handler of `request`. */
+/**
+ * What `applyPlan` writes with, in the admin handler of `request`. Its events
+ * go to `events`, for the handler to write once every section is applied: an
+ * admin event holds the realm's event chain until the call ends, and every
+ * other admin call takes it with its rows locked, so a row the import locked
+ * after it could deadlock.
+ */
 function applyDependencies(
   request: FastifyRequest,
   realmId: string,
-  clientChecks: ClientCheckContext
+  clientChecks: ClientCheckContext,
+  events: (() => Promise<unknown>)[]
 ): ApplyPlanDependencies {
   const fastify = request.server;
   return {
@@ -309,14 +316,16 @@ function applyDependencies(
     profileFields: (tx, id) => profileFieldNames(fastify, id, tx),
     hashSecret: (secret) => fastify.passwordHasher.hashPassword(secret),
     emit: async (tx, event, actor) => {
-      await emitUserEvent(request, event.type, event.data as never, {
-        tx,
-        realmId,
-        ...('userId' in event
-          ? { userId: event.userId }
-          : { subject: { type: 'client', id: event.clientId } }),
-        actor,
-      });
+      events.push(() =>
+        emitUserEvent(request, event.type, event.data as never, {
+          tx,
+          realmId,
+          ...('userId' in event
+            ? { userId: event.userId }
+            : { subject: { type: 'client', id: event.clientId } }),
+          actor,
+        })
+      );
     },
   };
 }
@@ -404,6 +413,7 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
         await request.server.repositories.realms.lockPolicyRecord(realm.id, tx);
       }
       await refuseImportBeyondGranter(request, plan);
+      const events: (() => Promise<unknown>)[] = [];
       let applied: AppliedImport;
       try {
         applied = await applyPlan(
@@ -413,9 +423,11 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
           applyDependencies(
             request,
             realm.id,
-            await importCheckContext(request, realm, plan)
+            await importCheckContext(request, realm, plan),
+            events
           )
         );
+        for (const write of events) await write();
       } catch (error) {
         throw refusal(storeRefusal(error, realm.id));
       }
