@@ -636,10 +636,12 @@ jobs:
 
   # delurio's browser replay of every UI graph that has a binding (#566, #568,
   # ADR-021 §3), when the project `ui-checks` is affected, as by any change to a
-  # graph. The pages run on this machine, on made-up data, and delurio's engine
-  # walks them from delur.io through a connection this job opens. So it needs
-  # neither the container nor a browser of the jobs above. The same engine takes
-  # the state gallery first (#567, #1633).
+  # graph. The pages run on this machine, on made-up data, and so does delurio's
+  # engine (`--here`), in the runner image's Chrome: delurio fetches it from
+  # delur.io and checks its signature. The state gallery comes first (#567,
+  # #1633); delurio takes that at delur.io alone, through a connection this job
+  # opens. So the job needs neither the container nor a browser of the jobs
+  # above.
   #
   # It is a job of its own for its token: `id-token: write` lets a job ask
   # GitHub for the short-lived token that proves to delurio which repository and
@@ -722,14 +724,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # The step took 28 minutes on 2026-12-29 with nothing else at delur.io. The flows
-      # go in several runs, as delur.io ends one after 15 minutes (MAX_RUN_WALKS in
-      # apps/ui-checks/src/bindings.ts), and each may wait ten for a place there
-      # (scripts/graph-bindings/delurio.mts).
+      # The flows go in several runs (MAX_RUN_WALKS in apps/ui-checks/src/bindings.ts),
+      # as delur.io needs; here none waits for a place. The limit is from when they
+      # were walked there.
       - name: Replay the UI graphs
         if: ${{ !cancelled() && steps.install.outcome == 'success' && env.FROM_FORK != 'true' }}
         timeout-minutes: 60
-        run: pnpm exec nx run ui-checks:replay --output-style=static
+        run: pnpm exec nx run ui-checks:replay --output-style=static -- --here
 
       - name: Say that a fork's pull request is not replayed
         if: env.FROM_FORK == 'true'
@@ -1736,7 +1737,8 @@ jobs:
       # replay that could not run, as when delur.io does not answer: run the job
       # again then. The walks take about 15 minutes, and the limit leaves each of
       # the two runs its ten of waiting for a place there
-      # (scripts/graph-bindings/delurio.mts).
+      # (scripts/graph-bindings/delurio.mts). They stay at delur.io, as delurio
+      # 0.32.0 walks no flow without a screen on this machine (`--here`).
       - name: Replay the protocol flows
         if: env.FROM_FORK != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false'
         timeout-minutes: 40

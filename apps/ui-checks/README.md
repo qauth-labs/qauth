@@ -292,6 +292,7 @@ does not come back after Cancel, and a button with the wrong name.
 ```bash
 pnpm exec delurio login                                        # once
 DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay              # every UI graph with a binding
+DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay -- --here              # the same, walked on this machine
 DELURIO_PROJECT=<id> pnpm nx run ui-checks:replay -- --copy wrong-name   # a broken copy: it must fail
 ```
 
@@ -304,8 +305,15 @@ prints first, and nothing else on the machine. `dist/ui-checks/replay/` gets eac
 `replay.json` and `coverage.json`, and `coverage.txt`, which names each state and transition no walk
 reached.
 
-CI's `ui-checks-replay` job runs it whenever this project is affected, as by any change to a graph, and
-its `graphs-coverage` job then names each state and transition no replay reached (`graphs/README.md`,
+With `--here` the engine walks the pages on this machine, in a Chromium that is already on it: the one
+`CHROME` names, one on the `PATH`, or Playwright's. delurio fetches the engine once and checks its
+signature at every start. It still needs the project and the sign-in, and sends the report alone: what
+each step expected and showed, with the secrets masked, and no picture. The runs wait for no place at
+delur.io. delurio gives its engine to QAuth's workspace and a few others so far, for Linux on x86-64;
+elsewhere, leave `--here` out.
+
+CI's `ui-checks-replay` job runs it with `--here` whenever this project is affected, as by any change to
+a graph, and its `graphs-coverage` job then names each state and transition no replay reached (`graphs/README.md`,
 "What CI runs"). delurio takes no pull request from a fork
 ([ADR-021](../../docs/adr/021-flows-and-ui-as-semantic-graphs.md) Decision 3). So on every pull request
 [`e2e/self-test-replay.e2e.ts`](./e2e/self-test-replay.e2e.ts), one of the checks' own tests, walks the
