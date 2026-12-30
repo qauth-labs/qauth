@@ -7,11 +7,14 @@
 # audit.json and deny.json.
 #
 # The two commands are those of the gate in crypto-native.yml, run in the
-# lockfile's directory as there, so they read the same deny.toml. Only the
-# output differs, and `cargo deny` checks nothing but the advisories. Both exit
-# with an error for an advisory and for a check that failed alike; issue.mjs
-# tells them apart by the reports, and refuses one it cannot read. `--locked`
-# keeps `cargo deny` from checking other versions than the lockfile's.
+# lockfile's directory as there, so they read the same deny.toml. Here they
+# print JSON, and `cargo deny` checks nothing but the advisories. `--locked`
+# keeps it from checking other versions than the lockfile's, and `--workspace`
+# has it check every member's crates where the root is a package too.
+#
+# Both tools exit with an error for an advisory and for a check that failed
+# alike; issue.mjs tells them apart by the reports, and refuses one it cannot
+# read.
 #
 # `cargo deny` prints its report to stderr. The first `cargo` in a directory
 # with a rust-toolchain.toml installs that toolchain and says so there, so
@@ -36,7 +39,8 @@ for lockfile in "${lockfiles[@]}"; do
     cargo --version >&2
     cargo audit --json --deny warnings --file Cargo.lock \
       > "$reports/audit.json" || true
-    cargo deny --all-features --locked --format json check advisories \
+    cargo deny --all-features --workspace --locked --format json \
+      check advisories \
       2> "$reports/deny.json" || true
   )
 done

@@ -23,7 +23,7 @@ const SCRIPT = join(import.meta.dirname, 'audit-rust.sh');
 const COMMANDS = [
   '--version',
   'audit --json --deny warnings --file Cargo.lock',
-  'deny --all-features --locked --format json check advisories',
+  'deny --all-features --workspace --locked --format json check advisories',
 ];
 
 let root: string;
