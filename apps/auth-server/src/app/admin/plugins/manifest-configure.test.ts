@@ -366,6 +366,11 @@ describe('a configure checked against the manifest (#950)', () => {
     expect(String(refused)).toContain('((root): unrecognized_keys)');
     expect(String(refused)).not.toContain(SECRET);
     expect(String(refused)).not.toContain('clientSecert');
+    // A config whose members are all named, and too long to show whole, is
+    // still the display's to refuse.
+    await expect(
+      load({ ...CONFIG, issuer: `${CONFIG.issuer}/${'é'.repeat(5_000)}` })
+    ).rejects.toMatchObject({ statusCode: 422 });
   });
 
   // #1840: what an earlier release stored is checked when it is turned on.

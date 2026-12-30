@@ -1160,15 +1160,11 @@ describe('the plugin operations of the admin API (#600, real containers)', () =>
       value: JSON.stringify(CONFIG.issuer),
     });
 
-    // Too much to show whole: refused, and nothing filed.
+    // Too much to show whole, in a member the schema names (#1840): refused,
+    // and nothing filed. A display may write `é` as ten characters.
     const large = await file('plugins.update', {
       version: 1,
-      config: {
-        ...CONFIG,
-        ...Object.fromEntries(
-          Array.from({ length: 55 }, (_, i) => [`extra${i}`, i])
-        ),
-      },
+      config: { ...CONFIG, issuer: `${CONFIG.issuer}/${'é'.repeat(5_000)}` },
     });
     expect(large.statusCode, large.body).toBe(422);
   });
