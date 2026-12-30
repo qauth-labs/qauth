@@ -16,6 +16,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
+- **The admin API refuses two more faults of a sign-in plugin's configuration**
+  ([#1840]), with `400`, when it is saved and when the plugin is enabled: a member
+  the plugin's schema does not name, and, for an upstream provider preset, a
+  member that contains the value of a secret one. Both were stored and shown in
+  the clear. A provider that is on stays on until somebody saves or enables it
+  again. The [upgrade guide](https://docs.qauth.dev/operate/upgrades/#plugin-configurations-are-checked-further-when-you-save-or-enable-them)
+  says what to look for.
+
+### Fixed
+
+- **The log says why a provider preset's configuration fails at sign-in**
+  ([#1840]), such as an issuer off the preset's origins, where it said
+  `(root): custom`. The text of a plugin's own check stays out of the log, since
+  it may hold a value.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11532,6 +11546,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1840]: https://github.com/qauth-labs/qauth/issues/1840
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

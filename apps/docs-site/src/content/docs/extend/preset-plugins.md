@@ -84,9 +84,10 @@ The SDK's type is `UpstreamOidcPresetOptions<TConfig>`; `UpstreamOidcPreset` is 
 `clientAuthentication`, and optionally `scopes`, `endpoints` set by hand, `responseMode`
 (`query` or `form_post`), `idTokenSigningAlgorithms`, `fetchUserinfo` and `tenantIssuer`. The
 server parses it with its own schema at every use; a config whose URLs are off the preset's
-origins is refused there, so nobody signs in with it. The admin API runs none of the preset's code:
-it checks a config against the JSON Schema of the package's
-[manifest](/extend/auth-method-contract/#the-manifest) alone.
+origins is refused there, so nobody signs in with it, and the log of the sign-in says why. The admin
+API runs none of the preset's code: it checks a config against the package's
+[manifest](/extend/auth-method-contract/#the-manifest) alone, and refuses
+[what that shows is wrong](/extend/auth-method-contract/#what-a-configure-refuses).
 
 ## What a preset may set beyond a realm's provider
 

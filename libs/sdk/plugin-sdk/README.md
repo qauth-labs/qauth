@@ -193,9 +193,24 @@ writeFileSync(
 The process that serves sign-in imports the package and refuses to boot when its
 code and its manifest differ, so build it for every release. The config's JSON
 Schema is the one member it does not compare: with an old one, the admin API
-holds a config to the old schema. A refinement or a transform of the config
-schema is not in its JSON Schema: the admin API does not check it, and a sign-in
-does.
+holds a config to the old schema.
+
+What the admin API refuses when a config is saved or the plugin is enabled, from
+the manifest alone:
+
+- a member that does not pass the JSON Schema;
+- a member the schema does not name, in the object where it stands. A plain
+  `z.object()` ignores one; the admin API does not, since it would store and show
+  it in the clear. Use `z.looseObject()`, `.catchall()` or `z.record()` for an
+  object that takes members you do not know;
+- for a preset, a member that contains the value of a secret member.
+
+What stays for the sign-in, since only your code knows it: a refinement or a
+transform of the config schema, and, for a preset, an issuer or an endpoint off
+its `origins`. The operator's log then names the member with Zod's code, such as
+`tenant: custom`. It leaves out the text of your refinement, which may hold a
+value, and keeps the server's own reason for a preset. So put a rule an admin
+should hear about in the schema itself: a pattern, an enum, a length, a union.
 
 ## Publish it, and what the operator does
 
