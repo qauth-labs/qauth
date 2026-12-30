@@ -19,6 +19,7 @@ import {
   press,
   says,
   saysNot,
+  securityOf,
   walkPage,
 } from '../../testing/provider-page';
 import { Route } from './identity-providers';
@@ -87,9 +88,7 @@ const open = (providers: Providers) => {
       etag,
       plugins: [],
       done: url.searchParams.get('done') as 'reordered' | null,
-      security: Object.fromEntries(
-        IDENTITY_PROVIDER_OPERATIONS.map((id) => [id, true])
-      ),
+      security: securityOf(IDENTITY_PROVIDER_OPERATIONS),
     } satisfies IdentityProvidersView as never);
     return <Page />;
   });

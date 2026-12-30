@@ -21,9 +21,14 @@ import { OPERATOR_VIEW } from './operator-view';
 
 const en = translatorFor('en');
 
-/** What each event of the graph is on the page, and what the page shows in each state. */
+/**
+ * What each event of the graph is on the page, and what the page shows in each state. An event is told the
+ * state it is taken in and which of its alternatives the graph takes.
+ */
 export interface PageSteps {
-  readonly events: Readonly<Record<string, () => unknown>>;
+  readonly events: Readonly<
+    Record<string, (from: string, alternative: number) => unknown>
+  >;
   readonly states: Readonly<Record<string, () => unknown>>;
 }
 
@@ -32,16 +37,16 @@ export async function walkPage(
   path: WalkPath,
   { events, states }: PageSteps
 ): Promise<void> {
-  const saying = (kind: string, name: string, table: PageSteps['events']) => {
-    const step = table[name];
-    if (step === undefined)
-      throw new Error(`the test says nothing of the ${kind} ${name}`);
+  const said = <Step,>(step: Step | undefined, name: string): Step => {
+    if (step === undefined) throw new Error(`the test says nothing of ${name}`);
     return step;
   };
   for (const [index, transition] of path.transitions.entries()) {
-    const [, event = ''] = transition.split('|');
-    if (event !== 'always') await saying('event', event, events)();
-    await saying('state', path.states[index + 1] ?? '', states)();
+    const [from = '', event = '', alternative] = transition.split('|');
+    if (event !== 'always')
+      await said(events[event], event)(from, Number(alternative));
+    const state = path.states[index + 1] ?? '';
+    await said(states[state], state)();
   }
 }
 
@@ -63,6 +68,9 @@ export const link = (name: string) =>
   page.getByRole('link', { name, exact: true });
 export const heading = (name: string) =>
   page.getByRole('heading', { name, exact: true });
+/** The field labelled `name`. */
+export const field = (name: string) =>
+  page.getByLabelText(name, { exact: true });
 export const press = (name: string) => userEvent.click(button(name));
 export const follow = (name: string) => userEvent.click(link(name));
 /** The page says `text`, wherever. */
@@ -70,6 +78,10 @@ export const says = (text: string) =>
   expect.poll(() => document.body.textContent).toContain(text);
 export const saysNot = (text: string) =>
   expect.poll(() => document.body.textContent).not.toContain(text);
+
+/** What a page's server function would answer: every operation of these pages is a security operation. */
+export const securityOf = (operations: readonly string[]) =>
+  Object.fromEntries(operations.map((id) => [id, true]));
 
 /** Opens the page at `at`, which `draw` draws for the address it is loaded from. */
 export async function openPage(at: string, draw: (url: URL) => ReactNode) {

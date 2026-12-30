@@ -10,10 +10,10 @@
 #   JavaScript.
 # - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
-# - The box that unlinks the accounts shows while the form's entry changes what the provider trusts.
+# - The box that unlinks the accounts shows while the form's entry changes what the provider trusts. It stays, and may be
+#   ticked, under an open review, which keeps the change it was opened with; it is drawn where the flow takes it.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml); the rest of the facts and of the form, which are the new
-#   provider's form (flows/admin/identity-provider-create/ui.yaml); the endpoints a passed test lists; and the focus as
-#   a review opens.
+#   provider's form (flows/admin/identity-provider-create/ui.yaml); and the endpoints a passed test lists.
 schema: delurio-graph/0
 kind: ui
 id: admin.identity-provider
@@ -39,6 +39,8 @@ samples:
   errorCode: conflict
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   updated: doneNotice
   turnedOn: doneNotice
   turnedOff: doneNotice
@@ -228,10 +230,17 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
-        updated,
         turnedOn,
         turnedOff,
       ]
+    source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:321
+  # The count of the page loaded again after a change that ended every link.
+  unlinkedValue:
+    type: text
+    component: Text
+    text: { key: Provider.unlinked }
+    when: endsLinks
+    in: [updated]
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:321
   # The address to register at the provider.
   redirectUri:
@@ -609,9 +618,6 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
-        updated,
-        turnedOn,
-        turnedOff,
       ]
     source: apps/admin-console/src/components/identity-providers.tsx:697
   unlinkBox:
@@ -621,31 +627,7 @@ nodes:
     text: { key: Provider.unlinkConfirm, params: { count: count } }
     emits: UNLINK
     when: endsLinks
-    in:
-      [
-        providerShown,
-        testing,
-        sealing,
-        confirmingDelete,
-        reviewing,
-        steppingUp,
-        notMade,
-        updated,
-        turnedOn,
-        turnedOff,
-      ]
-    disabledIn:
-      [
-        testing,
-        sealing,
-        confirmingDelete,
-        reviewing,
-        steppingUp,
-        notMade,
-        updated,
-        turnedOn,
-        turnedOff,
-      ]
+    in: [providerShown]
     source: apps/admin-console/src/components/identity-providers.tsx:701
   unlinkFirst:
     type: alert
@@ -872,11 +854,11 @@ nodes:
         reviewing,
         steppingUp,
         notMade,
-        updated,
         turnedOn,
         turnedOff,
       ]
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:647
+  # Under an open review it is disabled too: the review takes the focus from the dialog, so it is not drawn there.
   deleteButton:
     type: action
     component: Button
@@ -886,8 +868,8 @@ nodes:
     name: { key: Provider.deleteOpen }
     text: { key: Provider.deleteOpen }
     emits: DELETE
-    in: [providerShown, sealing, reviewing, steppingUp, notMade]
-    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    in: [providerShown, sealing, steppingUp, notMade]
+    disabledIn: [sealing, steppingUp, notMade]
     disabledWhen: "version == 'none' or moved"
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:659
 
