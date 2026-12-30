@@ -131,6 +131,9 @@ more:
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
+- to 0.4.1, one grant of the `api` role, where you apply the roles' grants by
+  hand
+  ([The api role reads whether a sign-in plugin is on](#the-api-role-reads-whether-a-sign-in-plugin-is-on));
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
@@ -4723,6 +4726,36 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
+
+### The api role reads whether a sign-in plugin is on
+
+One grant of the `api` role comes with 0.4.1 and with no migration. Only a
+verified account may own an agent. For an account that a sign-in plugin (an
+AuthMethod plugin) created, QAuth now decides that from the realm's stored
+settings of the plugin
+([#1656](https://github.com/qauth-labs/qauth/issues/1656),
+[An agent's owner](/integrate/agent-authorization/#an-agents-owner-is-a-verified-account)):
+the plugin is on, and its "accounts count as verified" switch is on. Before, a
+process that serves only the `api` role refused every such account.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies
+the grants by hand runs `db:grants`, or this, before the new version starts:
+
+```sql
+GRANT SELECT ("enabled") ON TABLE "realm_auth_method_plugins" TO <api_role>;
+```
+
+Without it, the registration of an agent client by such an account fails with
+`500`, logs `permission denied for table realm_auth_method_plugins` and creates
+no client.
+
+**A plugin you removed from the deployment** keeps its settings in each realm,
+and the accounts it created may own an agent while they are on. The admin API no
+longer shows the plugin then. If its accounts must not count, turn it off in the
+realm before you remove it. When two plugins of the same `type` have settings in
+a realm, both must be on with the switch on.
 
 ## Upgrading within 1.x
 

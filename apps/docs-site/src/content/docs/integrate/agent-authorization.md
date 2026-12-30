@@ -116,6 +116,10 @@ when the identity it was created with — its primary identity — is proved:
 | a wallet credential          | always: only QAuth's own verifier writes one                                                      |
 | an upstream provider         | the realm still offers the provider, and the provider's "accounts count as verified" switch is on |
 
+An upstream provider is an OpenID Connect provider of the realm or a sign-in
+plugin. The realm's stored settings of it decide, so every process of the
+deployment gives the same answer.
+
 A credential added later never counts: an account created with an unconfirmed
 address stays unverified after it adds a passkey. A password account is found
 and reset by its address, so a key added later proves who holds the account but
