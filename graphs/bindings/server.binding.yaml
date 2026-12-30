@@ -60,7 +60,7 @@ vars:
 
 # A user with a session: `as: verified`, a `setup` that keeps what scripts/graph-bindings/sign-in.mjs prints, and the
 # cookie it goes in (graphs/fixtures/flows/callers has the scenario). Without them a walk has no session. The sign-in
-# is one command and no row of requests, since a command cannot use what a request before it kept of an answer: a replay
-# sends its requests from delur.io and runs its commands here.
+# is one command and no row of requests, since a command cannot use what a request before it kept of an answer: the
+# engine sends the requests, here or at delur.io, and does not tell the commands what it kept.
 accounts:
   verified: { email: verified@sign-in.example } # enabled, address confirmed (graphs/fixtures/users.sql)

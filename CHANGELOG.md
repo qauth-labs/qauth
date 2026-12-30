@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
+  §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
+  also walks a flow with no screen. The `wire-suite` job uses it, so no replay
+  waits for a place at delur.io any more. Only the state gallery still runs there.
+
 ## [0.4.0] - 2026-12-30
 
 The account console manages a person's profile, address, sign-in methods,
