@@ -84,7 +84,8 @@ import {
  * instead ({@link loadAccountEntityVersion}): it then runs only while the
  * whole account is as it was read. That version is compared and nothing
  * else: the account it is taken of, whole identifiers included, enters
- * neither the state the approval binds nor what its approver is shown.
+ * neither the state the approval binds nor what its approver is shown. It is
+ * taken only from a caller that may read the account.
  */
 
 /** The ids of the account operations. */
@@ -181,6 +182,13 @@ async function loadAccountVerificationState(
  * `users.verify` and `users.delete` may name beside the version their
  * approval binds (#1835). `null` for an id the realm does not hold, whether
  * it is unknown, deleted or another realm's: it has no `ETag`.
+ *
+ * `null` too for a caller that may not read the account (`users.read`, by
+ * its role and its token's scopes), before anything is read. Such a caller
+ * has no `ETag` from `users.get`, and the digest is taken of names and whole
+ * identifiers: a caller that holds `users.delete` alone, as `account-closer`
+ * does, is shown them masked at most, and could otherwise tell a right guess
+ * of them from a wrong one by the answer.
  */
 async function loadAccountEntityVersion(
   request: FastifyRequest,
@@ -190,6 +198,7 @@ async function loadAccountEntityVersion(
   if (caller === undefined) {
     throw new Error("An account's ETag is read only behind the admin pipeline");
   }
+  if (!caller.permissions.has('users.read')) return null;
   const { userId } = (input.params ?? {}) as { userId?: unknown };
   if (typeof userId !== 'string') return null;
   try {

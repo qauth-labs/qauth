@@ -65,6 +65,8 @@ operation of the OpenAPI document as `x-qauth-effects`
 - `users.verify` and `users.delete` read a narrower state than the account, so `If-Match` may
   also name the `ETag` `users.get` answers (`loadEntityVersion`). The handler then compares it
   again under its lock and answers 412 when it moved. An approval binds the narrower state alone.
+  A caller that may not read the account (`users.read`) is answered 412 to any `ETag`, so the
+  answer never says whether it guessed what the account holds.
 - The admin pipeline classifies every request after validation and before the handler. The
   handler receives the classification and cannot lower it, and every later stage reads the same
   one. The path parameters, query and body it classified are frozen: a stage that changes them

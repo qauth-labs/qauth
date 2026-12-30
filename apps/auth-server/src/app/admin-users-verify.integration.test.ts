@@ -601,6 +601,21 @@ describe('users.verify and the host command (#1052, real containers)', () => {
     expect(await verifiedEvents(realm.id)).toHaveLength(1);
   });
 
+  it('answers 412 to the right ETag from a token that may not read the account', async () => {
+    const userId = await unconfirmedAccount('verify-etag-unread@example.com');
+    const realm = await defaultRealm();
+    const reader = await adminWith('security-admin');
+    const requester = await adminWith('security-admin', 'qauth:admin:security');
+    const refused = await verify(realm.id, userId, requester, {
+      'if-match': await etagOf(realm.id, userId, reader),
+    });
+    expect(refused.statusCode, refused.body).toBe(412);
+    // As every other value but `*`, which the call goes on with.
+    const any = await verify(realm.id, userId, requester);
+    expect(any.statusCode, any.body).toBe(403);
+    expect(any.json()).toMatchObject({ code: 'approval_required' });
+  });
+
   it('answers 412 when the account a call named by its ETag changes right before the call locks it', async () => {
     const userId = await unconfirmedAccount('verify-etag-race@example.com');
     const realm = await defaultRealm();

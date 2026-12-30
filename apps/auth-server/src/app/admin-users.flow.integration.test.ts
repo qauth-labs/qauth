@@ -739,6 +739,19 @@ describe('DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}', () => {
       },
     },
     {
+      what: 'the right ETag from account-closer, which may not read the account',
+      given: {
+        caller: 'accountCloser',
+        approval: 'missing',
+        ifMatch: 'current',
+      },
+      ends: 'precondition_failed.state_moved',
+      by: accountCloser,
+      headers: async (userId) => ({
+        'if-match': await etagOf(userId, await securityAdmin()),
+      }),
+    },
+    {
       what: 'a person with no approval',
       given: { approval: 'missing' },
       ends: 'approval_required.no_approval',

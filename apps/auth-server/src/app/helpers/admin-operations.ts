@@ -292,8 +292,10 @@ export interface AdminOperationDefinition<State = unknown> {
    * itself: `users.delete` binds its approval to a narrower, masked state
    * than the account `users.get` answers (#1835). `If-Match` may then name
    * this version as well as `stateVersion`. `null` when there is no such
-   * resource: it has no `ETag`, so a request that names one is refused.
-   * Requires `loadState`.
+   * resource: it has no `ETag`, so a request that names one is refused. MUST
+   * be `null` as well for a caller that may not read the resource: the answer
+   * would otherwise tell it whether a guess of what the version is taken of
+   * is right. Requires `loadState`.
    *
    * The pipeline reads it only for a request whose `If-Match` the state's
    * version does not answer, and puts it on the classification

@@ -61,20 +61,24 @@ context:
     values: [securityAdmin, accountCloser, writeScopeOnly, noPermission]
     initial: any
     say:
-      securityAdmin: 'its role holds users.delete and its token carries qauth:admin:security'
+      securityAdmin: >-
+        its role holds users.delete and its token carries qauth:admin:security; it may read the account too
+        (users.read, with qauth:admin:read)
       accountCloser: >-
         a service account whose client the operator made, holding account-closer on exactly this realm, and its token
-        carries qauth:admin:security (#1090)
+        carries qauth:admin:security (#1090); it may not read the account, as any caller without users.read
       writeScopeOnly: 'its role holds users.delete, and its token carries qauth:admin:write but not qauth:admin:security'
       noPermission: 'its role holds no permission of users.delete, whatever its token carries'
   ifMatch:
     values: [star, current, stale, missing]
     initial: any
     say:
-      star: 'If-Match is *: the call acts on the account as it stands, and the approval still binds the state it was filed against'
+      star: >-
+        If-Match is *: the call acts on the account as it stands, and the approval still binds the state it was filed
+        against. A call that names the version of that state, which no read answers, runs alike while it stands
       current: >-
         If-Match names the ETag users.get answers for the account as it stands; for an id the realm does not hold, the
-        last one it answered. The version the approval binds is taken too, but no read answers it
+        last one it answered
       stale: 'If-Match names another version: the ETag users.get answered before the account changed, or none it ever had'
       missing: 'the request sends no If-Match'
   account:
@@ -118,7 +122,7 @@ guards:
   scopeLacksSecurity: "caller == 'writeScopeOnly'"
   serviceAccountsAccount: "account == 'serviceAccount'"
   administratorsAccount: "account == 'administrator'"
-  staleIfMatch: "ifMatch == 'stale' or (ifMatch == 'current' and account == 'absent')"
+  staleIfMatch: "ifMatch == 'stale' or (ifMatch == 'current' and (account == 'absent' or caller == 'accountCloser'))"
   noApproval: "approval == 'missing'"
   unusableApproval: "approval == 'unusable'"
   closerCaller: "caller == 'accountCloser'"
@@ -153,7 +157,7 @@ states:
     description: >-
       The account the path names, or no account: the call's answer and what it records follow from what the realm
       holds when the call is classified, and again under the lock.
-    source: apps/auth-server/src/app/admin/users/routes.ts:331
+    source: apps/auth-server/src/app/admin/users/routes.ts:333
     on:
       DELETE:
         target: checkingIfMatch
@@ -202,20 +206,23 @@ states:
       id the realm does not hold reads as one absent state, whatever the case of the id. A service account's account
       and an admin's are refused here, before an approval could be checked. If-Match may name the account's ETag, which
       is taken of more than that state (its names, its profile, its whole identifiers): it is compared and nothing
-      else, so none of it reaches the approval or what its approver is shown.
-    source: apps/auth-server/src/app/admin/users/operations.ts:347
+      else, so none of it reaches the approval or what its approver is shown. A caller that may not read the account
+      is refused every ETag, the right one included, so the answer never confirms a guess of what the account holds.
+    source: apps/auth-server/src/app/admin/users/operations.ts:356
     always:
       - guard: serviceAccountsAccount
         target: conflict.service_account
         say: "a service account's account: the service account is disabled or removed through its own path"
-        source: apps/auth-server/src/app/admin/users/operations.ts:329
+        source: apps/auth-server/src/app/admin/users/operations.ts:338
       - guard: administratorsAccount
         target: conflict.administrator
         say: "an admin's account: its grants are removed first, under the two-admin rule"
-        source: apps/auth-server/src/app/admin/users/operations.ts:336
+        source: apps/auth-server/src/app/admin/users/operations.ts:345
       - guard: staleIfMatch
         target: precondition_failed.state_moved
-        say: 'If-Match names another version than the account as it stands, or names one and the account is gone'
+        say: >-
+          If-Match names another version than the account as it stands, or names one and the account is gone or the
+          caller may not read it
         source: apps/auth-server/src/app/plugins/admin-operations.ts:346
       - target: checkingApproval
         say: 'the account, or its absence, is classified at this version'
@@ -285,7 +292,7 @@ states:
       - guard: adminUnderLock
         target: conflict.administrator
         say: 'it was given an admin grant since the classification'
-        source: apps/auth-server/src/app/admin/users/operations.ts:336
+        source: apps/auth-server/src/app/admin/users/operations.ts:345
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its state moved since the approval was filed'
@@ -332,7 +339,7 @@ states:
     description: >-
       Once the transaction committed, the account's contact address, read under the lock, is mailed that an
       administrator deleted the account; an account with none gets no mail.
-    source: apps/auth-server/src/app/admin/users/routes.ts:389
+    source: apps/auth-server/src/app/admin/users/routes.ts:391
     response:
       status: 204
 
@@ -342,7 +349,7 @@ states:
     description: >-
       The same answer as a deletion, so a caller that keeps the account in a retry table until QAuth confirms the
       deletion can send the call again with If-Match * and an approval of its own, and gets the same answer.
-    source: apps/auth-server/src/app/admin/users/routes.ts:389
+    source: apps/auth-server/src/app/admin/users/routes.ts:391
     response:
       status: 204
 
@@ -385,7 +392,7 @@ states:
   conflict.service_account:
     type: final
     title: Refuse to delete a service account's account
-    source: apps/auth-server/src/app/admin/users/operations.ts:329
+    source: apps/auth-server/src/app/admin/users/operations.ts:338
     response:
       status: 409
       body:
@@ -399,7 +406,7 @@ states:
     description: >-
       Removing an admin is the administration's own operation, under the two-admin rule, which deleting the account
       would bypass; the refusal stays for good, and an admin's account is deleted once its grants are removed.
-    source: apps/auth-server/src/app/admin/users/operations.ts:336
+    source: apps/auth-server/src/app/admin/users/operations.ts:345
     response:
       status: 409
       body:
@@ -451,7 +458,7 @@ assertions:
   - id: no-service-account-or-admin-deleted
     never: 'deleted and (serviceAccountsAccount or administratorsAccount or adminUnderLock)'
     say: "A service account's account and an admin's are never deleted through users.delete"
-    source: apps/auth-server/src/app/admin/users/operations.ts:316
+    source: apps/auth-server/src/app/admin/users/operations.ts:325
   - id: sessions-end-before-the-account-goes
     never: 'deleted and not sessionsEnded'
     say: 'Every session of the account ends, with its logout notices queued, before the account is deleted'
@@ -470,3 +477,7 @@ assertions:
       A call that names the account's ETag deletes the account only as it was read, and never answers a deletion for
       an account that is gone
     source: apps/auth-server/src/app/admin/users/deletion.ts:175
+  - id: an-etag-is-taken-from-a-reader-alone
+    never: "ifMatch == 'current' and closerCaller and (deleted or state == 'approval_required.no_approval')"
+    say: 'A caller that may not read the account is never told, by an answer or a deletion, that an ETag is the right one'
+    source: apps/auth-server/src/app/admin/users/operations.ts:201

@@ -665,10 +665,19 @@ describe('the version of the whole account If-Match may name (#1835)', () => {
   /** A request behind the pipeline, for an account `users.get` reads whole. */
   function wholeRequestFor(
     user: Record<string, unknown> | undefined,
-    transaction?: unknown
+    {
+      transaction,
+      permissions = ['users.read', 'users.security', 'users.delete'],
+    }: { transaction?: unknown; permissions?: string[] } = {}
   ) {
     return {
-      adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction },
+      adminPipeline: {
+        authority: {
+          targetRealm: { id: REALM },
+          permissions: new Set(permissions),
+        },
+        transaction,
+      },
       server: {
         repositories: {
           users: {
@@ -747,6 +756,14 @@ describe('the version of the whole account If-Match may name (#1835)', () => {
       ).resolves.toBeNull();
     });
 
+    it('is none, and nothing is read, for a caller that may not read the account', async () => {
+      const request = wholeRequestFor(ada(), {
+        permissions: ['users.security', 'users.delete'],
+      });
+      await expect(entityVersion(request)).resolves.toBeNull();
+      expect(request.server.repositories.users.findById).not.toHaveBeenCalled();
+    });
+
     it('fails, and says no account is absent, when the read fails', async () => {
       const request = wholeRequestFor(ada());
       request.server.repositories.users.findById.mockRejectedValue(
@@ -757,7 +774,7 @@ describe('the version of the whole account If-Match may name (#1835)', () => {
 
     it("reads in the realm, and in the handler's transaction when it runs inside one", async () => {
       const tx = { id: 'handler-tx' };
-      const request = wholeRequestFor(ada(), tx);
+      const request = wholeRequestFor(ada(), { transaction: tx });
       await entityVersion(request);
       expect(request.server.repositories.users.findById).toHaveBeenCalledWith(
         REALM,
