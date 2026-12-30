@@ -14,7 +14,7 @@
   "UserData.sessionsHeading": "Sessions",
   "UserData.sessionsBody": "The account's live sessions, most recently used first. Ending one signs the person out of it and of the apps it signed in to; each app with a back-channel logout address is told.",
   "UserData.sessionsNone": "The account has no live session.",
-  "UserData.sessionSummary": "{kind}, signed in {time}",
+  "UserData.sessionKind": "{kind}",
   "UserData.sessionSignedIn": "Signed in {time} with {methods}",
   "UserData.sessionClients": "Apps it signed in to:",
   "UserData.end": "End session",

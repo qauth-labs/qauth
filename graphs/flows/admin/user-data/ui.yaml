@@ -44,7 +44,11 @@ samples:
   reason: denied
   errorCode: not_found
 
+# Cancel and Escape give the focus back to the button that opened the dialog; a confirm gives it to the review.
 focus:
+  sessionsShown: [endButton, signOutButton]
+  consentsShown: revokeButton
+  reviewing: reviewHeading
   sessionEnded: doneNotice
   signedOut: doneNotice
   consentRevoked: doneNotice
@@ -274,7 +278,7 @@ nodes:
     type: text
     component: Text
     text: { key: UserData.sessionsNone }
-    when: "tab == 'sessions' and sessions == 'none'"
+    when: "tab == 'sessions' and (sessions == 'none' or state == 'signedOut')"
     in: [sessionsShown, accountMoved, signedOut]
     source: apps/admin-console/src/components/user-data.tsx:215
   # A session: its kind and when and how it signed in, then the apps it signed in to, each by what the server
@@ -282,7 +286,7 @@ nodes:
   sessionKind:
     type: text
     component: Text
-    text: { key: UserData.sessionSummary, params: { kind: kind, time: time } }
+    text: { key: UserData.sessionKind, params: { kind: kind } }
     when: canEnd
     in:
       [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
@@ -427,19 +431,38 @@ nodes:
     in: [consentsShown, consentRevoked]
     source: apps/admin-console/src/components/user-data.tsx:409
   # Who the app is, in the consent screen's order: what the server verified first, a declared name only as declared.
+  # A client's lines, under a session it signed in to or a consent it holds.
   clientLead:
     type: text
     component: Text
     text: { oneOf: [UserData.clientHost, UserData.clientUnverified] }
-    when: canRevoke
-    in: [consentsShown, confirming, reviewing, sending, sendNotMade]
+    when: 'canRevoke or canEnd'
+    in:
+      [
+        sessionsShown,
+        consentsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        accountMoved,
+      ]
     source: apps/admin-console/src/components/user-data.tsx:676
   clientDeclared:
     type: text
     component: Text
     text: { key: UserData.declared, params: { name: name } }
-    when: canRevoke
-    in: [consentsShown, confirming, reviewing, sending, sendNotMade]
+    when: 'canRevoke or canEnd'
+    in:
+      [
+        sessionsShown,
+        consentsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        accountMoved,
+      ]
     source: apps/admin-console/src/components/user-data.tsx:702
   consentScopes:
     type: text
@@ -652,8 +675,6 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [confirmDialog, opener] }
 
 rules:
   - id: confirmed-before-reviewed

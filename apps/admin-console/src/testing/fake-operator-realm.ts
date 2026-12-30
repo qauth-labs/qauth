@@ -221,6 +221,8 @@ export interface FakeOperatorRealmOptions {
    * is no part of. Default: it waits for {@link FakeOperatorRealm.decide} or the approval page.
    */
   readonly decidesApprovals?: 'approved' | 'denied';
+  /** A service account asks each required action of an account a moment before the admin does. */
+  readonly askedMeanwhile?: boolean;
 }
 
 /** The key pair a realm signs its tokens with. */
@@ -453,6 +455,7 @@ export async function createFakeOperatorRealm(
     adminSubject: ADMIN_SUBJECT,
     acmeAdminSubject: ACME_ADMIN_SUBJECT,
     issuer,
+    askedMeanwhile: options.askedMeanwhile === true,
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 

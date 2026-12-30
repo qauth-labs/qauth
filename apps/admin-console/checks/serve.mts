@@ -334,6 +334,8 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     approves: { decidesApprovals: 'approved' },
     /** Each approval is denied as soon as it is filed. */
     denies: { decidesApprovals: 'denied' },
+    /** Someone else asks each required action of an account just before the admin does. */
+    askedMeanwhile: { askedMeanwhile: true },
   })
 );
 

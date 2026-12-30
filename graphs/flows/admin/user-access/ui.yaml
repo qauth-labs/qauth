@@ -391,6 +391,7 @@ nodes:
     in: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/administration.tsx:150
   # What the change does, where the page says it.
+  # Assigning a role says none, nor does removing one no group gives, or a group with no role.
   reviewNote:
     type: text
     component: Text
@@ -399,6 +400,7 @@ nodes:
         oneOf:
           [UserAccess.stillHeld, UserAccess.joinEffect, UserAccess.leaveEffect],
       }
+    when: 'not assigning'
     in: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:429
   changesTable:

@@ -209,6 +209,8 @@ export interface FakeAdministrationOptions {
   readonly acmeAdminSubject: string;
   /** The realm's issuer, which an enrolment link is under. */
   readonly issuer: string;
+  /** See {@link FakeUsersOptions.askedMeanwhile}. */
+  readonly askedMeanwhile?: boolean;
 }
 
 /** The operator realm's second security admin, who approves once a week has passed. */
@@ -692,6 +694,7 @@ export function createFakeAdministration(
     issuer,
     rolesGroups: () => rolesGroups,
     profileFields,
+    askedMeanwhile: options.askedMeanwhile === true,
   });
   // Every realm's sessions, the accounts' own while they are live, and its sign-outs (#1510).
   const realmSessions = createFakeRealmSessions({
