@@ -73,6 +73,13 @@ context:
       png: 'the admin chooses a PNG of at most 256 KiB'
       notPng: 'they choose a file that is not a PNG: its type, or its first bytes, say otherwise'
       tooLarge: 'they choose a PNG over 256 KiB'
+  said:
+    values: [nothing, fileRefused, notMade]
+    initial: nothing
+    say:
+      nothing: 'no error shows under the field'
+      fileRefused: 'the row says why the last file cannot be a logo'
+      notMade: 'it says why the last change was not made'
   site:
     values: [own, other]
     initial: any
@@ -91,12 +98,17 @@ guards:
   notPng: "file == 'notPng'"
   tooLarge: "file == 'tooLarge'"
   hasLogo: "stored == 'some'"
+  saysFileRefused: "said == 'fileRefused'"
+  saysNotMade: "said == 'notMade'"
   ownSite: "site == 'own'"
   addressMalformed: "address == 'malformed'"
   addressCurrent: "address == 'current'"
 
 effects:
   chooseAgain: { havoc: [file] }
+  sayFileRefused: { set: { said: fileRefused } }
+  sayNotMade: { set: { said: notMade } }
+  sayNothing: { set: { said: nothing } }
   logoStored: { set: { stored: some } }
   logoRemoved: { set: { stored: none } }
 
@@ -215,13 +227,16 @@ states:
     always:
       - guard: notPng
         target: fileRefused
+        effect: [sayFileRefused]
         say: 'it is not image/png, or its first bytes are no PNG signature: nothing is sent'
         source: apps/admin-console/src/components/logo-field.tsx:158
       - guard: tooLarge
         target: fileRefused
+        effect: [sayFileRefused]
         say: 'it is over 256 KiB: nothing is sent'
         source: apps/admin-console/src/components/logo-field.tsx:160
       - target: uploading
+        effect: [sayNothing]
         say: 'a PNG of at most 256 KiB: the page sends it as base64'
         source: apps/admin-console/src/components/logo-field.tsx:170
 
@@ -257,22 +272,27 @@ states:
         source: apps/admin-console/src/components/logo-field.tsx:148
       FAIL.imageRefused:
         target: notMade
+        effect: [sayNotMade]
         say: 'the admin API refuses the image (422), and says why: not a PNG, malformed, or too large in pixels'
         source: apps/admin-console/src/components/logo-field.tsx:58
       FAIL.changed:
         target: notMade
+        effect: [sayNotMade]
         say: 'another logo was stored or removed after the page loaded (412)'
         source: apps/admin-console/src/components/logo-field.tsx:61
       FAIL.tooLarge:
         target: notMade
+        effect: [sayNotMade]
         say: 'the admin API finds the image over 256 KiB (413)'
         source: apps/admin-console/src/components/logo-field.tsx:62
       FAIL.refused:
         target: notMade
+        effect: [sayNotMade]
         say: "the route or the admin API refuses it otherwise, with its code, or the admin's session ended"
         source: apps/admin-console/src/components/logo-field.tsx:63
       FAIL.unanswered:
         target: notMade
+        effect: [sayNotMade]
         say: 'the console stops answering: the logo may have been stored or not'
         source: apps/admin-console/src/components/logo-field.tsx:145
 
@@ -283,12 +303,21 @@ states:
     on:
       CONFIRM:
         target: removing
+        effect: [sayNothing]
         say: 'the admin presses Remove logo'
         source: apps/admin-console/src/components/user-credentials.tsx:1050
       CANCEL:
-        target: showing
-        say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/components/user-credentials.tsx:1047
+        - guard: saysFileRefused
+          target: fileRefused
+          say: 'the admin presses Cancel: nothing is sent, and the row still says why the file cannot be a logo'
+          source: apps/admin-console/src/components/user-credentials.tsx:1047
+        - guard: saysNotMade
+          target: notMade
+          say: 'the admin presses Cancel: nothing is sent, and the row still says why the last change was not made'
+          source: apps/admin-console/src/components/user-credentials.tsx:1047
+        - target: showing
+          say: 'the admin presses Cancel: nothing is sent'
+          source: apps/admin-console/src/components/user-credentials.tsx:1047
 
   removing:
     title: Remove the logo through the console's client logo route
@@ -303,10 +332,12 @@ states:
         source: apps/admin-console/src/components/logo-field.tsx:148
       FAIL.refused:
         target: notMade
+        effect: [sayNotMade]
         say: 'the route or the admin API refuses it, such as a logo another admin removed already (404)'
         source: apps/admin-console/src/components/logo-field.tsx:63
       FAIL.unanswered:
         target: notMade
+        effect: [sayNotMade]
         say: 'the console stops answering: the logo may have been removed or not'
         source: apps/admin-console/src/components/logo-field.tsx:145
 
