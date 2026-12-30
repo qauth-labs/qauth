@@ -260,7 +260,9 @@ states:
       across every realm and both kinds; the host's stored form refuses a wildcard, an IP address and http off
       localhost. Under the same lock, realms.create first reads the path's realm again, which must still be the
       operator realm, and checks that the operator-realm split has run: in simple mode the default realm is the
-      operator realm, and the split comes before a second realm. A refusal rolls the whole call back.
+      operator realm, and the split comes before a second realm. A sandbox's creation takes the lock before it consumes
+      its approval, which is the live realm's: that realm's deletion holds the lock while it waits for the realm's
+      approvals (flows/admin/realm-delete). A refusal rolls the whole call back.
     source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:655
     always:
       - guard: movedUnderLock

@@ -496,7 +496,7 @@ states:
           source: apps/admin-console/src/components/realms.tsx:205
         - target: realmShown
           effect: [sayNotDeleted]
-          say: 'the review closes, and the page says why: the realm has a sandbox, or is the last one beside the operator realm (409)'
+          say: 'the review closes, and the page says why: the realm has a sandbox, is the last one beside the operator realm, or is the default realm (409)'
           source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:228
       FAIL.moved:
         - guard: deleting
