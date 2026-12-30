@@ -40,6 +40,10 @@ no effect.
 | Lock             | Cancels the statement, SQLSTATE `55P03` | The same                                                                                            |
 | Idle transaction | Closes the connection, SQLSTATE `25P03` | The transaction rolls back and its request fails; the pool opens a new connection when it needs one |
 
+The admin API's `realms.delete` and `realms.sandbox.create` answer `503` with
+`Retry-After` in place of the `500` when they waited too long for another change
+of a realm, such as a large realm's deletion.
+
 The server's log carries Postgres's message: `canceling statement due to
 statement timeout`, `canceling statement due to lock timeout`, or, for an idle
 transaction, `PostgreSQL: connection lost while in use: terminating connection

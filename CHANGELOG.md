@@ -25,7 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `500`. Now one deletes the realm and the other answers `403`
   `approval_required`. A deletion also waits for an approved operation of the
   realm that is running, its sandbox's creation among them, where the two could
-  end the same way.
+  end the same way. A deletion or a sandbox's creation that waits longer than
+  `DB_LOCK_TIMEOUT` for another change of a realm answers `503` with
+  `Retry-After`, not `500`, and its approval can still be used.
 - **The realm the server creates at start is not deleted** ([#1836], ADR-019
   Decision 1). `realms.delete` of the realm that `DEFAULT_REALM_NAME` names now
   answers `409`, before an approval can be filed. Once the operator realm was

@@ -1,4 +1,9 @@
-import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  pgErrorCodeOf,
+  SandboxPairingError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import {
   InvalidRealmHostError,
   normaliseRealmHost,
@@ -190,6 +195,39 @@ async function loadDeletionState(
 }
 
 /**
+ * Postgres gave up a wait for a lock: `lock_timeout` (DB_LOCK_TIMEOUT), or
+ * `statement_timeout` where that one is off or longer.
+ */
+const LOCK_WAIT_ENDED: ReadonlySet<string> = new Set(['55P03', '57014']);
+
+/** How long a caller waits before it asks again for a lock another change of a realm holds, in seconds. */
+const REALM_BUSY_RETRY_AFTER_SECONDS = 30;
+
+/**
+ * Take a lock that a running change of a realm may hold for longer than a
+ * request waits, as the deletion of a large realm does for minutes. A wait
+ * past the server's limit is 503 with `Retry-After`, and the call's approval
+ * stays as it was. It never waits longer than that limit: the call holds a
+ * connection of the pool that every realm's sign-ins share.
+ *
+ * @throws TemporarilyUnavailableError when the lock was not free in time
+ */
+export async function orRealmBusy<T>(
+  operationId: string,
+  take: () => Promise<T>
+): Promise<T> {
+  try {
+    return await take();
+  } catch (error) {
+    if (!LOCK_WAIT_ENDED.has(pgErrorCodeOf(error) ?? '')) throw error;
+    throw new TemporarilyUnavailableError(REALM_BUSY_RETRY_AFTER_SECONDS, {
+      reason: 'realm_change_in_progress',
+      operation: operationId,
+    });
+  }
+}
+
+/**
  * The `lockFirst` of the operations that hold an approval of the realm they
  * name and take the realm provisioning lock: `realms.delete`, and
  * `realms.sandbox.create`, which the live realm's deletion may meet. A deletion
@@ -198,14 +236,12 @@ async function loadDeletionState(
  * its approval gone with it. `realms.create` and `realms.operator.split` hold
  * an approval of the operator realm, which is never deleted.
  */
-async function lockProvisioningFirst(
-  request: FastifyRequest,
-  tx: OperationTransaction
-): Promise<void> {
-  await request.server.repositories.realms.lockProvisioning(tx, {
-    outwaitBulkWork: true,
-  });
-}
+const lockProvisioningFirst =
+  (operationId: string) =>
+  (request: FastifyRequest, tx: OperationTransaction): Promise<void> =>
+    orRealmBusy(operationId, () =>
+      request.server.repositories.realms.lockProvisioning(tx)
+    );
 
 /**
  * The host of an issuer, as an approver is shown it: the host the realm
@@ -423,7 +459,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       stateVersion: (state: unknown) =>
         String((state as RealmDeletionState).version),
       render: renderRealmDelete,
-      lockFirst: lockProvisioningFirst,
+      lockFirst: lockProvisioningFirst(REALM_LIFECYCLE_OPERATION_IDS.delete),
     } as AdminOperationDefinition,
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.addHost,
@@ -449,7 +485,9 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       description:
         "Create the paired sandbox realm of a live realm, with its own name and issuer, whose host becomes its permanent issuer host, unique across every realm, the live realm's included; it gets the staging ceiling, the test mail transport and its own keys.",
       render: renderSandboxCreate,
-      lockFirst: lockProvisioningFirst,
+      lockFirst: lockProvisioningFirst(
+        REALM_LIFECYCLE_OPERATION_IDS.createSandbox
+      ),
     },
     {
       id: REALM_LIFECYCLE_OPERATION_IDS.getSandbox,

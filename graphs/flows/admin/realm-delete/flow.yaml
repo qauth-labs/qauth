@@ -97,11 +97,12 @@ context:
       approved: 'QAuth-Approval names an approval filed for exactly this request by this caller, approved and unexpired'
       missing: 'the request names no approval, or one that does not approve exactly this request'
   underLock:
-    values: [same, gone, sandboxAdded, moved, othersDeleted]
+    values: [same, busy, gone, sandboxAdded, moved, othersDeleted]
     initial: any
     say:
       othersDeleted: 'the other realms beside the operator realm were deleted after the classification'
       same: 'under the locks the realm is as it was classified and approved'
+      busy: "another realm's deletion or creation holds the provisioning lock for longer than the server waits for a lock"
       gone: 'another deletion removed it, and its approvals with it, while this one waited for the provisioning lock'
       sandboxAdded: 'a sandbox was created for it after the classification'
       moved: 'its policies, whether it is enabled, or its hosts changed after the approval was filed: its ETag is another'
@@ -119,6 +120,7 @@ guards:
   lastUnderLock: "underLock == 'othersDeleted'"
   staleIfMatch: "ifMatch == 'stale'"
   noApproval: "approval == 'missing'"
+  heldTooLong: "underLock == 'busy'"
   goneWithApproval: "underLock == 'gone'"
   sandboxUnderLock: "underLock == 'sandboxAdded'"
   movedUnderLock: "underLock == 'moved'"
@@ -143,7 +145,7 @@ states:
     description: >-
       The realm the path names: the call's answer follows from what the realm is when the call is classified, and
       again under the locks.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:803
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:804
     on:
       DELETE:
         target: checkingIfMatch
@@ -197,24 +199,24 @@ states:
       realm whose sandbox exists keeps it: the sandbox goes first. Nor is the only realm beside the operator realm
       deleted, which would leave the operator realm alone as if it had never been split. Each is refused here, before an
       approval could be checked.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:127
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:132
     always:
       - guard: isOperatorRealm
         target: conflict.operator_realm
         say: 'the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:135
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:140
       - guard: isDefaultRealm
         target: conflict.default_realm
         say: 'the realm this server creates at start when it is missing, known by its id'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:137
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:142
       - guard: hasSandbox
         target: conflict.live_realm_has_sandbox
         say: 'a live realm whose sandbox exists'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:143
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:148
       - guard: isLastBesideOperator
         target: conflict.last_realm_beside_operator
         say: 'the only realm beside the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:153
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:158
       - guard: staleIfMatch
         target: precondition_failed.state_moved
         say: 'If-Match names another version than the realm as it stands'
@@ -241,11 +243,16 @@ states:
     title: Take the provisioning lock, then consume the approval
     description: >-
       The transaction opens with the realm provisioning lock, which every deletion of a realm and every creation of one
-      takes, and waits for it as long as another realm's deletion may run. Only then does it consume its approval, whose
-      row it holds from there on. In the other order two deletions of one realm would each hold what the other needs: the
-      first the lock, the second an approval the first has to delete.
+      takes. It waits for it no longer than any request waits for a lock (DB_LOCK_TIMEOUT), since it holds a connection of
+      the pool every realm's sign-ins share, and the deletion of a large realm holds the lock for minutes. Only then does
+      it consume its approval, whose row it holds from there on. In the other order two deletions of one realm would each
+      hold what the other needs: the first the lock, the second an approval the first has to delete.
     source: apps/auth-server/src/app/admin/pipeline.ts:1444
     always:
+      - guard: heldTooLong
+        target: service_unavailable.realm_busy
+        say: 'the lock was not free in time: the approval is not used, and the call can be sent again'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:223
       - guard: goneWithApproval
         target: approval_required.no_approval
         say: 'another deletion took the realm and this approval with it: there is none left to consume'
@@ -258,25 +265,26 @@ states:
     description: >-
       First every other open approval of the realm, waiting for each operation that has consumed one, so an approved
       operation in flight ends before the deletion goes on, and none begins; it waits for one at a time and holds none of
-      the others meanwhile. Then the realm's row, locked FOR NO KEY UPDATE; then the realm again, which is deleted only
+      the others meanwhile, each as long as any request waits for a lock, then answers 503 as for the provisioning lock.
+      Then the realm's row, locked FOR NO KEY UPDATE; then the realm again, which is deleted only
       as it was classified and approved, so what such an operation changed is seen here. The provisioning lock is still
       held, so no sandbox is created for the realm meanwhile, and no other deletion runs: the realm is there. The route
       still answers 404 to a realm it does not find (lifecycle-routes.ts, `lockPolicyRecord`), which no call reaches. The
       default realm is refused here again, by the id it had when the call was classified, so no call reaches that either.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:835
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:836
     always:
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
         say: 'a sandbox was created for it since the classification'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:143
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:148
       - guard: lastUnderLock
         target: conflict.last_realm_beside_operator
         say: 'the other realms beside the operator realm went since the classification'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:153
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:158
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies, whether it is enabled, or its hosts changed since the approval was filed'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:855
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:851
       - target: deletingRealm
         say: 'the realm is as it was approved'
 
@@ -288,19 +296,19 @@ states:
       log and its events stay. The audit row's diff names the realm as it stood; the admin.change_applied event joins
       the operator realm's chain, which the admin API still reads. Once the call commits, this process forgets its
       cached hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:857
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:853
     always:
       - target: deleted
         effect: [removeRealm]
         say: 'the realm is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:863
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:859
 
   # The answers.
 
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:872
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:868
     response:
       status: 204
 
@@ -343,7 +351,7 @@ states:
   conflict.operator_realm:
     type: final
     title: Refuse to delete the operator realm
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:135
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:140
     response:
       status: 409
       body:
@@ -357,7 +365,7 @@ states:
     description: >-
       To delete it, the operator first points DEFAULT_REALM_NAME and JWT_ISSUER at another realm and restarts the
       server: that realm is then the default realm, and this one is an ordinary realm.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:137
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:142
     response:
       status: 409
       body:
@@ -373,7 +381,7 @@ states:
     type: final
     title: Refuse to delete a live realm whose sandbox exists
     description: 'The sandbox is deleted first; the database refuses the deletion too (ON DELETE RESTRICT).'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:143
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:148
     response:
       status: 409
       body:
@@ -387,7 +395,7 @@ states:
     description: >-
       Once the operator realm is split, the deployment keeps a realm beside it, so the split is never undone and
       never runs again; the database's deletion function refuses it too.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:153
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:158
     response:
       status: 409
       body:
@@ -417,6 +425,19 @@ states:
         status: 403
         code: approval_required
 
+  service_unavailable.realm_busy:
+    type: final
+    title: Ask the caller to try again once the other change of a realm has ended
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:223
+    response:
+      status: 503
+      headers:
+        Retry-After: '30'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+
 assertions:
   - id: no-deletion-without-approval
     never: 'deleted and noApproval'
@@ -433,20 +454,20 @@ assertions:
   - id: the-operator-realm-stays
     never: 'deleted and isOperatorRealm'
     say: 'The operator realm is never deleted'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:135
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:140
   - id: the-default-realm-stays
     never: 'deleted and isDefaultRealm'
     say: 'The realm the server creates at start is never deleted while the server is set up to create it'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:137
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:142
   - id: a-sandbox-goes-first
     never: 'deleted and (hasSandbox or sandboxUnderLock)'
     say: 'A live realm is deleted only once its sandbox is gone'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:143
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:148
   - id: the-split-is-never-undone
     never: 'deleted and (isLastBesideOperator or lastUnderLock)'
     say: 'The only realm beside the operator realm is never deleted, so the operator realm is never left alone again'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:153
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:158
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:855
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:851

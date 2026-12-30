@@ -1,4 +1,8 @@
-import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
+import {
+  NotFoundError,
+  SandboxPairingError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -94,7 +98,7 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
   });
 
   it('takes the provisioning lock before the approval where a deletion may wait for that approval (#1836)', async () => {
-    const lockProvisioning = vi.fn(async () => undefined);
+    const lockProvisioning = vi.fn(async (): Promise<void> => undefined);
     const request = {
       server: { repositories: { realms: { lockProvisioning } } },
     };
@@ -104,10 +108,31 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
     ]) {
       lockProvisioning.mockClear();
       await operation(id).lockFirst?.(request as never, TX as never);
-      // As long as a deletion may hold it: it deletes every row of a realm.
-      expect(lockProvisioning.mock.calls, id).toEqual([
-        [TX, { outwaitBulkWork: true }],
-      ]);
+      expect(lockProvisioning.mock.calls, id).toEqual([[TX]]);
+
+      // A wait the database gave up, for the lock or for the statement, asks
+      // the caller to come back, as drizzle wraps what Postgres answered.
+      for (const code of ['55P03', '57014']) {
+        lockProvisioning.mockRejectedValueOnce(
+          new Error('Failed query', { cause: { code } })
+        );
+        const refusal = await operation(id)
+          .lockFirst?.(request as never, TX as never)
+          .catch((error: unknown) => error);
+        expect(refusal, `${id} ${code}`).toBeInstanceOf(
+          TemporarilyUnavailableError
+        );
+        expect(refusal).toMatchObject({
+          statusCode: 503,
+          details: { reason: 'realm_change_in_progress', operation: id },
+        });
+      }
+      // Any other failure stays what it is.
+      const broken = new Error('Failed query', { cause: { code: '40P01' } });
+      lockProvisioning.mockRejectedValueOnce(broken);
+      await expect(
+        operation(id).lockFirst?.(request as never, TX as never)
+      ).rejects.toBe(broken);
     }
     // Their approvals are the operator realm's, which is never deleted.
     for (const id of [

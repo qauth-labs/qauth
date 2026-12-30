@@ -36,7 +36,7 @@ import type { KeysetPage } from '../../types/repository';
 import type { DbClient } from '../db';
 import { realmHosts, realms } from '../schema/core';
 import type { BaseRepository } from './base.repository';
-import { allowLongStatement, withLongStatement } from './long-statement';
+import { withLongStatement } from './long-statement';
 import {
   REALM_POLICY_COLUMNS,
   type RealmPolicyColumnName,
@@ -462,15 +462,8 @@ export interface RealmsRepository extends BaseRepository<
    * Postgres advisory lock. The auth server's boot step holds it while it
    * creates or completes the default realm, so nodes that start together
    * provision it one at a time and the later ones find the first one's work.
-   *
-   * With `outwaitBulkWork`, `tx` waits for it, and for every later lock, as
-   * long as bulk work may hold one (`allowLongStatement`): a realm's deletion
-   * holds this lock while it deletes every row of the realm (#1836).
    */
-  lockProvisioning(
-    tx: DbTransaction,
-    options?: { readonly outwaitBulkWork?: boolean }
-  ): Promise<void>;
+  lockProvisioning(tx: DbTransaction): Promise<void>;
 
   /**
    * Write a realm's policies (#516): the column-backed fields to their
@@ -1204,11 +1197,7 @@ export function createRealmsRepository(
       };
     },
 
-    async lockProvisioning(
-      tx: DbTransaction,
-      { outwaitBulkWork = false }: { readonly outwaitBulkWork?: boolean } = {}
-    ): Promise<void> {
-      if (outwaitBulkWork) await allowLongStatement(tx);
+    async lockProvisioning(tx: DbTransaction): Promise<void> {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${PROVISIONING_LOCK}, 0))`
       );

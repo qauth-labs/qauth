@@ -141,9 +141,12 @@ console's `/realms` pages run these operations but the split, which `qauth realm
   - a live realm whose sandbox exists: delete the sandbox first;
   - the only realm beside the operator realm, which would undo the operator-realm split.
 
-  A deletion waits for the approved operations of the realm that are running. When two approved
-  deletions of one realm run at once, one deletes it and the other answers `403`
-  `approval_required`: its approval went with the realm.
+  A deletion waits for the approved operations of the realm that are running, and for the creation
+  or deletion of another realm. When one of them runs longer than the server waits for a lock
+  ([`DB_LOCK_TIMEOUT`](/operate/database-limits/), 10 seconds by default), the answer is `503` with
+  `Retry-After`, and the approval can still be used. When two approved deletions of one realm run
+  at once, one deletes it and the other answers `403` `approval_required`: its approval went with
+  the realm.
 
 - **Other nodes.** The node that makes a change forgets its cached hosts at once. Another node
   answers a host as it was for up to 30 seconds.

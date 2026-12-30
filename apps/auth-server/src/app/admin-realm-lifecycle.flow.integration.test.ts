@@ -395,6 +395,13 @@ describe(`${remove.id}, on the real server`, () => {
         : undefined;
     const changes: Record<string, () => Promise<unknown>> = {
       gone: () => realms().delete(target.id),
+      // What Postgres answers once the lock was held for longer than the limit.
+      busy: () =>
+        Promise.reject(
+          Object.assign(new Error('canceling statement due to lock timeout'), {
+            code: '55P03',
+          })
+        ),
       sandboxAdded: () => admins.realm({ sandboxOf: realm }),
       moved: () => move(target.id),
       othersDeleted: () =>
@@ -500,6 +507,11 @@ describe(`${remove.id}, on the real server`, () => {
       'has no approval left when another call deleted the realm meanwhile',
       { underLock: 'gone' },
       'approval_required.no_approval'
+    ),
+    asked(
+      'asks for another try when another change of a realm holds the lock too long',
+      { underLock: 'busy' },
+      'service_unavailable.realm_busy'
     ),
     asked(
       'keeps a realm that got a sandbox meanwhile',

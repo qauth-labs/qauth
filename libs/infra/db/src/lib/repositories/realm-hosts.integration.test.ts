@@ -16,7 +16,7 @@ import {
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import { InvalidRealmHostError } from '@qauth-labs/shared-validation';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import {
   afterAll,
@@ -938,36 +938,6 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         'first ends',
         'second locked',
       ]);
-    });
-
-    it('lockProvisioning waits past the lock limit of a request only where it is told to outwait bulk work', async () => {
-      let release: () => void = () => undefined;
-      const mayEnd = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let locked: () => void = () => undefined;
-      const hasLock = new Promise<void>((resolve) => {
-        locked = resolve;
-      });
-      const holder = db().transaction(async (tx) => {
-        await repo.lockProvisioning(tx);
-        locked();
-        await mayEnd;
-      });
-      await hasLock;
-      const wait = (options?: { outwaitBulkWork: boolean }) =>
-        db().transaction(async (tx) => {
-          await tx.execute(sql`set local lock_timeout = '100ms'`);
-          await repo.lockProvisioning(tx, options);
-          return 'locked';
-        });
-
-      await expect(wait()).rejects.toThrow();
-      const patient = wait({ outwaitBulkWork: true });
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      release();
-      await holder;
-      expect(await patient).toBe('locked');
     });
   });
 
