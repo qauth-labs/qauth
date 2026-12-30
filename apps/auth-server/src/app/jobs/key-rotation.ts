@@ -7,6 +7,7 @@ import {
   type RotatedKey,
   type ScheduledKeyRotation,
 } from '@qauth-labs/fastify-plugin-signer';
+import { SSF_POLL_SET_LIFETIME_MS } from '@qauth-labs/fastify-plugin-ssf';
 import { MAX_ACCESS_TOKEN_LIFESPAN_SECONDS } from '@qauth-labs/server-config';
 import type {
   ROTATING_KEY_ALGORITHMS,
@@ -54,8 +55,7 @@ export const KEY_ROTATION_ROLE = 'signer';
 export const KEY_ROTATION_REPOSITORIES = ['events', 'realms'] as const;
 
 /**
- * The longest a token signed with a realm's `token_signing` or
- * `event_signing` key may live, in ms: an access or ID token's lifetime is
+ * The longest a token signed with a realm's `token_signing` key may live, in ms: an access or ID token's lifetime is
  * capped at a day for the realm, a client and the development defaults alike
  * (`MAX_ACCESS_TOKEN_LIFESPAN_SECONDS`; a client's own lifetime can only be
  * shorter than its realm's), and every other token is shorter. A retired
@@ -64,6 +64,14 @@ export const KEY_ROTATION_REPOSITORIES = ['events', 'realms'] as const;
  */
 export const LONGEST_TOKEN_LIFETIME_MS =
   MAX_ACCESS_TOKEN_LIFESPAN_SECONDS * 1000;
+
+/**
+ * The longest a Security Event Token may be verified after it was signed, in
+ * ms: a poll stream keeps one for its receiver for seven days (#1659), and a
+ * receiver that gets it then has a day to verify it, as with any token.
+ */
+export const LONGEST_SET_LIFETIME_MS =
+  SSF_POLL_SET_LIFETIME_MS + LONGEST_TOKEN_LIFETIME_MS;
 
 /** The transaction an event is emitted in, as the events repository takes it. */
 type EventTransaction = Parameters<
@@ -163,11 +171,13 @@ async function recordStep(
  * The longest a token, cookie or ciphertext made with a key of `purpose` in
  * the realm may live, in ms, or `null` when one may live for ever.
  *
- * - `token_signing`, `ml_dsa_token_signing` (#1241), `event_signing`,
+ * - `token_signing`, `ml_dsa_token_signing` (#1241),
  *   `oid4vp_response_encryption`: a day
- *   ({@link LONGEST_TOKEN_LIFETIME_MS}). A security event token carries no
- *   expiry, but is signed at each delivery attempt and verified on receipt;
- *   an OID4VP response lives as long as its request, 15 minutes at most.
+ *   ({@link LONGEST_TOKEN_LIFETIME_MS}). An OID4VP response lives as long as
+ *   its request, 15 minutes at most.
+ * - `event_signing`: eight days ({@link LONGEST_SET_LIFETIME_MS}). A security
+ *   event token carries no expiry. A push signs it at each attempt; one that
+ *   waits for a poll was signed up to seven days before.
  * - `cookie_hmac`: the longest browser session, the realm's
  *   `sso_max_lifespan` or `SESSION_COOKIE_TTL`, whichever is longer, since a
  *   session cookie lives to its session's end and is not signed again.
@@ -183,9 +193,10 @@ export async function keyLifetimeOf(
   switch (purpose) {
     case 'token_signing':
     case 'ml_dsa_token_signing':
-    case 'event_signing':
     case 'oid4vp_response_encryption':
       return LONGEST_TOKEN_LIFETIME_MS;
+    case 'event_signing':
+      return LONGEST_SET_LIFETIME_MS;
     case 'cookie_hmac': {
       const realm = await deps.realms.findById(realmId);
       const realmLifespan = realm?.ssoMaxLifespan ?? null;

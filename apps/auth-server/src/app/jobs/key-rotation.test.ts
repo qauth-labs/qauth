@@ -17,6 +17,7 @@ import {
   keyLifetimeOf,
   keyRotationIntervalMs,
   type KeyRotationJobDependencies,
+  LONGEST_SET_LIFETIME_MS,
   LONGEST_TOKEN_LIFETIME_MS,
 } from './key-rotation';
 
@@ -235,11 +236,18 @@ describe('keyLifetimeOf (#542)', () => {
     for (const purpose of [
       'token_signing',
       'ml_dsa_token_signing',
-      'event_signing',
       'oid4vp_response_encryption',
     ] as const) {
       expect(await keyLifetimeOf(d, REALM, purpose)).toBe(DAY);
     }
+  });
+
+  it('keeps a retired event key for the seven days a SET may wait for a poll, and a day to verify it (#1659)', async () => {
+    const { deps: d } = deps();
+    expect(await keyLifetimeOf(d, REALM, 'event_signing')).toBe(
+      LONGEST_SET_LIFETIME_MS
+    );
+    expect(LONGEST_SET_LIFETIME_MS).toBe(8 * DAY);
   });
 
   it("keeps a retired cookie key for the realm's longest browser session", async () => {

@@ -17,6 +17,16 @@ export const SSF_KEYS = defineKeys([
     owner: 'events',
     default: 'false',
     since: '0.2.0',
-    docs: 'Turn the Shared Signals Framework transmitter on (`/.well-known/ssf-configuration`, stream management under `/ssf/`, push delivery of Security Event Tokens) for each realm whose `ssf_transmitter_enabled` is also on.',
+    docs: 'Turn the Shared Signals Framework transmitter on (`/.well-known/ssf-configuration`, stream management under `/ssf/`, push and poll delivery of Security Event Tokens) for each realm whose `ssf_transmitter_enabled` is also on.',
+  },
+  {
+    name: 'SSF_POLL_MAX_WAITING',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'events',
+    default: '200',
+    since: '0.4.1',
+    docs: 'How many polls of SSF poll streams may wait for an event in one process, 0 to 10000; a poll over it is answered at once with what waits for it, and none is refused.',
   },
 ]);

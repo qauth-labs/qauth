@@ -501,8 +501,13 @@ services:
       # DPoP-bound tokens (RFC 9449, #480). Off unless set.
       DPOP_ENABLED:
 
-      # Shared Signals Framework transmitter (#410). Off unless set.
+      # Shared Signals Framework transmitter (#410). Off unless set. A poll
+      # stream's receiver holds a request open for up to 20 seconds (#1659): a
+      # proxy in front of this server must let one stay idle longer than that.
+      # REQUEST_TIMEOUT_MS above does not end it: it bounds the time a request
+      # takes to arrive.
       SSF_TRANSMITTER_ENABLED:
+      SSF_POLL_MAX_WAITING:
 
       # Which proxies may report the client address (X-Forwarded-For). List
       # only the fixed addresses of the developer portal (<prefix>.10) and the

@@ -7,7 +7,8 @@ import { z } from 'zod';
  * `SSF_TRANSMITTER_ENABLED` is the deployment's switch. Off, the server
  * registers no SSF route, publishes no SSF metadata and writes no SSF
  * delivery row, and the JWKS is unchanged. On, each realm still needs its
- * own switch (`realms.ssf_transmitter_enabled`) before it serves receivers. A
+ * own switch (`realms.ssf_transmitter_enabled`) before it serves receivers.
+ * `SSF_POLL_MAX_WAITING` bounds the polls that wait in one process (#1659). A
  * plain `z.object`, so the auth server can spread its `.shape`.
  */
 
@@ -30,6 +31,12 @@ function strictBoolean(defaultValue: boolean) {
 export const ssfEnvSchema = z.object({
   /** Turn the Shared Signals Framework transmitter on. Default off. */
   SSF_TRANSMITTER_ENABLED: strictBoolean(false),
+  /** How many polls may wait for an event in this process; 0: none waits. */
+  SSF_POLL_MAX_WAITING: z.preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    z.coerce.number().int().min(0).max(10_000).default(200)
+  ),
 });
 
 export type SsfEnv = z.infer<typeof ssfEnvSchema>;

@@ -20,11 +20,17 @@ import {
 } from '@qauth-labs/shared-events';
 import { assert, describe, expect, it, vi } from 'vitest';
 
-import { SSF_VERIFICATION_EVENT } from './constants';
+import {
+  SSF_POLL_METHOD,
+  SSF_POLL_SETS_MAX,
+  SSF_PUSH_METHOD,
+  SSF_VERIFICATION_EVENT,
+} from './constants';
 import {
   createSsfDeliveryRoute,
   receiverErrorClass,
   type SsfDeliveryStream,
+  type SsfPollSetStore,
   type SsfStreamSource,
 } from './delivery-route';
 import { ssfEventsSupported } from './event-types';
@@ -53,6 +59,7 @@ function stream(overrides: Partial<SsfDeliveryStream> = {}): SsfDeliveryStream {
     id: STREAM,
     realmId: REALM,
     audience: 'receiver',
+    deliveryMethod: SSF_PUSH_METHOD,
     endpointUrl: 'https://receiver.example/events',
     authorizationHeader: null,
     status: 'enabled',
@@ -94,6 +101,10 @@ function setup(
     ) => { status: number; body?: string } | Error;
     /** Whether the stream still has the subject an event is about; it has, by default. */
     hasSubject?: boolean;
+    /** Whether a poll stream holds as many SETs as it may; it does not, by default. */
+    full?: boolean;
+    /** Whether the stream still takes the SET when it is stored; it does, by default. */
+    kept?: boolean;
   } = {}
 ) {
   const requests: EgressRequest[] = [];
@@ -134,10 +145,128 @@ function setup(
       new TextEncoder().encode('Bearer t')
     ),
   };
-  const route = createSsfDeliveryRoute({ streams, egress });
+  const pollSets = {
+    isFull: vi.fn(async () => options.full ?? false),
+    store: vi.fn<SsfPollSetStore['store']>(async () => options.kept ?? true),
+  };
+  const onPollSet = vi.fn();
+  const route = createSsfDeliveryRoute({
+    streams,
+    pollSets,
+    egress,
+    onPollSet,
+  });
   const context = { signal: new AbortController().signal, signer };
-  return { route, requests, signer, context, streams };
+  return { route, requests, signer, context, streams, pollSets, onPollSet };
 }
+
+/** A stream its receiver polls (RFC 8936, #1659). */
+const pollStream = (overrides: Partial<SsfDeliveryStream> = {}) =>
+  stream({
+    deliveryMethod: SSF_POLL_METHOD,
+    endpointUrl: null,
+    ...overrides,
+  });
+
+describe('the delivery to a poll stream (RFC 8936, #1659)', () => {
+  it('signs the SET as for push, keeps it for seven days and sends nothing', async () => {
+    const { route, requests, signer, context, pollSets, onPollSet } = setup({
+      stream: pollStream(),
+    });
+    const before = Date.now();
+
+    const outcome = await route.deliver(delivery, verification(), context);
+
+    expect(outcome).toEqual({ ok: true });
+    expect(requests).toEqual([]);
+    expect(signer.signEventToken).toHaveBeenCalledExactlyOnceWith({
+      realmId: REALM,
+      typ: 'secevent+jwt',
+      claims: expect.objectContaining({ jti: EVENT_ID, aud: 'receiver' }),
+    });
+    expect(pollSets.store).toHaveBeenCalledExactlyOnceWith({
+      streamId: STREAM,
+      jti: EVENT_ID,
+      compactSet: 'h.p.s',
+      pqcSignatures: null,
+      now: expect.any(Number),
+      expiresAt: expect.any(Number),
+    });
+    const [kept] = pollSets.store.mock.lastCall ?? [];
+    assert.isDefined(kept);
+    expect(kept.now).toBeGreaterThanOrEqual(before);
+    expect(kept.expiresAt - kept.now).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(onPollSet).toHaveBeenCalledExactlyOnceWith(STREAM);
+  });
+
+  it('keeps the detached signatures of a hybrid SET beside it', async () => {
+    const { route, signer, context, pollSets } = setup({
+      stream: pollStream(),
+    });
+    const signatures = {
+      pqcSignature: 'ml',
+      pqcAlg: 'ML-DSA-87',
+      pqcHbsSignature: 'slh',
+      pqcHbsAlg: 'SLH-DSA-SHA2-128f',
+    };
+    signer.signEventToken.mockResolvedValue({ token: 'h.p.s', ...signatures });
+
+    await route.deliver(delivery, verification(), context);
+
+    expect(pollSets.store).toHaveBeenCalledWith(
+      expect.objectContaining({ pqcSignatures: signatures })
+    );
+  });
+
+  it('holds the deliveries of a full stream, and signs nothing', async () => {
+    const { route, signer, context, pollSets } = setup({
+      stream: pollStream(),
+      full: true,
+    });
+
+    expect(await route.deliver(delivery, verification(), context)).toEqual({
+      ok: false,
+      hold: true,
+    });
+    expect(pollSets.isFull).toHaveBeenCalledWith(
+      STREAM,
+      SSF_POLL_SETS_MAX,
+      expect.any(Number)
+    );
+    expect(SSF_POLL_SETS_MAX).toBe(10_000);
+    expect(signer.signEventToken).not.toHaveBeenCalled();
+    expect(pollSets.store).not.toHaveBeenCalled();
+  });
+
+  it('holds a paused stream, and a SET its stream stopped taking while it was signed', async () => {
+    const paused = setup({ stream: pollStream({ status: 'paused' }) });
+    expect(
+      await paused.route.deliver(delivery, verification(), paused.context)
+    ).toEqual({ ok: false, hold: true });
+    expect(paused.signer.signEventToken).not.toHaveBeenCalled();
+
+    const changed = setup({ stream: pollStream(), kept: false });
+    expect(
+      await changed.route.deliver(delivery, verification(), changed.context)
+    ).toEqual({ ok: false, hold: true });
+    expect(changed.onPollSet).not.toHaveBeenCalled();
+  });
+
+  it('ends what no push would send either, and keeps nothing', async () => {
+    for (const [options, errorClass] of [
+      [{ stream: pollStream({ status: 'disabled' }) }, 'stream_disabled'],
+      [{ stream: pollStream({ active: false }) }, 'stream_inactive'],
+    ] as const) {
+      const { route, context, pollSets } = setup(options);
+      expect(await route.deliver(delivery, verification(), context)).toEqual({
+        ok: false,
+        errorClass,
+        retry: false,
+      });
+      expect(pollSets.store).not.toHaveBeenCalled();
+    }
+  });
+});
 
 describe('createSsfDeliveryRoute', () => {
   it('lists each stream with the types it requested and its subjects', async () => {
@@ -1102,6 +1231,7 @@ describe('the SETs of mapped event types (#540)', () => {
     };
     const route = createSsfDeliveryRoute({
       streams,
+      pollSets: { isFull: async () => false, store: async () => true },
       egress: { request: vi.fn() },
     });
     const [listed] = await route.destinations();

@@ -9,9 +9,13 @@ import {
   checkDelivery,
   eventSubjectOf,
   keptDescription,
+  pollEndpoint,
+  pollRequestSchema,
+  pollResponseSchema,
   receiverErrorClass,
   removeSubjectRequestSchema,
   SSF_MIN_VERIFICATION_INTERVAL,
+  SSF_POLL_METHOD,
   SSF_STREAM_SUBJECTS_MAX,
   SsfRequestError,
   type SsfTransmitter,
@@ -47,6 +51,11 @@ import {
   SsfStreamExistsError,
 } from '../../helpers/ssf-errors';
 import {
+  answerSsfPoll,
+  createSsfPollReceiverLimit,
+  SSF_POLL_ADDRESS_RATE_LIMIT,
+} from '../../helpers/ssf-poll';
+import {
   createRequireSsfReceiver,
   realmRunsTransmitter,
   type SsfReceiver,
@@ -68,6 +77,7 @@ import { emitUserEvent } from '../../helpers/user-events';
  *   POST   /ssf/subjects/add      — add a subject (200)
  *   POST   /ssf/subjects/remove   — remove a subject (204)
  *   POST   /ssf/verify            — ask for a verification event (204)
+ *   POST   /ssf/poll/:stream_id   — acknowledge and fetch a poll stream's SETs (RFC 8936, #1659)
  *   GET    /ssf/jwks.json         — the keys that verify the realm's SETs (public)
  *
  * Registered only while SSF_TRANSMITTER_ENABLED is on; a realm whose own
@@ -80,9 +90,10 @@ import { emitUserEvent } from '../../helpers/user-events';
  * The receiver's `endpoint_url` is checked through the egress client here, at
  * registration, and the push route checks it again at every delivery. Its
  * `authorization_header` is stored encrypted with the realm's `data_at_rest`
- * key and never returned.
+ * key and never returned. A poll stream has neither: QAuth gives it an address
+ * of its own under the issuer.
  *
- * ERRORS (#513). SSF 1.0 §8.1 and RFC 8935 give stream management statuses
+ * ERRORS (#513). SSF 1.0 §8.1, RFC 8935 and RFC 8936 give stream management statuses
  * but define no error body, so none of these is an OAuth protocol endpoint:
  * every error is an RFC 9457 problem document (ADR-019 Decision 7). A request
  * the protocol refuses is an `SsfRequestError` (400 `bad_request`), a stream
@@ -165,14 +176,24 @@ export default async function (fastify: FastifyInstance) {
 
   /**
    * Check a requested delivery and encrypt its header for `streamId`: the
-   * endpoint's form, then its addresses through the egress client.
+   * endpoint's form, then its addresses through the egress client. A poll
+   * delivery stores neither. `ownPollEndpoint` is the poll address of a stream
+   * that exists, which an update may send back.
    */
   async function deliveryFor(
     receiver: SsfReceiver,
     streamId: string,
-    delivery: StreamConfigRequest['delivery']
+    delivery: StreamConfigRequest['delivery'],
+    ownPollEndpoint?: string
   ) {
-    const checkedDelivery = checkDelivery(delivery);
+    const checkedDelivery = checkDelivery(delivery, ownPollEndpoint);
+    if (checkedDelivery.method === SSF_POLL_METHOD) {
+      return {
+        deliveryMethod: checkedDelivery.method,
+        endpointUrl: null,
+        authorizationHeader: null,
+      };
+    }
     await transmitterOf(fastify).checkEndpoint(checkedDelivery.endpointUrl);
     const authorizationHeader =
       checkedDelivery.authorizationHeader === null
@@ -241,7 +262,7 @@ export default async function (fastify: FastifyInstance) {
       ...common,
       schema: {
         description:
-          'Create the receiver’s Shared Signals Framework stream (SSF 1.0 §8.1.1.1). Push delivery only; `endpoint_url` must be an https URL on a public address. A receiver has one stream per realm: a second create answers 409.',
+          'Create the receiver’s Shared Signals Framework stream (SSF 1.0 §8.1.1.1). Push delivery (`urn:ietf:rfc:8935`) needs an `endpoint_url`, an https URL on a public address. Poll delivery (`urn:ietf:rfc:8936`), which a request without `delivery` means, takes none: QAuth answers with the address to poll. A receiver has one stream per realm: a second create answers 409.',
         ...streamSchema,
         'x-qauth-errors': [...STREAM_ERRORS, 409],
         body: streamConfigRequestSchema,
@@ -313,7 +334,12 @@ export default async function (fastify: FastifyInstance) {
     assertTransmitterMembers(body, configurationOf(receiver, current));
     let delivery =
       body.delivery !== undefined || replace
-        ? await deliveryFor(receiver, current.id, body.delivery)
+        ? await deliveryFor(
+            receiver,
+            current.id,
+            body.delivery,
+            pollEndpoint(issuerOf(receiver), current.id)
+          )
         : {};
     // QAuth never returns the stored header, so a receiver that reads its
     // stream and PATCHes `delivery` back cannot send it again. A PATCH that
@@ -373,7 +399,7 @@ export default async function (fastify: FastifyInstance) {
       ...common,
       schema: {
         description:
-          'Replace the receiver-supplied members of the stream (SSF 1.0 §8.1.1.4); a member left out is removed, and `delivery` is required.',
+          'Replace the receiver-supplied members of the stream (SSF 1.0 §8.1.1.4); a member left out is removed. Without `delivery` the stream becomes a poll stream.',
         ...streamSchema,
         'x-qauth-errors': STREAM_ERRORS,
         body: streamConfigRequestSchema,
@@ -392,7 +418,7 @@ export default async function (fastify: FastifyInstance) {
       ...common,
       schema: {
         description:
-          'Delete the stream and its subjects (SSF 1.0 §8.1.1.5). Its deliveries still pending end without being sent.',
+          'Delete the stream and its subjects (SSF 1.0 §8.1.1.5). Its deliveries still pending end without being sent, and the SETs that wait on a poll stream are deleted.',
         ...streamSchema,
         'x-qauth-errors': STREAM_ERRORS,
         querystring: streamIdQuerySchema,
@@ -455,7 +481,7 @@ export default async function (fastify: FastifyInstance) {
       ...common,
       schema: {
         description:
-          'Read the stream’s status (SSF 1.0 §8.1.2.1). `delivery_status`, QAuth’s extension, reports the deliveries still pending and the latest failed attempt from the delivery history. An endpoint QAuth refused to reach and one it could not reach both read `destination_unreachable`.',
+          'Read the stream’s status (SSF 1.0 §8.1.2.1). `delivery_status`, QAuth’s extension, reports the deliveries still pending and the latest failed attempt from the delivery history. An endpoint QAuth refused to reach and one it could not reach both read `destination_unreachable`. On a poll stream, `pending` counts the SETs not acknowledged yet too, and the failure is the latest SET the receiver refused or did not acknowledge in seven days.',
         ...streamSchema,
         'x-qauth-errors': STREAM_ERRORS,
         querystring: streamIdQuerySchema,
@@ -615,7 +641,7 @@ export default async function (fastify: FastifyInstance) {
       ...common,
       schema: {
         description:
-          'Ask for a verification event on the stream (SSF 1.0 §8.1.4.2). QAuth records the request as an event and pushes the verification Security Event Token to this stream only, with `state` returned as sent. A second request within `min_verification_interval` (10 seconds) answers 429.',
+          'Ask for a verification event on the stream (SSF 1.0 §8.1.4.2). QAuth records the request as an event and sends the verification Security Event Token to this stream only, with `state` returned as sent. A second request within `min_verification_interval` (10 seconds) answers 429.',
         ...streamSchema,
         'x-qauth-errors': [...STREAM_ERRORS, 429],
         body: verificationRequestSchema,
@@ -684,6 +710,37 @@ export default async function (fastify: FastifyInstance) {
         .catch(release);
       reply.code(204);
       return reply.send(null);
+    }
+  );
+
+  routes.post(
+    '/poll/:stream_id',
+    {
+      config: { ...common.config, rateLimit: SSF_POLL_ADDRESS_RATE_LIMIT },
+      preHandler: [requireSsfReceiver, createSsfPollReceiverLimit(fastify)],
+      schema: {
+        description:
+          'Poll a poll stream for its Security Event Tokens (RFC 8936), at the `endpoint_url` its configuration gives. `ack` and `setErrs` end the SETs they name; an unknown `jti` is ignored. Then the answer holds the SETs that wait, oldest event first: at most `maxEvents`, and at most 100. Each is given again with every poll until it is acknowledged, and deleted after seven days. With none, the request waits up to 20 seconds for one, unless `returnImmediately` is true. A paused stream gives none. A third poll that would wait on one stream answers 429.',
+        ...streamSchema,
+        'x-qauth-errors': [...STREAM_ERRORS, 429],
+        params: streamIdQuerySchema,
+        body: pollRequestSchema,
+        response: { 200: pollResponseSchema },
+      },
+    },
+    async (request, reply) => {
+      const receiver = ssfReceiverOf(request);
+      const stream = await ownStream(receiver, request.params.stream_id);
+      // A push stream has no address to poll.
+      if (stream.deliveryMethod !== SSF_POLL_METHOD)
+        throw new SsfNotFoundError('Stream not found');
+      reply.header('Cache-Control', 'no-store');
+      return answerSsfPoll(
+        fastify,
+        transmitterOf(fastify),
+        { receiver, streamId: stream.id, request: request.body },
+        reply
+      );
     }
   );
 }
