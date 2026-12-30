@@ -304,7 +304,7 @@ prints first, and nothing else on the machine. `dist/ui-checks/replay/` gets eac
 reached.
 
 CI's `ui-checks-replay` job runs it whenever this project is affected, as by any change to a graph, and
-its `graphs-coverage` job then fails on a state or a transition no replay reached (`graphs/README.md`,
+its `graphs-coverage` job then names each state and transition no replay reached (`graphs/README.md`,
 "What CI runs"). delurio takes no pull request from a fork
 ([ADR-021](../../docs/adr/021-flows-and-ui-as-semantic-graphs.md) Decision 3). So on every pull request
 [`e2e/self-test-replay.e2e.ts`](./e2e/self-test-replay.e2e.ts), one of the checks' own tests, walks the

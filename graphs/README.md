@@ -443,8 +443,9 @@ asks. QAuth's own tests walk those (`flow-tests`, "Walking a flow in a test", be
 reached (ADR-021 §3). It has no list of exceptions. Its summary has one row per flow, and what the change
 does to each graph it touches (`delurio diff`). When a change affects no browser replay, it checks the
 flows without screens alone and says so. A flow with neither a binding nor a flow test has every state
-unreached, so the check is red until each flow is walked whole. Until then its failure does not fail `ci-ok`
-(`REPORTED_ONLY` in `scripts/ci-gate/lib.mjs`).
+unreached. Until each flow is walked whole, CI runs the check with `--report-only`: what nothing reached is a
+warning and a row in the summary, and the check is red only when a report is missing or malformed. `ci-ok`
+does not count it until then (`REPORTED_ONLY` in `scripts/ci-gate/lib.mjs`).
 
 ## Claims
 

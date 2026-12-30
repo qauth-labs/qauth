@@ -4,12 +4,16 @@
  * reached by a walk of a replay that passed, or of one of QAuth's own tests where no replay can get
  * (`flow-tests.mjs`). There is no list of exceptions.
  *
- *   node scripts/graph-ci/coverage.mjs --http <folder> (--browser <folder> | --no-browser) [--tests <folder>]
+ *   node scripts/graph-ci/coverage.mjs --http <folder> (--browser <folder> | --no-browser) [--tests <folder>] [--report-only]
  *
  * `--http` and `--browser` name the folders the two replays left their reports in, at any depth
  * (`coverage.json`). `--no-browser` is for a change that affects no browser replay, so none ran: only
  * the flows without screens are checked, and the summary says so. `--tests` names the folder of the
  * reports QAuth's own flow tests left.
+ *
+ * `--report-only` makes a state or transition nothing reached a warning and not a failure. CI passes it
+ * while flows are still being bound, so the check is not red on every change until the last one is. A
+ * report that is missing or malformed fails all the same.
  *
  * `--graphs <folder>`, once or more, reads the flows of other folders than QAuth's own, and `--output
  * <folder>` writes elsewhere than dist/graph-ci; the tests use both.
@@ -17,8 +21,8 @@
  * It runs `delurio coverage`, prints what that said, writes it to dist/graph-ci/coverage.txt and the
  * summary to dist/graph-ci/coverage.md, and to the job's summary in CI.
  *
- * Exit: 0 everything is reached, 2 something is not, 1 a report is missing, empty or malformed, or the
- * check could not run.
+ * Exit: 0 everything is reached, 2 something is not (0 with `--report-only`), 1 a report is missing,
+ * empty or malformed, or the check could not run.
  */
 import { spawn } from 'node:child_process';
 import {
@@ -112,13 +116,14 @@ async function main() {
       browser: { type: 'string' },
       tests: { type: 'string' },
       'no-browser': { type: 'boolean', default: false },
+      'report-only': { type: 'boolean', default: false },
       graphs: { type: 'string', multiple: true },
       output: { type: 'string', default: join(ROOT, 'dist/graph-ci') },
     },
   });
   if (!values.http || !values.browser === !values['no-browser']) {
     throw new Error(
-      'usage: coverage.mjs --http <folder> (--browser <folder> | --no-browser) [--tests <folder>]'
+      'usage: coverage.mjs --http <folder> (--browser <folder> | --no-browser) [--tests <folder>] [--report-only]'
     );
   }
   const all = flowsOf(values.graphs?.map((folder) => resolve(folder)));
@@ -196,11 +201,11 @@ async function main() {
   if (left > 0) {
     const open = results.filter(({ notReached }) => notReached.length > 0);
     console.error(
-      `::error::graphs-coverage: ${left} states or transitions of ${open.length} flows are reached by no replay or flow test that passed`
+      `::${values['report-only'] ? 'warning' : 'error'}::graphs-coverage: ${left} states or transitions of ${open.length} flows are reached by no replay or flow test that passed`
     );
   }
   if (problems.length > 0) return 1;
-  return left > 0 ? 2 : 0;
+  return left > 0 && !values['report-only'] ? 2 : 0;
 }
 
 main().then(
