@@ -307,10 +307,11 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: RealmSessions.open }
     text: { key: RealmSessions.open }
+    emits: SUBMIT
     when: "tab == 'live'"
     in: [reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]

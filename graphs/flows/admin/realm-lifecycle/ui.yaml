@@ -624,10 +624,11 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: Realm.delete }
     text: { key: Realm.delete }
+    emits: DELETE
     when: "kind in ['live', 'sandbox'] and version == 'held'"
     in: [reviewing, saving, steppingUp, notMade]
     disabledIn: [reviewing, saving, steppingUp, notMade]

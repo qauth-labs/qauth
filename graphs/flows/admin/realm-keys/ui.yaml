@@ -498,10 +498,11 @@ nodes:
     type: action
     component: Button
     role: button
-    intent: secondary
+    intent: destructive
     tone: danger
     name: { key: RealmKeys.retireOpen }
     text: { key: RealmKeys.retireOpen }
+    emits: RETIRE
     when: "key in ['activeToken', 'otherToken']"
     in: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
     disabledIn: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
