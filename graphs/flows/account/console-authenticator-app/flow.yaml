@@ -21,7 +21,8 @@
 #   left to type the first code before the API's five-minute rule refuses it.
 # - The actions run through the console's action route (flows/account/console-fresh-authentication), drawn here as
 #   one `external` effect. A start or a removal that waits for a new sign-in leaves the page; back on it, the shell
-#   resumes it and this page shows the set-up or says the outcome. A first code is never kept for a new sign-in
+#   resumes it and this page shows the set-up or says the outcome. A start comes back here whatever the page's address
+#   was (page, #1838), since no other page shows the key. A first code is never kept for a new sign-in
 #   (refusedOnChallenge): it would be stale, so a confirmation whose sign-in grew too old is refused and the page
 #   offers to start again.
 # - Exits: the page's loader answers are HTTP answers, named `authenticator_app_page.<what it shows>` and
@@ -163,21 +164,21 @@ states:
     description: >-
       account.signInMethods.get with the session's token, for whether the account has an authenticator app. An answer
       the console cannot read fails the page.
-    source: apps/account-console/src/server/authenticator-app.ts:82
+    source: apps/account-console/src/server/authenticator-app.ts:83
     invoke: { external: accountApi }
     on:
       DONE:
         target: authenticator_app_page.shown
         say: 'the account API answers the sign-in methods'
-        source: apps/account-console/src/server/authenticator-app.ts:103
+        source: apps/account-console/src/server/authenticator-app.ts:104
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the account API refused its token with 401'
-        source: apps/account-console/src/server/authenticator-app.ts:91
+        source: apps/account-console/src/server/authenticator-app.ts:92
       FAIL.failed:
         target: authenticator_app_page.failed
         say: 'any other refusal or failure, or an answer the console cannot read'
-        source: apps/account-console/src/server/authenticator-app.ts:99
+        source: apps/account-console/src/server/authenticator-app.ts:100
 
   startingSetUp:
     title: Start a set-up through the console's action route
@@ -185,19 +186,19 @@ states:
       The action asks for a sign-in of the last two minutes, from the session's ID token, before anything else; then
       account.totp.enrol makes a pending enrolment with a new secret. The console's server checks the answer and draws
       the QR code from its otpauth URI, and answers the page the secret, the QR code and when the set-up lapses.
-    source: apps/account-console/src/server/authenticator-app.ts:141
+    source: apps/account-console/src/server/authenticator-app.ts:143
     invoke: { external: actionRoute }
     on:
       DONE:
         target: settingUp
         say: 'the account API made a pending enrolment: nothing is bound yet'
-        source: apps/account-console/src/server/authenticator-app.ts:151
+        source: apps/account-console/src/server/authenticator-app.ts:153
       FAIL.freshSignIn:
         target: startSignsInAgain
         say: >-
           the session's sign-in is older than two minutes, or the account API asks for a recent sign-in with the
           strongest factor: nothing changed, and the route keeps the start for the new sign-in
-        source: apps/account-console/src/server/authenticator-app.ts:148
+        source: apps/account-console/src/server/authenticator-app.ts:150
       FAIL.conflict:
         target: startConflict
         say: 'the account has an app already, or is not verified yet'
@@ -241,7 +242,7 @@ states:
     description: >-
       account.totp.confirm with the code: the account API binds the app only when the code is valid for the pending
       enrolment's secret. A challenge is never kept for a new sign-in: the code would be stale.
-    source: apps/account-console/src/server/authenticator-app.ts:161
+    source: apps/account-console/src/server/authenticator-app.ts:164
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -267,7 +268,7 @@ states:
       FAIL.tooOld:
         target: setUpTooOld
         say: 'the sign-in grew too old while the person typed: nothing is bound, and nothing is kept'
-        source: apps/account-console/src/server/authenticator-app.ts:176
+        source: apps/account-console/src/server/authenticator-app.ts:179
       FAIL.signedOut:
         target: confirmSignedOut
         say: 'the session ended, or the account API refused its token'
@@ -333,7 +334,7 @@ states:
   removingApp:
     title: Remove the app through the console's action route
     description: "account.totp.delete with the session's token: the account API asks for the recent sign-in itself."
-    source: apps/account-console/src/server/authenticator-app.ts:180
+    source: apps/account-console/src/server/authenticator-app.ts:183
     invoke: { external: actionRoute }
     on:
       DONE:
@@ -348,7 +349,7 @@ states:
         say: >-
           the account API asks for a recent sign-in with the strongest factor: nothing changed, and the route keeps the
           removal for the new sign-in
-        source: apps/account-console/src/server/account-actions.ts:599
+        source: apps/account-console/src/server/account-actions.ts:639
       FAIL.gone:
         target: alreadyRemoved
         effect: [turnOff]
@@ -377,9 +378,11 @@ states:
     type: final
     title: Go to a new sign-in, and show the set-up on the way back
     description: >-
-      The page goes to the console's sign-in with the max age the start needs (flows/account/console-sign-in); back
-      on the page, the shell resumes the start, and the page shows the set-up.
-    source: apps/account-console/src/server/account-actions.ts:609
+      The page goes to the console's sign-in with the max age the start needs (flows/account/console-sign-in), which
+      comes back to /security/authenticator-app, whatever address was posted. There the shell asks the person to confirm
+      and resumes the start, and the page shows the set-up. A resume on any other page starts nothing, and leads here
+      first (flows/account/console-fresh-authentication).
+    source: apps/account-console/src/server/account-actions.ts:648
     response:
       body:
         outcome: 'startSignsInAgain: the browser leaves for the sign-in; back on the page, the set-up is open'
@@ -543,7 +546,7 @@ states:
     description: >-
       The page goes to the console's sign-in with the account API's max age (flows/account/console-sign-in); back on
       the page, the shell resumes the removal, and the page says the app is removed.
-    source: apps/account-console/src/server/account-actions.ts:609
+    source: apps/account-console/src/server/account-actions.ts:648
     response:
       body:
         outcome: 'removalSignsInAgain: the browser leaves for the sign-in; back on the page, removed'
@@ -617,7 +620,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/account-console/src/server/authenticator-app.ts:91
+    source: apps/account-console/src/server/authenticator-app.ts:92
     response:
       status: 307
       headers:

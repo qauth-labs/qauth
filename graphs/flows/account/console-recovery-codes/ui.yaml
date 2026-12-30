@@ -80,7 +80,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/sign-in-methods.tsx:602
+    source: apps/account-console/src/components/sign-in-methods.tsx:604
   intro:
     type: text
     component: Text
@@ -99,7 +99,7 @@ nodes:
       - regenerationUndecided
       - showingCodes
       - savingNotConfirmed
-    source: apps/account-console/src/components/sign-in-methods.tsx:603
+    source: apps/account-console/src/components/sign-in-methods.tsx:605
   noneText:
     type: text
     component: Text
