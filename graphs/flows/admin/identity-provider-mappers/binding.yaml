@@ -1,0 +1,69 @@
+# The Mappers tab of an identity provider (#714) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - Acme has a provider with one mapper and one with none, and its user profile schema has the fields a mapper writes.
+#   Each change is a real one of the console's server and the fake realm, whose approval is given as soon as it is
+#   filed (`with=approves`).
+# - The editor's entry is where the graph starts, so it is typed as the editor opens.
+# - The entries that are not taken, the reviews left, a refused change and a provider that holds the most are walked on
+#   the page alone, by apps/admin-console/src/routes/_signed-in/identity-provider-mappers.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.identity-provider-mappers
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+scenarios:
+  noMapper:
+    given: { mappers: none, entry: valid, edit: changed }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/identity-providers/oidc_contractors%3Ftab=mappers%26realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  oneMapper:
+    given: { mappers: some, entry: valid, edit: changed }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/identity-providers/oidc_staff%3Ftab=mappers%26realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: All identity providers }
+
+states:
+  editing:
+    before:
+      - fill: { role: textbox, name: Name, value: Department }
+      - fill: { role: textbox, name: Claim, value: department }
+      - fill: { role: combobox, name: Profile field, value: department }
+      - fill:
+          { role: combobox, name: Transform, value: 'None: the value as it is' }
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  created:
+    url: '{adminConsole}/identity-providers/oidc_contractors?*done=mapper-created'
+    text: The mapper was added.
+  updated:
+    url: '{adminConsole}/identity-providers/oidc_staff?*done=mapper-updated'
+    text: The mapper was changed.
+  deleted:
+    url: '{adminConsole}/identity-providers/oidc_staff?*done=mapper-deleted'
+    text: The mapper was deleted.
+  left:
+    url: '{adminConsole}/identity-providers?*'
+
+nodes:
+  mappersTab: { role: main }
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
+  attributeSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  transformSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  phraseField:
+    role: textbox
+    name: Type Department to confirm
+    before:
+      - fill:
+          { role: textbox, name: Type Department to confirm, value: Department }

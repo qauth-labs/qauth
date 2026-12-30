@@ -5,8 +5,8 @@
  * operator realm holds a workforce provider with accounts linked, a hidden one
  * with endpoints set by hand and no client secret yet, as an import leaves
  * one, and a configured plugin; Acme holds one provider with a mapper, since
- * its profile schema has fields; Globex holds none. The dates are fixed, so a
- * screen reads the same on every run.
+ * its profile schema has fields, and one that is off and has none; Globex holds
+ * none. The dates are fixed, so a screen reads the same on every run.
  *
  * The rules are the admin API's, kept to what a screen shows. Every write is a
  * security operation. What the request's shape and its classification read is
@@ -124,6 +124,8 @@ export const PARTNERS_PROVIDER = 'oidc_partners';
 export const CAMPUS_PROVIDER = 'campus';
 /** Acme's provider, with a mapper. */
 export const ACME_PROVIDER = 'oidc_staff';
+/** Acme's provider that is turned off, with no mapper. */
+export const ACME_OFF_PROVIDER = 'oidc_contractors';
 /** Acme's provider's mapper: the department. */
 export const UPSTREAM_MAPPER_ID = 'f7000000-0000-4000-8000-000000000001';
 
@@ -462,6 +464,19 @@ export function createFakeUpstreamProviders(
         ...OIDC_DEFAULTS,
         issuer: 'https://staff.acme.example',
         client_id: 'qauth-acme',
+        clientSecretSet: true,
+      },
+    }),
+    provider({
+      realmId: tenantRealmId,
+      provider: ACME_OFF_PROVIDER,
+      displayName: 'Acme contractors',
+      order: 10,
+      enabled: false,
+      oidc: {
+        ...OIDC_DEFAULTS,
+        issuer: 'https://contractors.acme.example',
+        client_id: 'qauth-acme-contractors',
         clientSecretSet: true,
       },
     }),

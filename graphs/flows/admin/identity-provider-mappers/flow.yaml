@@ -182,7 +182,7 @@ states:
       What a mapper does and that the first of two that write one attribute wins; the mappers in their order, each headed
       by its place and its name, with Edit and Delete, or that there is none; the default mappers, folded; and Add a
       mapper, disabled with a note once the provider holds 50. After a change refused because the mapper moved, a
-      warning says so, with a link that loads the tab again, and everything else is disabled.
+      warning says so, with a link that loads the tab again, and everything else is disabled, an editor left open too.
     source: apps/admin-console/src/components/upstream-mappers.tsx:143
     on:
       ADD:
@@ -297,8 +297,8 @@ states:
     description: >-
       What the change does, and the diff the console describes: an addition's lines are the name, the claim, the
       attribute and the transform, each from none; a change's the lines that differ; a deletion's each to none. Every line
-      but the name is marked loosening, as the server counts a mapper's change. The list, the editor and Add a mapper are
-      disabled while the review is open.
+      but the name is marked loosening, as the server counts a mapper's change. Edit, Delete, Add a mapper and the
+      editor's two buttons are disabled while the review is open; what is typed in the editor then is not in the change.
     source: apps/admin-console/src/components/client-review.tsx:72
     on:
       SAVE:
@@ -362,8 +362,7 @@ states:
       CANCEL:
         - guard: moved
           target: listShown
-          effect: [closeEditor]
-          say: 'the admin presses Back to editing: the warning stays, and an open editor takes no change'
+          say: 'the admin presses Back to editing: the warning stays, and an editor that was open stays, disabled'
           source: apps/admin-console/src/components/upstream-mappers.tsx:162
         - guard: editorOpen
           target: editing
