@@ -96,6 +96,11 @@ once when it authenticates with one, and the snippet for what was built (`snippe
 `@qauth-labs/ui/sdk-snippets`). An MCP server is no client: the wizard hands it on to the resource
 server registration.
 
+`create` answers the client, a refusal with its `message`, or `mayExist: true` when nobody can tell
+whether the client was made: its answer cannot be read, or none came. A `create` that throws counts
+as the last. The wizard then says that the client may already exist, links to the client list, and
+does not offer to create the client again.
+
 ```tsx
 import { AddAppWizard, type AppHost } from '@qauth-labs/ui/client-wizard';
 

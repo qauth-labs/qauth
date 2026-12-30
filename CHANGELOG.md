@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
 
+### Fixed
+
+- **A save that gets no answer says so** ([#1833]). When the admin console sent a
+  change and no answer came back, the change may have run or not. The review
+  says that now, under the changes, until the next save is sent; before, it
+  looked as if nothing had been saved. A new client whose answer is lost or
+  cannot be read is no longer called "not created": the add-app wizard and the
+  full form, in the admin console and in the developer portal, say that the
+  client may already exist, link to the client list and offer no second create.
+
 ## [0.4.0] - 2026-12-30
 
 The account console manages a person's profile, address, sign-in methods,
@@ -11532,6 +11542,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1833]: https://github.com/qauth-labs/qauth/issues/1833
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

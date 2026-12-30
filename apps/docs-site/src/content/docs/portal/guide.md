@@ -177,7 +177,8 @@ All of `/clients` sits under the `_authed` layout.
   authenticates with one (never a `private_key_jwt` client's), and a snippet for what was built
   (`snippetsForApp`, `libs/ui/src/sdk-snippets/index.ts`). An MCP server is registered as a
   resource server, not as a client: the wizard says so and links to the resource server
-  registration (below).
+  registration (below). When a create gets no answer, the client may have been made or not: the
+  wizard and the full form say so, link to the client list and offer no second create.
   `?type=<answer>` opens the wizard at an answer's details, and `?form=advanced` keeps the full
   form, which shows the one-time secret reveal (below) before routing to the new client's detail
   page.
