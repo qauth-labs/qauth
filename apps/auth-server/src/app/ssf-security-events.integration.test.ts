@@ -1418,11 +1418,21 @@ describe.each<Deployment>(['one process', 'split roles'])(
         });
         expect(set.statusCode, set.body).toBe(200);
       }
-      await ownerPool().query(
-        'UPDATE event_deliveries SET next_attempt_at = 0 WHERE destination_id = $1',
-        [streamId]
+      // An attempt that saw the pause holds the delivery for 30 seconds,
+      // whenever it records that: bring it forward until the SET is back.
+      await vi.waitFor(
+        async () => {
+          await ownerPool().query(
+            `UPDATE event_deliveries SET next_attempt_at = 0
+             WHERE destination_id = $1 AND status = 'pending' AND locked_until IS NULL`,
+            [streamId]
+          );
+          expect(Object.keys(await poll({ returnImmediately: true }))).toEqual([
+            jti,
+          ]);
+        },
+        { timeout: 20_000, interval: 250 }
       );
-      expect(Object.keys(await poll())).toEqual([jti]);
       await vi.waitFor(
         async () =>
           expect(await deliveryOf(streamId, jti)).toMatchObject({

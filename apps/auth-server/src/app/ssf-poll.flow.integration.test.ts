@@ -234,7 +234,9 @@ describe(`${id}, a receiver polls its stream`, () => {
             await next;
             const outcome = await Promise.race([
               third.then((answer) => answer.statusCode),
-              new Promise((resolve) => setTimeout(() => resolve('waits'), 200)),
+              new Promise((resolve) =>
+                setTimeout(() => resolve('waits'), 1000)
+              ),
             ]);
             expect(outcome).toBe('waits');
           },
