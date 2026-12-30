@@ -11,7 +11,7 @@ import {
   REVIEW_EVENTS,
   VIEW,
   walkWays,
-} from '../../testing/page-walk';
+} from '../../testing/user-page-walk';
 
 /**
  * THE WAYS THROUGH A GROUP'S PAGE that end where they began: an action that is asked of no member after

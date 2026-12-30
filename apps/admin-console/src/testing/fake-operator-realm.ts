@@ -332,8 +332,8 @@ export interface FakeOperatorRealm {
 export interface AdminFailureOptions {
   /** The call to fail, as `<method> <path after the realm>`, such as `GET server-info`. Default: every call. */
   readonly route?: string;
-  /** The realm whose `route` fails, by its id. Default: every realm. The console reads its own before each page. */
-  readonly realmId?: string;
+  /** The realm whose call fails. Default: whichever realm the call names. */
+  readonly realm?: string;
   /** The problem's status. Default 500. */
   readonly status?: number;
   /** The problem's code. Default `internal_error`. */
@@ -731,7 +731,7 @@ export async function createFakeOperatorRealm(
     if (
       adminFailure !== undefined &&
       adminFailure.route === route &&
-      (adminFailure.realmId ?? pathRealm) === pathRealm
+      (adminFailure.realm ?? pathRealm) === pathRealm
     )
       return failed(adminFailure);
     if (route === 'GET ') {

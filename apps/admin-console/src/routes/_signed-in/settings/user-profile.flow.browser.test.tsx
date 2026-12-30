@@ -14,7 +14,7 @@ import {
   textbox,
   VIEW,
   walkWays,
-} from '../../../testing/page-walk';
+} from '../../../testing/user-page-walk';
 
 /**
  * THE WAYS THROUGH THE USER PROFILE PAGE that save nothing: a field edited, tried, moved and removed, a

@@ -10,7 +10,7 @@ import {
   textbox,
   VIEW,
   walkWays,
-} from '../../testing/page-walk';
+} from '../../testing/user-page-walk';
 
 /**
  * THE WAYS THROUGH AN INVITATION that send none: cancelled, corrected, and refused by the admin API. The

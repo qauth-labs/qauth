@@ -14,8 +14,8 @@ import type { SearchAnswer } from '../server/search';
 import type { PreviewResult, StepUpResult } from '../server/step-up';
 
 /**
- * WHAT THE WALKS OF THE CONSOLE'S PAGES SHARE (`*.flow.browser.test.tsx`): the signed-in admin, the
- * page in Chromium, which stays where it is, and the step-up function, whose answers are the test's.
+ * WHAT THE WALKS OF THE ACCOUNTS' PAGES AND THE SEARCH BOX SHARE (`*.flow.browser.test.tsx`): the signed-in
+ * admin, the page in Chromium, which stays where it is, and the console's actions, whose answers are the test's.
  * Every review of a change is the same on each page (components/administration.tsx), so what a walk
  * does there and what it sees is said once.
  */

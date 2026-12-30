@@ -2,7 +2,7 @@ import { describe, expect } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import type { SearchResult } from '../server/search';
-import { VIEW, walkWays, type Way } from '../testing/page-walk';
+import { VIEW, walkWays, type Way } from '../testing/user-page-walk';
 import { ConsolePalette } from './console-search';
 
 /**

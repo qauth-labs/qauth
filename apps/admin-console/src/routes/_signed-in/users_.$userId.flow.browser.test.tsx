@@ -20,7 +20,7 @@ import {
   VIEW,
   walkWays,
   type Way,
-} from '../../testing/page-walk';
+} from '../../testing/user-page-walk';
 
 /**
  * THE WAYS THROUGH AN ACCOUNT'S PAGE that end where they began: a change cancelled in its dialog or in
