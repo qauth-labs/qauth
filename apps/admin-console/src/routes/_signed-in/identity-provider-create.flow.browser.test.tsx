@@ -143,9 +143,9 @@ const steps = {
         'upstreamProviders.create'
       );
       await expect.element(button(REVIEW)).toBeDisabled();
-      await expect
-        .element(page.getByRole('table'))
-        .not.toHaveTextContent(SECRET);
+      expect(page.getByRole('table').element().textContent).not.toContain(
+        SECRET
+      );
     },
     steppingUp: async () => {
       await change.steppingUp('upstreamProviders.create');

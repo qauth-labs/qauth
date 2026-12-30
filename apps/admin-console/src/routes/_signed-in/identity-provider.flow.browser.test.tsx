@@ -328,9 +328,9 @@ const steps = {
       await change.reviewing(asked.name, asked.operation);
       for (const name of [REVIEW, held.enabled ? TURN_OFF : TURN_ON, DELETE])
         await expect.element(button(name)).toBeDisabled();
-      await expect
-        .element(page.getByRole('table'))
-        .not.toHaveTextContent(SECRET);
+      expect(page.getByRole('table').element().textContent).not.toContain(
+        SECRET
+      );
     },
     steppingUp: async () => {
       await change.steppingUp(asked.operation);
