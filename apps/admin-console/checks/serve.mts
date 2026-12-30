@@ -350,6 +350,7 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
  * - `age=<seconds>`: how long ago the sign-in was, for a security operation that asks for a fresh one;
  * - `fail=<METHOD> <path after the realm>`: the admin API's call that fails, with `status` and `code`,
  *   or with `unreachable=true` as a call nothing answers. Without `fail`, `status` fails every call.
+ *   `failRealm=<id>` fails it on that realm alone.
  */
 async function openAsNewPerson(
   url: URL,
@@ -372,11 +373,13 @@ async function openAsNewPerson(
   const route = query.get('fail');
   const status = query.get('status');
   const code = query.get('code');
+  const failRealm = query.get('failRealm');
   if (route !== null || status !== null)
     own.failAdminApi('failed for a walk', {
       ...(route === null ? {} : { route }),
       ...(status === null ? {} : { status: Number(status) }),
       ...(code === null ? {} : { code }),
+      ...(failRealm === null ? {} : { realm: failRealm }),
       unreachable: query.get('unreachable') === 'true',
     });
   const person = randomUUID();

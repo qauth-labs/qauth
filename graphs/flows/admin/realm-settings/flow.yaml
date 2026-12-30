@@ -452,10 +452,14 @@ states:
         target: notMade
         say: 'the admin API refuses the change, such as for policies changed since the preview (412)'
         source: apps/admin-console/src/components/administration.tsx:163
+      # The review draws the step-up's answer, and here there is none: the notice for it is the step-up dialog's alone,
+      # which a write does not open.
       FAIL.unanswered:
-        target: notMade
-        say: 'the console stops answering: the change may have run or not'
-        source: apps/admin-console/src/components/administration.tsx:163
+        target: reviewing
+        say: >-
+          the console stops answering: the change may have run or not, the review says nothing of it, and Save can be
+          pressed again
+        source: apps/admin-console/src/components/administration.tsx:162
 
   steppingUp:
     title: Run the security change through the step-up
