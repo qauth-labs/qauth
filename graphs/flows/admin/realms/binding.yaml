@@ -1,0 +1,61 @@
+# The realm list and the new-realm page (#1505) bound to their graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The console's check server signs in to the operator realm alone, so what another realm's admin is told is walked by the
+#   page test named below.
+# - The new realm is really created, by the console's server and the fake realm, whose approval is given as soon as it is
+#   filed (`with=approves`). Its refusals and the ways back through the form are walked by
+#   apps/admin-console/src/routes/_signed-in/realms.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.realms
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Acme
+  operatorRealm: Operator
+  errorCode: forbidden
+  reason: denied
+
+scenarios:
+  operatorAdmin:
+    given: { admin: operatorRealm, alone: false, entry: valid }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/realms'
+  simpleMode:
+    given: { admin: operatorRealm, alone: true, entry: valid }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves,simpleMode&to=/realms'
+
+states:
+  realmOpened: { url: '{adminConsole}/realms/*' }
+  left: { url: '{adminConsole}/realms' }
+  creatingRealm:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.notRun:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"closed","reason":"denied"}'
+    # Creating a realm is a security operation: Save opened the step-up dialog, whose Continue sends it.
+    before:
+      - click: { role: button, name: Continue to approval }
+
+nodes:
+  createdNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewButton:
+    before:
+      - fill: { role: textbox, name: Name, value: Initech }
+      - fill:
+          {
+            role: textbox,
+            name: Issuer,
+            value: 'https://auth.initech.example',
+          }
+  stateFilter:
+    {
+      role: combobox,
+      name: State,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
