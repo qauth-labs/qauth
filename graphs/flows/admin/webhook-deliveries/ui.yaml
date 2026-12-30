@@ -48,10 +48,19 @@ nodes:
         sentAgain,
         historyRefused,
         historyFailed,
+        pageFailed,
       ]
     script: optional
     frame: never
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:198
+  # In place of the webhook, its tabs and the history.
+  failedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Deliveries.pageHeading }
+    in: [pageFailed]
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:127
   webhookHeading:
     type: text
     component: Heading
@@ -121,7 +130,15 @@ nodes:
     role: heading
     text: { key: Deliveries.testHeading }
     when: testSent
-    in: [historyShown, reviewing, steppingUp, notMade]
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        historyRefused,
+        historyFailed,
+      ]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:174
   testDelivered:
     type: status
@@ -130,7 +147,15 @@ nodes:
     tone: success
     text: { key: Deliveries.testDelivered }
     when: "test == 'sent' and answer == 'delivered'"
-    in: [historyShown, reviewing, steppingUp, notMade]
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        historyRefused,
+        historyFailed,
+      ]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:194
   testFailed:
     type: alert
@@ -151,7 +176,15 @@ nodes:
         params: { status: status },
       }
     when: "test == 'sent' and answer == 'failed'"
-    in: [historyShown, reviewing, steppingUp, notMade]
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        historyRefused,
+        historyFailed,
+      ]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:195
   testWaiting:
     type: status
@@ -160,7 +193,15 @@ nodes:
     tone: info
     text: { key: Deliveries.testWaiting }
     when: testWaits
-    in: [historyShown, reviewing, steppingUp, notMade]
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        historyRefused,
+        historyFailed,
+      ]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:180
   lookAgainLink:
     type: action
@@ -179,7 +220,15 @@ nodes:
     tone: warning
     text: { key: Deliveries.testMissing }
     when: "test == 'sent' and answer == 'missing'"
-    in: [historyShown, reviewing, steppingUp, notMade]
+    in:
+      [
+        historyShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        historyRefused,
+        historyFailed,
+      ]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:177
   # The history could not be read.
   refusedNotice:
@@ -196,7 +245,7 @@ nodes:
     role: alert
     tone: danger
     text: { key: Deliveries.failed }
-    in: [historyFailed]
+    in: [historyFailed, pageFailed]
     source: apps/admin-console/src/components/administration.tsx:184
   historyHeading:
     type: text
@@ -320,7 +369,7 @@ nodes:
         oneOf: [Deliveries.nextAttempt, Deliveries.firstAttempt],
         params: { time: time },
       }
-    when: "found == 'some' and delivery == 'pending'"
+    when: "found == 'some' and (delivery == 'pending' or state == 'sentAgain')"
     in: [historyShown, reviewing, steppingUp, notMade, sentAgain]
     source: apps/admin-console/src/components/webhook-deliveries.tsx:548
   attemptsToggle:

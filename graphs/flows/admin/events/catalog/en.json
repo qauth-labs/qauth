@@ -19,6 +19,8 @@
   "Events.emptyReadOn": "No event matches among the events read for this page. The next page reads on from there.",
   "Events.emptyLater": "No newer event yet.",
   "Events.emptyInvalid": "Correct the marked filters to see events.",
+  "Events.emptyCursorExpired": "The events after this page's place were deleted under the realm's retention, so it can no longer be read from there. Read again from the oldest events the realm holds.",
+  "Events.emptyCursorInvalid": "This page's place in the events is not one this realm handed out. Read again from the oldest events the realm holds.",
   "Events.filterUser": "User account id",
   "Events.filterClient": "Client ID",
   "Events.filterIp": "IP address",

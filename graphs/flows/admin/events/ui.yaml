@@ -32,29 +32,30 @@ catalog: catalog/en.json
 locales: [en]
 kit: ../../../kits/libs-ui
 task: { key: Events.task }
+# The event the drawer shows is a change of the realm's policies: a host, and a password that stays masked.
 samples:
   realm: Acme
   traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
-  days: '90'
-  time: November 1, 2026 at 8:00 AM
-  title: Client changed
-  type: urn:qauth:event:admin.client_updated:v1-rc.0
-  eventId: 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+  days: '365'
+  time: December 1, 2026 at 12:00 PM
+  title: Admin change applied
+  type: urn:qauth:event:admin.change_applied:v1-rc.0
+  eventId: e7000000-0000-4000-8000-000000000004
   events.rows:
-    - time: November 20, 2026 at 9:30 AM
-      title: Client changed
-      type: urn:qauth:event:admin.client_updated:v1-rc.0
+    - time: December 1, 2026 at 12:00 PM
+      title: Admin change applied
+      type: urn:qauth:event:admin.change_applied:v1-rc.0
   event.diff:
-    - path: /client_name
-      before: '"Notes"'
-      after: '"Acme Notes"'
-    - path: /client_secret
+    - path: /email/smtp/host
+      before: '"smtp.example.com"'
+      after: '"mail.example.com"'
+    - path: /email/smtp/password
       before: '***'
       after: '***'
   event.approvals:
     - number: '1'
-      approverId: e1000000-0000-4000-8000-000000000002
-      credentialId: c2VjdXJpdHkta2V5LTE
+      approverId: 5a2b3c4d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
+      credentialId: 3f1e2d3c-4b5a-4968-8776-655443322110
 
 nodes:
   eventsPage:
@@ -64,6 +65,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
@@ -84,6 +86,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
@@ -100,6 +103,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
@@ -115,6 +119,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
@@ -130,6 +135,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
@@ -168,6 +174,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
@@ -185,6 +192,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.nothing_yet
       - events_page.event_open
       - events_page.event_not_on_page
@@ -234,6 +242,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:327
@@ -248,6 +257,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:332
@@ -262,6 +272,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:337
@@ -276,6 +287,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:345
@@ -290,6 +302,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:350
@@ -304,6 +317,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:271
@@ -317,6 +331,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:358
@@ -330,6 +345,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:365
@@ -341,6 +357,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:372
@@ -373,6 +390,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:377
@@ -389,6 +407,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:379
@@ -403,6 +422,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:536
@@ -415,6 +435,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:481
@@ -427,6 +448,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:486
@@ -440,6 +462,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:499
@@ -453,6 +476,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:506
@@ -466,6 +490,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:511
@@ -479,6 +504,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:520
@@ -492,6 +518,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:525
@@ -505,6 +532,7 @@ nodes:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:530
@@ -552,13 +580,28 @@ nodes:
         events_page.event_not_on_page,
       ]
     source: apps/admin-console/src/components/events.tsx:406
-  # Why the table is empty: a marked filter, the read reached a stretch the filters do not match, or the newest event.
+  # Why the table is empty: a marked filter, a place the page can no longer read on from, a stretch the filters do not
+  # match, or the newest event.
   emptyText:
     type: text
     component: Text
     text:
-      { oneOf: [Events.emptyInvalid, Events.emptyReadOn, Events.emptyLater] }
-    in: [events_page.none_on_page, events_page.filter_refused]
+      {
+        oneOf:
+          [
+            Events.emptyInvalid,
+            Events.emptyCursorExpired,
+            Events.emptyCursorInvalid,
+            Events.emptyReadOn,
+            Events.emptyLater,
+          ],
+      }
+    in:
+      [
+        events_page.none_on_page,
+        events_page.filter_refused,
+        events_page.cursor_lost,
+      ]
     source: apps/admin-console/src/components/events.tsx:545
   # The table's own pages link (libs/ui DataTable), while the read answered a cursor to read on from.
   nextPage:
@@ -583,11 +626,12 @@ nodes:
     name: { key: Events.firstPage }
     text: { key: Events.firstPage }
     emits: NAVIGATE
-    when: "page == 'later'"
+    when: "page == 'later' or state == 'events_page.cursor_lost'"
     in:
       - events_page.listed
       - events_page.none_on_page
       - events_page.filter_refused
+      - events_page.cursor_lost
       - events_page.event_open
       - events_page.event_not_on_page
     source: apps/admin-console/src/components/events.tsx:564

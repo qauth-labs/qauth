@@ -1,0 +1,103 @@
+# The roles page and a role's page (#683) bound to their graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The main story creates the role "support" in the fake realm's tenant, Acme, which has none of that name. The other walks
+#   open the "support" that the operator realm holds from the start, so one role's name fits every walk.
+# - A change, a deletion and their approvals are real, and an approval is given as soon as it is filed (`with=approves`).
+# - A role deleted since the list loaded is the fake realm's: it answers 404 for the role's page.
+# - Refused entries, changes that do not run or name an old version, and the ways back are walked on the pages alone, by
+#   apps/admin-console/src/routes/_signed-in/roles.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.roles
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  role: support
+  newRole: help-desk
+  phrase: support
+  description: Answers the help desk
+
+scenarios:
+  # Acme: no "support" yet, and the one role its list leads to was deleted since.
+  newRole:
+    given:
+      found: false
+      version: held
+      roleKind: realm
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&fail=GET%20roles/f1000000-0000-4000-8000-000000000011&status=404&code=not_found&to=/roles?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  heldRole:
+    given:
+      found: true
+      version: held
+      roleKind: realm
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/roles'
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: Users }
+
+states:
+  # A new role is a write: Save changes runs it at once, with no approval.
+  savingRole:
+    call: { url: '**/actions/step-up', method: POST }
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  left:
+    url: '{adminConsole}/users*'
+
+nodes:
+  rolesPage: { role: main }
+  rolePage: { role: main }
+  # The realm is the operator's, or Acme's.
+  rolesBody:
+    { text: '/^The roles of (Operator|Acme): realm roles, and client roles/' }
+  roleBody:
+    {
+      text: '/^A role of (Operator|Acme)\. Each change here needs an approval\.$/',
+    }
+  notFoundBody: { text: '/^Acme has no role with this ID\./' }
+  roleLink: { role: link, name: '/^(support|analyst)$/' }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  deletedNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewBlock: { css: 'div[tabindex="-1"]:has(> [data-change])' } # it has no role and no name
+  kindSelect:
+    {
+      role: combobox,
+      name: Kind,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  createReviewButton:
+    before:
+      - fill: { role: textbox, name: Name, value: support }
+      - fill: { role: textbox, name: Description, value: Answers the help desk }
+  updateReviewButton:
+    before:
+      - fill: { role: textbox, name: Name, value: help-desk }
+  # The section, the dialog and the deletion's review say the same.
+  deleteBody:
+    {
+      text: '/^Deleting the role takes it from every account/',
+      within: { role: region, name: Delete the role },
+    }
+  confirmBody:
+    {
+      text: '/^Deleting the role takes it from every account/',
+      within: { role: alertdialog },
+    }
+  reviewNote: {
+      text: '/^(A role reaches a token only through a mapper\. Where|Deleting the role takes it from every account)/',
+      within: { css: 'div:has(> [data-change])' }, # the block around the review has no role and no name
+    }
+  phraseField:
+    before:
+      - fill: { role: textbox, name: Type support to confirm, value: support }

@@ -1,0 +1,150 @@
+# The resource server list and a resource server's page (#710) bound to their graph, for delurio's browser replay (#568).
+# What runs is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The walks open "Invoices MCP" of the fake realm's tenant, Acme: a developer registered it, and it waits for an admin
+#   beside another one, so the queue is not empty once this one is deleted. Only the walk that disables one opens
+#   "Calendar API" of the operator realm, which is approved and which an operator registered.
+# - A preview, a decision, a change and its approval are real, and an approval is given as soon as it is filed
+#   (`with=approves`). Only the preview that asks for a fresh sign-in is answered in the console's place.
+# - A resource server deleted since the list loaded is the fake realm's: it answers 404 for its page.
+# - The filter, refused entries, previews and changes that do not run or read another version, and the ways back are
+#   walked on the pages alone, by apps/admin-console/src/routes/_signed-in/resource-servers.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.resource-servers
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Acme
+  server: Invoices MCP
+  account: Mary Jackson
+  uri: https://invoices.acme.example/mcp
+  phrase: https://invoices.acme.example/mcp
+  scope: invoices:list
+  text: List your invoices
+  count: '1'
+
+scenarios:
+  waitingServer:
+    given:
+      queue: waiting
+      found: true
+      status: pending
+      owner: developer
+      scopes: one
+      version: held
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/resource-servers?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  approvedServer:
+    given:
+      queue: waiting
+      found: true
+      status: approved
+      owner: operator
+      scopes: one
+      version: held
+      entry: valid
+      edit: changed
+    samples:
+      realm: Operator
+      server: Calendar API
+      account: Grace Hopper
+      uri: https://calendar.example.com/api
+      phrase: https://calendar.example.com/api
+      scope: calendar:read
+      text: See your calendar
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/resource-servers'
+  goneServer:
+    given:
+      queue: waiting
+      found: false
+      status: pending
+      owner: developer
+      scopes: one
+      version: held
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?fail=GET%20resource-servers/f5000000-0000-4000-8000-000000000012&status=404&code=not_found&to=/resource-servers?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: Users }
+
+states:
+  previewing:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"/auth/login?fresh&returnTo=%2Fresource-servers"}'
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  # The sign-in of the fake realm answers at once, and comes back to where the console's answer says.
+  signInAgain: { url: '{adminConsole}/resource-servers' }
+  left: { url: '{adminConsole}/users*' }
+
+nodes:
+  listPage: { role: main }
+  serverPage: { role: main }
+  # A link ends the line.
+  approvalLine: { text: '/^A resource server a developer registers /' }
+  # Two wait at Acme, one at the operator realm.
+  queueBody:
+    {
+      text: '/^(1 resource server waits|2 resource servers wait) for an admin\./',
+    }
+  # The queue lists one that waits too.
+  serverLink:
+    role: link
+    name: '/^(Invoices MCP|Calendar API)$/'
+    within: { role: list, name: '/^Resource servers$/' }
+  rowOwnerLink:
+    role: link
+    name: '/^(Mary Jackson|Grace Hopper)$/'
+    within: { role: list, name: '/^Resource servers$/' }
+    nth: 0
+  statusSelect:
+    {
+      role: combobox,
+      name: Status,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  deletedNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewBlock: { css: 'div[tabindex="-1"]:has(> [data-change])' } # it has no role and no name
+  scopesLegend: { css: legend, hasText: Scopes } # the navigation and the facts say it too
+  clientsLegend: { css: legend, hasText: Who may ask } # the facts say it too
+  updateReviewButton:
+    before:
+      - click: { role: checkbox, name: Scope 1 is sensitive }
+  # The section, the dialog and the deletion's review say the same.
+  deleteBody:
+    {
+      text: '/^Deleting the resource server takes/',
+      within: { role: region, name: Delete the resource server },
+    }
+  confirmBody:
+    {
+      text: '/^Deleting the resource server takes/',
+      within: { role: alertdialog },
+    }
+  reviewNote: {
+      text: '/^(Once (approved|rejected|disabled), |The consent step and new tokens follow|Deleting the resource server takes)/',
+      within: { css: 'div:has(> [data-change])' }, # the block around the review has no role and no name
+    }
+  phraseField:
+    before:
+      - fill:
+          {
+            role: textbox,
+            name: 'Type https://invoices.acme.example/mcp to confirm',
+            value: 'https://invoices.acme.example/mcp',
+          }

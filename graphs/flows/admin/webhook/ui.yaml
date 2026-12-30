@@ -10,7 +10,7 @@
 # - The links and the fields stay in place under an open review; each that moves the flow is drawn where the flow takes it.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml); the facts beside the state, the last result, the failures and
 #   the old secret; each category of the event types, a disclosure of checkboxes, and the categories to tick with Every
-#   event; the copy button's status; what the page says when the webhook could not be read; and the focus as a review opens.
+#   event; the copy button's status; and what the page says when the webhook could not be read.
 schema: delurio-graph/0
 kind: ui
 id: admin.webhook
@@ -36,6 +36,7 @@ samples:
   errorCode: conflict
 
 focus:
+  reviewing: reviewBlock
   updated: doneNotice
   rotated: doneNotice
 
@@ -716,9 +717,21 @@ nodes:
     name: { key: Webhook.deleteOpen }
     text: { key: Webhook.deleteOpen }
     emits: DELETE
-    in: [webhookShown, reviewing, steppingUp, notMade]
-    disabledIn: [reviewing, steppingUp, notMade]
+    in: [webhookShown]
     disabledWhen: "version == 'none' or moved"
+    source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:587
+  # The same button under an open review, where it takes no focus back.
+  deleteButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: Webhook.deleteOpen }
+    text: { key: Webhook.deleteOpen }
+    emits: DELETE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/webhooks_.$subscriptionId.tsx:587
   deliveriesLink:
     type: action
@@ -784,6 +797,13 @@ nodes:
     disabledWhen: 'not typed'
     source: libs/ui/src/interactive/confirm-dialog.tsx:83
   # The review of a change, then the step-up (flows/admin/settings-change/ui.yaml).
+  # The block around the review takes the focus as it opens. It has no role and no name of its own.
+  reviewBlock:
+    type: page
+    component: Page
+    in: [reviewing, steppingUp, notMade]
+    frame: never
+    source: apps/admin-console/src/components/client-review.tsx:46
   reviewHeading:
     type: text
     component: Heading
@@ -944,7 +964,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  # By Cancel and Escape. A confirm opens the review, which takes the focus, and turns the opener off.
   - { returnsFocus: [confirmDialog, deleteButton] }
   - { labelledBy: [secretDialog, secretTitle] }
   - { returnsFocus: [secretDialog, doneNotice] }
