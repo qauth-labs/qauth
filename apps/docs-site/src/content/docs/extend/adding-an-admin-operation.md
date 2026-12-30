@@ -1,6 +1,6 @@
 ---
 title: Adding an admin operation
-description: The five steps of a new admin API operation — register its permission, define it, classify it, render it for the approver, audit it — with realms.get and realms.policies.update as the worked example.
+description: The five steps of a new admin API operation — register its permission, define it, classify it, render it for the approver, record its change — with realms.get and realms.policies.update as the worked example.
 sidebar:
   order: 8
 lastVerified: '2026-11-08'
@@ -17,7 +17,7 @@ new operation does not add a stage. It adds five things, in this order:
    its route.
 3. [Classify](#3-classify) each request, when what it needs depends on the request.
 4. [Render](#4-render) it for the approver, when it is a security operation.
-5. [Audit](#5-audit) the change its handler makes.
+5. [Record](#5-record) the change its handler makes, for its admin event and its audit row.
 
 The realm operations are the reference, and every later admin operation follows them:
 
@@ -70,6 +70,11 @@ in `apps/auth-server/src/app/helpers/admin-operations.ts`. A definition says:
 - `id`, `class`, `effects` and `permissions`: its declaration, what it needs at most. A security
   operation names the [effects](/reference/security-operations/#effects) that make it one.
 - `description`: one sentence, shown on the generated pages and in OpenAPI.
+- `changes`: what kind of thing it changes, a `snake_case` code such as `scope`. The pipeline names
+  it as the target type of the change's [admin event](#5-record). A read has none. An operation
+  that is no read and writes no event stands on the list `OPERATIONS_WITHOUT_CHANGE_EVENT`
+  (`apps/auth-server/src/app/admin/applied-change.ts`) instead, with its reason; a unit test holds
+  every route of the admin listener to one or the other.
 - `loadState` and `stateVersion`, for an operation on a resource with a version: the resource as
   the request finds it, and the version a client names in `If-Match`. The pipeline answers 428
   without `If-Match` and 412 when it names another version, before the handler runs. An operation
@@ -153,14 +158,26 @@ was set and whether the patch sets or clears it. The display caps the number and
 the fields (`apps/auth-server/src/app/admin/approvals/display.ts`), and shows the requester's
 reason beside them as quoted text, never as part of the rendering.
 
-## 5. Audit
+## 5. Record
 
-The handler does its work through `adminTransaction(request)`, the transaction its audit row
-commits in, and records what it changed with `recordAdminChange(request, change)`: the resource's
-state `before` and `after`, and an annotation `secret` on each member that holds one. The audit
-log stores the diff with each secret masked (`***`), and never its value. A call records one
+The handler does its work through `adminTransaction(request)`, the transaction its event and its
+audit row commit in, and records what it changed with `recordAdminChange(request, targetId,
+change)`: the identifier of the changed thing, its state `before` and `after`, and an annotation
+`secret` on each member that holds one. From that one record the pipeline writes the change's
+`admin.change_applied` event ([Admin events](/reference/events/#admin-events)), then the audit row.
+Both store the diff with each secret masked (`***`), and never its value. A call records one
 change. A call the pipeline refuses, or a handler that fails, gets its `denied` or `failed` row
-with no diff, and its transaction is rolled back.
+with no diff and no event, and its transaction is rolled back.
+
+- **A call that changed nothing** says so with `recordUnchanged(request)`, or records two sides that
+  are the same. It writes no event. A handler that says neither fails its call: a forgotten record
+  shows in the first test of the route, and never as a missing event.
+- **A handler that writes an admin event of its own** for the change, such as `user.disabled`, gets
+  no second one. When its event tells only a part or an effect of the change, it passes
+  `ownEventsArePartial: true`.
+- **What the sides do not show** goes in the last argument: `hidden` names a member that changed
+  behind an equal mask, such as an address, and `fields` gives the event a path of its own for each
+  change of a list.
 
 Pass that transaction to every repository call the handler makes. A call that does not pass it
 would take a second connection from the pool the public listener serves from, and commit on its
@@ -171,8 +188,9 @@ another transaction, and is refused too.
 
 `realms.policies.update` writes through the policy store in that transaction, conditional on the
 version it was classified against, with a guard that refuses a stored change that would need more
-than the request was authorized for. Its audit row holds the changed fields before and after and
-the policy version.
+than the request was authorized for. Its event and its audit row hold the changed fields before and
+after and the policy version; the event lists each under its whole path, such as
+`password.minScore`.
 
 ## Tests
 

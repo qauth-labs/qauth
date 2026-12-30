@@ -17,6 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
 
+### Fixed
+
+- **Every change through the admin API writes an admin event** ([#1841], ADR-020
+  §3), in the transaction of the change. Most operations wrote only their audit
+  row, so a webhook or an event reader missed changes of scopes, roles, groups,
+  clients, resource servers, webhooks, plugins, admin roles, service accounts,
+  logos, realm policies and more. Readers of admin events and webhooks get more
+  events; those of today stay as they are, but for one of a mapper's patch, or
+  of an order of the identity providers, that changes nothing. A change of more
+  than 1,024 fields no longer fails for its event: `data.omittedChanges` says
+  how many the diff leaves out.
+  [Upgrade guide](https://docs.qauth.dev/operate/upgrades/#every-change-through-the-admin-api-writes-an-admin-event).
+
 ## [0.4.0] - 2026-12-30
 
 The account console manages a person's profile, address, sign-in methods,
@@ -11532,6 +11545,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1841]: https://github.com/qauth-labs/qauth/issues/1841
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

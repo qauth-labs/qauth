@@ -1,6 +1,10 @@
 import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
 import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
 import { ForbiddenError } from '@qauth-labs/shared-errors';
+import {
+  ADMIN_DIFF_MAX_CHANGES,
+  shortenedAdminDiff,
+} from '@qauth-labs/shared-events';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +13,7 @@ import {
   classifyRequest,
   OPERATION_REGISTRY,
 } from '../../helpers/admin-operations';
+import { changeEventSides } from '../applied-change';
 import { importApprovalFields } from './approval-fields';
 import {
   UNWRITABLE_CLIENT_MEMBERS,
@@ -20,7 +25,7 @@ import {
   renderImportApply,
 } from './operations';
 import { type ImportPlan, planImport } from './plan';
-import { auditedImport } from './routes';
+import { auditedImport, importedFields } from './routes';
 import type { ImportState } from './section';
 
 /**
@@ -441,5 +446,67 @@ describe("an import's audit row (#531)", () => {
         })
       )
     );
+  });
+});
+
+describe("an import's event (#1841)", () => {
+  /** The diff of the event of `plan`, applied. */
+  const eventDiff = (plan: ImportPlan) => {
+    const sides = changeEventSides({
+      change: auditedImport(plan, { createdClientSecrets: [] }),
+      fields: importedFields(plan),
+    });
+    return shortenedAdminDiff(sides.before, sides.after, {
+      secretFields: sides.secretFields,
+    });
+  };
+
+  it('lists each change of the plan at a path of its own, with the digest the approval bound', () => {
+    const plan = planOf({
+      policies: { password: { minLength: 8 } },
+      clients: [APP],
+      roles: [{ role: 'support', description: 'Answers tickets' }],
+    });
+    const { changes, omitted } = eventDiff(plan);
+    expect(omitted).toBe(0);
+    expect(changes).toEqual([
+      ...plan.changes
+        .filter((change) => change.section === 'clients')
+        .map((change) =>
+          expect.objectContaining({ path: `/clients/${change.key}` })
+        ),
+      {
+        path: '/import',
+        after: {
+          digest: plan.digest,
+          source: { type: 'file', realmId: null, select: [] },
+          prune: false,
+          withheldCount: 0,
+        },
+      },
+      expect.objectContaining({
+        path: '/policies/password.minLength',
+        after: 8,
+      }),
+      { path: '/policiesVersion', before: 4, after: 5 },
+      expect.objectContaining({
+        path: '/roles/support',
+        after: expect.objectContaining({ description: 'Answers tickets' }),
+      }),
+    ]);
+  });
+
+  it('shortens an import of more changes than one diff holds, and says how many it leaves out', () => {
+    const plan = planOf({
+      roles: Array.from({ length: 1100 }, (_, index) => ({
+        role: `role-${String(index).padStart(4, '0')}`,
+      })),
+    });
+    expect(plan.changes).toHaveLength(1100);
+    const { changes, omitted } = eventDiff(plan);
+    expect(changes).toHaveLength(ADMIN_DIFF_MAX_CHANGES);
+    // The digest and the source are listed too, first of all.
+    expect(changes[0]?.path).toBe('/import');
+    expect(omitted).toBe(1101 - ADMIN_DIFF_MAX_CHANGES);
   });
 });

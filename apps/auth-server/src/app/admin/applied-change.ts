@@ -100,43 +100,40 @@ export interface ChangeEventSides {
 const jsonOf = (value: unknown): JsonValue =>
   JSON.parse(JSON.stringify(value)) as JsonValue;
 
+/** The same of a value that may be missing. */
+const valueOf = (value: unknown): JsonValue | undefined =>
+  value === undefined ? undefined : jsonOf(value);
+
 /** A side of a recorded change as the audit row stores it. */
 const sideOf = (side: unknown): JsonObject | null =>
   side === null || side === undefined ? null : (jsonOf(side) as JsonObject);
 
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /** The member `name` of `value`, or `undefined`. */
 const memberOf = (value: unknown, name: string): JsonValue | undefined =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  Object.hasOwn(value, name)
-    ? (value as JsonObject)[name]
-    : undefined;
+  isObject(value) && Object.hasOwn(value, name) ? value[name] : undefined;
 
-/** Set `value` at `path` in `side`, each name an own member, `__proto__` too. */
-function setMember(
-  side: JsonObject,
-  path: readonly string[],
-  value: JsonValue
-): void {
-  let at = side;
-  path.forEach((name, index) => {
-    const held = memberOf(at, name);
-    const last = index === path.length - 1;
-    const member =
-      last || held === null || typeof held !== 'object' || Array.isArray(held)
-        ? last
-          ? value
-          : {}
-        : held;
-    Object.defineProperty(at, name, {
-      value: member,
-      configurable: true,
-      enumerable: true,
-      writable: true,
-    });
-    at = member as JsonObject;
+/** Make `value` the own member `name` of `target`, whatever the name: `__proto__` too. */
+function define(target: JsonObject, name: string, value: JsonValue): void {
+  Object.defineProperty(target, name, {
+    value,
+    configurable: true,
+    enumerable: true,
+    writable: true,
   });
+}
+
+/** The object `names` lead to in `side`, each made where there is none. */
+function objectAt(side: JsonObject, names: readonly string[]): JsonObject {
+  return names.reduce((at, name) => {
+    const held = memberOf(at, name);
+    if (isObject(held)) return held;
+    const made: JsonObject = {};
+    define(at, name, made);
+    return made;
+  }, side);
 }
 
 /**
@@ -154,22 +151,28 @@ export function changeEventSides(
   const secretFields: (readonly string[])[] = Object.entries(annotations)
     .filter(([, annotation]) => annotation === 'secret')
     .map(([path]) => path.split('.'));
+  /** Give the field at `path` its two values; `undefined` for a side without it. */
+  const put = (
+    path: readonly string[],
+    old: JsonValue | undefined,
+    now: JsonValue | undefined
+  ) => {
+    const parents = path.slice(0, -1);
+    const name = path.at(-1) as string;
+    // Made on both sides, so a field one of them lacks is a change of its own
+    // and not of what holds it.
+    const was = objectAt((before ??= {}), parents);
+    const is = objectAt((after ??= {}), parents);
+    if (old !== undefined) define(was, name, old);
+    if (now !== undefined) define(is, name, now);
+  };
   const hide = (path: readonly string[]) => {
-    before ??= {};
-    after ??= {};
-    setMember(before, path, 'before');
-    setMember(after, path, 'after');
+    put(path, 'before', 'after');
     secretFields.push(path);
   };
   for (const field of fields ?? []) {
-    if (field.hidden === true) {
-      hide(field.path);
-      continue;
-    }
-    if (field.before !== undefined)
-      setMember(before as JsonObject, field.path, jsonOf(field.before));
-    if (field.after !== undefined)
-      setMember(after as JsonObject, field.path, jsonOf(field.after));
+    if (field.hidden === true) hide(field.path);
+    else put(field.path, valueOf(field.before), valueOf(field.after));
   }
   for (const name of hidden) {
     if (isDeepStrictEqual(memberOf(before, name), memberOf(after, name)))

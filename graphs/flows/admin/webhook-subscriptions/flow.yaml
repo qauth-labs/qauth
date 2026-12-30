@@ -163,15 +163,15 @@ states:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks webhooks.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - guard: addressRefused
         target: unprocessable_content.address_refused
         say: 'the host does not resolve, or not only to public addresses, and the deployment did not open it'
@@ -182,7 +182,7 @@ states:
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:388
       - target: webhookStored
         effect: [answerSecret]
-        say: '201 with the subscription, its ETag and its signing secret, this once'
+        say: '201 with the subscription, its ETag and its signing secret, this once; the admin event and the audit row commit with it'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:668
 
   webhookStored:
@@ -242,7 +242,7 @@ states:
       - guard: lacksRead
         target: forbidden.no_permission
         say: 'the role lacks webhooks.read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - target: listed
         say: 'the role holds it'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:509
@@ -257,7 +257,7 @@ states:
       - guard: lacksRead
         target: forbidden.no_permission
         say: 'the role lacks webhooks.read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: webhookUnknown
         target: not_found.no_such_webhook
         say: 'the realm has no such subscription: another realm may'
@@ -272,12 +272,12 @@ states:
       A read, for webhooks.read, narrowed by where a delivery stands now and by the types of its event. One call looks at no
       more than 5000 deliveries, so a narrowed page may hold fewer than its limit, or none, and still name a cursor: the
       reader goes on from there until it is null.
-    source: apps/auth-server/src/app/admin/webhooks/operations.ts:686
+    source: apps/auth-server/src/app/admin/webhooks/operations.ts:691
     always:
       - guard: lacksRead
         target: forbidden.no_permission
         say: 'the role lacks webhooks.read'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: webhookUnknown
         target: not_found.no_such_webhook
         say: 'the realm has no such subscription: another realm may'
@@ -296,16 +296,16 @@ states:
       The patch is checked against the subscription before the approval is asked for, so an approver is shown a change the
       server would make. A destination is checked when it changes, and again as the approved request runs. A subscription
       turned on again starts with no failure counted.
-    source: apps/auth-server/src/app/admin/webhooks/operations.ts:646
+    source: apps/auth-server/src/app/admin/webhooks/operations.ts:647
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks webhooks.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:966
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:966
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
       - guard: webhookUnknown
         target: not_found.no_such_webhook
         say: 'the realm has no such subscription: another realm may'
@@ -321,9 +321,9 @@ states:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request against this version'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - target: changed
-        say: '200 with the subscription and its new ETag; the audit row and the admin event commit with it'
+        say: '200 with the subscription and its new ETag; the admin event and the audit row commit with it, and a patch that changes nothing has no event'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:748
 
   authorizingRotation:
@@ -331,20 +331,20 @@ states:
     description: >-
       The old secret signs beside the new one for the time the request names, 24 hours when it names none and 7 days at
       most; 0 stops it as soon as each signer node reads the keys again, within a minute.
-    source: apps/auth-server/src/app/admin/webhooks/operations.ts:668
+    source: apps/auth-server/src/app/admin/webhooks/operations.ts:671
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks webhooks.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - guard: noSigner
         target: temporarily_unavailable.no_signer
         say: 'this process cannot reach the signer, which keeps the signing secrets'
@@ -355,25 +355,25 @@ states:
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:408
       - target: secretRotated
         effect: [answerSecret]
-        say: '200 with the subscription and its new signing secret, this once'
+        say: '200 with the subscription and its new signing secret, this once; the admin event and the audit row commit with it'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:860
 
   authorizingTest:
     title: Check the permission, the approval and the subscription of the test event
-    source: apps/auth-server/src/app/admin/webhooks/operations.ts:677
+    source: apps/auth-server/src/app/admin/webhooks/operations.ts:681
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks webhooks.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - guard: webhookUnknown
         target: not_found.no_such_webhook
         say: 'the realm has no such subscription: another realm may'
@@ -383,25 +383,25 @@ states:
         say: 'the subscription is off: nothing would be sent'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:889
       - target: testQueued
-        say: '202 with the id of the event: it is queued for this subscription and no other, and is signed like any'
+        say: '202 with the id of the event: it is queued for this subscription and no other, and is signed like any; the admin event of the call commits with it'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:923
 
   authorizingRedelivery:
     title: Check the permission, the approval, the subscription and the delivery of the redelivery
-    source: apps/auth-server/src/app/admin/webhooks/operations.ts:694
+    source: apps/auth-server/src/app/admin/webhooks/operations.ts:699
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks webhooks.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:928
+        source: apps/auth-server/src/app/admin/pipeline.ts:966
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - guard: webhookUnknown
         target: not_found.no_such_webhook
         say: 'the realm has no such subscription: another realm may'
@@ -419,21 +419,21 @@ states:
         say: 'the delivery still has attempts to come'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:1018
       - target: deliveryQueued
-        say: '202: the delivery is pending at once, with the same event and so the same webhook-id'
+        say: '202: the delivery is pending at once, with the same event and so the same webhook-id; the admin event of the call commits with it'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:1045
 
   authorizingRemoval:
     title: Check the permission, the subscription as it stands and the approval of the deletion
-    source: apps/auth-server/src/app/admin/webhooks/operations.ts:657
+    source: apps/auth-server/src/app/admin/webhooks/operations.ts:659
     always:
       - guard: roleLacksPermission
         target: forbidden.no_permission
         say: 'the role lacks webhooks.security: no token would pass'
-        source: apps/auth-server/src/app/admin/pipeline.ts:966
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
       - guard: scopeLacksSecurity
         target: insufficient_scope.no_security_scope
         say: 'only the token withholds the permission: qauth:admin:write is refused, whatever role holds it'
-        source: apps/auth-server/src/app/admin/pipeline.ts:966
+        source: apps/auth-server/src/app/admin/pipeline.ts:1004
       - guard: webhookUnknown
         target: not_found.no_such_webhook
         say: 'the realm has no such subscription: another realm may'
@@ -445,13 +445,13 @@ states:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request against this version'
-        source: apps/auth-server/src/app/admin/pipeline.ts:1167
+        source: apps/auth-server/src/app/admin/pipeline.ts:1205
       - guard: noSigner
         target: temporarily_unavailable.no_signer
         say: 'this process cannot reach the signer, which keeps the signing secrets'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:388
       - target: deleted
-        say: '204: the subscription goes with its signing secrets, in one transaction'
+        say: '204: the subscription goes with its signing secrets, in one transaction with the admin event and the audit row'
         source: apps/auth-server/src/app/admin/webhooks/routes.ts:784
 
   # Exits: answers.
@@ -557,7 +557,7 @@ states:
   forbidden.no_permission:
     type: final
     title: Refuse a caller whose role lacks the permission
-    source: apps/auth-server/src/app/admin/pipeline.ts:928
+    source: apps/auth-server/src/app/admin/pipeline.ts:966
     response:
       status: 403
       body:
@@ -568,7 +568,7 @@ states:
   insufficient_scope.no_security_scope:
     type: final
     title: Refuse a token without qauth:admin:security, naming the scope
-    source: apps/auth-server/src/app/admin/pipeline.ts:928
+    source: apps/auth-server/src/app/admin/pipeline.ts:966
     response:
       status: 403
       headers:
@@ -581,7 +581,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:1167
+    source: apps/auth-server/src/app/admin/pipeline.ts:1205
     response:
       status: 403
       body:
@@ -678,11 +678,11 @@ assertions:
   - id: a-reader-changes-nothing
     never: "state in ['webhookStored', 'changed', 'secretRotated', 'testQueued', 'deliveryQueued', 'deleted'] and roleLacksPermission"
     say: 'An admin with webhooks.read and not webhooks.security reads the subscriptions and changes none'
-    source: apps/auth-server/src/app/admin/pipeline.ts:928
+    source: apps/auth-server/src/app/admin/pipeline.ts:966
   - id: no-change-without-approval
     never: "state in ['webhookStored', 'changed', 'secretRotated', 'testQueued', 'deliveryQueued', 'deleted'] and noApproval"
     say: 'Every write runs only as a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:1167
+    source: apps/auth-server/src/app/admin/pipeline.ts:1205
   - id: only-a-new-secret-is-answered
     never: "state in ['listed', 'webhookRead', 'historyListed', 'changed', 'testQueued', 'deliveryQueued', 'deleted'] and secretAnswered"
     say: 'A signing secret is answered by the creation and the rotation that made it, and by no other call'

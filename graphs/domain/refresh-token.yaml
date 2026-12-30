@@ -110,7 +110,7 @@ actions:
 
   RefreshToken.revokeAllForClient:
     # internal: invoked by core.registration-cimd, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:797
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:799
     body:
       type: object
       required: [oauthClientId, reason]

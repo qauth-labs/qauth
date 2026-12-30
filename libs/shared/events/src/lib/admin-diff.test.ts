@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ADMIN_DIFF_MAX_CHANGES,
+  ADMIN_DIFF_MAX_PATH,
   ADMIN_DIFF_SECRET_MARKER,
   adminDiffSchema,
   buildAdminDiff,
   type JsonObject,
   scanAdminDiff,
+  shortenedAdminDiff,
 } from './admin-diff';
 
 const MASK = ADMIN_DIFF_SECRET_MARKER;
@@ -761,6 +763,39 @@ describe('masking', () => {
     );
   });
 
+  it('masks a flag the caller marks, wherever it sits: an audit row hides it too', () => {
+    expect(
+      buildAdminDiff(
+        { smtp: { set: false }, hooks: [{ set: true }] },
+        { smtp: { set: true }, hooks: [{ set: false }], added: { set: true } },
+        { secretFields: ['smtp.set', 'hooks.*.set', 'added.set'] }
+      )
+    ).toEqual([
+      { path: '/added', after: { set: MASK } },
+      {
+        path: '/hooks',
+        before: [{ set: MASK }],
+        after: [{ set: MASK }],
+      },
+      { path: '/smtp/set', before: MASK, after: MASK },
+    ]);
+  });
+
+  it('takes a mark as a list of names, for a name with a full stop in it', () => {
+    expect(
+      buildAdminDiff(
+        { policies: { 'mail.smtp.relay': 'a' } },
+        { policies: { 'mail.smtp.relay': 'b' } },
+        { secretFields: [['policies', 'mail.smtp.relay']] }
+      )
+    ).toEqual([
+      { path: '/policies/mail.smtp.relay', before: MASK, after: MASK },
+    ]);
+    expect(() => buildAdminDiff({}, {}, { secretFields: [[]] })).toThrow(
+      /empty segment/
+    );
+  });
+
   it('keeps fields that only name an id, a type or a count of a secret', () => {
     const diff = buildAdminDiff(
       { signingKeyId: 'k1', tokenType: 'jwt', apiKeyCount: 1 },
@@ -838,5 +873,58 @@ describe('scanAdminDiff', () => {
   it('ignores what is not a diff', () => {
     expect(scanAdminDiff({ path: '/password', after: 'x' })).toEqual([]);
     expect(scanAdminDiff([null, { before: 'x' }])).toEqual([]);
+  });
+});
+
+describe('shortenedAdminDiff', () => {
+  const fields = (count: number, value: string) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, index) => [
+        `field${String(index).padStart(5, '0')}`,
+        value,
+      ])
+    );
+
+  it('is the whole diff, with nothing left out, when one diff holds it', () => {
+    const before = { name: 'a', smtp: { password: 'x' }, kept: 1 };
+    const after = { name: 'b', smtp: { password: 'y' }, kept: 1 };
+    expect(shortenedAdminDiff(before, after)).toEqual({
+      changes: buildAdminDiff(before, after),
+      omitted: 0,
+    });
+    const most = fields(ADMIN_DIFF_MAX_CHANGES, 'v');
+    expect(shortenedAdminDiff(null, most)).toMatchObject({ omitted: 0 });
+  });
+
+  it('lists the first changes by path and counts the rest, where buildAdminDiff throws', () => {
+    const after = fields(ADMIN_DIFF_MAX_CHANGES + 3, 'v');
+    expect(() => buildAdminDiff(null, after)).toThrow(/more than one diff/);
+    const { changes, omitted } = shortenedAdminDiff(null, after);
+    expect(omitted).toBe(3);
+    expect(changes).toHaveLength(ADMIN_DIFF_MAX_CHANGES);
+    expect(changes[0]?.path).toBe('/field00000');
+    expect(changes.at(-1)?.path).toBe('/field01023');
+    expect(adminDiffSchema.safeParse(changes).success).toBe(true);
+  });
+
+  it('counts a change no diff can show, and never lists it', () => {
+    const long = 'n'.repeat(ADMIN_DIFF_MAX_PATH);
+    const { changes, omitted } = shortenedAdminDiff(
+      { allow: {}, unmoved: { [COMPACT_JWS]: 1 } },
+      {
+        allow: { [COMPACT_JWS]: true, plain: true },
+        nested: { list: [{ [COMPACT_JWS]: 1 }] },
+        unmoved: { [COMPACT_JWS]: 1 },
+        [long]: 1,
+      }
+    );
+    expect(changes).toEqual([{ path: '/allow/plain', after: true }]);
+    expect(omitted).toBe(3);
+  });
+
+  it('refuses a side that is not plain JSON, as buildAdminDiff does', () => {
+    expect(() =>
+      shortenedAdminDiff(null, { at: new Date(0) } as never)
+    ).toThrow(TypeError);
   });
 });
