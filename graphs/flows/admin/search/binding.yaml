@@ -1,0 +1,192 @@
+# The admin console's search (#607) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A browser walks the search box and the search page. The flow's two other ways in are no page: the admin API's
+#   search (CALL) is walked on the real server by apps/auth-server/src/app/admin-search.flow.integration.test.ts, and
+#   the console's action (POST_SEARCH) by apps/admin-console/src/search.flow.test.ts, so neither is bound here.
+# - An event is bound once for the whole flow, and FAIL.signedOut and FAIL.failed end both the box's search and the
+#   page's. They are bound to the box, whose action is stubbed; the page's own are walked by search.flow.test.ts.
+# - What a person does in the box beside the shortest way to each end is walked by
+#   apps/admin-console/src/components/console-search.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.search
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  traceId: fake-trace-0001
+
+scenarios:
+  # Two accounts and a client of the fake realm hold the letter.
+  found:
+    given:
+      {
+        consoleQuery: none,
+        typed: words,
+        found: some,
+        token: valid,
+        caller: viewer,
+        query: words,
+        setUp: true,
+        origin: own,
+        contentType: json,
+        declaredSize: within,
+        session: live,
+        readSize: within,
+        csrf: valid,
+        input: valid,
+      }
+    vars: { typed: o, address: '' }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/'
+  # The same query, named by the address of the search page.
+  foundByAddress:
+    given:
+      {
+        consoleQuery: words,
+        typed: words,
+        found: some,
+        token: valid,
+        caller: viewer,
+        query: words,
+        setUp: true,
+        origin: own,
+        contentType: json,
+        declaredSize: within,
+        session: live,
+        readSize: within,
+        csrf: valid,
+        input: valid,
+      }
+    vars: { typed: o, address: o }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/'
+  # Nothing of the fake realm holds the word.
+  nothing:
+    given:
+      {
+        consoleQuery: words,
+        typed: words,
+        found: none,
+        token: valid,
+        caller: viewer,
+        query: words,
+        setUp: true,
+        origin: own,
+        contentType: json,
+        declaredSize: within,
+        session: live,
+        readSize: within,
+        csrf: valid,
+        input: valid,
+      }
+    vars: { typed: zeppelin, address: zeppelin }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/'
+  # A header of a JWT that signs nothing, and a body that is no claim.
+  token:
+    given:
+      {
+        consoleQuery: token,
+        typed: token,
+        found: some,
+        token: valid,
+        caller: viewer,
+        query: words,
+        setUp: true,
+        origin: own,
+        contentType: json,
+        declaredSize: within,
+        session: live,
+        readSize: within,
+        csrf: valid,
+        input: valid,
+      }
+    vars:
+      {
+        typed: eyJhbGciOiJub25lIn0.bm90LWEtdG9rZW4.,
+        address: eyJhbGciOiJub25lIn0.bm90LWEtdG9rZW4.,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/'
+
+events:
+  OPEN_CONSOLE_PAGE: [] # the scenario opened it
+  OPEN_PAGE:
+    - goto: '{adminConsole}/search?q={address}'
+  SUBMIT:
+    - key: Enter
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20search&status=403&code=forbidden&to=/search?q=o'
+
+states:
+  searchingFromPalette:
+    call: { url: '**/actions/search', method: POST }
+    fail:
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+      FAIL.failed:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"failed"}'
+  sign_in_required.palette:
+    url: '{adminConsole}/signed-out*'
+  result_opened.page:
+    url: '{adminConsole}/users/e1000000-0000-4000-8000-000000000001'
+  search_page_opened.all_results:
+    url: '{adminConsole}/search?q={typed}'
+  search_page_opened.submitted:
+    url: '{adminConsole}/search?q={typed}'
+  token_inspector_opened.from_palette:
+    url: '{adminConsole}/token-inspector'
+
+nodes:
+  moreGroup: { css: '[role=listbox] > [role=group]:last-child' } # the group has no name of its own
+  paletteField:
+    before:
+      - fill: { role: searchbox, value: '{typed}' }
+  searchPage: { role: main }
+  sessionsHeading:
+    {
+      skip: 'a session is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  sessionsRow:
+    {
+      skip: 'a session is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  sessionsRowDescription:
+    {
+      skip: 'a session is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  sessionsGroup:
+    {
+      skip: 'a session is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  sessionsOption:
+    {
+      skip: 'a session is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  tokensHeading:
+    {
+      skip: 'a revoked token is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  tokensRow:
+    {
+      skip: 'a revoked token is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  tokensRowDescription:
+    {
+      skip: 'a revoked token is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  tokensGroup:
+    {
+      skip: 'a revoked token is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }
+  tokensOption:
+    {
+      skip: 'a revoked token is found by its whole ID alone, so it is never beside an account (console-search.flow.browser.test.tsx, search.flow.test.ts)',
+    }

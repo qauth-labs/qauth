@@ -248,8 +248,20 @@ failures:
 # The main story: an admin opens the search box on a console page, types a query, and opens the account it finds.
 main:
   given:
+    token: valid
+    caller: viewer
+    query: words
+    consoleQuery: none
     typed: words
     found: some
+    setUp: true
+    origin: own
+    contentType: json
+    declaredSize: within
+    session: live
+    readSize: within
+    csrf: valid
+    input: valid
   events: [OPEN_CONSOLE_PAGE, OPEN_PALETTE, TYPE, DONE, CHOOSE_RESULT]
 
 initial: idle
@@ -484,10 +496,18 @@ states:
         target: checkingTyped
         say: 'the admin types on: the search in flight is aborted, and the new query waits for the typing to pause'
         source: libs/ui/src/interactive/command-palette.tsx:216
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette: the search in flight is aborted'
+        say: 'the admin clicks outside the palette: the search in flight is aborted'
         source: libs/ui/src/interactive/command-palette.tsx:216
+      SUBMIT:
+        target: search_page_opened.submitted
+        say: 'the admin presses Enter before the answer: the search page for the query'
+        source: libs/ui/src/interactive/command-palette.tsx:336
       DONE:
         - guard: nothingFound
           target: paletteNone
@@ -520,9 +540,13 @@ states:
         target: token_inspector_opened.from_palette
         say: 'the admin opens the row: the token inspector, where the token is pasted'
         source: libs/ui/src/interactive/command-palette.tsx:355
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   paletteResults:
@@ -545,9 +569,13 @@ states:
         target: search_page_opened.all_results
         say: 'the admin opens All results: the search page for the query'
         source: libs/ui/src/interactive/command-palette.tsx:262
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   paletteNone:
@@ -563,9 +591,13 @@ states:
         target: search_page_opened.submitted
         say: 'the admin presses Enter: the search page for the query'
         source: libs/ui/src/interactive/command-palette.tsx:336
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   paletteFailed:
@@ -581,9 +613,13 @@ states:
         target: search_page_opened.submitted
         say: 'the admin presses Enter: the search page for the query'
         source: libs/ui/src/interactive/command-palette.tsx:336
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   # The console's action.

@@ -10,6 +10,7 @@ import { commands, type Locator, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 
 import type { ConsoleView } from '../server/console-data';
+import type { SearchAnswer } from '../server/search';
 import type { PreviewResult, StepUpResult } from '../server/step-up';
 
 /**
@@ -55,10 +56,11 @@ export const leavesBy = (name: string, to: string) => ({
   },
 });
 
-/** A call of the step-up function, as far as a test reads it. */
+/** A call of the step-up function, or of the search action, as far as a test reads it. */
 interface Post {
   readonly action: string;
   readonly request: { readonly body?: unknown };
+  readonly q?: string;
 }
 
 /** What the test asks of the page between two events. */
@@ -67,9 +69,11 @@ export interface OpenPage {
   wentTo(): string | null;
   /** Loads the page again, as a link to its own address does. */
   reload(): Promise<void>;
-  /** What the page posted to the step-up function, in order. */
+  /** What the page posted to the console, in order. */
   readonly posts: readonly Post[];
-  answer(result: StepUpResult | PreviewResult): void;
+  /** Whether the page gave up its last post. */
+  gaveUp(): boolean;
+  answer(result: StepUpResult | PreviewResult | SearchAnswer): void;
   /** The console stops answering. */
   drop(): void;
 }
@@ -90,10 +94,12 @@ async function open(content: () => ReactElement): Promise<OpenPage> {
   const posts: Post[] = [];
   let resolve: ((answer: Response) => void) | undefined;
   let reject: ((error: Error) => void) | undefined;
+  let signal: AbortSignal | null | undefined;
   vi.stubGlobal(
     'fetch',
     vi.fn((_url: string, init?: RequestInit) => {
       posts.push(JSON.parse(String(init?.body)) as Post);
+      signal = init?.signal;
       return new Promise<Response>((answered, failed) => {
         resolve = answered;
         reject = failed;
@@ -111,6 +117,7 @@ async function open(content: () => ReactElement): Promise<OpenPage> {
       shown = await show();
     },
     posts,
+    gaveUp: () => signal?.aborted ?? false,
     answer: (result) => resolve?.(Response.json(result)),
     drop: () => reject?.(new Error('Failed to fetch')),
   };
@@ -237,8 +244,14 @@ export const REVIEW_STATES: Steps = {
 
 const REFUSED = 'The admin API refused the operation (conflict).';
 
-/** The states that wait for the step-up function's answer. */
-const CALLING = new Set(['previewing', 'saving', 'sending', 'steppingUp']);
+/** The states that wait for the console's answer. */
+const CALLING = new Set([
+  'previewing',
+  'saving',
+  'searchingFromPalette',
+  'sending',
+  'steppingUp',
+]);
 
 /** Takes the walk's events one by one, and holds the page to each state the graph passes. */
 async function take(
@@ -247,7 +260,7 @@ async function take(
   content: () => ReactElement,
   events: Steps,
   states: Steps
-): Promise<void> {
+): Promise<OpenPage> {
   opener = undefined;
   const at = await open(content);
   const asked = taken.map((event) =>
@@ -272,6 +285,7 @@ async function take(
   // The page calls the console where the graph does, and nowhere else.
   const calls = path.states.filter((state) => CALLING.has(state));
   expect(at.posts).toHaveLength(calls.length);
+  return at;
 }
 
 /** One way through a flow: what the test's title says of it, where it starts, and where it ends. */
@@ -294,22 +308,25 @@ export function walkWays({
   events,
   states,
   ways,
+  answered,
 }: {
   readonly flow: string;
   readonly content: (given: WalkPath['given']) => ReactElement;
   readonly events: Steps;
   readonly states: Steps;
   readonly ways: readonly Way[];
+  /** What the page gave at the end, for ways to a state that says what it answers. */
+  readonly answered?: (at: OpenPage) => unknown;
 }): void {
   const { walk } = flowWalks(`admin/${flow}`, commands);
   it.each(ways)('$what', ({ from, given, events: taken, ends = 'left' }) =>
     walk({ from, given, events: taken, ends }, async (path) => {
       const drawn = content(path.given);
-      await take(path, taken, () => drawn, events, {
+      const at = await take(path, taken, () => drawn, events, {
         ...REVIEW_STATES,
         ...states,
       });
-      return { body: { outcome: ends } };
+      return answered?.(at) ?? { body: { outcome: ends } };
     })
   );
 }
