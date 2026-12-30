@@ -589,8 +589,7 @@ catalog:
   # amendment of 2026-10-22): `nx run graphs:check` runs its `check` command.
   # A devDependency of the root and of apps/ui-checks, whose replay reads the
   # graphs with it (#566): nothing that ships imports it, and no shipped image
-  # carries it (the development and security-review images install every
-  # devDependency). EXACT pin: while delurio is 0.x a minor release can judge the
+  # carries it (the development images install every devDependency). EXACT pin: while delurio is 0.x a minor release can judge the
   # same graphs differently (a new check, a stricter schema), so a bump is a
   # reviewed change that moves the pin and the graphs together. Since 0.5.0 it
   # checks each graph file against its kind's JSON Schema (the `schema` rule),

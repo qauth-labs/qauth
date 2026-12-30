@@ -251,7 +251,7 @@ no row above.
   `apps/auth-server/src/app/routes/oauth/userinfo.ts` and `apps/auth-server/src/app/schemas/end-session.ts`.
 - **Keys that are never a deployment's:** `apps/auth-server/src/openapi-export.ts` (an Ed25519 and
   an RSA-2048 key made in memory, so the configuration validates while the OpenAPI document is
-  exported), `tools/security-review/start-stack.sh` (an Ed25519 key for a review stack),
+  exported),
   `.github/workflows/ci.yml` (an Ed25519 key for each CI run),
   `tools/pqc-interop/` (the independent verifier of the access-token row, on Go's standard library:
   it verifies Ed25519 and ML-DSA-65, and `live` signs its negative cases in memory with the
