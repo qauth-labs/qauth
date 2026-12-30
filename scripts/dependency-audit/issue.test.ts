@@ -1,12 +1,13 @@
 /**
  * Guard for `scripts/dependency-audit/issue.mjs`, the CLI that keeps the issue
- * of the advisories open on main (#1552). It is run the way CI runs it, spawned
- * as a child process, against a GitHub API scripted on loopback. The assertions
- * are on the requests it sends and on its exit codes; what it writes is
- * unit-tested in `lib.test.ts`.
+ * of the advisories open on main (#1552) and that of its Rust lockfiles
+ * (#1812). It is run the way CI runs it, spawned as a child process, against a
+ * GitHub API scripted on loopback. The assertions are on the requests it sends
+ * and on its exit codes; what it writes is unit-tested in `lib.test.ts` and
+ * `rust.test.ts`.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -16,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { ISSUE_MARKER } from './lib.mjs';
+import { RUST_ISSUE_MARKER } from './rust.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, 'issue.mjs');
@@ -80,11 +82,16 @@ beforeEach(() => {
   seen = [];
 });
 
-/** Run the CLI on a report file of `text`, without blocking the API it talks to. */
+/** Run the CLI on a report file of `text`. */
 async function run(text: string, env: Record<string, string> = {}) {
   const path = join(dir, 'audit.json');
   writeFileSync(path, text);
-  const child = spawn(process.execPath, [SCRIPT, path], {
+  return runCli([path], env);
+}
+
+/** Run the CLI, without blocking the API it talks to. */
+async function runCli(args: string[], env: Record<string, string> = {}) {
+  const child = spawn(process.execPath, [SCRIPT, ...args], {
     env: {
       ...process.env,
       NODE_OPTIONS: '',
@@ -220,5 +227,120 @@ describe('dependency-audit issue', () => {
       'dependency-audit: GITHUB_API_URL, GITHUB_REPOSITORY and GITHUB_TOKEN must be set\n'
     );
     expect(calls()).toEqual([]);
+  });
+});
+
+const RUST_LOCKFILE = 'libs/addon/Cargo.lock';
+const DENY_CLEAN =
+  '{"type":"summary","fields":{"advisories":{"errors":0,"warnings":0}}}\n';
+
+/** A `cargo audit --json` report that lists these versions of the crate `cc`. */
+const cargoAudit = (...versions: string[]) =>
+  JSON.stringify({
+    database: { 'advisory-count': 900 },
+    lockfile: { 'dependency-count': 45 },
+    vulnerabilities: {
+      list: versions.map((version) => ({
+        advisory: { id: 'RUSTSEC-2026-0101', title: 'cc: a defect' },
+        versions: { patched: ['>=1.3.0'] },
+        package: { name: 'cc', version },
+      })),
+    },
+    warnings: {},
+  });
+
+/** Run the CLI on the two reports of one Rust lockfile. */
+function runRust(audit: string, deny = DENY_CLEAN, list = RUST_LOCKFILE) {
+  const reports = join(dir, 'reports');
+  mkdirSync(join(reports, 'libs/addon'), { recursive: true });
+  writeFileSync(join(reports, 'libs/addon/audit.json'), audit);
+  writeFileSync(join(reports, 'libs/addon/deny.json'), deny);
+  writeFileSync(join(dir, 'lockfiles.txt'), `${list}\n`);
+  return runCli(['--rust', join(dir, 'lockfiles.txt'), reports]);
+}
+
+describe('dependency-audit issue --rust', () => {
+  it('opens the issue, and prints a summary that names the lockfile', async () => {
+    const result = await runRust(cargoAudit('1.2.67'));
+
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(EXIT_OK);
+    expect(calls()).toEqual([LIST, `POST ${ISSUES}`]);
+    const { title, body } = seen[1]?.body ?? {};
+    expect(title).toBe('fix(deps): open Rust advisories on main');
+    expect(body).toMatch(
+      /^\| `libs\/addon\/Cargo\.lock` \| `cc` \|.*RUSTSEC-2026-0101.*`1\.2\.67`/m
+    );
+    expect(result.stdout).toContain('- `libs/addon/Cargo.lock`, 45 packages');
+  });
+
+  it('closes the open issue when both reports are clean', async () => {
+    openIssues = [
+      { number: 9, user: { login: BOT }, body: `${RUST_ISSUE_MARKER}\none` },
+    ];
+
+    const result = await runRust(cargoAudit());
+
+    expect(result.status).toBe(EXIT_OK);
+    expect(calls()).toEqual([LIST, `PATCH ${ISSUES}/9`]);
+    expect(seen[1]?.body?.state).toBe('closed');
+  });
+
+  // Neither audit may rewrite, or close, what the other keeps.
+  it('writes to its own issue, and the npm audit to its own', async () => {
+    openIssues = [
+      { number: 8, user: { login: BOT }, body: `${RUST_ISSUE_MARKER}\nrust` },
+      { number: 9, user: { login: BOT }, body: `${ISSUE_MARKER}\nnpm` },
+    ];
+
+    await runRust(cargoAudit());
+    await run(report());
+
+    expect(calls()).toEqual([
+      LIST,
+      `PATCH ${ISSUES}/8`,
+      LIST,
+      `PATCH ${ISSUES}/9`,
+    ]);
+    expect(seen[1]?.body?.body).toContain(RUST_ISSUE_MARKER);
+    expect(seen[3]?.body?.body).toContain(ISSUE_MARKER);
+  });
+
+  it.each([
+    [
+      'the report of `cargo audit` is not JSON',
+      ['error: no database', DENY_CLEAN],
+      'the report of `cargo audit` on `libs/addon/Cargo.lock` is not JSON',
+    ],
+    [
+      'the report of `cargo deny` is not JSON',
+      [cargoAudit(), 'error: no database'],
+      'the report of `cargo deny` on `libs/addon/Cargo.lock` has a line that is not JSON',
+    ],
+    [
+      'a lockfile has no report',
+      [cargoAudit(), DENY_CLEAN, `${RUST_LOCKFILE}\nlibs/other/Cargo.lock`],
+      'the report of `cargo audit` on `libs/other/Cargo.lock` cannot be read (ENOENT)',
+    ],
+    ['the list is empty', [cargoAudit(), DENY_CLEAN, ''], 'names no lockfile'],
+  ])(
+    'exits 2 and asks GitHub nothing when %s',
+    async (_label, files, reason) => {
+      const [audit = '', deny, list] = files;
+      const result = await runRust(audit, deny, list);
+
+      expect(result.status).toBe(EXIT_INPUT);
+      expect(result.stderr).toMatch(/^::error::dependency-audit: /);
+      expect(result.stderr).toContain(reason);
+      expect(result.stdout).toContain(reason);
+      expect(calls()).toEqual([]);
+    }
+  );
+
+  it('exits 2 without the directory of the reports', async () => {
+    const result = await runCli(['--rust', 'lockfiles.txt']);
+
+    expect(result.status).toBe(EXIT_INPUT);
+    expect(result.stderr).toContain('usage: ');
   });
 });
