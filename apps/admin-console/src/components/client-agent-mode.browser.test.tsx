@@ -104,9 +104,9 @@ describe('an agent client’s empty mode', () => {
     opened.answer({ kind: 'preview', preview: MODE_REMOVED });
     await expect
       .poll(() =>
-        [
-          ...document.querySelectorAll('tr[data-path="maxAgentMode"] > td'),
-        ].map((cell) => cell.textContent)
+        [...document.querySelectorAll('tr[data-path="maxAgentMode"] > td')].map(
+          (cell) => cell.textContent
+        )
       )
       .toEqual(['readonly', NO_MODE, expect.any(String)]);
   });
