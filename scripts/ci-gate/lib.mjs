@@ -28,12 +28,12 @@ export const MAY_SKIP = Object.freeze([
 
 /**
  * The jobs whose failure the gate reports and lets through. `graphs-coverage`
- * (#568) fails while any state or transition of a flow graph is reached by no
- * replay and no flow test, and most flows have neither yet: counted here, it would stop
- * every pull request, the ones that bind those flows too. Its check is red
- * until then, and the ruleset can require it by name. A cancelled one, or one
- * skipped without reason, still fails the gate. The change that reaches the
- * last flow takes the name out, and the job's `continue-on-error` with it.
+ * (#568) checks that every state and transition of a flow graph is reached by a
+ * replay or a flow test, and most flows have neither yet: until they do it warns
+ * of the rest (`--report-only`), and fails only on a missing or malformed
+ * report. A cancelled one, or one skipped without reason, still fails the gate.
+ * The change that reaches the last flow takes the name out, and the job's
+ * `--report-only` and `continue-on-error` with it.
  */
 export const REPORTED_ONLY = Object.freeze(['graphs-coverage']);
 

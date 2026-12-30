@@ -163,11 +163,12 @@ nodes:
         reportUndecided,
       ]
     source: apps/account-console/src/components/security-log.tsx:520
-  # Shown while the address names a kind: what the list holds, and the way back to every kind.
+  # What the list holds, and the way back to every kind.
   filteredNote:
     type: text
     component: Text
     text: { key: SecurityLog.filtered, params: { kind: kind } }
+    when: filtered
     in:
       [
         security_log_section.shown,
@@ -189,6 +190,7 @@ nodes:
     name: { key: SecurityLog.everyKind }
     text: { key: SecurityLog.everyKind }
     emits: NAVIGATE
+    when: filtered
     in:
       [
         security_log_section.shown,
@@ -582,8 +584,7 @@ nodes:
 
 edges:
   - { labelledBy: [dialog, dialogTitle] }
-  # By Cancel and Escape. After a confirm, what the page says takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [dialog, reportOpen] }
+  # Where the focus goes once the dialog closed hangs on how it closed: `focus` says it, state by state.
 
 rules:
   - id: ask-before-report

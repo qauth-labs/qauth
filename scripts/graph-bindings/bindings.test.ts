@@ -89,9 +89,13 @@ describe('the shared binding', () => {
       const { extends: base } = readYaml(readFileSync(file, 'utf8')) as {
         extends?: string;
       };
-      const shared = ['server', 'apps', 'effects', 'account-console'].map(
-        (name) => join(ROOT, `graphs/bindings/${name}.binding.yaml`)
-      );
+      const shared = [
+        'server',
+        'apps',
+        'effects',
+        'account-console',
+        'developer-portal',
+      ].map((name) => join(ROOT, `graphs/bindings/${name}.binding.yaml`));
       expect(shared, file).toContain(resolve(file, '..', base ?? ''));
     }
   });

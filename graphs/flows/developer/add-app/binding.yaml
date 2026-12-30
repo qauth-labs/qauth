@@ -1,0 +1,71 @@
+# The developer portal's add-app wizard (#603) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/developer-portal.binding.yaml's: the create is the portal's own server function, and the stub
+# developer API makes the client; a create whose session ended is answered by the replay. The other answers, the details'
+# refusals and a create that throws are walked by apps/developer-portal/src/routes/_authed/clients.new.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: developer.add-app
+extends: ../../../bindings/developer-portal.binding.yaml
+root: ../../../..
+
+samples:
+  name: Billing dashboard
+  type: A web app with a backend
+  uris: https://app.example.com/callback
+  scopes: openid profile email
+
+scenarios:
+  creates:
+    given: { answer: none, secret: returned }
+    # A new page holds no name, so the details are refused until one is typed.
+    then:
+      reopenDetails: { details: invalid, chosenKey: false, wire: basic }
+    signIn: false
+    open: '{developerPortal}/checks/person?to=/clients/new'
+
+events:
+  ENTER_VALID:
+    - fill: { role: textbox, name: Name, value: Billing dashboard }
+    - fill:
+        {
+          role: textbox,
+          name: Redirect URIs,
+          value: 'https://app.example.com/callback',
+        }
+
+states:
+  # The answer the replay gives in the create's place, in the words of the portal's server function.
+  creating:
+    call: { url: '**/_serverFn/**', method: POST }
+    fail:
+      FAIL.unauthenticated:
+        status: 200
+        contentType: application/json
+        headers: { set-cookie: 'qauth_portal_session=; Path=/; Max-Age=0' } # and the session ends with it
+        body: '{"result":{"ok":false,"error":{"code":"UNAUTHENTICATED","message":"Your session has expired. Please log in again."}}}'
+  signInRequired:
+    url: '{developerPortal}/login'
+  cancelled:
+    url: '{developerPortal}/clients'
+  advancedFormOpened:
+    url: '{developerPortal}/clients/new?form=advanced'
+  resourceServerRegistrationOpened:
+    url: '{developerPortal}/resource-servers/new'
+
+nodes:
+  addAppPage: { role: main }
+  # A radio's accessible name is its whole label: the answer's title, and what it means.
+  answerWeb: { role: radio, name: '/^A web app with a backend/' }
+  answerSpa: { role: radio, name: '/^A single-page app/' }
+  answerNative: { role: radio, name: '/^A mobile or desktop app/' }
+  answerMcpServer: { role: radio, name: '/^An MCP server/' }
+  answerAgent: { role: radio, name: '/^An agent/' }
+  answerMachine: { role: radio, name: '/^A machine client/' }
+  advancedIntro: { css: main p, hasText: Know exactly what you want } # a link ends the paragraph
+  reviewList: { css: main dl } # a list of terms has no role; its name is the heading's
+  # The note that holds the list: other lists stand beside it, and none has a name.
+  reviewAdminList:
+    { role: status, hasText: "Your realm's admin sets these, not this page:" }
+  createdAdminList:
+    { role: status, hasText: "Your realm's admin sets these, not this page:" }
+  rowScopesValue: { css: main dl dd, hasText: openid } # each scope is an item of its own

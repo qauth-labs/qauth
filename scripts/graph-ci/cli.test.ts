@@ -127,6 +127,19 @@ describe('coverage.mjs', () => {
         '::error::graphs-coverage: 1 states or transitions of 1 flows'
       );
       expect(summary).toContain('- `transition asking|CANCEL|0`');
+
+      const reported = check(
+        '--browser',
+        join(directory, 'browser'),
+        '--report-only'
+      );
+
+      expect(reported.status, reported.output).toBe(0);
+      expect(reported.output).toContain(
+        '::warning::graphs-coverage: 1 states or transitions of 1 flows'
+      );
+      expect(reported.output).not.toContain('::error::');
+      expect(reported.summary).toBe(summary);
     },
     TIMEOUT
   );
@@ -213,6 +226,9 @@ describe('coverage.mjs', () => {
         'fixture.revoke-consent has a binding, and no report of the browser replay names it'
       );
       expect(summary).toContain('### The reports are not complete');
+      expect(
+        check('--browser', join(directory, 'browser'), '--report-only').status
+      ).toBe(1);
     },
     TIMEOUT
   );
@@ -237,6 +253,11 @@ describe('flow-tests.mjs', () => {
     );
     expect(tests['vitest.integration.config.mts']).toContain(
       'apps/auth-server/src/app/token.flow.integration.test.ts'
+    );
+    expect(tests['vitest.unit.config.mts']).toEqual(
+      expect.arrayContaining([
+        'apps/developer-portal/src/routes/_authed/clients.new.flow.browser.test.tsx',
+      ])
     );
   });
 

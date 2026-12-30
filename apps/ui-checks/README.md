@@ -305,7 +305,7 @@ prints first, and nothing else on the machine. `dist/ui-checks/replay/` gets eac
 reached.
 
 CI's `ui-checks-replay` job runs it whenever this project is affected, as by any change to a graph, and
-its `graphs-coverage` job then fails on a state or a transition no replay reached (`graphs/README.md`,
+its `graphs-coverage` job then names each state and transition no replay reached (`graphs/README.md`,
 "What CI runs"). delurio takes no pull request from a fork
 ([ADR-021](../../docs/adr/021-flows-and-ui-as-semantic-graphs.md) Decision 3). So on every pull request
 [`e2e/self-test-replay.e2e.ts`](./e2e/self-test-replay.e2e.ts), one of the checks' own tests, walks the
@@ -333,12 +333,19 @@ through the flow's binding and captured in light and dark, 360 and 1280 px wide 
 `dist/ui-checks/gallery/` gets:
 
 - `<graph id>/index.html`, delurio's page of the flow's captures, with its reports and the pictures in
-  `captures/<state>/<theme>-<width>.png`;
+  `captures/<state>/<theme>-<width>.png`; beside one that changed, its baseline (`.expected.png`) and the
+  difference (`.diff.png`);
 - `a11y.json`, the accessibility findings by graph id and state;
 - `summary.md`, the job's summary in CI: how many states, how many changed, how many findings.
 
 The run fails on a state that is not reached, on one the report leaves out, and on a capture that is not its
 baseline to the last pixel, and names the graph and the state. A finding is reported and fails nothing: the `a11y` suite is what fails a page.
+
+**In CI**, the job `ui-checks-replay` takes the gallery before the replay, whenever this project is affected, as by any
+change to a graph. It uploads the folder as the artifact `graphs-gallery`, and `summary.md` is on the run's page. A
+pull request from a fork gets no gallery, and the summary says so. The step in `ci.yml` names the flows it takes, so
+far the fixture page's alone. A flow whose gallery passes whole is added there, and one that gets baselines must be: a
+test of this project fails until it is.
 
 **A run of every flow does not pass today.** The fixture page's gallery is whole, and passes. Of the others:
 
@@ -413,7 +420,9 @@ This rewrites both kinds. `-- --only components` and `-- --only graph-states` re
 
 **The state gallery's**, `baselines/graph-states/`, are what delurio's engine captured, so they need
 `DELURIO_PROJECT` and a sign-in, and no Docker. Without the variable they stay as they are, and the run says so.
-delurio writes them once every flow is walked, and takes away those of a state that is gone.
+delurio writes them once every flow is walked, and takes away those of a state that is gone. Without a project, take
+CI's: the artifact `graphs-gallery` has each capture as `<graph id>/captures/<state>/<theme>-<width>.png`. Look at the
+ones you meant to change, and copy those files alone.
 
 **The component gallery's**, `snapshots/ui/`, need Docker. The working tree (tracked files and new ones git does not ignore, but no key or
 `.env` file) goes into a fresh container of the image CI's UI checks run in, as x86-64 like

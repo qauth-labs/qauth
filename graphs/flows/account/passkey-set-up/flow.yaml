@@ -113,7 +113,7 @@ effects:
 failures:
   startingInteraction: { from: interactionStore, server: [server_error] }
   signingIn: { from: core.sign-in, cancelled: [access_denied] }
-  bindingPasskey: { from: core.passkey, store: [temporarily_unavailable] }
+  bindingPasskey: { from: core.passkey, store: [service_unavailable] }
 
 main:
   given:
@@ -241,7 +241,7 @@ states:
         effect: [bind]
         say: 'the passkey is bound, user.credential_added recorded, and the person told'
       FAIL.store:
-        target: temporarily_unavailable.binding
+        target: service_unavailable.binding
         say: 'a store the binding needs fails; nothing is bound'
 
   # Exits: refused before the person sees any page
@@ -337,11 +337,15 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/routes/interaction-api.ts:554
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
-        Set-Cookie: 'the new session cookie'
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "the new session cookie, and __Host-qauth_flow without the finished interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code (43 base64url
+        characters), state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
 
   code_issued.declined:
     type: final
@@ -350,11 +354,15 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/routes/interaction-api.ts:554
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
-        Set-Cookie: 'the new session cookie'
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "the new session cookie, and __Host-qauth_flow without the finished interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code (43 base64url
+        characters), state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
 
   code_issued.unclaimed:
     type: final
@@ -363,11 +371,15 @@ states:
     carries: [code, state, iss]
     source: apps/auth-server/src/app/routes/interaction-api.ts:554
     response:
-      status: '303 for a form post; 200 for a JSON answer'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with code, state when the request had one, and iss'
-        Set-Cookie: 'the new session cookie'
-      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON answer, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "the new session cookie, and __Host-qauth_flow without the finished interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with code (43 base64url
+        characters), state when the request had one, and iss; for a JSON answer, { result: redirect, location: the same
+        URL }
 
   access_denied.cancelled:
     type: final
@@ -376,12 +388,16 @@ states:
     code: access_denied
     source: apps/auth-server/src/app/helpers/interaction-redirect.ts:24
     response:
-      status: '303 for a form post; 200 for a JSON cancel'
+      status: '200; for a form post whose redirect_uri is on the realm origin, 303 with the same URL in Location'
       headers:
-        Location: 'for a form post, redirect_uri with error=access_denied, state when the request had one, and iss'
-      body: 'for a JSON cancel, { result: redirect, location: the same URL }'
+        Content-Type: 'for a form post, text/html; charset=utf-8; for a JSON cancel, application/json; charset=utf-8'
+        Cache-Control: no-store
+        Set-Cookie: "__Host-qauth_flow without the cancelled interaction's secret"
+      body: >-
+        for a form post, the leave page (#619), whose refresh and link lead to redirect_uri with error=access_denied,
+        state when the request had one, and iss; for a JSON cancel, { result: redirect, location: the same URL }
 
-  temporarily_unavailable.binding:
+  service_unavailable.binding:
     type: final
     title: Answer a binding whose store failed
     redirect: never
@@ -391,7 +407,7 @@ states:
         Retry-After: the seconds to wait
       body:
         status: 503
-        code: temporarily_unavailable
+        code: service_unavailable
         trace_id: the request id
 
 assertions:

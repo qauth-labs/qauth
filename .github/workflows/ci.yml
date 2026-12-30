@@ -638,7 +638,8 @@ jobs:
   # ADR-021 §3), when the project `ui-checks` is affected, as by any change to a
   # graph. The pages run on this machine, on made-up data, and delurio's engine
   # walks them from delur.io through a connection this job opens. So it needs
-  # neither the container nor a browser of the jobs above.
+  # neither the container nor a browser of the jobs above. The same engine takes
+  # the state gallery first (#567, #1633).
   #
   # It is a job of its own for its token: `id-token: write` lets a job ask
   # GitHub for the short-lived token that proves to delurio which repository and
@@ -646,17 +647,20 @@ jobs:
   # project's code and get no such token.
   #
   # delurio takes no pull request from a fork, and GitHub gives one no token.
-  # The job then says so in its summary, and the push to main replays.
+  # The job then says so in its summary, and the push to main does both.
   ui-checks-replay:
     needs: ui-checks-plan
     if: needs.ui-checks-plan.outputs.replay == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 65
+    timeout-minutes: 95
     permissions:
       contents: read
       id-token: write
     env:
       FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      # The QAuth project at delur.io. An id, not a secret: a run there is
+      # allowed by the job's token.
+      DELURIO_PROJECT: 45560f8c-ccd6-4d0a-b70e-d3a7bf57d77c
     steps:
       - uses: actions/checkout@v7.0.1
         id: checkout
@@ -683,22 +687,53 @@ jobs:
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
+        id: install
 
-      # The step took 39 minutes on 2026-12-29. There are five runs, four of QAuth's
-      # flows (delur.io makes 200 walks in one) and one of the fixture page, and each
-      # may wait ten for a place at delur.io (scripts/graph-bindings/delurio.mts).
-      - name: Replay the UI graphs
+      # Each state of the flows named here, captured in light and dark on a phone
+      # and on a desktop, scanned for WCAG 2.2 AA and compared with its baseline.
+      # A state that is not reached fails the job, and so does a capture that is
+      # not its baseline any more; the job summary names the graph and the state.
+      #
+      # The names are the flows whose gallery passes whole, and every flow that is
+      # held to baselines must be one of them (apps/ui-checks/src/bindings.test.ts).
+      # apps/ui-checks/README.md ("The state gallery") says what keeps the others
+      # out.
+      #
+      # It comes before the replay, since both serve the pages on the same ports: a
+      # replay that is stopped at its limit leaves its servers running, and no
+      # gallery could start after it. The engine takes about half a minute; the
+      # rest of the limit is for the wait, ten minutes for a place at delur.io and
+      # then for a free engine, which took 19 on 2026-12-29. A failed gallery does not
+      # skip the replay, so one run reports both.
+      - name: Take the state gallery
         if: env.FROM_FORK != 'true'
+        timeout-minutes: 30
+        run: pnpm exec nx run ui-checks:gallery --output-style=static -- fixture.revoke-consent
+
+      # Each flow's page of its captures with the pictures, of a changed one also
+      # what was expected and the difference; a11y.json, the accessibility
+      # findings; and summary.md.
+      - name: Upload the state gallery
+        if: ${{ !cancelled() && env.FROM_FORK != 'true' }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: graphs-gallery
+          path: dist/ui-checks/gallery/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The step took 28 minutes on 2026-12-29 with nothing else at delur.io. The flows
+      # go in several runs, as delur.io ends one after 15 minutes (MAX_RUN_WALKS in
+      # apps/ui-checks/src/bindings.ts), and each may wait ten for a place there
+      # (scripts/graph-bindings/delurio.mts).
+      - name: Replay the UI graphs
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.FROM_FORK != 'true' }}
         timeout-minutes: 60
         run: pnpm exec nx run ui-checks:replay --output-style=static
-        env:
-          # The QAuth project at delur.io. An id, not a secret: a run there is
-          # allowed by the job's token.
-          DELURIO_PROJECT: 45560f8c-ccd6-4d0a-b70e-d3a7bf57d77c
 
       - name: Say that a fork's pull request is not replayed
         if: env.FROM_FORK == 'true'
-        run: echo "The UI graphs were not replayed, as delurio replays no pull request from a fork. The push to \`main\` replays them." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "The UI graphs were not replayed and their state gallery was not taken, as delurio takes no pull request from a fork. The push to \`main\` does both." >> "$GITHUB_STEP_SUMMARY"
 
       # Each flow's replay.md, replay.json and coverage.json, coverage.txt, and
       # a picture of each step that failed.
@@ -1854,6 +1889,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The walks on a page (`*.browser.test.tsx`) run in the Chromium of the `coverage` job.
+      - name: Install Chromium for the walks on a page
+        run: pnpm exec playwright install --with-deps chromium-headless-shell
+
       - name: Walk the flows no replay can
         run: pnpm exec nx run graphs:flow-tests
 
@@ -1882,12 +1921,12 @@ jobs:
   # request that no replay is due for skips the job, which `ci-ok` accepts only
   # when the plan said so.
   #
-  # Most flows have no binding yet, so the job is red until they have one.
-  # `continue-on-error` keeps that from failing the run: a failed run on main
-  # would hold back the commit nx-set-shas compares with. The check itself stays
-  # red. What requires it is the ruleset of main, once a repository admin adds
-  # `graphs-coverage` to it; until then `ci-ok` lets its failure through and
-  # nothing else of it (`REPORTED_ONLY` in scripts/ci-gate/lib.mjs).
+  # Most flows have no binding yet, so until they have one `--report-only` makes
+  # what nothing reached a warning, and the check is not red on every change. It
+  # is red only when a report is missing or malformed. `continue-on-error` keeps
+  # that from failing the run, as the job that left no report fails it already,
+  # and `ci-ok` lets it through (`REPORTED_ONLY` in scripts/ci-gate/lib.mjs).
+  # The change that reaches the last flow takes out all three.
   graphs-coverage:
     needs: [changes, wire-suite, flow-tests, ui-checks-plan, ui-checks-replay]
     if: ${{ !cancelled() && needs.changes.outputs.docs-only != 'true' && needs.ui-checks-plan.outputs.protocol-replay != 'false' }}
@@ -1958,7 +1997,7 @@ jobs:
             browser=(--browser dist/graph-reports/browser)
           fi
           node scripts/graph-ci/coverage.mjs --http dist/graph-reports/http "${browser[@]}" \
-            --tests dist/graph-reports/tests
+            --tests dist/graph-reports/tests --report-only
         env:
           # `false` only when the plan ran and the project is not affected.
           BROWSER_REPLAY: ${{ needs.ui-checks-plan.outputs.replay }}

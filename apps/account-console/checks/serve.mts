@@ -52,6 +52,7 @@ import {
   FAKE_CONTACT_ADDRESS,
   FAKE_LINK_LABEL,
   FAKE_LINKED_AT,
+  FAKE_REALM_ASKS_COOKIE,
   FAKE_REALM_PERSON_COOKIE,
   fakeTotpCode,
 } from '../src/testing/fake-account-realm.ts';
@@ -101,6 +102,9 @@ realm.setTextOverrides(
 
 /** The cookie by which a browser keeps its own cookies at the front. */
 const OWN_BROWSER_COOKIE = 'qauth-checks-own-browser';
+
+/** The cookie that names the path a browser asks for and stays on its page (`stay` of {@link openAsNewPerson}). */
+const STAY_COOKIE = 'qauth-checks-stay';
 
 // The console reads its client key from a file, as a deployment's secret
 // mount gives it; this one lives as long as the run.
@@ -272,6 +276,29 @@ const HAVING: Readonly<Record<string, (subject: string) => void>> = {
         lastUsedAt: null,
       }))
     ),
+  // Signed in on a phone and a laptop too, with a log of all that happened.
+  history: (subject) => realm.giveHistory(subject),
+  // Two recovery codes of the ten are left.
+  codes: (subject) =>
+    realm.setSignInMethods(subject, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      totp: { enabled: true },
+      recoveryCodes: { remaining: 2 },
+      freshAuthenticationFactor: 'otp',
+    }),
+  // Two passkeys and two recovery codes, and no password.
+  passwordless: (subject) =>
+    realm.setSignInMethods(subject, {
+      ...DEFAULT_SIGN_IN_METHODS,
+      password: {
+        ...DEFAULT_SIGN_IN_METHODS.password,
+        set: false,
+        changedAt: null,
+      },
+      passkeys: { count: 2, available: true },
+      recoveryCodes: { remaining: 2 },
+      freshAuthenticationFactor: 'pop',
+    }),
   link: (subject) => link(subject, ['oidc_school']),
   links: (subject) => link(subject, ['oidc_school', 'oidc_work', 'oidc_club']),
   contact: (subject) => {
@@ -298,9 +325,14 @@ const GIVEN = new Map(Object.entries(HAVING));
 const newest = new Map<string, string>();
 
 /**
- * `GET /checks/person?to=<path>[&with=<what they have>]`: signs a new person
+ * `GET /checks/person?to=<path>[&with=<what they have>][&signIn=false][&stay=<path>]`: signs a new person
  * in on this browser, through the console and the fake realm, and opens the
- * path. A walk that changes the account so changes nobody else's.
+ * path. A walk that changes the account so changes nobody else's. With
+ * `signIn=false` nobody is signed in: the path opens as it is, and the realm
+ * asks the person on a page of its own once they do sign in. With
+ * `stay=<path>`, that path answers `204` once the console has answered, which
+ * keeps the browser on its page, so a walk can read the page that was left for
+ * it: a browser says nothing of a page while it waits for the next one.
  */
 function openAsNewPerson(url: URL, response: ServerResponse): void {
   const having = url.searchParams.get('with');
@@ -313,14 +345,38 @@ function openAsNewPerson(url: URL, response: ServerResponse): void {
   give(person);
   const to = url.searchParams.get('to') ?? '/';
   newest.set(to, person);
+  const signsIn = url.searchParams.get('signIn') !== 'false';
+  const stay = url.searchParams.get('stay');
   response.writeHead(302, {
-    location: `/auth/login?returnTo=${encodeURIComponent(to)}`,
+    // `/.` begins the path, so nothing in `to` can change the host. A browser drops it.
+    location: signsIn
+      ? `/auth/login?returnTo=${encodeURIComponent(to)}`
+      : `${FRONT}/.${to}`,
     'set-cookie': [
       `${OWN_BROWSER_COOKIE}=1; Path=/`,
       `${FAKE_REALM_PERSON_COOKIE}=${person}; Path=/`,
+      ...(signsIn ? [] : [`${FAKE_REALM_ASKS_COOKIE}=1; Path=/`]),
+      ...(stay === null
+        ? []
+        : [`${STAY_COOKIE}=${encodeURIComponent(stay)}; Path=/`]),
     ],
   });
   response.end();
+}
+
+/**
+ * `GET /checks/stale-page`: what is left on a browser's screen of a page of
+ * the console once its session ended: the button that signs out, which posts
+ * as the console's own does, with the check value of a session that is gone.
+ */
+function sendStalePage(response: ServerResponse): void {
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  response.end(
+    '<!doctype html><html lang="en"><title>Account</title><main>' +
+      '<form method="post" action="/auth/logout">' +
+      '<input type="hidden" name="csrf" value="of-a-session-that-ended">' +
+      '<button>Sign out</button></form></main></html>'
+  );
 }
 
 /**
@@ -368,6 +424,10 @@ const front = createServer((request, response) => {
     openAsNewPerson(url, response);
     return;
   }
+  if (url.pathname === '/checks/stale-page') {
+    sendStalePage(response);
+    return;
+  }
   if (url.pathname === '/checks/codes') {
     sendCodes(response);
     return;
@@ -381,6 +441,12 @@ const front = createServer((request, response) => {
         'x-forwarded-for': addressOf(request.headers.cookie ?? ''),
       }
     : { ...request.headers, cookie: sessionCookie };
+  const stays = (request.headers.cookie ?? '')
+    .split(';')
+    .some(
+      (pair) =>
+        pair.trim() === `${STAY_COOKIE}=${encodeURIComponent(url.pathname)}`
+    );
   const upstream = httpRequest(
     {
       host: HOST,
@@ -390,6 +456,11 @@ const front = createServer((request, response) => {
       headers,
     },
     (answer) => {
+      if (stays) {
+        answer.resume();
+        response.writeHead(204).end();
+        return;
+      }
       response.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(response);
     }

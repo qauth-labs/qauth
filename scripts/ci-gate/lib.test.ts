@@ -105,6 +105,10 @@ describe('ci.yml', () => {
     );
 
     expect(passedOver).toEqual([...REPORTED_ONLY]);
+    // Counted by the gate, a check that only warns would pass whatever it finds.
+    expect(jobText(CI, 'graphs-coverage').includes(' --report-only\n')).toBe(
+      REPORTED_ONLY.includes('graphs-coverage')
+    );
   });
 
   it('repeats every checkout once, with the same inputs, when the first did not succeed', () => {

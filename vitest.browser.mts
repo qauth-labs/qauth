@@ -4,6 +4,35 @@ import type {
   UserWorkspaceConfig,
 } from 'vitest/config';
 
+import type { WalkPlan } from './libs/shared/testing/src/lib/flow-walk.ts';
+
+/**
+ * The Node half of a flow walk on a page (libs/shared/testing/src/lib/flow-walk-browser.ts): the page
+ * cannot read a graph or write a report, so it asks Vitest's server. Loaded by the first test that walks
+ * a flow, and not by every run that reads this file.
+ */
+const flowWalksOf = async (
+  folder: string
+): Promise<import('./libs/shared/testing/src/lib/flow-walk.ts').FlowWalks> => {
+  const { flowWalks } = await import(
+    new URL('./libs/shared/testing/src/lib/flow-walk.ts', import.meta.url).href
+  );
+  return flowWalks(folder);
+};
+
+const FLOW_WALK_COMMANDS = {
+  /** The way a plan takes through a flow. */
+  flowWalkPath: async (_context: unknown, folder: string, plan: WalkPlan) =>
+    (await flowWalksOf(folder)).path(plan),
+  /** Holds what the page answered to the walk's last state, and records the walk. */
+  flowWalkAnswered: async (
+    _context: unknown,
+    folder: string,
+    plan: WalkPlan,
+    answered: unknown
+  ) => (await flowWalksOf(folder)).walk(plan, () => answered),
+};
+
 /** The name every browser test ends in; every other `*.test.*` file runs in Node. */
 export const BROWSER_TESTS = '**/*.browser.test.{ts,tsx}';
 
@@ -69,6 +98,8 @@ export function browserProject({
         // No Vitest UI and no picture of a failure: the locator's error prints the page.
         ui: false,
         screenshotFailures: false,
+        // What a test that walks a flow graph on a page asks of Node (flow-walk-browser.ts).
+        commands: FLOW_WALK_COMMANDS,
         viewport: { width: 1280, height: 800 },
         provider: playwright({
           // The page reaches this machine alone: anything else goes to a proxy that is not there,

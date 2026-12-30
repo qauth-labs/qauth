@@ -181,7 +181,7 @@ states:
         source: apps/account-console/src/server/account-actions.ts:599
       FAIL.conflict:
         target: conflictRefused
-        say: 'the account has no passkey and no authenticator app: the new codes would replace nothing'
+        say: 'the account has no passkey and no authenticator app, or a recently added one that this sign-in did not use'
         source: apps/account-console/src/components/recovery-codes.tsx:65
       FAIL.signedOut:
         target: regenerationSignedOut
@@ -275,11 +275,11 @@ states:
 
   conflictRefused:
     type: final
-    title: Say, in the dialog, that the account has no passkey or app for codes to stand in for
+    title: Say, in the dialog, that the codes need a passkey or an app the account already trusts
     source: apps/account-console/src/components/recovery-codes.tsx:65
     response:
       body:
-        outcome: 'conflict: in the dialog, that a passkey or an authenticator app is added first, and the codes come with it'
+        outcome: 'conflict: in the dialog, that a passkey or an authenticator app is added first, or a recent one is used to sign in or added again'
 
   regenerationSignedOut:
     type: final
