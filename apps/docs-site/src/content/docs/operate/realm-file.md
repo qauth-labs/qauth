@@ -3,7 +3,7 @@ title: Realm files from the command line
 description: Export a realm as a realm file, see what a changed file would do, and import it with the qauth command line, from a laptop or from a CI job, as a service account of the admin API.
 sidebar:
   order: 16
-lastVerified: '2026-12-24'
+lastVerified: '2026-12-30'
 ---
 
 The `qauth` command line keeps a realm's configuration in a file you can
@@ -180,12 +180,46 @@ make the whole plan a security change.
 - `--prune` plans deleting what the realm has and the file leaves out;
   without it nothing is deleted.
 - `--json` prints the plan exactly as the admin API answers it.
-- `--exit-code` exits 4 when the plan is not empty.
+- `--exit-code` exits 4 when the realm differs from the file: when the plan has
+  a change, or when the realm has an item that the file leaves out
+  ([below](#what-only-the-realm-has)).
+- `--partial` says that the file describes only a part of the realm. With
+  `--exit-code`, an item that the file leaves out is still printed and no longer
+  counted. A change counts as before.
 
 `import` runs the same dry run, prints the plan, then applies exactly that
 plan, naming its digest. When the realm changed between the two, nothing is
 applied (`plan_changed`): run the import again to plan against the realm as
 it stands. A plan with no change applies nothing.
+
+### What only the realm has
+
+A client that somebody added by hand is in the realm and not in the file. An
+import without `--prune` leaves it there, so it is no change of the plan. `diff`
+and `import` name every such item under a heading of its own, by its section and
+its key:
+
+```text
+No change, but the realm has items that the file leaves out.
+
+Only in the realm: the file leaves these out, and they stay (1)
+  clients: reports
+```
+
+These are exactly the items that `--prune` would delete. With `--prune` each is
+a change of the plan, and the list is not there.
+
+- A section that the file does not have says nothing about the realm: a file with
+  no `clients` names no client.
+- An item that no realm file describes is never named: a client that a developer
+  owns or that registered itself, a resource server that a developer registered,
+  a system scope.
+- The roles and mappers of a client that is named are not named themselves, since
+  they would go with it.
+
+`diff --exit-code` counts these items since 0.4.2, and needs a server that
+reports them. Against an older server it says on standard error that the server
+does not, and counts the changes alone.
 
 ### When the import needs an approval
 
@@ -582,14 +616,14 @@ with a token of Keycloak.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                      |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Done: the export written, the plan shown, the import or the split applied.                                                   |
-| 1    | An error: refused by the server, unreachable, declined or expired approval; for `cimd validate`, a finding that is an error. |
-| 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                     |
-| 3    | An approval is needed: its URL is printed, and nothing was applied.                                                          |
-| 4    | `diff --exit-code` found changes: the realm differs from the file.                                                           |
-| 5    | `migrate keycloak --strict` wrote its files, and the report has an `unsupported` or a `needs-operator` line.                 |
+| Code | Meaning                                                                                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Done: the export written, the plan shown, the import or the split applied.                                                                                       |
+| 1    | An error: refused by the server, unreachable, declined or expired approval; for `cimd validate`, a finding that is an error.                                     |
+| 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                                                         |
+| 3    | An approval is needed: its URL is printed, and nothing was applied.                                                                                              |
+| 4    | `diff --exit-code`: the realm differs from the file. The plan has a change, or the realm has an item that the file leaves out, which `--partial` does not count. |
+| 5    | `migrate keycloak --strict` wrote its files, and the report has an `unsupported` or a `needs-operator` line.                                                     |
 
 ## In a CI job
 
@@ -618,11 +652,25 @@ once:
   `qauth realm import --realm <id> --file <file> --wait`, which waits for
   the approval when the plan needs one;
 - on a schedule: `qauth realm diff --realm <id> --file <file> --exit-code`,
-  which fails the job with exit code 4 when the realm drifted from the file.
+  which fails the job with exit code 4 when the realm drifted from the file: a
+  value differs, the realm lacks an item of the file, or it has one that the file
+  leaves out, such as a client that somebody added by hand.
+
+When the check fails for an item that only the realm has, the job's log names it.
+Then do one of these:
+
+- put the item in the file, if it belongs there (`qauth realm export` writes its
+  entry), or delete it from the realm if it does not;
+- leave its whole section out of the file, if the file is not to describe that
+  section;
+- pass `--partial`, if the file describes only a part of the realm on purpose.
+  The check then no longer sees an item that somebody adds by hand.
 
 **Example, GitHub Actions:** the realm file is `acme.realm.json` in a
 repository `acme/realms`. A push to `main` that changes it imports it, then
-checks it; an hourly run only checks it. The job `cli` downloads the CLI from
+checks it; an hourly run only checks it. The import deletes nothing, so the check
+after it fails too while the realm has an item that the file leaves out. The job
+`cli` downloads the CLI from
 its release, checks who built it and cannot ask for a workload token; the job
 `realm` can, and runs only the CLI and the platform's own steps. Each step
 asks for its own workload token:
@@ -643,8 +691,9 @@ env:
   QAUTH_ADMIN_URL: https://admin.internal.example.com
   QAUTH_ISSUER: https://auth.example.com
   REALM_ID: 0190f1d2-6a3b-7c4d-8e5f-a6b7c8d9e0f1
-  # The release your server runs, 0.4.0 or later.
-  QAUTH_VERSION: 0.4.0
+  # The release your server runs, 0.4.2 or later: in an earlier one the check
+  # does not count what only the realm has.
+  QAUTH_VERSION: 0.4.2
 
 jobs:
   cli:
