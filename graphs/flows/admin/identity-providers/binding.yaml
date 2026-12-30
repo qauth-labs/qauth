@@ -1,0 +1,49 @@
+# The identity provider list (#714) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The operator realm has three providers, so the one in the middle can move both ways. The new order is a real change
+#   of the console's server and the fake realm, whose approval is given as soon as it is filed (`with=approves`).
+# - Undo, a review left, and an order that is refused are walked on the page alone, by
+#   apps/admin-console/src/routes/_signed-in/identity-providers.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.identity-providers
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  provider: Example Workforce
+  type: oidc_workforce
+
+scenarios:
+  severalProviders:
+    given: { providers: several }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/identity-providers'
+
+events:
+  MOVE:
+    - click: { role: button, name: Move Example Workforce down }
+  # The documentation is on another host, which a replay does not reach.
+  NAVIGATE:
+    - click: { role: link, name: Overview }
+
+states:
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  providerOpened:
+    url: '{adminConsole}/identity-providers/oidc_workforce'
+  formOpened:
+    url: '{adminConsole}/identity-providers/new'
+  left:
+    url: '{adminConsole}/'
+
+nodes:
+  listPage: { role: main }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  # The state of the provider stands in the same line, after its kind.
+  kindText: { text: '/^OpenID Connect · On, listed on the sign-in page$/' }
+  # The first provider cannot go up nor the last one down, so each button is read of one that can, before and after.
+  upButton: { role: button, name: Move Partner network up }

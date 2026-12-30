@@ -7,8 +7,9 @@
 # - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - The links stay in place under an open review; each is drawn where the flow takes it.
-# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the empty state's SDK code; and the focus as a review opens,
-#   which goes to the region around it, a node with no role or name of its own.
+# - Of the shell (flows/admin/server-info/ui.yaml) one link of the navigation is drawn: a way off the page.
+# - Not drawn: the rest of the shell; the empty state's SDK code; and the focus as a review opens, which goes to the
+#   region around it, a node with no role or name of its own.
 schema: delurio-graph/0
 kind: ui
 id: admin.identity-providers
@@ -38,6 +39,15 @@ nodes:
     in: [listShown, reviewing, steppingUp, notMade, reordered]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:76
+  navOverview:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Providers.navOverview }
+    text: { key: Providers.navOverview }
+    emits: NAVIGATE
+    in: [listShown]
+    source: apps/admin-console/src/components/console-shell.tsx:318
   listHeading:
     type: text
     component: Heading
@@ -176,7 +186,7 @@ nodes:
     emits: REVIEW
     when: "providers == 'several'"
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade, reordered]
     disabledWhen: "moved or order == 'saved'"
     source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:320
   undoButton:
@@ -189,7 +199,7 @@ nodes:
     emits: UNDO
     when: "providers == 'several'"
     in: [listShown, reviewing, steppingUp, notMade, reordered]
-    disabledIn: [reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade, reordered]
     disabledWhen: "moved or order == 'saved'"
     source: apps/admin-console/src/routes/_signed-in/identity-providers.tsx:331
   pluginsHeading:
