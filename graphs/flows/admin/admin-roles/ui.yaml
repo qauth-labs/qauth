@@ -34,7 +34,7 @@ samples:
   errorCode: conflict
   roles.builtIn:
     - name: viewer
-      description: Reads every setting, and changes nothing.
+      description: 'Reads everything an admin can read.'
       count: '17'
   roles.custom:
     - name: auditor
@@ -45,6 +45,7 @@ samples:
     - name: read
   picker.permissions:
     - id: realms.read
+      held: false
       description: Read the realm's settings.
 
 focus:
@@ -266,7 +267,7 @@ nodes:
     component: Checkbox
     role: checkbox
     text: { key: AdminRoles.permission, params: { id: row.id } }
-    checked: false
+    checked: row.held
     repeat: picker.permissions
     in: [editingRole, entryRefused]
     source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:636

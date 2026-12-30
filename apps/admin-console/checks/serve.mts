@@ -328,10 +328,20 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     alone: { eligibleApprovers: 0 },
     /** The operator realm is the deployment's only realm. */
     simpleMode: { simpleMode: true },
+    /** The tenant realm's own admin holds a second role. */
+    secondRole: { administration: { tenantSecondRole: true } },
+    /** The tenant realm has a second admin of its own, and two custom roles. */
+    secondAdmin: {
+      administration: { tenantSecondAdmin: true, tenantCustomRoles: true },
+    },
+    /** Two of the operator realm's admins may approve now. */
+    twoApprovers: { administration: { secondAdminApproves: true } },
     /** A page of `realms.list` holds one realm. */
     smallPages: { realmPageSize: 1 },
     /** Each approval is given as soon as it is filed: the walk is not about the approval page. */
     approves: { decidesApprovals: 'approved' },
+    /** Each approval is given a while after it is filed: the page shows that it waits. */
+    approvesLater: { decidesApprovals: 'approved', decidesAfter: 5000 },
     /** Each approval is denied as soon as it is filed. */
     denies: { decidesApprovals: 'denied' },
   })
@@ -348,6 +358,7 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
  * - `age=<seconds>`: how long ago the sign-in was, for a security operation that asks for a fresh one;
  * - `fail=<METHOD> <path after the realm>`: the admin API's call that fails, with `status` and `code`,
  *   or with `unreachable=true` as a call nothing answers. Without `fail`, `status` fails every call.
+ * - `stale=true`: a page with only the sign-out form of a session that ended, in place of `to`.
  */
 async function openAsNewPerson(
   url: URL,
@@ -380,16 +391,31 @@ async function openAsNewPerson(
   const person = randomUUID();
   personRealms.set(person, own);
   const to = query.get('to') ?? '/';
+  const cookies = [
+    `${PERSON_COOKIE}=${person}; Path=/; HttpOnly; SameSite=Lax`,
+    `${ADMIN_COOKIE}=${subject}; Path=/; HttpOnly; SameSite=Lax`,
+  ];
+  if (query.get('stale') === 'true') {
+    // What is left on the screen of a console page once its session ended: the button that signs out.
+    response.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'set-cookie': cookies,
+    });
+    response.end(
+      '<!doctype html><html lang="en"><title>Admin console</title><main>' +
+        '<form method="post" action="/auth/logout">' +
+        '<input type="hidden" name="csrf" value="of-a-session-that-ended">' +
+        '<button>Sign out</button></form></main></html>'
+    );
+    return;
+  }
   response.writeHead(302, {
     // `/.` begins the path, so nothing in `to` can change the host. A browser drops it.
     location:
       query.get('signIn') === 'false'
         ? `${FRONT}/.${to}`
         : `/auth/login?returnTo=${encodeURIComponent(to)}`,
-    'set-cookie': [
-      `${PERSON_COOKIE}=${person}; Path=/; HttpOnly; SameSite=Lax`,
-      `${ADMIN_COOKIE}=${subject}; Path=/; HttpOnly; SameSite=Lax`,
-    ],
+    'set-cookie': cookies,
   });
   response.end();
 }

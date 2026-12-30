@@ -14,8 +14,9 @@
 # - The admin API and the step-up function are `external` effects: the domain graph holds no entity for them. The save
 #   itself, its ETag and the admin API's checks are the API's flows; the approval's filing, the wait and the retry
 #   that runs the operation once are flows/admin/console-step-up, whose answers are the classes here.
-# - No console page saves settings yet: this graph is the components' behaviour, which the first settings page
-#   inherits. Each state has a gallery page and a visual baseline (apps/ui-checks/pages.json, app ui):
+# - The console's pages that save a change show it so (ChangeReview, apps/admin-console/src/components/
+#   administration.tsx), over the same state (useStepUpState). They say a failed save under the diff in words of their
+#   own (StepUpOutcome), never as this graph's saveFailed alert. Each state has a gallery page and a visual baseline (apps/ui-checks/pages.json, app ui):
 #   reviewing is /diff-before-save (write, security, with a secret, nothing changed), saving its loading cell,
 #   saveFailed its failed cell; stepUpReady is /step-up-dialog/ready (and /mandatory, /single-admin),
 #   filingApproval /step-up-dialog/pending, waitingForApproval /step-up-dialog/waiting and

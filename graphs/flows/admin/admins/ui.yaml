@@ -357,11 +357,11 @@ nodes:
       - removed
       - deleted
     source: apps/admin-console/src/routes/_signed-in/admins.tsx:504
+  # Its section is named by the heading; the list itself has no name.
   accountList:
     type: list
     component: List
     role: list
-    name: { labelledBy: listHeading }
     in:
       - listing
       - choosingGrant

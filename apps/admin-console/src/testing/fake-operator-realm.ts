@@ -45,7 +45,10 @@ import {
   SignJWT,
 } from 'jose';
 
-import { createFakeAdministration } from './fake-administration.ts';
+import {
+  createFakeAdministration,
+  type FakeAdministrationSeeds,
+} from './fake-administration.ts';
 import { ADVERTISED_GRANT_TYPES } from './fake-clients.ts';
 import {
   createFakeRealms,
@@ -203,6 +206,8 @@ export interface FakeOperatorRealmOptions {
    * leaves the paired sandboxes past the first page (#707). Default: every realm.
    */
   readonly realmPageSize?: number;
+  /** What the realms' administration holds besides its seeds. Default: nothing. */
+  readonly administration?: FakeAdministrationSeeds;
   /** Simple mode (#1505): the operator realm is the deployment's only realm. Default `false`. */
   readonly simpleMode?: boolean;
   /**
@@ -221,6 +226,8 @@ export interface FakeOperatorRealmOptions {
    * is no part of. Default: it waits for {@link FakeOperatorRealm.decide} or the approval page.
    */
   readonly decidesApprovals?: 'approved' | 'denied';
+  /** How long after it is filed that decision comes, in milliseconds. Default: at once. */
+  readonly decidesAfter?: number;
 }
 
 /** The key pair a realm signs its tokens with. */
@@ -334,6 +341,8 @@ export interface AdminFailureOptions {
   readonly status?: number;
   /** The problem's code. Default `internal_error`. */
   readonly code?: string;
+  /** The problem's `trace_id`, which the console shows. Default: none. */
+  readonly traceId?: string;
   /** Answer nothing: the call fails as a network failure does. */
   readonly unreachable?: boolean;
 }
@@ -453,6 +462,7 @@ export async function createFakeOperatorRealm(
     adminSubject: ADMIN_SUBJECT,
     acmeAdminSubject: ACME_ADMIN_SUBJECT,
     issuer,
+    seeds: options.administration ?? {},
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 
@@ -677,6 +687,7 @@ export async function createFakeOperatorRealm(
         status,
         code: failure.code ?? 'internal_error',
         detail: failure.detail,
+        ...(failure.traceId === undefined ? {} : { trace_id: failure.traceId }),
       }),
       { status, headers: { 'content-type': 'application/problem+json' } }
     );
@@ -820,7 +831,9 @@ export async function createFakeOperatorRealm(
             JSON.parse(text)
           );
           createdClients.push(created);
-          return json(201, created);
+          return json(201, created, {
+            etag: `"client-${String(created['id'])}-1"`,
+          });
         }
       );
     }
@@ -891,7 +904,8 @@ export async function createFakeOperatorRealm(
       JSON.stringify(approval.body) !==
         JSON.stringify(text === '' ? undefined : JSON.parse(text))
     ) {
-      return problem(403, 'approval_mismatch', 'Approval mismatch');
+      // Every refusal of an approval answers the same: the caller reads the approval for the cause.
+      return problem(403, 'approval_required', 'Approval required');
     }
     approval.status = 'consumed';
     approval.usedAt = new Date().toISOString();
@@ -940,8 +954,14 @@ export async function createFakeOperatorRealm(
     };
     approvals.set(id, approval);
     const filed = json(201, approvalBody(approval));
-    if (options.decidesApprovals !== undefined)
-      approval.status = options.decidesApprovals;
+    const decided = options.decidesApprovals;
+    if (decided !== undefined) {
+      if (options.decidesAfter === undefined) approval.status = decided;
+      else
+        setTimeout(() => {
+          approval.status = decided;
+        }, options.decidesAfter).unref();
+    }
     return filed;
   }
 
