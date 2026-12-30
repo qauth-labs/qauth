@@ -17,6 +17,8 @@ renders the ADRs and the security records from these files, in place, so
 - [Security Gate Review — PQC Hybrid Signing](./security/005-pqc-hybrid-signing-review.md):
   the review of the post-quantum signing surface and its pre-default-on
   checklist.
+- [Internal security review before v0.4.0](./security/006-v0.4-internal-review.md):
+  its scope, method and result, and what it did not cover.
 
 ## Standing records
 
