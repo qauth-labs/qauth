@@ -448,20 +448,20 @@ states:
       attachment is marked loosening, as the server counts a mapper's change: a relying party may grant or refuse on
       any claim, so a claim taken away can open as much as one added. Each is a security operation, so the review
       says it needs the step-up. The list, the editor and Add a mapper are disabled while the review is open.
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:82
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
         - guard: editorOpen
           target: editing
           say: 'the admin presses Back to editing: the review closes, nothing is sent, and the editor keeps what was typed'
-          source: apps/admin-console/src/components/client-review.tsx:76
+          source: apps/admin-console/src/components/client-review.tsx:86
         - target: listShown
           say: 'the admin presses Back to editing: the review closes, and nothing is sent'
-          source: apps/admin-console/src/components/client-review.tsx:76
+          source: apps/admin-console/src/components/client-review.tsx:86
 
   steppingUp:
     title: Run the change through the step-up
@@ -470,7 +470,7 @@ states:
       mappers.update, with the merge patch of the name or the document that changed; or mappers.delete; a change and
       a deletion with If-Match naming the mapper's version, to the console's step-up function, which files its
       approval; the admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:157
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -491,7 +491,7 @@ states:
           the approval is declined, withdrawn, expired or used, the admin API refuses the change (a name taken or an
           audience the realm has not approved among them), the sign-in is older than five minutes, or the session
           ended
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:181
       FAIL.moved:
         target: movedNotMade
         effect: [markMoved]
@@ -503,24 +503,24 @@ states:
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
       to sign in again, or that the session ended. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
         - guard: moved
           target: mapperMoved
           say: 'the admin presses Back to editing after an earlier answer said the mapper moved: the warning stays'
-          source: apps/admin-console/src/components/client-review.tsx:76
+          source: apps/admin-console/src/components/client-review.tsx:86
         - guard: editorOpen
           target: editing
           say: 'the admin presses Back to editing: the review closes'
-          source: apps/admin-console/src/components/client-review.tsx:76
+          source: apps/admin-console/src/components/client-review.tsx:86
         - target: listShown
           say: 'the admin presses Back to editing: the review closes'
-          source: apps/admin-console/src/components/client-review.tsx:76
+          source: apps/admin-console/src/components/client-review.tsx:86
       RELOAD:
         target: listShown
         guard: moved
@@ -539,11 +539,11 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
         target: mapperMoved
         say: 'the admin presses Back to editing: the review closes, and the warning stays'
-        source: apps/admin-console/src/components/client-review.tsx:76
+        source: apps/admin-console/src/components/client-review.tsx:86
       RELOAD:
         target: listShown
         effect: [readAgain]

@@ -520,13 +520,13 @@ nodes:
     role: heading
     text: { key: ClientSettings.reviewHeading }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:168
   reviewNote:
     type: text
     component: Text
     text: { key: ClientSettings.reviewNote }
     in: [reviewing, saving, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:96
   changesTable:
     type: list
     component: List
@@ -574,7 +574,7 @@ nodes:
       }
     when: 'not saveUnanswered'
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
 
 rules:
   - id: a-change-is-the-admin-apis-diff

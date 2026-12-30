@@ -573,7 +573,7 @@ nodes:
     role: heading
     text: { oneOf: [RealmKeys.reviewRotation, RealmKeys.reviewRetirement] }
     in: [reviewing, steppingUp, notMade, signerMissing]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:168
   reviewNote:
     type: text
     component: Text
@@ -626,7 +626,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

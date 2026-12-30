@@ -334,7 +334,7 @@ nodes:
           ],
       }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:168
   reviewNote:
     type: text
     component: Text
@@ -348,7 +348,7 @@ nodes:
           ],
       }
     in: [reviewing, savingRole, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:96
   changesTable:
     type: list
     component: List
@@ -394,7 +394,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
 
 rules:
   - id: a-role-gives-nothing-until-assigned

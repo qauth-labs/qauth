@@ -274,8 +274,8 @@ pair has a portal of its own, since the two share no users.
 ### The one-time secret reveal and the Credentials section
 
 A confidential client's secret is shown exactly once — at creation
-(`libs/ui/src/client-wizard/add-app-wizard.tsx:975`, the wizard's last step, or
-`apps/developer-portal/src/routes/_authed/clients.new.tsx:159`, the full form's `SecretReveal`) or
+(`libs/ui/src/client-wizard/add-app-wizard.tsx:1010`, the wizard's last step, or
+`apps/developer-portal/src/routes/_authed/clients.new.tsx:214`, the full form's `SecretReveal`) or
 when a secret is added in the client's Credentials section
 (`apps/developer-portal/src/components/client-secrets-section.tsx:302`) — through the shared
 `SecretReveal` component of the design system (`libs/ui/src/interactive/secret-reveal.tsx`). Its

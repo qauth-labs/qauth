@@ -223,14 +223,14 @@ nodes:
     role: heading
     text: { key: Providers.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:168
   # What the change does.
   reviewNote:
     type: text
     component: Text
     text: { key: Providers.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:96
   changesTable:
     type: list
     component: List
@@ -277,7 +277,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
 
 rules:
   - id: a-new-order-is-one-change

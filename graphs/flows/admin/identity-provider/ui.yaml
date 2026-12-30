@@ -943,7 +943,7 @@ nodes:
         params: { provider: provider },
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:168
   # What the change does.
   reviewNote:
     type: text
@@ -961,7 +961,7 @@ nodes:
         params: { count: count },
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/client-review.tsx:83
+    source: apps/admin-console/src/components/client-review.tsx:96
   changesTable:
     type: list
     component: List
@@ -1008,7 +1008,7 @@ nodes:
           ],
       }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

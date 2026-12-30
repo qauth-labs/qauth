@@ -141,7 +141,7 @@ states:
       clients. The console's details also ask the environment within the realm's ceiling, DPoP, and for a client that
       authenticates with private_key_jwt the URL of its key set, which the details step needs before it goes on
       (libs/ui/src/client-wizard/plan.ts, jwks-uri-required).
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:230
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:238
     on:
       CREATE:
         target: reviewing
@@ -151,7 +151,7 @@ states:
         target: advancedShown
         effect: [openAdvanced]
         say: 'the admin follows Use the full form: /clients/new?form=advanced loads'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:399
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:412
       NAVIGATE:
         target: left
         say: "the admin follows Back to the clients, or the wizard's Back to clients"
@@ -167,21 +167,21 @@ states:
       more link to docs.qauth.dev as on a client's page; Review the change, and Use the guided setup instead. The
       fields are disabled while the review is open. The body carries the code response type with the authorization
       code grant, and none without it.
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:315
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:359
     on:
       SUBMIT:
         - guard: draftMissing
           target: advancedRefused
           say: 'the admin presses Review the change with no name, no flow, or a private_key_jwt client with no key set URL: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:286
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:326
         - target: reviewing
           say: "the admin presses Review the change: the console's review opens"
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:288
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:328
       WIZARD:
         target: wizardShown
         effect: [openWizard]
         say: 'the admin follows Use the guided setup instead: /clients/new loads'
-        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:341
+        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:391
       NAVIGATE:
         target: left
         say: 'the admin follows Back to the clients'
@@ -192,7 +192,7 @@ states:
     description: >-
       An error alert over the form says it has a problem and each field says what: Fill this in, under the name, the
       flows or the key set URL that is missing. Nothing is sent.
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:325
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:369
     on:
       TYPE:
         target: advancedRefused
@@ -202,15 +202,15 @@ states:
         - guard: draftMissing
           target: advancedRefused
           say: 'the admin presses Review the change again, still lacking one'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:286
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:326
         - target: reviewing
           say: "the admin presses Review the change: the console's review opens"
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:288
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:328
       WIZARD:
         target: wizardShown
         effect: [openWizard]
         say: 'the admin follows Use the guided setup instead'
-        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:341
+        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:391
       NAVIGATE:
         target: left
         say: 'the admin follows Back to the clients'
@@ -223,12 +223,12 @@ states:
       registered with these settings and a secret, if it takes one, is shown once, and its diff, every member the body
       sets, each from none, marked loosening. It is a security operation, so the review says it needs the step-up. The
       review takes the focus.
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:82
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
         - guard: wizard
           target: wizardLeft
@@ -236,7 +236,7 @@ states:
           source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:220
         - target: advancedShown
           say: 'the admin presses Back to editing: the review closes, and the form keeps what was typed'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:298
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:338
 
   steppingUp:
     title: Create the client through the step-up
@@ -244,43 +244,43 @@ states:
       The page's security operation posts clients.create, with the body the wizard's plan or the form makes, to the
       console's step-up function; the admin API files its approval, which the admin approves with a passkey on the
       approval page, and the client is created once.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:157
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: unread
           target: createUnread
           say: 'the client was created, but the answer carries nothing the page can read: the review closes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:223
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:226
         - guard: wizard
           target: wizardCreated
           say: 'the client was created: the review closes, and the wizard opens its last step'
-          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1254
+          source: libs/ui/src/client-wizard/add-app-wizard.tsx:1303
         - guard: secretReturned
           target: revealing
           say: 'the client was created with a secret: the review closes, and the page shows it once'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:310
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:354
         - target: clientOpened
           say: 'the client was created with no secret: the console loads its page with ?done=created'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:305
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:349
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the client, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:181
 
   notMade:
     title: Say the client was not created
     description: >-
       Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
       a link to sign in again, or that the session ended. Nothing was created, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
         - guard: wizard
           target: wizardLeft
@@ -288,35 +288,35 @@ states:
           source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:220
         - target: advancedShown
           say: 'the admin presses Back to editing: the review closes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:298
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:338
 
   wizardLeft:
     title: Say on the wizard's review that the client was not created
     description: >-
       Review your client again, with an alert on top: The client was not created, and that the review was left. Back
       and Create client.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:795
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:814
     on:
       CREATE:
         target: reviewing
         say: "the admin presses Create client again: the console's review opens again"
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1332
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1384
       BACK:
         target: wizardShown
         say: 'the admin presses Back: the details, as they were typed'
-        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1331
+        source: libs/ui/src/client-wizard/add-app-wizard.tsx:1383
 
   revealing:
     title: Show the new client's secret once
     description: >-
       A dialog, Client created, with the client ID and the secret to copy, and that it is not shown again;
       Escape and the backdrop do not close it.
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:348
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:399
     on:
       CLOSE:
         target: clientOpened
         say: "the admin closes the reveal: the console loads the client's page with ?done=created"
-        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:353
+        source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:404
 
   # The outcomes.
 
@@ -327,7 +327,7 @@ states:
       The wizard's last step (flows/developer/add-app): the client ID, the secret once when the client takes one, what
       to do next and the code that uses it; Back to clients, and Open the app, which loads the client's page with
       ?done=created.
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:981
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:1016
     response:
       body:
         outcome: 'created: the wizard shows the client, its secret once, and links to its page'
@@ -348,7 +348,7 @@ states:
     description: >-
       The wizard's alert has the title of every failed create, The client was not created, over the words that say the
       change was made.
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:301
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:345
     response:
       body:
         outcome: >-
@@ -368,7 +368,7 @@ assertions:
   - id: no-client-without-a-name-and-a-flow
     never: "form == 'advanced' and state in ['reviewing', 'steppingUp'] and draft == 'missing'"
     say: 'The full form sends a client only with a name, a flow, and a private_key_jwt client only with its key set'
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:286
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:326
   - id: a-secret-only-for-a-client-that-takes-one
     never: "state == 'revealing' and secret == 'absent'"
     say: 'The page holds and shows a secret only for a client that authenticates with one'

@@ -94,7 +94,7 @@ nodes:
       - saved
       - user_profile_page.refused
       - user_profile_page.failed
-    source: apps/admin-console/src/components/administration.tsx:511
+    source: apps/admin-console/src/components/administration.tsx:530
   body:
     type: text
     component: Text
@@ -119,7 +119,7 @@ nodes:
     tone: info
     text: { key: UserProfile.refused }
     in: [user_profile_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:199
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -128,7 +128,7 @@ nodes:
     tone: danger
     text: { oneOf: [UserProfile.failedWithTrace, UserProfile.failed] }
     in: [user_profile_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:202
 
   # A change's outcome.
   outcome:
@@ -712,7 +712,7 @@ nodes:
     role: heading
     text: { key: UserProfile.reviewHeading }
     in: [reviewing, saving, notMade]
-    source: apps/admin-console/src/components/administration.tsx:150
+    source: apps/admin-console/src/components/administration.tsx:168
   changesTable:
     type: list
     component: List
@@ -750,7 +750,7 @@ nodes:
     tone: warning
     text: { key: UserProfile.refusedChange }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

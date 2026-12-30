@@ -82,13 +82,13 @@ nodes:
     role: heading
     text: { key: RealmFile.exportHeading }
     in: [exportShown]
-    source: apps/admin-console/src/components/administration.tsx:511
+    source: apps/admin-console/src/components/administration.tsx:530
   exportBody:
     type: text
     component: Text
     text: { key: RealmFile.exportBody, params: { realm: realm } }
     in: [exportShown]
-    source: apps/admin-console/src/components/administration.tsx:514
+    source: apps/admin-console/src/components/administration.tsx:533
   holdsHeading:
     type: text
     component: Heading
@@ -462,7 +462,7 @@ nodes:
     tone: info
     text: { key: RealmFile.promoteRefused }
     in: [promotionRefused]
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:199
   # With the admin API's trace id when it named the request.
   promotionFailedAlert:
     type: alert
@@ -471,7 +471,7 @@ nodes:
     tone: danger
     text: { oneOf: [RealmFile.promoteFailedWithTrace, RealmFile.promoteFailed] }
     in: [promotionFailed]
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:202
   promotionInvalidAlert:
     type: alert
     component: Alert
@@ -743,13 +743,13 @@ nodes:
     role: heading
     text: { key: RealmFile.approvalHeading }
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:214
+    source: apps/admin-console/src/components/step-up.tsx:229
   approvalBody:
     type: text
     component: Text
     text: { key: RealmFile.approvalBody }
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:219
+    source: apps/admin-console/src/components/step-up.tsx:234
   approvalLink:
     type: action
     component: LinkButton
@@ -758,7 +758,7 @@ nodes:
     text: { key: RealmFile.approvalOpen }
     emits: NAVIGATE
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:230
+    source: apps/admin-console/src/components/step-up.tsx:245
   approvalWaiting:
     type: status
     component: Status
@@ -766,7 +766,7 @@ nodes:
     tone: info
     text: { key: RealmFile.approvalWaiting }
     in: [steppingUp]
-    source: apps/admin-console/src/components/step-up.tsx:233
+    source: apps/admin-console/src/components/step-up.tsx:248
 
   # What the apply's end says.
   notAppliedAlert:

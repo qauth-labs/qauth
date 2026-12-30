@@ -441,17 +441,17 @@ states:
     description: >-
       realms.policies.update with the ETag the preview read, a write the function runs at once. Save shows it is busy,
       and Back to editing waits.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:157
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: saved
         say: "the change ran: the function answers the admin API's answer, the policies as saved"
-        source: apps/admin-console/src/components/administration.tsx:134
+        source: apps/admin-console/src/components/administration.tsx:148
       FAIL.refused:
         target: notMade
         say: 'the admin API refuses the change, such as for policies changed since the preview (412)'
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:181
       # The review draws the step-up's answer, and here there is none: the notice for it is the step-up dialog's alone,
       # which a write does not open.
       FAIL.unanswered:
@@ -459,7 +459,7 @@ states:
         say: >-
           the console stops answering: the change may have run or not, the review says nothing of it, and Save can be
           pressed again
-        source: apps/admin-console/src/components/administration.tsx:162
+        source: apps/admin-console/src/components/administration.tsx:180
 
   steppingUp:
     title: Run the security change through the step-up
@@ -467,24 +467,24 @@ states:
       The page's security operation posts realms.policies.update to the console's step-up function, which files its
       approval; the admin approves it with a passkey on the approval page, a second admin too where the realm's
       two-admin rule names the operation, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:142
+    source: apps/admin-console/src/components/administration.tsx:157
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: saved
         say: "the change ran: the step-up function answers the admin API's answer"
-        source: apps/admin-console/src/components/administration.tsx:134
+        source: apps/admin-console/src/components/administration.tsx:148
       FAIL.notRun:
         target: notMade
         say: >-
           the approval closed, the admin API refused the change (policies changed since the preview answer 412), the
           sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:181
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
     on:
       SAVE:
         target: choosingSave
@@ -524,7 +524,7 @@ states:
   realm_settings_page.refused:
     type: final
     title: Tell an admin their role does not let them read the realm's settings
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:199
     response:
       status: 200
       headers:
@@ -535,7 +535,7 @@ states:
   realm_settings_page.failed:
     type: final
     title: Say the realm's settings could not be read
-    source: apps/admin-console/src/components/administration.tsx:183
+    source: apps/admin-console/src/components/administration.tsx:202
     response:
       status: 200
       headers:

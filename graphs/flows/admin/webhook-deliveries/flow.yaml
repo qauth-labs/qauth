@@ -304,16 +304,16 @@ states:
       The diff the console describes: the delivery, by its event and time, from its result to sent again, and the destination
       the webhook has now, where it goes. Above it, that the event keeps its id, so a server that has it can drop it. Every
       Send again is disabled while it is open.
-    source: apps/admin-console/src/components/client-review.tsx:72
+    source: apps/admin-console/src/components/client-review.tsx:82
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
         target: historyShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/client-review.tsx:76
+        source: apps/admin-console/src/components/client-review.tsx:86
 
   steppingUp:
     title: Run the redelivery through the step-up
@@ -321,7 +321,7 @@ states:
       The review posts webhooks.deliveries.redeliver to the console's step-up function, which files its approval; the admin
       approves it with a passkey on the approval page, a second admin too where the realm's two-admin rule names the
       operation, and it runs once.
-    source: apps/admin-console/src/components/administration.tsx:141
+    source: apps/admin-console/src/components/administration.tsx:155
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -333,21 +333,21 @@ states:
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses it (a delivery on its way again, or a
           webhook turned off since, among them), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:163
+        source: apps/admin-console/src/components/administration.tsx:181
 
   notMade:
     title: Say the delivery was not sent again
     description: Under the diff, what the step-up answered. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:163
+    source: apps/admin-console/src/components/administration.tsx:181
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:157
+        source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
         target: historyShown
         say: 'the admin presses Back to editing: the review closes'
-        source: apps/admin-console/src/components/client-review.tsx:76
+        source: apps/admin-console/src/components/client-review.tsx:86
 
   sentAgain:
     type: final
@@ -362,7 +362,7 @@ states:
   historyRefused:
     type: final
     title: Tell an admin their role does not let them see the deliveries
-    source: apps/admin-console/src/components/administration.tsx:180
+    source: apps/admin-console/src/components/administration.tsx:199
     response:
       body:
         {
@@ -372,7 +372,7 @@ states:
   historyFailed:
     type: final
     title: Say the deliveries could not be read
-    source: apps/admin-console/src/components/administration.tsx:184
+    source: apps/admin-console/src/components/administration.tsx:203
     response:
       body:
         outcome: "failed: under the tabs, an error with the admin API's trace id to quote when it gave one; no delivery"
