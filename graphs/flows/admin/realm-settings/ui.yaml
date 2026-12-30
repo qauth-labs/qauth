@@ -2884,6 +2884,7 @@ nodes:
             RealmSettings.refusedChange,
             RealmSettings.signInAgain,
             RealmSettings.signedOut,
+            RealmSettings.lost,
           ],
       }
     in: [notMade]

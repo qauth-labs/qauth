@@ -748,7 +748,7 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { key: UserProfile.refusedChange }
+    text: { oneOf: [UserProfile.refusedChange, UserProfile.lost] }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:181
 

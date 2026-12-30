@@ -171,7 +171,7 @@ context:
     initial: false
     say:
       'false': 'the console answered the last save'
-      'true': 'it never answered it, and the review says nothing of it'
+      'true': 'it never answered it: the change may have run or not, and the review says so'
   saveClass:
     values: [write, security]
     initial: any
@@ -243,6 +243,7 @@ failures:
         insufficient_user_authentication,
         session_ended,
       ]
+    unanswered: [network, timeout]
     moved: [precondition_failed]
 
 # The main story: an admin renames a client, reviews the admin API's preview, and saves the write at once.
@@ -446,8 +447,8 @@ states:
       FAIL.unanswered:
         target: notMade
         effect: [loseSave]
-        say: 'the console stops answering: the change may have run or not, and the review says nothing of it'
-        source: apps/admin-console/src/components/step-up.tsx:196
+        say: 'the console stops answering: the change may have run or not, and the review says so'
+        source: apps/admin-console/src/components/administration.tsx:183
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -473,6 +474,11 @@ states:
           the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
           than five minutes, or the session ended
         source: apps/admin-console/src/components/administration.tsx:181
+      FAIL.unanswered:
+        target: notMade
+        effect: [loseSave]
+        say: 'the console stops answering: the change may have run or not, and the review says so, once its dialog is closed too'
+        source: apps/admin-console/src/components/administration.tsx:183
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -480,12 +486,12 @@ states:
         source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:228
 
   notMade:
-    title: Say the change was not made
+    title: Say the change was not made, or may not have been
     description: >-
       Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
       a link to sign in again, or the session that ended. Nothing changed, and the diff stays. After a 412, the page
-      also says the client changed since it loaded. Where the console stopped answering a write, the change may have run
-      or not: Save is on again, and nothing says why.
+      also says the client changed since it loaded. Where the console stopped answering, the page says that the change
+      may have run or not, and to reload the page.
     source: apps/admin-console/src/components/administration.tsx:181
     on:
       SAVE:

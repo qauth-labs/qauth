@@ -26,7 +26,8 @@ summary: >-
   Add a client opens the wizard: what the admin is building, then the client's details, then the client in words.
   Create client opens the review of the new client, every member it sets, and the step-up; once it ran, the wizard's
   last step shows the client ID, its secret once when it takes one, and the code that uses it. Leaving the review says
-  the client was not created. Use the full form opens a form of the name, the description, the authentication method,
+  the client was not created; leaving it after a save that got no answer says that the client may exist, as an answer
+  nobody can read does, and leads to the client list. Use the full form opens a form of the name, the description, the authentication method,
   the flows, the redirect URIs, the scopes and the environment; Review the change needs a name and a flow, then opens
   the same review. A client created there with a secret shows it once, then its page loads; one without a secret goes
   to its page at once.
@@ -74,18 +75,26 @@ context:
     say:
       returned: 'the client authenticates with a secret, and the answer carries it'
       absent: 'it takes no secret, or the answer carries none'
+  unanswered:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'every save of the open review was answered'
+      'true': 'one got no answer, so the client may have been created, whatever a later save answers'
 
 guards:
   advancedForm: "form == 'advanced'"
   wizard: "form == 'wizard'"
   draftMissing: "draft == 'missing'"
   unread: 'not answerRead'
+  mayExist: 'unanswered'
   secretReturned: "secret == 'returned'"
 
 effects:
   openWizard: { set: { form: wizard } }
   openAdvanced: { set: { form: advanced } }
   completeDraft: { set: { draft: complete } }
+  loseSave: { set: { unanswered: true } }
 
 failures:
   steppingUp:
@@ -102,10 +111,11 @@ failures:
         bad_request,
         conflict,
         server_error,
-        bad_response,
         insufficient_user_authentication,
         session_ended,
       ]
+    # The last two are the console's server's words for an admin API that gave it no answer it could read.
+    unanswered: [network, timeout, admin_api_unavailable, bad_response]
 
 # The main story: an admin builds a client with the wizard, saves its review, approves it, and the wizard's last step
 # shows it.
@@ -233,7 +243,7 @@ states:
         - guard: wizard
           target: wizardLeft
           say: 'the admin presses Back to editing: the review closes, and nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:220
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:223
         - target: advancedShown
           say: 'the admin presses Back to editing: the review closes, and the form keeps what was typed'
           source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:338
@@ -269,6 +279,13 @@ states:
           the approval is declined, withdrawn, expired or used, the admin API refuses the client, the sign-in is older
           than five minutes, or the session ended
         source: apps/admin-console/src/components/administration.tsx:181
+      FAIL.unanswered:
+        target: notAnswered
+        effect: [loseSave]
+        say: >-
+          the console stops answering, or the admin API gives it no answer it can read: the client may have been
+          created or not
+        source: apps/admin-console/src/components/step-up.tsx:140
 
   notMade:
     title: Say the client was not created
@@ -282,13 +299,34 @@ states:
         say: 'the admin presses Save changes again'
         source: apps/admin-console/src/components/administration.tsx:175
       CANCEL:
+        - guard: mayExist
+          target: leftUnanswered
+          say: 'the admin presses Back to editing after an earlier save that got no answer: the review closes'
+          source: apps/admin-console/src/components/client-review.tsx:87
         - guard: wizard
           target: wizardLeft
           say: 'the admin presses Back to editing: the review closes'
-          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:220
+          source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:223
         - target: advancedShown
           say: 'the admin presses Back to editing: the review closes'
           source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:338
+
+  notAnswered:
+    title: Say that the client may have been created or not
+    description: >-
+      Under the diff, that the console stopped answering, so the operation may have run or not; or, where the admin API
+      gave the console no answer it could read, the refusal with that code. It stays once the step-up dialog is closed,
+      until the next save is sent, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:183
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:175
+      CANCEL:
+        target: leftUnanswered
+        say: 'the admin presses Back to editing: the review closes'
+        source: apps/admin-console/src/components/client-review.tsx:87
 
   wizardLeft:
     title: Say on the wizard's review that the client was not created
@@ -344,16 +382,30 @@ states:
 
   createUnread:
     type: final
-    title: Say the client was made but its answer could not be read
+    title: Say the client may exist, as its answer could not be read
     description: >-
-      The wizard's alert has the title of every failed create, The client was not created, over the words that say the
-      change was made.
-    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:345
+      The wizard's review, or the full form with its fields disabled, under a warning: The client may already exist,
+      that the change was made but the page could not read its answer, and Go to the client list. Neither offers to
+      create the client again.
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:230
     response:
       body:
         outcome: >-
-          unread: the wizard's review, or the full form, says the change was made but the page could not read its
-          answer, and to load the client list to see where it stands
+          unread: the page says the client may already exist, as the change was made but its answer could not be read,
+          and leads to the client list alone
+
+  leftUnanswered:
+    type: final
+    title: Say the client may exist, as a save got no answer
+    description: >-
+      The same warning, over the words that no answer came back, so the client may have been created or not, and to look
+      for it in the client list first.
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:221
+    response:
+      body:
+        outcome: >-
+          unanswered: the page says the client may already exist, as no answer came back, and leads to the client list
+          alone
 
   left:
     type: final
@@ -365,6 +417,10 @@ states:
         }
 
 assertions:
+  - id: never-not-created-after-a-lost-save
+    never: "state == 'wizardLeft' and unanswered"
+    say: 'The page says the client was not created only when every save of its review was answered'
+    source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:221
   - id: no-client-without-a-name-and-a-flow
     never: "form == 'advanced' and state in ['reviewing', 'steppingUp'] and draft == 'missing'"
     say: 'The full form sends a client only with a name, a flow, and a private_key_jwt client only with its key set'

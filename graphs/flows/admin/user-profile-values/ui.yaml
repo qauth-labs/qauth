@@ -220,13 +220,13 @@ nodes:
     in: [reviewing, saving, notMade]
     disabledIn: [saving]
     source: libs/ui/src/interactive/diff-before-save.tsx:279
-  # Why the change did not run.
+  # Why the change did not run, or that nobody can tell.
   notMadeAlert:
     type: alert
     component: Alert
     role: alert
     tone: warning
-    text: { key: UserProfileValues.refusedChange }
+    text: { oneOf: [UserProfileValues.refusedChange, UserProfileValues.lost] }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:181
   # The account changed since the page loaded (412): the review closed, and the page says so.

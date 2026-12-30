@@ -575,6 +575,16 @@ nodes:
     when: 'not saveUnanswered'
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:181
+  # Nobody can tell whether it ran: the console stopped answering the save.
+  unansweredAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ClientSettings.lost }
+    when: saveUnanswered
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:183
 
 rules:
   - id: a-change-is-the-admin-apis-diff

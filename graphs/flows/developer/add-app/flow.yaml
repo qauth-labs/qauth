@@ -42,7 +42,7 @@ summary: >-
   keys). Create client asks the developer API to make it: a refusal is shown on the review, a session that ended sends
   the browser to the sign-in page, and a success opens the last step, which shows the client ID, the secret once for
   a client that authenticates with one, the code that uses the client, and links to the client list and the client's
-  page. Nothing is made before Create client, and the wizard keeps nothing.
+  page. A create that gets no answer says on the review that the client may exist, and leads to the client list. Nothing is made before Create client, and the wizard keeps nothing.
 
 scope:
   shows: "one developer at /clients/new: the wizard's four steps and the resource server step, and the create call that ends them"
@@ -156,17 +156,9 @@ failures:
     from: developerApi
     unauthenticated: [UNAUTHENTICATED]
     refused:
-      [
-        VALIDATION_ERROR,
-        FORBIDDEN,
-        CONFLICT,
-        RATE_LIMITED,
-        NOT_FOUND,
-        NETWORK_ERROR,
-        UNKNOWN,
-      ]
-    # The server function itself throws: no answer came back to map to one of the portal's codes.
-    unreachable: [thrown]
+      [VALIDATION_ERROR, FORBIDDEN, CONFLICT, RATE_LIMITED, NOT_FOUND, UNKNOWN]
+    # The portal's server got no answer it could read from the developer API, or the server function itself throws.
+    unanswered: [NETWORK_ERROR, thrown]
 
 # The main story: the developer picks a web app with a backend, enters its details, and creates the client.
 main:
@@ -471,20 +463,19 @@ states:
         source: apps/developer-portal/src/routes/_authed/clients.new.tsx:85
       FAIL.refused:
         target: createRefused
-        say: 'the API or the network refuses: the message is shown on the review'
+        say: 'the API refuses: the message is shown on the review'
         source: libs/ui/src/client-wizard/add-app-wizard.tsx:1317
-      FAIL.unreachable:
-        target: createRefused
-        say: 'the create throws before any answer, such as a lost connection: the review says the server could not be reached'
+      FAIL.unanswered:
+        target: clientMayExist
+        say: 'no answer comes back, such as on a lost connection: the client may have been made or not'
         source: libs/ui/src/client-wizard/add-app-wizard.tsx:1310
 
   createRefused:
     title: Say why the client was not created, on the review
     description: >-
       The review again, with an alert on top, The client was not created, and the portal's message for the refusal: what
-      the API said was wrong for a validation error, or a fixed sentence for a limit, a conflict, a refusal, a missing
-      client or a network failure; or, when the create threw before any answer, that the server could not be reached
-      and the details are kept. Nothing was made.
+      the API said was wrong for a validation error, or a fixed sentence for a limit, a conflict, a refusal or a missing
+      client. Nothing was made.
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:814
     on:
       BACK:
@@ -514,6 +505,20 @@ states:
         outcome: >-
           created: the client exists in the realm, in production, and the page shows it with its secret once;
           nothing of it is kept by the wizard
+
+  clientMayExist:
+    type: final
+    title: Say that the client may exist, and lead to the client list
+    description: >-
+      The review again, with a warning on top, The client may already exist: no answer came back, so the client may have
+      been created or not, and to look for it in the client list first. The link to the client list is the only way on;
+      Back and Create client are gone, so the client is not made twice.
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:820
+    response:
+      body:
+        outcome: >-
+          may exist: the page says that no answer came back, so the client may have been created or not, and leads to
+          the client list alone
 
   signInRequired:
     type: final
@@ -553,10 +558,10 @@ states:
 
 assertions:
   - id: a-client-is-made-only-from-accepted-details
-    never: "state in ['reviewing', 'creating', 'createRefused', 'clientCreated'] and details == 'invalid'"
+    never: "state in ['reviewing', 'creating', 'createRefused', 'clientMayExist', 'clientCreated'] and details == 'invalid'"
     say: 'The review, and the create call, are reached only through details the check accepts'
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:1367
   - id: an-mcp-server-makes-no-client
-    never: "state in ['askingDetails', 'detailsRefused', 'reviewing', 'creating', 'createRefused', 'clientCreated'] and answer == 'mcpServer'"
+    never: "state in ['askingDetails', 'detailsRefused', 'reviewing', 'creating', 'createRefused', 'clientMayExist', 'clientCreated'] and answer == 'mcpServer'"
     say: "An MCP server's answer opens no details, no review and no create: it is registered as a resource server"
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:1338

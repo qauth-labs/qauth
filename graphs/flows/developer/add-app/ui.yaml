@@ -56,6 +56,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     source: apps/developer-portal/src/routes/_authed/clients.new.tsx:59
@@ -74,6 +75,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     source: apps/developer-portal/src/routes/_authed/clients.new.tsx:93
@@ -94,6 +96,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     source: apps/developer-portal/src/routes/_authed/clients.new.tsx:61
@@ -112,6 +115,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:286
@@ -130,6 +134,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:291
@@ -148,6 +153,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:291
@@ -166,6 +172,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     unless: [resourceServer]
@@ -185,6 +192,7 @@ nodes:
         reviewing,
         creating,
         createRefused,
+        clientMayExist,
         clientCreated,
       ]
     unless: [resourceServer]
@@ -616,7 +624,7 @@ nodes:
     component: Heading
     role: heading
     text: { key: AddApp.review.heading }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:813
   refusedAlert:
     type: alert
@@ -638,26 +646,48 @@ nodes:
             AddApp.create.error.forbidden,
             AddApp.create.error.notFound,
             AddApp.create.error.conflict,
-            AddApp.create.error.network,
             AddApp.create.error.unknown,
-            AddApp.review.unreachable,
           ],
         params: { message: message },
       }
     in: [createRefused]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:815
+  # No answer came back: the client may exist, and the client list is the only way on.
+  mayExistAlert:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: AddApp.review.mayExist }
+    tone: warning
+    in: [clientMayExist]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:820
+  mayExistMessage:
+    type: text
+    component: Text
+    text: { key: AddApp.review.unanswered }
+    in: [clientMayExist]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:821
+  clientListLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AddApp.review.clientList }
+    text: { key: AddApp.review.clientList }
+    emits: NAVIGATE
+    in: [clientMayExist]
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:929
   # A description list: each row is a label and its value.
   reviewList:
     type: list
     component: List
     name: { key: AddApp.review.heading }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:824
   rowTypeLabel:
     type: text
     component: Text
     text: { key: AddApp.review.type }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:829
   rowTypeValue:
     type: text
@@ -673,191 +703,191 @@ nodes:
             AddApp.type.machine.title,
           ],
       }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:829
   rowNameLabel:
     type: text
     component: Text
     text: { key: AddApp.details.name }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:832
   rowNameValue:
     type: text
     component: Text
     text: { key: AddApp.review.value.name, params: { name: name } }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:832
   rowKindLabel:
     type: text
     component: Text
     text: { key: AddApp.review.kind }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:848
   rowKindPublic:
     type: text
     component: Text
     text: { key: AddApp.review.kindPublic }
     when: isPublic
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:848
   rowKindConfidential:
     type: text
     component: Text
     text: { key: AddApp.review.kindConfidential }
     when: not isPublic
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:848
   rowMethodLabel:
     type: text
     component: Text
     text: { key: AddApp.details.method }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:856
   rowMethodNone:
     type: text
     component: Text
     text: { key: AddApp.method.none }
     when: isPublic
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:856
   rowMethodBasic:
     type: text
     component: Text
     text: { key: AddApp.method.clientSecretBasic }
     when: usesSecret and wire == 'basic'
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:856
   rowMethodPost:
     type: text
     component: Text
     text: { key: AddApp.method.clientSecretPost }
     when: usesSecret and wire == 'post'
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:856
   rowMethodKey:
     type: text
     component: Text
     text: { key: AddApp.method.privateKeyJwt }
     when: usesKey
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:856
   rowGrantsLabel:
     type: text
     component: Text
     text: { key: AddApp.review.grants }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:861
   grantCode:
     type: text
     component: Text
     text: { key: AddApp.grant.authorizationCode }
     when: signsUsersIn
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:861
   grantRefresh:
     type: text
     component: Text
     text: { key: AddApp.grant.refreshToken }
     when: signsUsersIn
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:861
   grantCredentials:
     type: text
     component: Text
     text: { key: AddApp.grant.clientCredentials }
     when: isMachine
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:861
   grantExchange:
     type: text
     component: Text
     text: { key: AddApp.grant.tokenExchange }
     when: adminAgent
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:861
   rowRedirectLabel:
     type: text
     component: Text
     text: { key: AddApp.details.redirectUris }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:872
   rowRedirectValue:
     type: text
     component: Text
     text: { key: AddApp.review.value.redirectUris, params: { uris: uris } }
     when: signsUsersIn
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:872
   rowNoRedirect:
     type: text
     component: Text
     text: { key: AddApp.review.noRedirect }
     when: isMachine
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:872
   rowPkceLabel:
     type: text
     component: Text
     text: { key: AddApp.review.pkce }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:883
   pkceRequired:
     type: text
     component: Text
     text: { key: AddApp.review.pkceRequired }
     when: signsUsersIn
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:883
   pkceUnused:
     type: text
     component: Text
     text: { key: AddApp.review.pkceUnused }
     when: isMachine
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:883
   rowDpopLabel:
     type: text
     component: Text
     text: { key: AddApp.review.dpop }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:890
   dpopAdmin:
     type: text
     component: Text
     text: { key: AddApp.review.dpopAdmin }
     when: adminDpop
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:890
   dpopOff:
     type: text
     component: Text
     text: { key: AddApp.review.dpopOff }
     when: not adminDpop
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:890
   rowEnvironmentLabel:
     type: text
     component: Text
     text: { key: AddApp.details.environment }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:899
   rowEnvironmentValue:
     type: text
     component: Text
     text: { key: AddApp.environment.production }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:899
   rowScopesLabel:
     type: text
     component: Text
     text: { key: AddApp.details.scopes }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:904
   rowScopesValue:
     type: text
     component: Text
     text: { key: AddApp.review.value.scopes, params: { scopes: scopes } }
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:904
   reviewAdminNote:
     type: status
@@ -867,14 +897,14 @@ nodes:
     text: { key: AddApp.admin.title }
     tone: info
     when: adminNote
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:751
   reviewAdminList:
     type: list
     component: List
     role: list
     when: adminNote
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:752
   reviewAdminDpop:
     type: text
@@ -882,7 +912,7 @@ nodes:
     role: listitem
     text: { key: AddApp.admin.dpop }
     when: adminDpop
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:754
   reviewAdminAgent:
     type: text
@@ -890,7 +920,7 @@ nodes:
     role: listitem
     text: { key: AddApp.admin.agent }
     when: adminAgent
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:754
   reviewAdminKeys:
     type: text
@@ -898,7 +928,7 @@ nodes:
     role: listitem
     text: { key: AddApp.admin.keys }
     when: usesKey
-    in: [reviewing, creating, createRefused]
+    in: [reviewing, creating, createRefused, clientMayExist]
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:754
   backReviewButton:
     type: action

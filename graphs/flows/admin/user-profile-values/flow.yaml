@@ -186,10 +186,9 @@ states:
         say: 'the admin API refuses the change, a value its check refuses among them, with its code'
         source: apps/admin-console/src/components/administration.tsx:181
       FAIL.unanswered:
-        # The dialog of a security operation has words for this; a write has no dialog, so the page says nothing.
-        target: reviewing
-        say: 'the console stops answering: the change may have run or not, and the review stands as before it was saved'
-        source: apps/admin-console/src/components/administration.tsx:140
+        target: notMade
+        say: 'the console stops answering: the change may have run or not, and the review says so'
+        source: apps/admin-console/src/components/administration.tsx:183
       FAIL.moved:
         target: accountMoved
         effect: [markMoved]
@@ -197,8 +196,10 @@ states:
         source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:265
 
   notMade:
-    title: Say the profile was not saved
-    description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
+    title: Say the profile was not saved, or may not have been
+    description: >-
+      Under the diff, what the step-up function answered: nothing changed. Where the console stopped answering, that
+      the change may have run or not, and to reload the page. The diff stays.
     source: apps/admin-console/src/components/administration.tsx:181
     on:
       SAVE:
