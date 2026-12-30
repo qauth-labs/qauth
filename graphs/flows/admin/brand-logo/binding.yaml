@@ -1,0 +1,48 @@
+# The logo section of the brand screen (#695) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A file no logo can be, a refusal and a removal are walked on the page by
+#   apps/admin-console/src/components/brand-logo.flow.browser.test.tsx.
+# - What the console answers a read of the logos is walked by apps/admin-console/src/brand-logo.flow.test.ts, and the
+#   realm's own address of a logo by apps/auth-server/src/app/brand-logo.flow.integration.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.brand-logo
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+# What the uploaded PNG is: one pixel by one, of 70 bytes.
+samples:
+  width: 1
+  height: 1
+  kibibytes: '0.1'
+
+scenarios:
+  upload:
+    given: { stored: none, file: png, site: own, address: current }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/settings/brand'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+
+nodes:
+  brandPage: { role: main }
+  noneText:
+    { text: No logo is set., within: { role: group, name: Light mode logo } }
+  summary:
+    text: "The picture the realm's sign-in pages show in this colour scheme: a PNG of at most 256 KiB and 2048 by 2048 pixels, which QAuth checks and re-encodes before it stores it."
+    within: { role: group, name: Light mode logo }
+  # The page sends a file as soon as it is chosen. The press after it opens a file chooser that nobody answers.
+  fileField:
+    before:
+      - attach:
+          label: Upload a light mode logo (PNG)
+          run:
+            [
+              node,
+              -e,
+              "process.stdout.write(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))",
+            ]
+          fileName: logo.png
+          mimeType: image/png
