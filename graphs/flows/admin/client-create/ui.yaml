@@ -9,7 +9,7 @@
 # - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - The full form's flows are one checkbox each, as the realm offers them; one stands for them here.
-# - The reveal of a new secret is the design system's SecretReveal, an alert dialog that Escape and the backdrop do not
+# - The reveal of a new secret is the design system's SecretReveal, a dialog that Escape and the backdrop do not
 #   close; its copy fields and their buttons are not drawn.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml), and the client's page that a created client opens
 #   (flows/admin/client-settings/ui.yaml).
@@ -446,7 +446,7 @@ nodes:
   revealDialog:
     type: page
     component: Page
-    role: alertdialog
+    role: dialog
     name: { labelledBy: revealTitle }
     in: [revealing]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:348
@@ -457,6 +457,24 @@ nodes:
     text: { key: ClientCreate.created }
     in: [revealing]
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:349
+  revealWarning:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: ClientCreate.revealWarning }
+    in: [revealing]
+    source: libs/ui/src/interactive/secret-reveal.tsx:74
+  storedButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ClientCreate.stored }
+    text: { key: ClientCreate.stored }
+    emits: CLOSE
+    in: [revealing]
+    source: libs/ui/src/interactive/secret-reveal.tsx:64
 
 edges:
   - { labelledBy: [revealDialog, revealTitle] }

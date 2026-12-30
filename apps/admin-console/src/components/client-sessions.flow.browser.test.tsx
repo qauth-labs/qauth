@@ -4,14 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 
 import {
-  button,
-  heading,
   type OpenClientPage,
   openClientPage,
-  press,
   reviewSteps,
-  says,
 } from '../testing/client-page';
+import { button, heading, press, says } from '../testing/review-page';
 import { walkPage, type Way } from '../testing/walk-page';
 
 /**

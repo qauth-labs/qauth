@@ -1,6 +1,5 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
 import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
-import { holdNavigations } from '@qauth-labs/ui/testing';
 import { expect, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -21,8 +20,8 @@ import {
   type SessionItem,
   takesSecret,
 } from '../server/clients';
-import type { PreviewResult, StepUpResult } from '../server/step-up';
 import { CONSOLE_VIEW } from './console-view';
+import { changeSteps, holdCalls, says } from './review-page';
 
 /**
  * TEST SUPPORT: a client's page, the real one in a browser, over a client the test holds. A page the
@@ -156,28 +155,6 @@ function tabData(held: HeldClient, tab: ClientTab): ClientTabData {
   }
 }
 
-/** A body the page posted to one of the console's functions. */
-export type Posted = Readonly<Record<string, unknown>> & {
-  readonly action?: string;
-  readonly operation?: string;
-  readonly request?: {
-    readonly path?: Readonly<Record<string, string>>;
-    readonly headers?: Readonly<Record<string, string>>;
-    readonly body?: unknown;
-  };
-};
-
-export const button = (name: string) =>
-  page.getByRole('button', { name, exact: true });
-export const press = (name: string) => userEvent.click(button(name));
-export const heading = (name: string) =>
-  page.getByRole('heading', { name, exact: true });
-/** What the whole page says. */
-export const says = (text: string) =>
-  expect.poll(() => document.body.textContent).toContain(text);
-export const saysNot = (text: string) =>
-  expect.poll(() => document.body.textContent).not.toContain(text);
-
 /** Opens the page of `client` on `tab`. */
 export async function openClientPage(
   tab: ClientTab,
@@ -195,23 +172,7 @@ export async function openClientPage(
     serviceAccount: { held: { kind: 'shown', roles: [] }, offered: null },
     ...given,
   };
-  const navigations = holdNavigations();
-  const posted: Posted[] = [];
-  let waiting:
-    | {
-        readonly answers: (response: Response) => void;
-        readonly fails: (error: Error) => void;
-      }
-    | undefined;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((_route: string, init?: RequestInit) => {
-      posted.push(JSON.parse(String(init?.body)) as Posted);
-      return new Promise<Response>((answers, fails) => {
-        waiting = { answers, fails };
-      });
-    })
-  );
+  const calls = holdCalls();
 
   const Page = Route.options.component as NonNullable<
     typeof Route.options.component
@@ -245,29 +206,13 @@ export async function openClientPage(
     node(tab === 'settings' ? home : `${home}?tab=${tab}`)
   );
 
-  const settle = (response: Response) => {
-    if (waiting === undefined) throw new Error('nothing was posted');
-    waiting.answers(response);
-    waiting = undefined;
-  };
   return {
+    ...calls,
     held,
-    posted,
     home,
-    /** Where the page last sent the browser. */
-    went: () => navigations.at(-1)?.url,
-    /** Answers the call that waits. */
-    answer: (result: StepUpResult | PreviewResult | object) =>
-      settle(Response.json(result)),
-    /** The console stops answering the call that waits. */
-    drop: () => {
-      if (waiting === undefined) throw new Error('nothing was posted');
-      waiting.fails(new TypeError('Failed to fetch'));
-      waiting = undefined;
-    },
     /** Loads the page the browser was sent to, as the console answers it now. */
     async load(url: string) {
-      await expect.poll(() => navigations.at(-1)?.url).toBe(url);
+      await expect.poll(calls.went).toBe(url);
       await screen.rerender(node(url));
     },
   };
@@ -275,95 +220,32 @@ export async function openClientPage(
 
 export type OpenClientPage = Awaited<ReturnType<typeof openClientPage>>;
 
-/** What each change of the page shares: its review, the step-up, and how the client moved. */
+/** What each change of a client's page shares: its review, the step-up, and how the client moved. */
 export function reviewSteps(open: () => OpenClientPage, tab: ClientTab) {
-  const dialog = page.getByRole('dialog', {
-    name: en.t('ui.step-up-dialog.title'),
-  });
-  const closeDialog = async () => {
-    if (dialog.query() !== null)
-      await userEvent.click(
-        dialog.getByRole('button', { name: en.t('ui.step-up-dialog.cancel') })
-      );
-  };
+  const steps = changeSteps(open);
   const again = tab === 'settings' ? '' : `?tab=${tab}`;
-  /** What the review says under its diff once the change did not run. */
-  let reason = '';
-  const refuse = (status: number, code: string) => {
-    reason = en.t('admin.step-up.refused', { errorCode: code });
-    open().answer({ kind: 'refused', status, code });
-  };
   return {
-    /** What the last refusal says. */
-    reason: () => reason,
+    ...steps,
     events: {
-      SAVE: async () => {
-        await closeDialog();
-        await press(en.t('ui.diff-before-save.save'));
-      },
-      CANCEL: async () => {
-        await closeDialog();
-        await press(en.t('ui.diff-before-save.cancel'));
-      },
-      'FAIL.notRun': () => {
-        reason = en.t('admin.step-up.closed', { reason: 'denied' });
-        open().answer({ kind: 'closed', reason: 'denied' });
-      },
-      'FAIL.refused': () => refuse(409, 'conflict'),
-      'FAIL.moved': () => refuse(412, 'precondition_failed'),
-      'FAIL.session': () => {
-        reason = en.t('admin.step-up.signed-out');
-        open().answer({ kind: 'signedOut' });
-      },
-      'FAIL.unanswered': () => {
-        reason = en.t('admin.step-up.lost');
-        open().drop();
-      },
+      ...steps.events,
+      'FAIL.moved': () => steps.refuse(412, 'precondition_failed'),
       // A dialog that is still open covers the page's link.
       RELOAD: async () => {
-        await closeDialog();
+        await steps.closeDialog();
         await userEvent.click(
           page.getByRole('link', { name: en.t('admin.users.moved-action') })
         );
         open().held.etag = '"client-2"';
         await open().load(`${open().home}${again}`);
       },
-      NAVIGATE: () =>
-        userEvent.click(
-          page.getByRole('link', { name: en.t('admin.clients.back') })
-        ),
     },
     states: {
-      steppingUp: async () => {
-        await expect.element(dialog).toBeVisible();
-        const before = open().posted.length;
-        await userEvent.click(
-          dialog.getByRole('button', { name: en.t('ui.step-up-dialog.start') })
-        );
-        await expect.poll(() => open().posted.length).toBe(before + 1);
-        expect(open().posted.at(-1)?.action).toBe('start');
-        await expect
-          .element(dialog.getByText(en.t('ui.step-up-dialog.pending')))
-          .toBeVisible();
-      },
-      // The review stays with its diff, and says why the change did not run.
+      ...steps.states,
       notMade: async () => {
-        await expect
-          .poll(() => document.querySelector('[data-change]')?.textContent)
-          .toContain(reason);
-        expect(document.querySelector('[data-change] table')).not.toBeNull();
-        if (reason.includes('precondition_failed'))
+        await steps.states.notMade();
+        if (steps.reason().includes('precondition_failed'))
           await says(en.t('admin.clients.moved'));
       },
-      left: () => expect.poll(open().went).toBe('/clients'),
-    },
-    /** A change's review is open, and nothing of the change was sent. */
-    reviews: async (name: string) => {
-      await expect.element(dialog).not.toBeInTheDocument();
-      await expect.element(heading(name)).toBeVisible();
-      await expect
-        .element(button(en.t('ui.diff-before-save.save')))
-        .toBeEnabled();
     },
     /** The client moved since the page loaded, and nothing is changed until it is loaded again. */
     moved: async () => {
@@ -371,13 +253,6 @@ export function reviewSteps(open: () => OpenClientPage, tab: ClientTab) {
       await expect
         .poll(() => document.querySelector('[data-change]'))
         .toBeNull();
-    },
-    /** No review is open. */
-    noReview: async () => {
-      await expect
-        .poll(() => document.querySelector('[data-change]'))
-        .toBeNull();
-      await expect.element(dialog).not.toBeInTheDocument();
     },
   };
 }

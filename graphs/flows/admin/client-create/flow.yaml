@@ -309,7 +309,7 @@ states:
   revealing:
     title: Show the new client's secret once
     description: >-
-      An alert dialog, Client created, with the client ID and the secret to copy, and that it is not shown again;
+      A dialog, Client created, with the client ID and the secret to copy, and that it is not shown again;
       Escape and the backdrop do not close it.
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:348
     on:
@@ -345,6 +345,9 @@ states:
   createUnread:
     type: final
     title: Say the client was made but its answer could not be read
+    description: >-
+      The wizard's alert has the title of every failed create, The client was not created, over the words that say the
+      change was made.
     source: apps/admin-console/src/routes/_signed-in/clients_.new.tsx:301
     response:
       body:

@@ -36,5 +36,7 @@
   "ClientCreate.refusedChange": "The admin API refused the operation ({errorCode}).",
   "ClientCreate.signInAgain": "This operation needs a sign-in from the last five minutes.",
   "ClientCreate.signedOut": "Your session ended. Sign in again to go on.",
-  "ClientCreate.created": "Client created"
+  "ClientCreate.created": "Client created",
+  "ClientCreate.revealWarning": "Copy this secret now. For your security, it will <strong>not</strong> be shown again. If you lose it you will have to regenerate it.",
+  "ClientCreate.stored": "I've stored the secret"
 }
