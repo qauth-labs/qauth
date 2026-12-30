@@ -1214,7 +1214,7 @@ describe('a call the pipeline admits', () => {
           },
         },
         async (request) => {
-          recordAdminChange(request, {
+          recordAdminChange(request, 'x', {
             change: { before: null, after: { id: 'x' } },
             annotations: {},
           });

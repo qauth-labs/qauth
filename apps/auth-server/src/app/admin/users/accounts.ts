@@ -603,6 +603,24 @@ export function profileChangedBetween(
 }
 
 /**
+ * The fields a change moved that an audit row holds masked, by name: two
+ * names, or two addresses, can share a mask, and the row then shows none of
+ * the change.
+ */
+export function maskedChangesBetween(
+  before: AccountState,
+  after: AccountState
+): string[] {
+  return [
+    ...(before.firstName === after.firstName ? [] : ['firstName']),
+    ...(before.lastName === after.lastName ? [] : ['lastName']),
+    ...(contactAddressOf(before) === contactAddressOf(after)
+      ? []
+      : ['contactAddress']),
+  ];
+}
+
+/**
  * The account's contact address (ADR-020 §3), the only address an admin's
  * link and the account's notices go to: its password's address, or for an
  * account with no password the address its link holds, else the one the

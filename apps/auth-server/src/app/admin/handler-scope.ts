@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { getEventType } from '@qauth-labs/shared-events';
 import type { FastifyInstance } from 'fastify';
 
 /**
@@ -24,6 +25,10 @@ import type { FastifyInstance } from 'fastify';
  *
  * Outside a handler, in the stages before it and the audit row after it, both
  * work as everywhere else.
+ *
+ * The same view of the repositories knows whether the handler wrote an event
+ * of the category `admin` itself ({@link wroteAdminEvent}), so the pipeline
+ * writes no second one for the same change (#1841).
  */
 
 type Repositories = FastifyInstance['repositories'];
@@ -39,6 +44,35 @@ const handlerTransactions = new AsyncLocalStorage<object>();
  */
 export function runInAdminHandler<T>(transaction: object, run: () => T): T {
   return handlerTransactions.run(transaction, run);
+}
+
+/** The transactions of admin handlers that wrote an event of the category `admin`. */
+const adminEventWriters = new WeakSet<object>();
+
+/**
+ * Whether the handler that ran in `transaction` wrote an event of the category
+ * `admin` itself, through the admin listener's repositories.
+ */
+export function wroteAdminEvent(transaction: object): boolean {
+  return adminEventWriters.has(transaction);
+}
+
+/** Whether the call of the event store `method` with `args` writes an event of the category `admin`. */
+function writesAdminEvent(method: string, args: readonly unknown[]): boolean {
+  if (method === 'emitAdminEvent') return true;
+  if (method !== 'emit') return false;
+  const type = (args[1] as { type?: unknown } | undefined)?.type;
+  return typeof type === 'string' && getEventType(type)?.category === 'admin';
+}
+
+/** `written`, an event being written in `transaction`, noted once it is. */
+async function notingAdminEvent(
+  transaction: object,
+  written: unknown
+): Promise<unknown> {
+  const id = await written;
+  adminEventWriters.add(transaction);
+  return id;
 }
 
 /**
@@ -111,7 +145,12 @@ function guardedRepository(name: string, repository: object): object {
               `An admin handler reaches the database only through adminTransaction(request): repositories.${name}.${String(property)} was called without it`
             );
           }
-          return Reflect.apply(method, target, args);
+          const result: unknown = Reflect.apply(method, target, args);
+          return transaction !== undefined &&
+            name === 'events' &&
+            writesAdminEvent(String(property), args)
+            ? notingAdminEvent(transaction, result)
+            : result;
         };
         methods.set(method, guarded);
       }

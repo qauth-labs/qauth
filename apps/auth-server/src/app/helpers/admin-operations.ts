@@ -76,6 +76,10 @@
 import { createHash } from 'node:crypto';
 
 import {
+  ADMIN_TARGET_TYPE_MAX,
+  ADMIN_TARGET_TYPE_PATTERN,
+} from '@qauth-labs/shared-events';
+import {
   isSecurityEffect,
   SECURITY_EFFECTS,
   type SecurityEffect,
@@ -229,6 +233,17 @@ export interface AdminOperationDefinition<State = unknown> {
   /** The permissions; with `classify`, every permission a request may need. */
   readonly permissions: readonly string[];
   /**
+   * What kind of thing the operation changes, as a `snake_case` code such as
+   * `scope`: the target type of the `admin.change_applied` event the pipeline
+   * writes for it (ADR-020 §3, #1841). An operation on a part of a thing, such
+   * as a client's secret, names the thing. Every operation that is not a read
+   * names one, or stands on `OPERATIONS_WITHOUT_CHANGE_EVENT`
+   * (`admin/applied-change.ts`) with its reason. A call of an operation that
+   * names one fails unless its handler records what it changed, or that it
+   * changed nothing.
+   */
+  readonly changes?: string;
+  /**
    * Those of `permissions` that only some security requests need, by the
    * state they meet, such as the authority over admins for a change of the
    * client admins sign in through. Filing an approval, which is not
@@ -337,6 +352,7 @@ const DEFINITION_KEYS: ReadonlySet<string> = new Set([
   'class',
   'effects',
   'permissions',
+  'changes',
   'conditionalPermissions',
   'masksState',
   'description',
@@ -419,6 +435,7 @@ function assertOperation(operation: AdminOperationDefinition): void {
     id,
     effects,
     permissions,
+    changes,
     conditionalPermissions,
     description,
     // oxlint-disable-next-line typescript/unbound-method -- its presence and type are checked, it is not called
@@ -483,6 +500,22 @@ function assertOperation(operation: AdminOperationDefinition): void {
     throw new OperationDefinitionError(
       `${where}: a permission is listed twice`
     );
+  }
+  if (changes !== undefined) {
+    if (
+      typeof changes !== 'string' ||
+      changes.length > ADMIN_TARGET_TYPE_MAX ||
+      !ADMIN_TARGET_TYPE_PATTERN.test(changes)
+    ) {
+      throw new OperationDefinitionError(
+        `${where}: changes is the kind of thing the operation changes, a snake_case code such as scope`
+      );
+    }
+    if (operation.class === 'read') {
+      throw new OperationDefinitionError(
+        `${where}: a read changes nothing, so it names no kind of thing it changes`
+      );
+    }
   }
   if (conditionalPermissions !== undefined) {
     if (

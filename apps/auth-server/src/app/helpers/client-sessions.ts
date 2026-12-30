@@ -351,8 +351,8 @@ export async function revokeClientRefreshFamily(
   request: FastifyRequest,
   target: ClientSessionsTarget,
   familyId: string
-): Promise<void> {
-  await inTransaction(fastify, target, async (tx) => {
+): Promise<string> {
+  return inTransaction(fastify, target, async (tx) => {
     const client = await targetClient(fastify, target, tx, true);
     const revoked =
       await fastify.repositories.refreshTokens.revokeFamilyOfClient(
@@ -374,6 +374,7 @@ export async function revokeClientRefreshFamily(
       },
       eventOptions(client, target.caller, tx)
     );
+    return client.clientId;
   });
 }
 
@@ -393,8 +394,8 @@ export async function endClientSession(
   request: FastifyRequest,
   target: ClientSessionsTarget,
   sessionId: string
-): Promise<void> {
-  await inTransaction(fastify, target, async (tx) => {
+): Promise<string> {
+  return inTransaction(fastify, target, async (tx) => {
     const client = await targetClient(fastify, target, tx, true);
     const ended = await fastify.repositories.sessions.endClientSession(
       client.realmId,
@@ -423,6 +424,7 @@ export async function endClientSession(
       },
       eventOptions(client, target.caller, tx)
     );
+    return client.clientId;
   });
 }
 

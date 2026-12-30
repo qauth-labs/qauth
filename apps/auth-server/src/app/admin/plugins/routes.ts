@@ -47,6 +47,7 @@ import {
   type AdminChange,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { openRequestSealedValue } from '../secrets/sealed-values';
@@ -741,9 +742,11 @@ function answer(
 ): PluginResource {
   const resource = pluginResource(plugin, after);
   const { secretsChanged, mappersRemoved = [] } = configured;
-  if (before !== after) {
+  if (before === after) {
+    recordUnchanged(request);
+  } else {
     const removed = mappersRemoved.length > 0;
-    recordAdminChange(request, {
+    recordAdminChange(request, plugin.id, {
       change: {
         before:
           before === undefined

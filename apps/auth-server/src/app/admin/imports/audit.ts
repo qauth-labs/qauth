@@ -1,3 +1,4 @@
+import type { ChangedField } from '../applied-change';
 import type { AdminChange } from '../pipeline';
 import type { AppliedImport } from './apply';
 import { type ImportPlan, maskPathCredentials } from './plan';
@@ -85,4 +86,38 @@ export function auditedImport(
     },
     annotations: {},
   } as AdminChange;
+}
+
+/**
+ * The changes of an applied import as its event lists them (#1841): each at a
+ * path of its own, its section, its item and its field, such as
+ * `/clients/web-app/redirect_uris`, so a large import shows as many as one
+ * diff holds. The values are the plan's, as the audit row holds them. Beside
+ * them, what the import was: its digest, its source and whether it pruned.
+ */
+export function importedFields(plan: ImportPlan): ChangedField[] {
+  const { digest, source, prune, withheldCount } = importRecordOf(plan, []);
+  const version = policiesVersionAfter(plan);
+  return [
+    { path: ['import'], after: { digest, source, prune, withheldCount } },
+    ...(version === plan.baseVersion
+      ? []
+      : [
+          {
+            path: ['policiesVersion'],
+            before: plan.baseVersion,
+            after: version,
+          } satisfies ChangedField,
+        ]),
+    ...plan.changes.map((change): ChangedField => ({
+      path: [
+        change.section,
+        ...(change.key === null ? [] : [change.key]),
+        ...(change.path === '' ? [] : [change.path]),
+      ],
+      before: change.op === 'create' ? undefined : change.before,
+      after: change.op === 'delete' ? undefined : change.after,
+      hidden: change.secret,
+    })),
+  ];
 }

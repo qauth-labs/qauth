@@ -79,6 +79,7 @@ import {
   applyClientPatch,
   changedClientFields,
   classifyClientPatch,
+  type ClientFieldName,
   PATCHABLE_CLIENT_FIELDS,
   type PatchableClientField,
 } from './fields';
@@ -488,6 +489,30 @@ function clientEventOptions(
   };
 }
 
+/** The fields whose change {@link recordTrustChanges} records whole. */
+const TRUST_FIELDS: ReadonlySet<ClientFieldName> = new Set([
+  'firstPartyProfile',
+  'firstPartyPolicy',
+  'firstPartyReason',
+  'verifiedDomain',
+]);
+
+/**
+ * Whether the trust events of `after` record every one of the `changed`
+ * fields. They are of the category `admin`, so such a change has no
+ * `admin.change_applied` beside them; any other field needs one.
+ */
+const trustEventsRecord = (
+  changed: readonly ClientFieldName[],
+  after: AdminClient
+): boolean =>
+  changed.every(
+    (field) =>
+      TRUST_FIELDS.has(field) ||
+      (field === 'dpopBoundAccessTokens' &&
+        after.firstPartyProfile === 'native_backend')
+  );
+
 /** The flows, PKCE and DPoP members a `native_backend` client's event carries. */
 function policyMembersOf(client: AdminClient) {
   return client.firstPartyProfile === 'native_backend' &&
@@ -834,10 +859,16 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         newClientTemplate(),
         client
       );
-      recordAdminChange(request, {
-        change: { before: null, after: audited(client) },
-        annotations: {},
-      } as AdminChange);
+      recordAdminChange(
+        request,
+        client.client_id,
+        {
+          change: { before: null, after: audited(client) },
+          annotations: {},
+        } as AdminChange,
+        // An event of its trust does not tell that the client is new.
+        { ownEventsArePartial: true }
+      );
       reply
         .code(201)
         .header('etag', etagOf(client))
@@ -921,10 +952,15 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           clientEventOptions(request, realmId, after)
         );
       }
-      recordAdminChange(request, {
-        change: { before: audited(state), after: audited(after) },
-        annotations: {},
-      } as AdminChange);
+      recordAdminChange(
+        request,
+        state.client_id,
+        {
+          change: { before: audited(state), after: audited(after) },
+          annotations: {},
+        } as AdminChange,
+        { ownEventsArePartial: !trustEventsRecord(changed, after) }
+      );
       reply.header('etag', etagOf(after)).header('cache-control', 'no-store');
       return after;
     }
@@ -1063,7 +1099,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         {},
         clientEventOptions(request, realmId, state)
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, state.client_id, {
         change: { before: audited(state), after: null },
         annotations: {},
       } as AdminChange);
@@ -1136,7 +1172,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           );
         }
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, state.client_id, {
         change: { before: audited(state), after: audited(after) },
         annotations: {},
       } as AdminChange);
@@ -1208,7 +1244,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
           clientEventOptions(request, realmId, after)
         );
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, state.client_id, {
         change: { before: audited(state), after: audited(after) },
         annotations: {},
       } as AdminChange);
@@ -1318,7 +1354,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         clientEventOptions(request, realmId, state)
       );
       const secret = toClientSecretRepresentation(added);
-      recordAdminChange(request, {
+      recordAdminChange(request, state.client_id, {
         change: { before: null, after: { ...secret } },
         annotations: {},
       } as AdminChange);
@@ -1370,7 +1406,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         { secretId: retired.id },
         clientEventOptions(request, realmId, adminClientOf(row))
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, row.clientId, {
         change: {
           before: { ...toClientSecretRepresentation(retired) },
           after: null,
@@ -1447,13 +1483,13 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      await revokeClientRefreshFamily(
+      const clientId = await revokeClientRefreshFamily(
         request.server,
         request,
         sessionsTarget(request, request.params.clientId),
         request.params.familyId
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, clientId, {
         change: { before: { familyId: request.params.familyId }, after: null },
         annotations: {},
       } as AdminChange);
@@ -1514,13 +1550,13 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      await endClientSession(
+      const clientId = await endClientSession(
         request.server,
         request,
         sessionsTarget(request, request.params.clientId),
         request.params.sessionId
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, clientId, {
         change: {
           before: { sessionId: request.params.sessionId },
           after: null,
@@ -1552,7 +1588,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       // Locked, and the version the call was approved against (412 otherwise).
-      await classifiedClient(
+      const { state } = await classifiedClient(
         request,
         operations.sessionsRevokeAll.id,
         realmId,
@@ -1563,7 +1599,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         request,
         sessionsTarget(request, request.params.clientId)
       );
-      recordAdminChange(request, {
+      recordAdminChange(request, state.client_id, {
         change: { before: null, after: { ...revoked } },
         annotations: {},
       } as AdminChange);

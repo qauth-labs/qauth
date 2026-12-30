@@ -471,7 +471,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
       if (row === undefined)
         throw new UniqueConstraintError(REALM_RESOURCE_CONSTRAINT);
       const server = adminResourceServerOf(row);
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: null, after: server },
         annotations: {},
       } as AdminChange);
@@ -555,7 +555,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         after = adminResourceServerOf(updated);
         await noticeReview(request, tasks, state, after);
       }
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: state, after },
         annotations: {},
       } as AdminChange);
@@ -678,7 +678,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         );
       if (!removed)
         throw new PreconditionFailedError({ operation: operations.delete.id });
-      recordAdminChange(request, {
+      recordAdminChange(request, row.id, {
         change: { before: state, after: null },
         annotations: {},
       } as AdminChange);

@@ -42,6 +42,7 @@ import {
   adminTransaction,
   afterAdminCommit,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
   requestAuthorizedOperation,
 } from '../pipeline';
@@ -384,10 +385,12 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
         created: next.created,
         signsAt: rfc3339(next.activatesAt),
       }));
-      recordAdminChange(request, {
+      recordAdminChange(request, kid, {
         change: { before: null, after: { kid, purpose, rotations } },
         annotations: {},
       } as AdminChange);
+      // Every next key was waiting already: the call only says when each signs.
+      if (!rotations.some(({ created }) => created)) recordUnchanged(request);
       reply.header('cache-control', 'no-store');
       return { purpose, rotations };
     }
@@ -509,7 +512,7 @@ export async function realmKeyRoutes(fastify: FastifyInstance): Promise<void> {
             ? null
             : adminRealmSessionRevocationOf(signOutRecord),
       };
-      recordAdminChange(request, {
+      recordAdminChange(request, kid, {
         change: {
           before: {
             keys: record.retired.map((retired) => ({

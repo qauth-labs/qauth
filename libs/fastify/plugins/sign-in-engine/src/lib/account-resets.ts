@@ -71,7 +71,11 @@ export interface AccountResetRepositories<Tx> {
     ): Promise<unknown>;
   };
   readonly refreshTokens: {
-    revokeAllForUser(userId: string, reason?: string, tx?: Tx): Promise<void>;
+    revokeAllForUser(
+      userId: string,
+      reason?: string,
+      tx?: Tx
+    ): Promise<unknown>;
   };
   readonly authorizationCodes: {
     /** Mark every unredeemed code of the user used, so none is exchanged. */

@@ -32,6 +32,7 @@ import {
   adminEventActor,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import {
@@ -46,6 +47,7 @@ import {
   adminUserSchema,
   auditedAccount,
   contactAddressOf,
+  maskedChangesBetween,
   type ReadAccount,
   readAccount,
 } from './accounts';
@@ -267,18 +269,36 @@ export async function removedCredentialMail(
   };
 }
 
-/** Record the change in the audit row and answer the account as it now stands. */
+/**
+ * Record the change and answer the account as it now stands. `link` is what
+ * the record tells of a set-up or reset link the call issued: never its token.
+ */
 export function answerChange(
   request: FastifyRequest,
   reply: FastifyReply,
   before: ReadAccount,
   after: ReadAccount,
-  annotations: Record<string, unknown> = {}
+  link?: { readonly delivery: 'mail' | 'copy'; readonly kind: string }
 ) {
-  recordAdminChange(request, {
-    change: { before: auditedOf(before), after: auditedOf(after) },
-    annotations,
-  } as AdminChange);
+  recordAdminChange(
+    request,
+    before.state.userId,
+    {
+      change: {
+        before: auditedOf(before),
+        after: {
+          ...auditedOf(after),
+          ...(link === undefined ? {} : { link }),
+        },
+      },
+      annotations: {},
+    } as AdminChange,
+    {
+      hidden: maskedChangesBetween(before.state, after.state),
+      // A session that ended has its own admin event, the credential none.
+      ownEventsArePartial: true,
+    }
+  );
   reply
     .header('cache-control', 'no-store')
     .header('etag', accountEntityTag(after.state));
@@ -556,6 +576,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       const address = normalizeEmail(request.body.email);
       const old = contactAddressOf(before.state);
       if (address === old) {
+        recordUnchanged(request);
         reply
           .header('cache-control', 'no-store')
           .header('etag', accountEntityTag(before.state));
@@ -698,9 +719,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         'the notice of a removed credential was not sent'
       );
       const after = await readAccount(request.server, realm.id, userId, tx);
-      return answerChange(request, reply, before, after, {
-        removed: credential.id,
-      });
+      return answerChange(request, reply, before, after);
     };
 
   const removalSchema = (

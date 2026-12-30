@@ -452,6 +452,7 @@ export const MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: MAPPER_OPERATION_IDS.create,
       class: 'security',
+      changes: 'token_mapper',
       effects: ['token-content'],
       permissions: ['mappers.security'],
       description:
@@ -461,6 +462,7 @@ export const MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: MAPPER_OPERATION_IDS.update,
       class: 'security',
+      changes: 'token_mapper',
       effects: ['token-content'],
       permissions: ['mappers.security'],
       description:
@@ -472,6 +474,7 @@ export const MAPPER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: MAPPER_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'token_mapper',
       effects: ['token-content'],
       permissions: ['mappers.security'],
       description: 'Remove a token mapper against the version it names.',

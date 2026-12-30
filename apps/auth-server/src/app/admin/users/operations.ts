@@ -582,6 +582,7 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: USER_OPERATION_IDS.verify,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.security'],
       description:
@@ -594,6 +595,7 @@ export const USER_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: USER_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'user',
       effects: ['credential-path'],
       permissions: ['users.delete'],
       description:

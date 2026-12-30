@@ -36,6 +36,7 @@ import {
   adminEventActor,
   adminTransaction,
   recordAdminChange,
+  recordUnchanged,
   requestAdminCaller,
 } from '../pipeline';
 import { profileFieldNames } from '../upstream-providers/operations';
@@ -46,7 +47,7 @@ import {
   ImportApplyError,
   PlanChangedError,
 } from './apply';
-import { auditedImport } from './audit';
+import { auditedImport, importedFields } from './audit';
 import { importCheckContext } from './client-checks';
 import { IMPORT_OPERATION_IDS, refuseImportBeyondGranter } from './operations';
 import { importPlanSchema } from './plan';
@@ -59,7 +60,7 @@ import {
 import { planOfRequest, REALM_FILE_REFUSED_MESSAGE } from './request-plan';
 import { MAX_IMPORT_CLIENTS } from './state';
 
-export { auditedImport } from './audit';
+export { auditedImport, importedFields } from './audit';
 export { REALM_FILE_REFUSED_MESSAGE } from './request-plan';
 
 /**
@@ -418,7 +419,12 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (error) {
         throw refusal(storeRefusal(error, realm.id));
       }
-      recordAdminChange(request, auditedImport(plan, applied));
+      recordAdminChange(request, realm.id, auditedImport(plan, applied), {
+        fields: importedFields(plan),
+        // An event of one client's trust does not tell of the import.
+        ownEventsArePartial: true,
+      });
+      if (plan.changes.length === 0) recordUnchanged(request);
       reply.header('cache-control', 'no-store');
       return {
         ...plan,

@@ -538,6 +538,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: RESOURCE_SERVER_OPERATION_IDS.create,
       class: 'security',
+      changes: 'resource_server',
       effects: ['token-content'],
       permissions: ['resourceServers.security'],
       description:
@@ -547,6 +548,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: RESOURCE_SERVER_OPERATION_IDS.update,
       class: 'security',
+      changes: 'resource_server',
       effects: ['token-content'],
       permissions: ['resourceServers.security'],
       description:
@@ -566,6 +568,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
     {
       id: RESOURCE_SERVER_OPERATION_IDS.delete,
       class: 'security',
+      changes: 'resource_server',
       effects: ['token-content'],
       permissions: ['resourceServers.security'],
       description:

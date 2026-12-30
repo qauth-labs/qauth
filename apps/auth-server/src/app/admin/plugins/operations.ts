@@ -168,6 +168,7 @@ export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: PLUGIN_OPERATION_IDS.update,
       class: 'security',
+      changes: 'auth_method_plugin',
       effects: ['credential-path'],
       permissions: ['plugins.security'],
       description:
@@ -188,6 +189,7 @@ export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: PLUGIN_OPERATION_IDS.enable,
       class: 'security',
+      changes: 'auth_method_plugin',
       effects: ['credential-path'],
       permissions: ['plugins.security'],
       description:
@@ -206,6 +208,7 @@ export const PLUGIN_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     {
       id: PLUGIN_OPERATION_IDS.disable,
       class: 'security',
+      changes: 'auth_method_plugin',
       effects: ['credential-path'],
       permissions: ['plugins.security'],
       description:

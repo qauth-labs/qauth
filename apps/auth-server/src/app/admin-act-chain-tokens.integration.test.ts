@@ -93,6 +93,7 @@ async function fixtureAdminApi() {
   const actFor = operations.defineOperation({
     id: OPERATION,
     class: 'security',
+    changes: 'admin_act_session',
     effects: ['issue-for-other'],
     permissions: ['users.security'],
     description:
