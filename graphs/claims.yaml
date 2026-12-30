@@ -269,6 +269,7 @@ claims:
     POST /ssf/subjects/remove: { resource: SsfStreamSubject }
     # It asks for one verification event on the stream.
     POST /ssf/verify: { resource: SsfStream }
+    POST /ssf/poll/{stream_id}: { flows: [core.ssf-poll] }
 
     # The account API.
     GET /account/v1-rc.1/profile: { flows: [account.console-profile] }
