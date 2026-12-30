@@ -1,0 +1,95 @@
+# The realm file screens (#707) bound to their graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The file asks for a longer password, which is a write: the console's own dry run plans it, and Apply runs it at once.
+# - The operator realm, which the walks act on, has no sandbox. A promotion that the admin API refuses or fails is a real
+#   answer of the fake realm to the console's server (`fail` of `/__checks/person`), so the walk to it opens the page
+#   anew, on Acme, which has one.
+# - A file that cannot be read or imported, a security change, a prune, a promotion's plan and every way back:
+#   apps/admin-console/src/routes/_signed-in/realm-file.flow.browser.test.tsx.
+# - The download and what the console's server answers a promotion: apps/admin-console/src/realm-file.flow.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.realm-file
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  count: '1'
+  tightening: '1'
+  loosening: '0'
+  neutral: '0'
+  permissions: realms.policies.write
+
+scenarios:
+  longerPassword:
+    given:
+      {
+        realm: unpaired,
+        picked: readable,
+        changes: some,
+        planClass: write,
+        secrets: none,
+        madeSecrets: false,
+        issued: false,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/realm-file/import'
+    samples: { realm: Operator, file: Operator.realm.json }
+  promotion:
+    given:
+      {
+        realm: liveOfPair,
+        picked: readable,
+        changes: some,
+        planClass: security,
+        secrets: listed,
+        madeSecrets: false,
+        issued: false,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/realm-file/import?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+    samples: { realm: Acme }
+
+events:
+  OPEN_IMPORT: [] # the scenario opened it
+  OPEN_EXPORT:
+    - goto: '{adminConsole}/realm-file'
+  OPEN_PROMOTION:
+    - goto: '{adminConsole}/realm-file/import?source=sandbox'
+  FAIL.invalid:
+    - goto: '{adminConsole}/__checks/person?fail=POST%20imports&status=422&code=unprocessable_content&to=/realm-file/import%3Frealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6%26source=sandbox'
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=POST%20imports&status=401&code=unauthorized&to=/realm-file/import%3Frealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6%26source=sandbox'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=POST%20imports&status=403&code=forbidden&to=/realm-file/import%3Frealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6%26source=sandbox'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=POST%20imports&status=500&to=/realm-file/import%3Frealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6%26source=sandbox'
+
+states:
+  sign_in_required.session_ended: { url: '{adminConsole}/signed-out*' }
+  left: { url: '{adminConsole}/realm-file' }
+  planning:
+    call: { url: '**/actions/realm-import', method: POST }
+  applyingWrites:
+    call: { url: '**/actions/realm-import', method: POST }
+
+nodes:
+  exportPage: { role: main }
+  importPage: { role: main }
+  appliedStatus: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  invalidIssue: { skip: 'the refusal the fake realm is told to give names no member' }
+  invalidTrace: { skip: 'the refusal the fake realm is told to give has no trace id' }
+  # The page plans a file as soon as it is chosen. The press after it opens a file chooser that nobody answers.
+  fileInput:
+    before:
+      - attach:
+          label: Realm file
+          run:
+            [
+              node,
+              -e,
+              'process.stdout.write(JSON.stringify({ format: "urn:qauth:realm-file:v1-rc.0", realm: "Operator", policies: { password: { minLength: 16 } } }))',
+            ]
+          fileName: operator.realm.json
+          mimeType: application/json
