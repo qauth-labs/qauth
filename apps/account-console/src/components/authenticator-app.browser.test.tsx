@@ -22,6 +22,8 @@ const SET_UP: TotpSetUp = {
   qr: qrCodePathOf(URI) as NonNullable<ReturnType<typeof qrCodePathOf>>,
   expiresAt: '2026-12-21T09:40:00Z',
 };
+/** The made-up key of a set-up started a second later: "TestSecret", twice, in base32. */
+const LATER = 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU';
 const OFF: ConsoleAuthenticatorApp = { enabled: false };
 const ON: ConsoleAuthenticatorApp = { enabled: true };
 
@@ -362,14 +364,13 @@ describe('setting up an authenticator app', () => {
     const id = 'AAAAAAAAAAAAAAAAAAAAAA';
     const address = `/security/authenticator-app?resume=${id}`;
     window.history.replaceState(null, '', address);
-    const later = 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU';
     answering({ kind: 'done', name: 'totp.enrol', data: SET_UP });
     const post = vi.fn<ActionPost>(async (body) =>
       body['confirmed'] === true
         ? {
             kind: 'done',
             name: 'totp.enrol',
-            data: { secret: later, expiresAt: '2026-12-21T09:40:01Z' },
+            data: { secret: LATER, expiresAt: '2026-12-21T09:40:01Z' },
           }
         : { kind: 'confirm', id, name: 'totp.enrol', page: address }
     );
@@ -388,7 +389,7 @@ describe('setting up an authenticator app', () => {
 
     await userEvent.click(yes);
 
-    await expect.poll(keyText).toBe(later);
+    await expect.poll(keyText).toBe(LATER);
   });
 
   it.each(['own', 'resumed'] as const)(
@@ -399,7 +400,7 @@ describe('setting up an authenticator app', () => {
       window.history.replaceState(null, '', address);
       const name = 'totp.enrol';
       const later = {
-        secret: 'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU',
+        secret: LATER,
         expiresAt: '2026-12-21T09:40:01Z',
       };
       const answers = {
