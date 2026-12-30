@@ -559,7 +559,7 @@ export function createFakeAdministration(
       credentials: [],
       grants: [
         {
-          id: 'a1000000-0000-4000-8000-000000000006',
+          id: 'a1000000-0000-4000-8000-000000000021',
           role: { builtIn: 'viewer' },
           targetRealmId: tenantRealmId,
           createdAt: SEEDED,

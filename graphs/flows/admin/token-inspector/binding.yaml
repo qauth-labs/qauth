@@ -1,0 +1,63 @@
+# The token inspector's page (#607) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The token is the fake realm's own (LIVE_TOKEN of apps/admin-console/src/testing/fake-search.ts), one nothing has
+#   ended.
+# - The admin API's own answers are walked by apps/auth-server/src/app/token-inspector.flow.integration.test.ts, those of
+#   the console's action by apps/admin-console/src/token-inspector.flow.test.ts, and the rest of the page by
+#   apps/admin-console/src/components/token-inspector.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.token-inspector
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  label: Signing key
+  value: operator-2026-12 (ES384)
+  reasons: It was revoked.
+
+# What a walk from the page on reads nothing of: the admin API's part, and the console's action's.
+scenarios:
+  liveToken:
+    given:
+      {
+        token: valid,
+        caller: inspector,
+        body: valid,
+        inspections: underLimit,
+        pasted: realmToken,
+        keyState: active,
+        ended: none,
+        setUp: true,
+        origin: own,
+        contentType: json,
+        declaredSize: within,
+        session: live,
+        readSize: within,
+        csrf: valid,
+        input: valid,
+      }
+    vars: { pasted: a-live-token-of-the-docs-app }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/token-inspector'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+
+states:
+  inspecting:
+    call: { url: '**/actions/inspect-token', method: POST }
+    fail:
+      FAIL.signedOut:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signedOut"}'
+  sign_in_required.inspector: { url: '{adminConsole}/signed-out' }
+
+nodes:
+  inspectorScreen: { role: main }
+  inspect:
+    before:
+      - fill: { role: textbox, name: Token, value: '{pasted}' }
