@@ -19,6 +19,9 @@ export const RECOVERY_CODE = /^[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}$/;
 /** The name of the file "Download the codes" saves, as the realm's own recovery-codes page names it. */
 export const RECOVERY_CODES_FILE_NAME = 'recovery-codes.txt';
 
+/** The page's path: the one page that shows a new set, once. */
+export const RECOVERY_CODES_PATH = '/security/recovery-codes';
+
 /** The action that makes a new set: the account API's `account.recoveryCodes.regenerate`. */
 export const RECOVERY_CODES_REGENERATE_ACTION = 'recoveryCodes.regenerate';
 

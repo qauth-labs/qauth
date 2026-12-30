@@ -239,6 +239,54 @@ describe('the recovery codes page', () => {
     expect(document.querySelector('[data-resumed-action]')).toBeNull();
   });
 
+  it('asks once the person signed in again, and shows the new set when they confirm (#1838)', async () => {
+    const id = 'AAAAAAAAAAAAAAAAAAAAAA';
+    window.history.replaceState(
+      null,
+      '',
+      `/security/recovery-codes?resume=${id}`
+    );
+    const navigate = vi.fn();
+    const post = vi.fn<ActionPost>(async (body) =>
+      body['confirmed'] === true
+        ? DONE
+        : {
+            kind: 'confirm',
+            id,
+            name: 'recoveryCodes.regenerate',
+            page: `/security/recovery-codes?resume=${id}`,
+          }
+    );
+    await render(
+      <I18nProvider locale="en">
+        <ResumedAction csrf="check" post={post} navigate={navigate}>
+          <RecoveryCodesPage codes={CODES} csrf="check" />
+        </ResumedAction>
+      </I18nProvider>
+    );
+    const yes = page.getByRole('button', {
+      name: en.t('account.action.confirm.yes'),
+    });
+    await expect.element(yes).toBeVisible();
+    expect(shownCodes()).toEqual([]);
+    expect(document.body.textContent).toContain(
+      en.t('account.action.confirm.what.recovery-codes')
+    );
+
+    await userEvent.click(yes);
+
+    await expect.poll(shownCodes).toEqual([...PREVIEW_RECOVERY_CODES.codes]);
+    expect(post).toHaveBeenLastCalledWith({
+      csrf: 'check',
+      returnTo: '/security/recovery-codes',
+      action: 'resume',
+      id,
+      confirmed: true,
+    });
+    expect(document.querySelector('[data-resumed-action]')).toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('says the first set comes with a first passkey or app, for an account with neither', async () => {
     await renderPage({ remaining: 0, issuedAt: null, secondFactor: false });
     expect(document.body.textContent).toContain(
