@@ -8,8 +8,7 @@
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - The links stay in place under an open review; each is drawn where the flow takes it.
 # - Of the shell (flows/admin/server-info/ui.yaml) one link of the navigation is drawn: a way off the page.
-# - Not drawn: the rest of the shell; the empty state's SDK code; and the focus as a review opens, which goes to the
-#   region around it, a node with no role or name of its own.
+# - Not drawn: the rest of the shell, and the empty state's SDK code.
 schema: delurio-graph/0
 kind: ui
 id: admin.identity-providers
@@ -30,6 +29,8 @@ samples:
   errorCode: conflict
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   reordered: doneNotice
 
 nodes:

@@ -42,6 +42,7 @@ states:
 
 nodes:
   listPage: { role: main }
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
   doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
   # The state of the provider stands in the same line, after its kind.
   kindText: { text: '/^OpenID Connect · On, listed on the sign-in page$/' }
