@@ -115,6 +115,12 @@ context:
     say:
       developer: 'a developer registered it in the developer portal, whose account the page links'
       operator: 'an operator registered it, with the admin API or the realm file'
+  scopes:
+    values: [one, several]
+    initial: any
+    say:
+      one: 'it defines one scope, which the form does not remove: a resource server keeps one at least'
+      several: 'it defines more than one, and the form removes any of them'
   version:
     values: [held, none]
     initial: any
