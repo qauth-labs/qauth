@@ -380,16 +380,31 @@ async function openAsNewPerson(
   const person = randomUUID();
   personRealms.set(person, own);
   const to = query.get('to') ?? '/';
+  const cookies = [
+    `${PERSON_COOKIE}=${person}; Path=/; HttpOnly; SameSite=Lax`,
+    `${ADMIN_COOKIE}=${subject}; Path=/; HttpOnly; SameSite=Lax`,
+  ];
+  if (query.get('stale') === 'true') {
+    // What is left on the screen of a console page once its session ended: the button that signs out.
+    response.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'set-cookie': cookies,
+    });
+    response.end(
+      '<!doctype html><html lang="en"><title>Admin console</title><main>' +
+        '<form method="post" action="/auth/logout">' +
+        '<input type="hidden" name="csrf" value="of-a-session-that-ended">' +
+        '<button>Sign out</button></form></main></html>'
+    );
+    return;
+  }
   response.writeHead(302, {
     // `/.` begins the path, so nothing in `to` can change the host. A browser drops it.
     location:
       query.get('signIn') === 'false'
         ? `${FRONT}/.${to}`
         : `/auth/login?returnTo=${encodeURIComponent(to)}`,
-    'set-cookie': [
-      `${PERSON_COOKIE}=${person}; Path=/; HttpOnly; SameSite=Lax`,
-      `${ADMIN_COOKIE}=${subject}; Path=/; HttpOnly; SameSite=Lax`,
-    ],
+    'set-cookie': cookies,
   });
   response.end();
 }

@@ -1,0 +1,21 @@
+# The security headers page (#695) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own. It extends that
+# file's own base, as the flow has no DONE.
+schema: delurio-graph/0
+kind: binding
+flow: admin.security-headers
+extends: ../../../bindings/apps.binding.yaml
+root: ../../../..
+
+scenarios:
+  opened:
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/'
+
+events:
+  OPEN_PAGE:
+    - goto: '{adminConsole}/settings/security-headers'
+
+nodes:
+  securityHeadersPage: { role: main }
+  headersList: { role: list, within: { role: main } } # the navigation holds a list too

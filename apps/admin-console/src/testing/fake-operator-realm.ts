@@ -334,6 +334,8 @@ export interface AdminFailureOptions {
   readonly status?: number;
   /** The problem's code. Default `internal_error`. */
   readonly code?: string;
+  /** The problem's `trace_id`, which the console shows. Default: none. */
+  readonly traceId?: string;
   /** Answer nothing: the call fails as a network failure does. */
   readonly unreachable?: boolean;
 }
@@ -677,6 +679,7 @@ export async function createFakeOperatorRealm(
         status,
         code: failure.code ?? 'internal_error',
         detail: failure.detail,
+        ...(failure.traceId === undefined ? {} : { trace_id: failure.traceId }),
       }),
       { status, headers: { 'content-type': 'application/problem+json' } }
     );
@@ -820,7 +823,9 @@ export async function createFakeOperatorRealm(
             JSON.parse(text)
           );
           createdClients.push(created);
-          return json(201, created);
+          return json(201, created, {
+            etag: `"client-${String(created['id'])}-1"`,
+          });
         }
       );
     }
@@ -891,7 +896,8 @@ export async function createFakeOperatorRealm(
       JSON.stringify(approval.body) !==
         JSON.stringify(text === '' ? undefined : JSON.parse(text))
     ) {
-      return problem(403, 'approval_mismatch', 'Approval mismatch');
+      // Every refusal of an approval answers the same: the caller reads the approval for the cause.
+      return problem(403, 'approval_required', 'Approval required');
     }
     approval.status = 'consumed';
     approval.usedAt = new Date().toISOString();

@@ -577,11 +577,11 @@ states:
           used meanwhile by another request
         source: libs/sdk/admin/src/lib/client.ts:480
       FAIL.freshSignIn:
-        target: sign_in_again
+        target: sign_in_again.approval_kept
         say: >-
           the sign-in grew older than five minutes while the approval waited: a refused retry uses no approval, so the
           request stays, and a new session of the admin continues it
-        source: apps/admin-console/src/server/step-up.ts:346
+        source: apps/admin-console/src/server/step-up.ts:622
       FAIL.refused:
         target: refused.admin_api
         say: 'any other refusal, such as a precondition that no longer holds'
@@ -768,7 +768,21 @@ states:
       body:
         kind: signInAgain
         url: "/auth/login?fresh&returnTo=<the page's path, percent-encoded; / when it is no path of the console>"
-        approvalId: the approval to continue after the new sign-in, when a continue's retry asked for it
+
+  sign_in_again.approval_kept:
+    type: final
+    title: Ask for a fresh sign-in, and keep the approved request
+    description: 'The answer names the approval too, which a session of the new sign-in continues.'
+    source: apps/admin-console/src/server/step-up.ts:622
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signInAgain
+        url: "/auth/login?fresh&returnTo=<the page's path, percent-encoded; / when it is no path of the console>"
+        approvalId: the approval to continue after the new sign-in
 
   signed_out.session_ended:
     type: final

@@ -1,4 +1,8 @@
-import { createMemorySessionStore, type SessionStore } from '@qauth-labs/node';
+import {
+  createMemorySessionStore,
+  type FetchLike,
+  type SessionStore,
+} from '@qauth-labs/node';
 
 import { createConsoleAuth } from '../server/console-auth';
 import { readConsoleSettings } from '../server/settings';
@@ -60,10 +64,12 @@ export async function createSignedInApp(
   > & {
     /** The most requests one admin keeps waiting for approvals. */
     readonly maxWaitingPerAdmin?: number;
+    /** The way to the realm, where a test has it answer otherwise. */
+    readonly between?: (toRealm: FetchLike) => FetchLike;
   } = {}
 ): Promise<SignedInApp> {
   const { privateJwk, publicJwk } = await createClientKeyPair();
-  const { maxWaitingPerAdmin, ...realmOptions } = options;
+  const { maxWaitingPerAdmin, between, ...realmOptions } = options;
   const realm = await createFakeOperatorRealm({
     issuer: TEST_ISSUER,
     adminApiUrl: TEST_ADMIN_API_URL,
@@ -85,9 +91,9 @@ export async function createSignedInApp(
   if (settings === undefined)
     throw new Error('the test settings set sign-in up');
   const store = createMemorySessionStore();
+  const toRealm = between?.(realm.fetch) ?? realm.fetch;
   const app = createTestApp({
-    auth: (log) =>
-      createConsoleAuth({ settings, log, fetch: realm.fetch, store }),
+    auth: (log) => createConsoleAuth({ settings, log, fetch: toRealm, store }),
     stepUp: createStepUp({
       waitMs: 200,
       pollMs: 20,
