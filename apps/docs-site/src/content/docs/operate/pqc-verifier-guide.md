@@ -311,12 +311,12 @@ moves, or RS256) in a key set of its own:
   signed with the event key's set, which `/ssf/jwks.json` publishes and the
   realm JWKS never does. A SET's push request carries nothing beside it: the
   receiver fetches the signatures from the reference endpoint, which keeps
-  them for 24 hours from each delivery attempt, or from each
+  them for 24 hours from each push attempt, or for at least 12 hours from each
   [poll](/operate/ssf-transmitter/#poll-for-events) that hands the SET out. The SSF configuration names
   `pqc_signature_endpoint` and `pqc_ver_values_supported`.
 
 Each token's signatures are kept under the digest of its signing input until
-its `exp` (a SET's, 24 hours from the attempt or the poll), so the reference endpoint
+its `exp` (a SET has none: for the time above), so the reference endpoint
 serves them to any verifier. A relying party verifies a hybrid ID token or
 logout token as a resource server verifies an access token (section 4): the
 key its `pqc_kid` names, from the same JWKS as the classical key, and the

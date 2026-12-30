@@ -4743,12 +4743,14 @@ push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is o
 - A receiver may keep a poll open for 20 seconds. A proxy in front of QAuth must let a request stay
   idle for longer ([Timeouts in front of QAuth](/operate/ssf-transmitter/#timeouts-in-front-of-qauth)).
 - A retired event signing key stays in `/ssf/jwks.json` for at least eight days instead of one, since a SET may
-  wait for a poll for seven. It shows only where `KEY_RETIRED_RETENTION_DAYS` is below eight; the
-  default is 14.
-- Migration 0143 adds the table `ssf_poll_sets` and two functions, and lets
-  `ssf_streams.endpoint_url` be empty for a poll stream. The `delivery` role gets `INSERT` on the
-  new table and `SELECT` on three of its columns; the `api` role gets `SELECT` and `DELETE` on it and
-  `EXECUTE` on `ssf_poll_sets_fail` and `ssf_poll_sets_requeue`. The migration runner applies them where the
+  wait for a poll for seven. It shows where `KEY_RETIRED_RETENTION_DAYS` is below eight (the
+  default is 14), and for the old event key of a realm that moves to a hybrid key set.
+- Migration 0143 adds the table `ssf_poll_sets` and three functions, and lets
+  `ssf_streams.endpoint_url` be empty for a poll stream. It also replaces the function
+  `ssf_subject_events_pending`, which counts a SET that waits as well. The `delivery` role gets
+  `SELECT` on two columns of the new table and `EXECUTE` on `ssf_poll_sets_store`; the `api` role
+  gets `SELECT` and `DELETE` on the table and `EXECUTE` on `ssf_poll_sets_fail` and
+  `ssf_poll_sets_requeue`. The migration runner applies them where the
   `DB_USER_*` variables are set. Where you apply the roles' grants by hand, run `db:grants` after the migration.
 
 ## Upgrading within 1.x

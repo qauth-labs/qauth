@@ -66,8 +66,8 @@ With both on, the realm:
   its event key leads a key set of its own, whose ML-DSA and SLH-DSA keys `/ssf/jwks.json` publishes
   beside it. The SET's header names them in `pqc_alg`, `pqc_kid` and `pqc_ver`, and a receiver
   fetches the detached signatures from the reference endpoint by the digest of the SET's signing
-  input, for 24 hours from each delivery attempt, or from each poll that hands the SET out
-  ([PQC verifier guide](/operate/pqc-verifier-guide/)). The metadata names that endpoint as
+  input, for 24 hours from each push attempt, or for at least 12 hours from each poll that hands
+  the SET out ([PQC verifier guide](/operate/pqc-verifier-guide/)). The metadata names that endpoint as
   `pqc_signature_endpoint`, and the SETs' versions as `pqc_ver_values_supported`;
 - serves stream management under `/ssf/` (see the
   [API reference](/integrate/api-reference/#shared-signals-framework-transmitter)).
@@ -331,9 +331,8 @@ Every member of the request is optional; `{}` is a poll with the defaults (RFC 8
   until the receiver acknowledges some; they are looked at every 30 seconds.
 - A paused stream gives none. What waited goes back to the queue, and is signed again and given
   once the stream is enabled. A disabled stream drops what waits, and so does deleting it. A poll
-  stream that changes to push has what waited pushed.
-- A SET whose key was retired in an emergency while it waited does not verify any more: the
-  receiver reports it in `setErrs`.
+  stream that changes to push has what waited pushed. A SET whose event retention has already
+  deleted is the exception: it is given as it is, by poll alone, until its seven days end.
 
 ### How many polls may wait
 
@@ -342,11 +341,13 @@ that finds a SET, or that asks for an answer at once, is not refused.
 
 A receiver that polls again as soon as it is answered holds one waiting poll all the time. One
 process lets `SSF_POLL_MAX_WAITING` polls wait, 200 unless set, and answers a poll over that at
-once, with what waits for it or with nothing. No receiver misses an event or gets an error, but
-those over the limit ask again and again. So plan one `api` process for every 200 receivers, or
-raise the limit: 1,000 receivers need five processes at 200, or two at 500. A waiting poll holds
-an open connection and no database connection: a process asks the database once a second for all
-of them.
+once, with what waits for it or with nothing. No receiver misses an event, but one that is answered
+early and asks again at once soon passes the limit below and gets `429`. A receiver should
+therefore pause for a second after an answer that holds no SET and came at once.
+
+Plan one `api` process for every 200 receivers, or raise the limit: 1,000 receivers need five
+processes at 200, or two at 500. A waiting poll holds an open connection and no database
+connection: a process asks the database once a second for all of them.
 
 A receiver may poll 300 times a minute, and one address 600 times for each realm. A receiver whose
 polls wait asks about three times a minute while nothing happens, so about 200 of them can share
@@ -524,7 +525,8 @@ columns that say whether a stream may receive events: `eventDeliveryGrantStateme
 an email address or a phone number. It decrypts a receiver's `authorization_header` through the
 signer as the `delivery` caller, which may decrypt but never encrypt; it holds no key.
 
-The delivery role also signs the SETs of poll streams and stores them. It cannot read one back.
+The delivery role also signs the SETs of poll streams and stores them, through a database function
+that takes one only for an enabled poll stream. It cannot read one back.
 The `api` role answers the polls: it reads and deletes SETs and may not have one signed. The polls
 that may wait on one stream, and in all, are counted in each `api` process. An event reaches a
 poll that waits in another process than the one that signed it at that process's next look, a

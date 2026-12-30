@@ -55,8 +55,9 @@ export const KEY_ROTATION_ROLE = 'signer';
 export const KEY_ROTATION_REPOSITORIES = ['events', 'realms'] as const;
 
 /**
- * The longest a token signed with a realm's `token_signing` key may live, in ms: an access or ID token's lifetime is
- * capped at a day for the realm, a client and the development defaults alike
+ * The longest a token signed with a realm's `token_signing` key may live, in
+ * ms: an access or ID token's lifetime is capped at a day for the realm, a
+ * client and the development defaults alike
  * (`MAX_ACCESS_TOKEN_LIFESPAN_SECONDS`; a client's own lifetime can only be
  * shorter than its realm's), and every other token is shorter. A retired
  * signing key stays published at least this long after the switch, however
