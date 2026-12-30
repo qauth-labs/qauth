@@ -205,14 +205,17 @@ describe('runsOf', () => {
     );
 
   it('fills a run to the last walk, and starts another for the next flow', () => {
-    expect(split({ a: 150, b: 50, c: 1 })).toEqual([['a', 'b'], ['c']]);
-    expect(split({ a: 150, b: 51 })).toEqual([['a'], ['b']]);
+    expect(split({ a: MAX_RUN_WALKS - 50, b: 50, c: 1 })).toEqual([
+      ['a', 'b'],
+      ['c'],
+    ]);
+    expect(split({ a: MAX_RUN_WALKS - 50, b: 51 })).toEqual([['a'], ['b']]);
     expect(split({})).toEqual([]);
   });
 
   it('refuses a flow that no run walks whole', () => {
-    expect(() => split({ a: 201 })).toThrow(
-      'a has 201 walks, and a run makes at most 200'
+    expect(() => split({ a: MAX_RUN_WALKS + 1 })).toThrow(
+      `a has ${MAX_RUN_WALKS + 1} walks, and a run makes at most ${MAX_RUN_WALKS}`
     );
   });
 

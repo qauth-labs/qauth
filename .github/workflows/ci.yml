@@ -684,9 +684,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The step took 39 minutes on 2026-12-29. There are five runs, four of QAuth's
-      # flows (delur.io makes 200 walks in one) and one of the fixture page, and each
-      # may wait ten for a place at delur.io (scripts/graph-bindings/delurio.mts).
+      # The step took 28 minutes on 2026-12-29 with nothing else at delur.io. The flows
+      # go in several runs, as delur.io ends one after 15 minutes (MAX_RUN_WALKS in
+      # apps/ui-checks/src/bindings.ts), and each may wait ten for a place there
+      # (scripts/graph-bindings/delurio.mts).
       - name: Replay the UI graphs
         if: env.FROM_FORK != 'true'
         timeout-minutes: 60
