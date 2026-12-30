@@ -1,0 +1,148 @@
+# The groups page and a group's page (#683) bound to their graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A group is opened from the list, then the member picker searches for "alan": no link of the list carries a search.
+# - A new group is the fake realm's tenant's, Acme: it holds no "Support team", the group the other walks open at the
+#   operator realm. So one group's name fits every walk.
+# - A change and its approval are real, and an approval is given as soon as it is filed (`with=approves`).
+# - A group deleted since the list loaded is the fake realm's: it answers 404 for the group's page.
+# - Refused entries, the search's other answers, changes that do not run or name an old version, and the ways back are
+#   walked on the pages alone, by apps/admin-console/src/routes/_signed-in/groups.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.groups
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  group: Support team
+  phrase: Support team
+  role: support
+  person: Grace Hopper
+  description: The people who answer the help desk
+
+scenarios:
+  # Acme: no "Support team" yet, and the one group its list leads to was deleted since.
+  newGroup:
+    given:
+      found: false
+      version: held
+      carried: some
+      offered: some
+      members: some
+      search: found
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&fail=GET%20groups/f2000000-0000-4000-8000-000000000011&status=404&code=not_found&to=/groups?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  heldGroup:
+    given:
+      found: true
+      version: held
+      carried: some
+      offered: some
+      members: some
+      search: found
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/groups'
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: Users }
+
+states:
+  groupShown:
+    before:
+      - fill: { role: searchbox, name: Name or address, value: alan }
+      - click:
+          {
+            role: button,
+            name: Search,
+            within: { role: search, name: Search the accounts },
+          }
+      - waitUrl: '**/groups/*?q=alan'
+  steppingUpCreate:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  left:
+    url: '{adminConsole}/users*'
+
+nodes:
+  groupsPage: { role: main }
+  groupPage: { role: main }
+  # The realm is the operator's, or Acme's.
+  groupsBody: { text: '/^The groups of (Operator|Acme)\. Every member/' }
+  notFoundBody: { text: '/^Acme has no group with this ID\./' }
+  groupLink: { role: link, name: '/^(Support team|Auditors)$/' }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  deletedNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewBlock: { css: 'div[tabindex="-1"]:has(> [data-change])' } # it has no role and no name
+  createReviewButton:
+    before:
+      - fill: { role: textbox, name: Name, value: Support team }
+  addRoleSelect:
+    {
+      role: combobox,
+      name: Add a role,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  addRoleButton:
+    {
+      role: button,
+      name: Review the change,
+      within: { role: region, name: Roles it carries },
+    }
+  memberAddedAt: { text: '/^Added November 12, 2026/' }
+  # A member's button says the account's address and id after its name.
+  takeOutButton: { role: button, name: '/^Take out Grace Hopper, /' }
+  # The picker's field holds what was searched for.
+  searchField:
+    {
+      role: searchbox,
+      name: Name or address,
+      skip: 'it holds the search the page was loaded with',
+    }
+  # The shell's header has a Search of its own.
+  searchButton:
+    {
+      role: button,
+      name: Search,
+      within: { role: search, name: Search the accounts },
+    }
+  addMemberButton: { role: button, name: '/^Add Alan Turing, /' }
+  updateReviewButton:
+    role: button
+    name: Review the change
+    within: { role: form, name: Change the group }
+    before:
+      - click: { role: checkbox, name: Default group }
+  # The section, the dialog and the deletion's review say the same.
+  deleteBody:
+    {
+      text: '/^Deleting the group takes the roles/',
+      within: { role: region, name: Delete the group },
+    }
+  confirmBody:
+    {
+      text: '/^Deleting the group takes the roles/',
+      within: { role: alertdialog },
+    }
+  reviewNote: {
+      text: '/^(Every account created in the realm from then on|Every member of the group holds editor|The members no longer hold|The account holds what|The account no longer holds what|Deleting the group takes the roles)/',
+      within: { css: 'div:has(> [data-change])' }, # the block around the review has no role and no name
+    }
+  phraseField:
+    before:
+      - fill:
+          {
+            role: textbox,
+            name: Type Support team to confirm,
+            value: Support team,
+          }

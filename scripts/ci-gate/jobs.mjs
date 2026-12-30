@@ -14,7 +14,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { jobProblems, jobsOf, REPORTED_ONLY } from './lib.mjs';
+import { jobProblems, jobsOf } from './lib.mjs';
 
 const EXIT_OK = 0;
 const EXIT_REFUSED = 1;
@@ -42,19 +42,7 @@ function main(args) {
   }
   for (const problem of problems) console.error(`::error::${problem}`);
   if (problems.length > 0) return EXIT_REFUSED;
-  // GitHub may call a failed job with `continue-on-error` a success here; then nothing is said, and
-  // the job's own check shows it.
-  const reported = REPORTED_ONLY.filter(
-    (job) => needs[job]?.result === 'failure'
-  );
-  for (const job of reported) {
-    console.log(
-      `::warning::\`${job}\` failed; the gate reports it and does not count it`
-    );
-  }
-  console.log(
-    `ci-gate: every ${reported.length > 0 ? 'other ' : ''}job passed`
-  );
+  console.log('ci-gate: every job passed');
   return EXIT_OK;
 }
 

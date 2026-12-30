@@ -27,17 +27,6 @@ export const MAY_SKIP = Object.freeze([
 ]);
 
 /**
- * The jobs whose failure the gate reports and lets through. `graphs-coverage`
- * (#568) checks that every state and transition of a flow graph is reached by a
- * replay or a flow test, and most flows have neither yet: until they do it warns
- * of the rest (`--report-only`), and fails only on a missing or malformed
- * report. A cancelled one, or one skipped without reason, still fails the gate.
- * The change that reaches the last flow takes the name out, and the job's
- * `--report-only` and `continue-on-error` with it.
- */
-export const REPORTED_ONLY = Object.freeze(['graphs-coverage']);
-
-/**
  * The job that says whether the protocol flows are replayed, and its output.
  * `graphs-coverage` has nothing to check when they are not, and is skipped, as
  * is `flow-tests`, whose reports it alone reads. Only
@@ -237,7 +226,6 @@ export function jobProblems(needs, jobs, gate, event) {
   for (const [job, { result }] of Object.entries(needs)) {
     if (result === 'success') continue;
     if (result === 'skipped' && maySkip.includes(job)) continue;
-    if (result === 'failure' && REPORTED_ONLY.includes(job)) continue;
     problems.push(`\`${job}\` ended as ${result}`);
   }
   return problems;

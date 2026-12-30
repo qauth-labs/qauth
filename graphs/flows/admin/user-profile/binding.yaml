@@ -1,0 +1,80 @@
+# The user profile page of the admin console (#697) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - What the admin API refuses or fails is a real answer of the fake realm to the console's server (`fail` of
+#   `/__checks/person`), so the walk to it opens the page anew, as an admin of a realm that answers so.
+# - What a person does on the list, in the field form and in the review beside the shortest way to each end is walked by
+#   apps/admin-console/src/routes/_signed-in/settings/user-profile.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.user-profile
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Acme
+  traceId: fake-trace-0001
+
+scenarios:
+  # Acme's profile has three fields, and an admin adds a fourth.
+  acme:
+    given: { room: free, draft: taken, target: unsaved }
+    then:
+      typeDraft: { draft: taken, fieldType: text }
+      change: { edit: valid }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/settings/user-profile?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  TYPE:
+    - fill: { role: textbox, name: Name, value: costCenter }
+    - fill: { role: textbox, name: Label, value: Cost center }
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20&status=401&code=unauthorized&failRealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&to=/settings/user-profile?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20&status=403&code=forbidden&failRealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&to=/settings/user-profile?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20&status=500&failRealm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&to=/settings/user-profile?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+states:
+  previewing:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"/auth/login?fresh&returnTo=%2Fsettings%2Fuser-profile"}'
+  saving:
+    call: { url: '**/actions/step-up', method: POST }
+  # The sign-in is made at once, and leads back to the page, at the console's own realm.
+  signInAgain:
+    url: '{adminConsole}/settings/user-profile'
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
+
+nodes:
+  userProfilePage: { role: main }
+  outcome: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  fieldList: { css: 'main ol' } # the page's other lists have no order, and this one has no name
+  # The first field does not move up, nor the last one down: these two still move once Pronouns moved.
+  moveUpButton: { role: button, name: Move up the field Pronouns }
+  moveDownButton: { role: button, name: Move down the field Department }
+  typeSelect:
+    {
+      role: combobox,
+      name: Type,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  editorSelect:
+    {
+      role: combobox,
+      name: Who edits it,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  formatSelect:
+    {
+      role: combobox,
+      name: Format,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }

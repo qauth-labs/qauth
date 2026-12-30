@@ -29,6 +29,7 @@
   "Provider.secretSet": "Set",
   "Provider.secretNone": "Not set",
   "Provider.linkedCount": "{count, plural, =0 {No account} one {# account} other {# accounts}}",
+  "Provider.unlinked": "No account",
   "Provider.redirectUri": "Redirect URI to register at the provider",
   "Provider.copy": "Copy",
   "Provider.copyLabel": "Copy Redirect URI to register at the provider",

@@ -398,7 +398,8 @@ states:
     title: Seal the client secret for the change
     description: >-
       The page posts secrets.seal to the console's step-up function, for the member /clientSecret of
-      upstreamProviders.update and this provider. While it is on its way, the changes are disabled.
+      upstreamProviders.update and this provider. While it is on its way, Review the change, the switch and the deletion
+      are disabled.
     source: apps/admin-console/src/routes/_signed-in/identity-providers_.$provider.tsx:429
     invoke: { external: stepUpFunction }
     on:
@@ -454,7 +455,8 @@ states:
       new value, and, when the change ends the links, how many accounts lose theirs; a switch's line is on or off; a
       deletion's are the provider and its linked accounts, each to none. The name, the icon and hidden are marked
       neither tightening nor loosening, turning off tightening, and what decides who may sign in loosening. Above it,
-      what the save does. The form, the switch and the deletion are disabled while the review is open.
+      what the save does. Review the change, the switch and the deletion are disabled while the review is open; what is
+      typed in the form then is not in the change.
     source: apps/admin-console/src/components/client-review.tsx:72
     on:
       SAVE:

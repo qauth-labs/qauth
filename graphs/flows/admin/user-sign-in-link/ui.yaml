@@ -175,10 +175,10 @@ nodes:
       - linkCopied
     source: apps/admin-console/src/components/user-credentials.tsx:680
   # Where the link stands, where it went, and the contact address.
+  # A description list (`dl`), which WAI-ARIA gives no role.
   linkFacts:
     type: list
     component: List
-    role: list
     name: { key: UserSignInLink.heading }
     in:
       - tabShown

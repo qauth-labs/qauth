@@ -1,0 +1,43 @@
+# The logo section of a client's page (#1511) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A file no logo can be, a refusal and a removal are walked on the page by
+#   apps/admin-console/src/components/client-logo.flow.browser.test.tsx.
+# - What the console answers a read of the logo is walked by apps/admin-console/src/clients.flow.test.ts, and the
+#   realm's own address of a logo by apps/auth-server/src/app/client-logo.flow.integration.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.client-logo
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+# What the uploaded PNG is: one pixel by one, of 70 bytes.
+samples:
+  client: Documentation
+  width: 1
+  height: 1
+  kibibytes: '0.1'
+
+scenarios:
+  upload:
+    given: { stored: none, file: png, site: own, address: current }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/clients/c1000000-0000-4000-8000-000000000001'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+
+nodes:
+  # The page sends a file as soon as it is chosen. The press after it opens a file chooser that nobody answers.
+  fileField:
+    before:
+      - attach:
+          label: Upload a client logo (PNG)
+          run:
+            [
+              node,
+              -e,
+              "process.stdout.write(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))",
+            ]
+          fileName: logo.png
+          mimeType: image/png

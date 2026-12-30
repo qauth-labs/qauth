@@ -1,0 +1,96 @@
+# A webhook's own page (#1509) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The webhook is the fake realm's first one: on, with one secret and every event. What the walk approves, a new secret,
+#   a change of its events, a test event or the deletion, is real, and its approval is given as soon as it is filed
+#   (`with=approves`).
+# - A refused entry, a change that does not run, a webhook that is off or changed since, and an answer with no secret are
+#   walked on the page alone, by apps/admin-console/src/routes/_signed-in/webhook.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.webhook
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  destination: https://siem.example.com/hooks/qauth
+  description: Security monitoring
+  phrase: siem.example.com
+  count: '1'
+  consecutive: '0'
+  duration: 1 day
+
+scenarios:
+  webhookThatIsOn:
+    given:
+      webhook: 'on'
+      version: read
+      oldSecret: none
+      entry: changed
+      answerRead: true
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/webhooks/f8000000-0000-4000-8000-000000000001'
+  webhookOfNoOne:
+    given:
+      webhook: unknown
+      version: none
+      oldSecret: none
+      entry: same
+      answerRead: false
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/webhooks/f8000000-0000-4000-8000-0000000000ff'
+
+states:
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  updated:
+    url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001?done=updated'
+  testSent:
+    url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries&test=*'
+    text: The answer to your test event
+  rotated:
+    url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001?done=rotated'
+  deleted:
+    url: '{adminConsole}/webhooks?done=deleted'
+    text: The webhook was deleted.
+  deliveriesOpened:
+    url: '{adminConsole}/webhooks/f8000000-0000-4000-8000-000000000001?tab=deliveries'
+  left:
+    url: '{adminConsole}/webhooks'
+
+nodes:
+  webhookPage: { role: main }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewBlock: { css: 'div[tabindex="-1"]:has(> [data-change])' } # it has no role and no name
+  overlapSelect:
+    {
+      role: combobox,
+      name: Keep the old secret valid for,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  # The dialog says what the section behind it says, and so does the review of the deletion.
+  deleteBody:
+    {
+      text: '/^QAuth stops sending events to it\./',
+      within: { role: region, name: Delete this webhook },
+    }
+  confirmBody:
+    {
+      text: '/^QAuth stops sending events to it\./',
+      within: { role: alertdialog },
+    }
+  secretValue: { text: '/^whsec_.{20,}$/' } # a new secret each time
+  reviewButton:
+    before:
+      - click: { role: checkbox, name: What people and apps do }
+  phraseField:
+    before:
+      - fill:
+          {
+            role: textbox,
+            name: Type siem.example.com to confirm,
+            value: siem.example.com,
+          }

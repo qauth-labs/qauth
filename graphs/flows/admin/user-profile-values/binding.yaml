@@ -1,0 +1,49 @@
+# An account's name and profile values (#681, #697) bound to its graph, for delurio's browser replay (#568). What
+# runs is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - What a person does on the page beside the shortest way to each end (going back, a refused change, a second try, the
+#   page read again) is walked by apps/admin-console/src/routes/_signed-in/users_.$userId.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.user-profile-values
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  firstName: Annie
+  lastName: Easley
+  label: Start date
+  help: The team the account works in.
+  value: she/her
+
+scenarios:
+  # Annie Easley's realm has fields an admin edits, and one the person does.
+  person:
+    given:
+      { kind: person, version: held, adminFields: true, personFields: true }
+    then: { typeValue: { change: taken } }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: All users }
+
+states:
+  saving:
+    call: { url: '**/actions/step-up', method: POST }
+  profileSaved:
+    url: '{adminConsole}/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&done=updated'
+    text: The profile was saved.
+  left:
+    url: '{adminConsole}/users?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+nodes:
+  accountPage: { role: main }
+  personValue: { text: she/her, within: { role: main } } # Annie Easley's pronouns
+  # The realm's other field an admin edits, Department, is a choice, so a select.
+  adminValueField:
+    role: textbox
+    name: Start date
+    before:
+      - fill: { role: textbox, name: Start date, value: '2026-11-06' }

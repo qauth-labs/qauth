@@ -36,6 +36,9 @@ samples:
   reason: denied
   errorCode: conflict
 
+focus:
+  reviewing: reviewHeading
+
 nodes:
   # The keys page.
   keysPage:
@@ -181,6 +184,16 @@ nodes:
     emits: NAVIGATE
     in: [keysShown]
     source: apps/admin-console/src/components/realm-keys.tsx:260
+  # One link of the console's navigation, the other way out of the list.
+  usersLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: RealmKeys.users }
+    text: { key: RealmKeys.users }
+    emits: NAVIGATE
+    in: [keysShown]
+    source: apps/admin-console/src/components/console-shell.tsx:318
   # A key's page.
   keyPage:
     type: page
@@ -476,18 +489,23 @@ nodes:
     text: { key: RealmKeys.retireOpen }
     emits: RETIRE
     when: "key in ['activeToken', 'otherToken']"
-    in:
-      [
-        keyShown,
-        confirming,
-        reviewing,
-        steppingUp,
-        notMade,
-        signerMissing,
-        keyMoved,
-      ]
-    disabledIn: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    in: [keyShown, confirming]
     disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/realm-keys.tsx:903
+  # The same button while a review is open, or once the key moved: apart from it, as the dialog gives the focus back to
+  # the button after Cancel and Escape, and to the review after a confirm.
+  retireButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: RealmKeys.retireOpen }
+    text: { key: RealmKeys.retireOpen }
+    emits: RETIRE
+    when: "key in ['activeToken', 'otherToken']"
+    in: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
+    disabledIn: [reviewing, steppingUp, notMade, signerMissing, keyMoved]
     source: apps/admin-console/src/components/realm-keys.tsx:903
   # The typed confirmation.
   confirmDialog:
@@ -612,7 +630,6 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [confirmDialog, retireButton] }
 
 rules:

@@ -82,7 +82,8 @@ nodes:
     role: alert
     tone: warning
     text: { key: ClientSessions.moved }
-    in: [tabMoved]
+    when: wasMoved
+    in: [steppingUp, notMade, tabMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:343
   reloadLink:
     type: action
@@ -91,7 +92,8 @@ nodes:
     name: { key: ClientSessions.reload }
     text: { key: ClientSessions.reload }
     emits: RELOAD
-    in: [tabMoved]
+    when: wasMoved
+    in: [notMade, tabMoved]
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
   heading:
     type: text

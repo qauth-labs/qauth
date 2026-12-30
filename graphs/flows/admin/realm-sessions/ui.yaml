@@ -35,6 +35,9 @@ samples:
   reason: denied
   errorCode: conflict
 
+focus:
+  reviewing: reviewHeading
+
 nodes:
   sessionsPage:
     type: page
@@ -296,7 +299,21 @@ nodes:
     text: { key: RealmSessions.open }
     emits: SUBMIT
     when: "tab == 'live'"
-    in: [sessionsShown, confirming, reviewing, steppingUp, notMade]
+    in: [sessionsShown, confirming]
+    source: apps/admin-console/src/components/realm-sessions.tsx:561
+  # The same button while a review is open: apart from it, as the dialog gives the focus back to the button after Cancel
+  # and Escape, and to the review after a confirm.
+  signOutButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: RealmSessions.open }
+    text: { key: RealmSessions.open }
+    emits: SUBMIT
+    when: "tab == 'live'"
+    in: [reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/realm-sessions.tsx:561
   # The typed confirmation.
@@ -422,7 +439,6 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [confirmDialog, signOutButton] }
 
 rules:

@@ -31,6 +31,12 @@
 > the page the replay is proven on. Baselines of the apps' pages had just been removed (#1643): a change to
 > one shared component drew hundreds of them again. It runs on the replay's engine, under the same terms.
 > Decision 3 is restated for the change.
+>
+> **Amended 2026-12-30** (#568): delurio now gives its replay engine, still closed, to some workspaces, QAuth's
+> among them, to run on their own machine. CI's replay of the flows with screens uses it there. It still needs a
+> project and a sign-in at delur.io, which hands out the engine and gets the report, so a pull request from a fork is
+> still not replayed. The replay of the protocol flows and the state gallery stay at delur.io, as delurio takes
+> neither on the machine that asks yet. Decision 3 is restated for the change.
 
 ## Context
 
@@ -247,7 +253,8 @@ that runs on the machine that asked, for a project there. A CI job proves itself
 token its CI gives it, so the repository holds no key of delurio's; a person signs in. The graphs and
 the bindings are sent, which are public, and so are a picture of each step that fails and the values a
 step uses, and for the gallery every state's page and the baselines it is compared with, so both run on made-up
-data only. delurio replays no pull request from a fork. A walk
+data only. CI's replay of the flows with screens runs the engine on the job's own machine instead (amendment of
+2026-12-30): delurio hands it out for the same token, and gets the report alone, without a picture. delurio replays no pull request from a fork. A walk
 QAuth keeps in `apps/ui-checks` needs no account and runs on every pull request: it holds the page the
 replay is proven on to its graph, and no other flow, so it is no second engine.
 
@@ -319,8 +326,8 @@ consumer, a stable path that does not depend on QAuth's build layout. QAuth has 
   both.
 - QAuth depends on delurio for its graph tooling. A check delurio lacks is missing in QAuth too
   until delurio adds it, and CI does not gate on the graphs until delurio publishes its open tool.
-- The replay depends on a service: when delur.io is down, or for a pull request from a fork, no flow is
-  replayed.
+- The replay depends on a service, on CI's own machine too: when delur.io is down, or for a pull request from a
+  fork, no flow is replayed.
 - Graphing the existing core flows costs time in the core beta.
 - `delurio-graph/0` is young and will change. Early graphs will need migrating.
 - Contributors must learn the format.

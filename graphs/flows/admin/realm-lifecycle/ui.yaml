@@ -9,8 +9,9 @@
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - The confirmation is an alert dialog, labelled by its title; it traps the focus and gives it to the field when it
 #   opens.
-# - Not drawn: the shell (flows/admin/server-info/ui.yaml), which offers no realm to pick here; the page's links while a change is sent or stepped up; each of the realm's facts one by one; and the focus as a
-#   review opens, which goes to the region around it, a node with no role or name of its own.
+# - A review takes the focus as it opens: the block around its heading holds it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), which offers no realm to pick here;
+#   the page's links while a change is sent or stepped up; and each of the realm's facts one by one.
 schema: delurio-graph/0
 kind: ui
 id: admin.realm-lifecycle
@@ -26,12 +27,14 @@ samples:
   realm: Acme
   sandbox: Acme sandbox
   issuerHost: auth.acme.example
+  sandboxHost: sandbox.acme.example
   host: auth.acme.internal
   phrase: Acme
   reason: denied
   errorCode: forbidden
 
 focus:
+  reviewing: reviewHeading
   hostAdded: doneNotice
   hostRemoved: doneNotice
   disabled: doneNotice
@@ -109,8 +112,15 @@ nodes:
         hostRemoved,
         disabled,
         enabled,
-        sandboxCreated,
       ]
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:366
+  # The page of the sandbox that was just created is the sandbox's own.
+  sandboxNameHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Realm.sandboxName, params: { sandbox: sandbox } }
+    in: [sandboxCreated]
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:366
   realmBody:
     type: text
@@ -226,7 +236,7 @@ nodes:
   issuerHostValue:
     type: text
     component: Text
-    text: { key: Realm.hostName, params: { host: issuerHost } }
+    text: { key: Realm.issuerHostName, params: { issuerHost: issuerHost } }
     in:
       [
         realmShown,
@@ -239,8 +249,14 @@ nodes:
         hostRemoved,
         disabled,
         enabled,
-        sandboxCreated,
       ]
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:444
+  # The page of the sandbox that was just created is the sandbox's own.
+  sandboxHostValue:
+    type: text
+    component: Text
+    text: { key: Realm.sandboxHostName, params: { sandboxHost: sandboxHost } }
+    in: [sandboxCreated]
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:444
   issuerHostNote:
     type: text
@@ -432,8 +448,8 @@ nodes:
     type: action
     component: LinkButton
     role: link
-    name: { key: Realm.openSandbox, params: { realm: sandbox } }
-    text: { key: Realm.openSandbox, params: { realm: sandbox } }
+    name: { key: Realm.openSandbox, params: { sandbox: sandbox } }
+    text: { key: Realm.openSandbox, params: { sandbox: sandbox } }
     emits: OPEN_PAIR
     when: "kind == 'pairedLive'"
     in: [realmShown, confirmingDelete, reviewing, notMade]
@@ -599,9 +615,23 @@ nodes:
     text: { key: Realm.delete }
     emits: DELETE
     when: "kind in ['live', 'sandbox'] and version == 'held'"
-    in: [realmShown, confirmingDelete, reviewing, saving, steppingUp, notMade]
-    disabledIn: [reviewing, saving, steppingUp, notMade]
+    in: [realmShown, confirmingDelete]
     disabledWhen: moved
+    source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:609
+  # The same button while a review is open: apart from it, as the dialog gives the focus back to the button after Cancel
+  # and Escape, and to the review after a confirm.
+  deleteButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: Realm.delete }
+    text: { key: Realm.delete }
+    emits: DELETE
+    when: "kind in ['live', 'sandbox'] and version == 'held'"
+    in: [reviewing, saving, steppingUp, notMade]
+    disabledIn: [reviewing, saving, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/realms_.$realmId.tsx:609
 
   # The typed confirmation.
@@ -766,7 +796,6 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
   - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:

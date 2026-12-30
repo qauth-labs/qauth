@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { flowTests } from './flow-tests.mjs';
+import { FIXTURE_TEST, flowTests } from './flow-tests.mjs';
 
 const ROOT = join(import.meta.dirname, '../..');
 const HTTP_FLOWS = join(ROOT, 'graphs/fixtures/flows');
@@ -127,19 +127,6 @@ describe('coverage.mjs', () => {
         '::error::graphs-coverage: 1 states or transitions of 1 flows'
       );
       expect(summary).toContain('- `transition asking|CANCEL|0`');
-
-      const reported = check(
-        '--browser',
-        join(directory, 'browser'),
-        '--report-only'
-      );
-
-      expect(reported.status, reported.output).toBe(0);
-      expect(reported.output).toContain(
-        '::warning::graphs-coverage: 1 states or transitions of 1 flows'
-      );
-      expect(reported.output).not.toContain('::error::');
-      expect(reported.summary).toBe(summary);
     },
     TIMEOUT
   );
@@ -226,9 +213,6 @@ describe('coverage.mjs', () => {
         'fixture.revoke-consent has a binding, and no report of the browser replay names it'
       );
       expect(summary).toContain('### The reports are not complete');
-      expect(
-        check('--browser', join(directory, 'browser'), '--report-only').status
-      ).toBe(1);
     },
     TIMEOUT
   );
@@ -257,8 +241,17 @@ describe('flow-tests.mjs', () => {
     expect(tests['vitest.unit.config.mts']).toEqual(
       expect.arrayContaining([
         'apps/developer-portal/src/routes/_authed/clients.new.flow.browser.test.tsx',
+        // It walks through the console's own helper, and imports no `flow-walk` itself.
+        'apps/admin-console/src/routes/_signed-in/groups.flow.browser.test.tsx',
       ])
     );
+  });
+
+  it('runs the one test that walks the fixture page', () => {
+    const [file = '', , grep = ''] = FIXTURE_TEST;
+    const text = readFileSync(join(ROOT, 'apps/ui-checks', file), 'utf8');
+
+    expect(text.split(grep.replace('--grep=', ''))).toHaveLength(2);
   });
 
   it('is what the target runs', () => {

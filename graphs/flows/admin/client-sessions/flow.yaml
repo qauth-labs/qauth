@@ -317,6 +317,12 @@ states:
         - target: tabShown
           say: 'the admin presses Back to editing: the review closes'
           source: apps/admin-console/src/components/client-review.tsx:76
+      RELOAD:
+        target: tabShown
+        guard: wasMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the client as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
 
   tabMoved:
     title: Say the client changed since the page loaded

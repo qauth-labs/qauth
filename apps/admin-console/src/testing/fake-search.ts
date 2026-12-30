@@ -19,6 +19,9 @@ export const SEARCHED_TOKEN_ID = 'b7000000-0000-4000-8000-000000000001';
 export const FOREIGN_TOKEN =
   'eyJhbGciOiJFUzM4NCJ9.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUifQ.c2ln';
 
+/** A token the fake reads as one nothing has ended. */
+export const LIVE_TOKEN = 'a-live-token-of-the-docs-app';
+
 const USERS = [
   {
     id: GRACE_USER_ID,
@@ -82,7 +85,8 @@ export function searchOf(realmId: string, query: URLSearchParams): object {
 
 /**
  * `tokens.inspect` of the JSON body `text`: another realm's token ({@link FOREIGN_TOKEN}) is not
- * issued by the realm; any other token reads as one of the docs app's access tokens.
+ * issued by the realm; any other token reads as one of the docs app's access tokens, which was
+ * revoked unless it is {@link LIVE_TOKEN}.
  */
 export function inspectionOf(text: string): object | undefined {
   let body: unknown;
@@ -113,6 +117,6 @@ export function inspectionOf(text: string): object | undefined {
     issuedAt: '2026-12-20T10:00:00.000Z',
     expiresAt: '2026-12-20T10:15:00.000Z',
     expired: false,
-    revocation: { token: true, session: false, key: false },
+    revocation: { token: token !== LIVE_TOKEN, session: false, key: false },
   };
 }

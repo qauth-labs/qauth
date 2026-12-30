@@ -34,8 +34,8 @@ changes: { key: Mappers.changes }
 samples:
   client: web-app
   scope: invoices:read
-  mapper: department
-  phrase: department
+  mapper: Department
+  phrase: Department
   count: '1'
   claim: Email
   reserved: email
@@ -44,6 +44,8 @@ samples:
   errorCode: conflict
 
 focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
   created: doneNotice
   updated: doneNotice
   deleted: doneNotice
@@ -148,7 +150,8 @@ nodes:
     in: [notMade, movedNotMade, mapperMoved]
     source: apps/admin-console/src/components/mappers.tsx:780
 
-  # The list, in the order the mappers apply.
+  # The list, in the order the mappers apply. Not drawn once a mapper was added or deleted: the tab loads again, and
+  # what it lists then is no longer what `mappers` says.
   noneText:
     type: text
     component: Text
@@ -165,8 +168,6 @@ nodes:
         notMade,
         movedNotMade,
         mapperMoved,
-        created,
-        deleted,
       ]
     source: apps/admin-console/src/components/mappers.tsx:786
   mapperList:
@@ -187,9 +188,7 @@ nodes:
         notMade,
         movedNotMade,
         mapperMoved,
-        created,
         updated,
-        deleted,
       ]
     source: apps/admin-console/src/components/mappers.tsx:788
   entryHeading:
@@ -210,9 +209,7 @@ nodes:
         notMade,
         movedNotMade,
         mapperMoved,
-        created,
         updated,
-        deleted,
       ]
     source: apps/admin-console/src/components/mappers.tsx:887
   editButton:
@@ -238,6 +235,7 @@ nodes:
       ]
     disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
     source: apps/admin-console/src/components/mappers.tsx:903
+  # Under an open review it is disabled too: the review takes the focus from the dialog, so it is not drawn there.
   deleteButton:
     type: action
     component: Button
@@ -254,13 +252,12 @@ nodes:
         reservedRefused,
         entryRefused,
         confirmingDelete,
-        reviewing,
         steppingUp,
         notMade,
         movedNotMade,
         mapperMoved,
       ]
-    disabledIn: [reviewing, steppingUp, notMade, movedNotMade, mapperMoved]
+    disabledIn: [steppingUp, notMade, movedNotMade, mapperMoved]
     source: apps/admin-console/src/components/mappers.tsx:912
   # Shown while the editor is closed.
   addButton:
@@ -330,7 +327,7 @@ nodes:
     component: TextField
     role: textbox
     text: { key: Mappers.name }
-    value: { literal: '' }
+    value: { key: Mappers.nameValue, params: { mapper: mapper } }
     when: "editor != 'closed'"
     in:
       [
@@ -442,7 +439,7 @@ nodes:
     component: TextField
     role: textbox
     text: { key: Mappers.claimName }
-    value: { literal: '' }
+    value: { key: Mappers.claimValue, params: { claim: claim } }
     when: "editor != 'closed'"
     in:
       [
@@ -777,7 +774,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  # By Cancel and Escape. A confirm opens the review, which takes the focus.
   - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:

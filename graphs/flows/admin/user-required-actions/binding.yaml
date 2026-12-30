@@ -1,0 +1,103 @@
+# The actions a sign-in asks for (#700) bound to its graph, for delurio's browser replay (#568). What
+# runs is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - What a person does on the page beside the shortest way to each end (going back, a refused change, a second try, the
+#   page read again) is walked by apps/admin-console/src/routes/_signed-in/users_.$userId.flow.browser.test.tsx.
+# - The group's page is walked by apps/admin-console/src/routes/_signed-in/groups_.$groupId.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.user-required-actions
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+scenarios:
+  group:
+    given:
+      {
+        place: group,
+        account: person,
+        owed: some,
+        source: admin,
+        offered: some,
+        job: none,
+        answer: changed,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/groups/f2000000-0000-4000-8000-000000000001'
+  # Annie Easley owes a new password, asked by a service account; an authenticator app is still offered.
+  account:
+    given:
+      {
+        place: account,
+        account: person,
+        owed: some,
+        source: admin,
+        offered: some,
+        job: none,
+        answer: changed,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6%26tab=required-actions'
+  accountAskedMeanwhile: # a service account asks for each action a moment before the admin
+    given:
+      {
+        place: account,
+        account: person,
+        owed: some,
+        source: admin,
+        offered: some,
+        job: none,
+        answer: unchanged,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=askedMeanwhile&to=/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6%26tab=required-actions'
+
+samples:
+  action: Choose a new password
+  group: Support team
+
+states:
+  sending:
+    call: { url: '**/actions/step-up', method: POST }
+  actionRequired:
+    url: '{adminConsole}/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=required-actions&done=required-action-added'
+  actionOwed:
+    url: '{adminConsole}/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=required-actions&done=required-action-owed'
+  actionCleared:
+    url: '{adminConsole}/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=required-actions&done=required-action-cleared'
+  jobStarted:
+    url: '{adminConsole}/groups/f2000000-0000-4000-8000-000000000001?job=*&done=job-started'
+  left:
+    url: '{adminConsole}/groups' # by Back to the groups, on the group's page
+
+nodes:
+  addButton:
+    {
+      role: button,
+      name: Review the change,
+      within: { role: region, name: Require an action },
+    }
+  jobDetails: { css: 'main dl[aria-labelledby="group-job-heading"]' } # a description list has no role
+  # The section above the list says what each action means, by the same names.
+  actionName:
+    { text: Choose a new password, within: { css: '[data-required-action]' } } # the action's row
+  requireButton:
+    {
+      role: button,
+      name: Review the change,
+      within: { role: region, name: Require an action of every member },
+    }
+  accountPage: { role: main }
+  groupPage: { role: main }
+  # The review takes the focus as a block, which holds its heading.
+  reviewHeading: { css: 'div:has(> [data-change])' }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  groupDoneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  addSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  requireSelect:
+    {
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }

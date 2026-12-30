@@ -205,9 +205,10 @@ failures:
       ]
     moved: [precondition_failed, not_found]
 
-# The main story: an admin adds a mapper, reviews it and approves it, and the tab says it was added.
+# The main story: an admin adds a scope's first mapper, reviews it and approves it, and the tab says it was added.
 main:
   given:
+    attachment: scope
     mappers: none
     entry: valid
   events: [ADD, REVIEW, SAVE, DONE]

@@ -156,7 +156,8 @@ states:
     title: Check the permission, the approval and the destination of the addition
     description: >-
       webhooks.create is a security operation with the effect token-content, as the realm's events go to the address it
-      names. The destination is checked as the approved request runs, through the egress client, and nothing is sent.
+      names. The destination is checked as the approved request runs, through the egress client, before the handler asks for
+      the signer, and nothing is sent.
     source: apps/auth-server/src/app/admin/webhooks/operations.ts:637
     always:
       - guard: roleLacksPermission
@@ -171,14 +172,14 @@ states:
         target: approval_required.no_approval
         say: 'no approval for exactly this request'
         source: apps/auth-server/src/app/admin/pipeline.ts:1167
-      - guard: noSigner
-        target: temporarily_unavailable.no_signer
-        say: 'this process cannot reach the signer, which keeps the signing secrets'
-        source: apps/auth-server/src/app/admin/webhooks/routes.ts:388
       - guard: addressRefused
         target: unprocessable_content.address_refused
         say: 'the host does not resolve, or not only to public addresses, and the deployment did not open it'
         source: apps/auth-server/src/app/admin/webhooks/operations.ts:374
+      - guard: noSigner
+        target: temporarily_unavailable.no_signer
+        say: 'this process cannot reach the signer, which keeps the signing secrets'
+        source: apps/auth-server/src/app/admin/webhooks/routes.ts:388
       - target: webhookStored
         effect: [answerSecret]
         say: '201 with the subscription, its ETag and its signing secret, this once'
@@ -665,9 +666,9 @@ states:
       headers:
         Retry-After: '60'
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#temporarily-unavailable
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
         status: 503
-        code: temporarily_unavailable
+        code: service_unavailable
 
 assertions:
   - id: write-scope-changes-no-webhook

@@ -28,18 +28,20 @@ task: { key: UserProfileValues.task }
 changes: { key: UserProfileValues.changes }
 samples:
   errorCode: conflict
-  label: Department
-  help: The team the person works in.
-  value: '1990-04-01'
+  firstName: Annie
+  lastName: Easley
+  label: Start date
+  help: The team the account works in.
+  value: she/her
   profile.adminFields:
-    - label: Department
-      help: The team the person works in.
-      problem: The value is not one the field allows.
+    - label: Start date
+      help: The team the account works in.
+      problem: The value does not have the field’s format.
   profile.personFields:
-    - label: Date of birth
-      value: '1990-04-01'
+    - label: Pronouns
+      value: she/her
   profile.changes:
-    - label: Department
+    - label: Start date
 
 nodes:
   accountPage:
@@ -71,18 +73,24 @@ nodes:
     component: TextField
     role: textbox
     text: { key: UserProfileValues.firstName }
-    value: { literal: '' }
+    value:
+      { key: UserProfileValues.firstNameNow, params: { firstName: firstName } }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
+    disabledIn: [reviewing, saving, notMade, accountMoved]
+    disabledWhen: 'not changeable'
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:877
   lastNameField:
     type: field
     component: TextField
     role: textbox
     text: { key: UserProfileValues.lastName }
-    value: { literal: '' }
+    value:
+      { key: UserProfileValues.lastNameNow, params: { lastName: lastName } }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
+    disabledIn: [reviewing, saving, notMade, accountMoved]
+    disabledWhen: 'not changeable'
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:891
 
   # A field an admin edits: its control, disabled while a review is open.
@@ -218,7 +226,7 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [UserProfileValues.refusedChange, UserProfileValues.lost] }
+    text: { key: UserProfileValues.refusedChange }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:163
   # The account changed since the page loaded (412): the review closed, and the page says so.

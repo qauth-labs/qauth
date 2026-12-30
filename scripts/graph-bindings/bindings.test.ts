@@ -95,6 +95,7 @@ describe('the shared binding', () => {
         'effects',
         'account-console',
         'developer-portal',
+        'admin-console',
       ].map((name) => join(ROOT, `graphs/bindings/${name}.binding.yaml`));
       expect(shared, file).toContain(resolve(file, '..', base ?? ''));
     }

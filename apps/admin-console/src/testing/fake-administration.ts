@@ -198,6 +198,18 @@ export interface FakeAdministration {
   ): { readonly label: string; readonly value: string }[];
 }
 
+/** What the administration holds besides its seeds, each off by default. */
+export interface FakeAdministrationSeeds {
+  /** The tenant realm's own admin holds a second role, `editor`. */
+  readonly tenantSecondRole?: boolean;
+  /** The tenant realm has a second admin of its own, after the first in the list. */
+  readonly tenantSecondAdmin?: boolean;
+  /** The tenant realm has two custom roles, `auditor` and `log-reader`, which no admin holds. */
+  readonly tenantCustomRoles?: boolean;
+  /** The operator realm's second security admin may approve now: two admins can. */
+  readonly secondAdminApproves?: boolean;
+}
+
 export interface FakeAdministrationOptions {
   readonly operatorRealmId: string;
   readonly tenantRealmId: string;
@@ -209,6 +221,14 @@ export interface FakeAdministrationOptions {
   readonly acmeAdminSubject: string;
   /** The realm's issuer, which an enrolment link is under. */
   readonly issuer: string;
+  readonly seeds: FakeAdministrationSeeds;
+  /**
+   * The operator realm has a second service account, and trusts a second workload issuer that acts as
+   * it: a list still shows one once the first is gone. Default `false`.
+   */
+  readonly twoServiceAccounts?: boolean;
+  /** See {@link FakeUsersOptions.askedMeanwhile}. */
+  readonly askedMeanwhile?: boolean;
 }
 
 /** The operator realm's second security admin, who approves once a week has passed. */
@@ -380,8 +400,14 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
 export function createFakeAdministration(
   options: FakeAdministrationOptions
 ): FakeAdministration {
-  const { operatorRealmId, tenantRealmId, emptyRealmId, adminSubject, issuer } =
-    options;
+  const {
+    operatorRealmId,
+    tenantRealmId,
+    emptyRealmId,
+    adminSubject,
+    issuer,
+    seeds,
+  } = options;
   const SEEDED = '2026-11-01T00:00:00.000Z';
   const accounts: FakeAccount[] = [
     {
@@ -421,7 +447,10 @@ export function createFakeAdministration(
         },
       ],
       // Granted a week before: it approves once the week is over.
-      approvesFrom: '2030-01-01T09:00:00.000Z',
+      approvesFrom:
+        seeds.secondAdminApproves === true
+          ? '2026-11-08T00:00:00.000Z'
+          : '2030-01-01T09:00:00.000Z',
     },
     {
       // A security admin of Acme alone, from the operator realm: the requester of the approvals
@@ -477,9 +506,40 @@ export function createFakeAdministration(
           targetRealmId: tenantRealmId,
           createdAt: SEEDED,
         },
+        ...(seeds.tenantSecondRole === true
+          ? [
+              {
+                id: 'a1000000-0000-4000-8000-000000000007',
+                role: { builtIn: 'editor' },
+                targetRealmId: tenantRealmId,
+                createdAt: SEEDED,
+              },
+            ]
+          : []),
       ],
       approvesFrom: null,
     },
+    ...(seeds.tenantSecondAdmin === true
+      ? [
+          {
+            id: '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d',
+            realmId: tenantRealmId,
+            kind: 'person' as const,
+            enabled: true,
+            createdAt: SEEDED,
+            credentials: [],
+            grants: [
+              {
+                id: 'a1000000-0000-4000-8000-000000000008',
+                role: { builtIn: 'viewer' },
+                targetRealmId: tenantRealmId,
+                createdAt: SEEDED,
+              },
+            ],
+            approvesFrom: null,
+          },
+        ]
+      : []),
     {
       id: 'c3000000-0000-4000-8000-0000000000a1',
       realmId: operatorRealmId,
@@ -522,6 +582,17 @@ export function createFakeAdministration(
       createdAt: SEEDED,
       updatedAt: SEEDED,
     },
+    ...(seeds.tenantCustomRoles === true
+      ? ['auditor', 'log-reader'].map((name, index) => ({
+          id: `b2000000-0000-4000-8000-00000000001${index}`,
+          realmId: tenantRealmId,
+          name,
+          permissions: ['admins.read', 'events.read'],
+          disabled: false,
+          createdAt: SEEDED,
+          updatedAt: SEEDED,
+        }))
+      : []),
   ];
   const serviceAccounts: FakeServiceAccount[] = [
     {
@@ -534,6 +605,35 @@ export function createFakeAdministration(
       createdAt: SEEDED,
     },
   ];
+  if (options.twoServiceAccounts === true) {
+    const userId = 'c3000000-0000-4000-8000-0000000000a2';
+    serviceAccounts.push({
+      id: 'd4000000-0000-4000-8000-000000000002',
+      realmId: operatorRealmId,
+      name: 'nightly-backup',
+      userId,
+      client_id: 'nightly-backup',
+      enabled: true,
+      createdAt: SEEDED,
+    });
+    accounts.push({
+      id: userId,
+      realmId: operatorRealmId,
+      kind: 'service_account',
+      enabled: true,
+      createdAt: SEEDED,
+      credentials: [],
+      grants: [
+        {
+          id: 'a1000000-0000-4000-8000-000000000021',
+          role: { builtIn: 'viewer' },
+          targetRealmId: tenantRealmId,
+          createdAt: SEEDED,
+        },
+      ],
+      approvesFrom: null,
+    });
+  }
   // Every realm's policies (#695), from the settings metadata's defaults. The operator realm
   // trusts one CI issuer, and makes deleting an account's passkey or authenticator app two-admin:
   // ADR-019's first examples of an operation a realm makes two-admin.
@@ -589,6 +689,16 @@ export function createFakeAdministration(
       subject: 'repo:acme/infra:ref:refs/heads/main',
       serviceAccount: 'ci-deployer',
     },
+    ...(options.twoServiceAccounts === true
+      ? [
+          {
+            issuer: 'https://gitlab.example.com',
+            audience: 'qauth-backup',
+            subject: 'project_path:acme/backup:*',
+            serviceAccount: 'nightly-backup',
+          },
+        ]
+      : []),
   ]);
   // Acme's environment ceiling is laxer than production (#696), so a check can tighten it.
   policies.seed(tenantRealmId, 'posture.maxEnvironmentLaxity', 'development');
@@ -692,6 +802,7 @@ export function createFakeAdministration(
     issuer,
     rolesGroups: () => rolesGroups,
     profileFields,
+    askedMeanwhile: options.askedMeanwhile === true,
   });
   // Every realm's sessions, the accounts' own while they are live, and its sign-outs (#1510).
   const realmSessions = createFakeRealmSessions({

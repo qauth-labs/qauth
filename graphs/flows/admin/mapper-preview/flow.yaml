@@ -70,28 +70,38 @@ context:
       some: 'it finds more than one'
       none: 'it finds none'
   listed:
-    values: [false, true]
-    initial: false
+    values: [nothing, none, accounts]
+    initial: nothing
     say:
-      'false': 'the preview lists no account'
-      'true': 'it lists the accounts the last search found'
+      nothing: 'no search was answered yet'
+      none: 'the last search answered found no account, and the preview says so until another one is answered'
+      accounts: 'the preview lists the accounts the last search answered found'
   picked:
     values: [false, true]
     initial: false
     say:
       'false': 'no account is picked'
       'true': 'one is: the only one a search found, or the one the admin picked'
+  previewed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the preview shows no claims: none were asked for, or the last run did not answer any'
+      'true': 'it shows what the last run answered, a new search meanwhile or not'
 
 guards:
   oneFound: "accounts == 'one'"
   someFound: "accounts == 'some'"
+  accountsListed: "listed == 'accounts'"
   canRun: "picked and mapper == 'chosen'"
 
 effects:
-  listOne: { set: { listed: true, picked: true } }
-  listSome: { set: { listed: true, picked: false } }
-  listNone: { set: { listed: false, picked: false } }
+  listOne: { set: { listed: accounts, picked: true } }
+  listSome: { set: { listed: accounts, picked: false } }
+  listNone: { set: { listed: none, picked: false } }
   pick: { set: { picked: true } }
+  showClaims: { set: { previewed: true } }
+  clearClaims: { set: { previewed: false } }
 
 failures:
   searching:
@@ -136,7 +146,8 @@ states:
     description: >-
       The page posts the realm and the search, trimmed, to the console's action, which asks users.list for ten
       accounts at most, newest first for an empty search, and answers them without the service accounts: each with its
-      name, its address and whether it is enabled. Find accounts and Preview the claims are disabled meanwhile.
+      name, its address and whether it is enabled. Find accounts and Preview the claims are disabled meanwhile; what
+      the last search found, and the claims the last run answered, stay until this one answers and the next run starts.
     source: apps/admin-console/src/server/mappers.ts:327
     invoke: { external: mapperPreviewAction }
     on:
@@ -155,6 +166,12 @@ states:
           effect: [listNone]
           say: 'the search finds no account'
           source: apps/admin-console/src/components/mappers.tsx:1625
+      PICK:
+        target: searching
+        guard: accountsListed
+        effect: [pick]
+        say: 'the admin picks an account of the last search while this one runs'
+        source: apps/admin-console/src/components/mappers.tsx:1638
       FAIL.refused:
         target: previewFailed
         say: "the admin API refuses the search: the admin's role does not let them read the accounts"
@@ -199,6 +216,7 @@ states:
       RUN:
         target: dryRunning
         guard: canRun
+        effect: [clearClaims]
         say: 'the admin presses Preview the claims'
         source: apps/admin-console/src/components/mappers.tsx:1660
       NAVIGATE:
@@ -217,6 +235,7 @@ states:
     on:
       DONE:
         target: claimsShown
+        effect: [showClaims]
         say: 'the admin API answers what the mapper adds'
         source: apps/admin-console/src/components/mappers.tsx:1564
       PICK:
@@ -251,6 +270,7 @@ states:
       RUN:
         target: dryRunning
         guard: canRun
+        effect: [clearClaims]
         say: 'the admin presses Preview the claims again, for the mapper and the account chosen now'
         source: apps/admin-console/src/components/mappers.tsx:1660
       PICK:
@@ -279,13 +299,14 @@ states:
         source: apps/admin-console/src/components/mappers.tsx:1601
       PICK:
         target: previewFailed
-        guard: listed
+        guard: accountsListed
         effect: [pick]
         say: 'the admin picks an account of the list the last search found'
         source: apps/admin-console/src/components/mappers.tsx:1638
       RUN:
         target: dryRunning
         guard: canRun
+        effect: [clearClaims]
         say: 'the admin presses Preview the claims again'
         source: apps/admin-console/src/components/mappers.tsx:1660
       NAVIGATE:

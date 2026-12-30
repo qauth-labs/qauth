@@ -18,6 +18,7 @@
   "Search.rowLabel": "{label}",
   "Search.rowDescription": "{description}",
   "Palette.trigger": "Search",
+  "Palette.triggerName": "Search Ctrl K",
   "Palette.shortcut": "Ctrl K",
   "Palette.title": "Search",
   "Palette.field": "Search for an account, a client, a session or a token id",

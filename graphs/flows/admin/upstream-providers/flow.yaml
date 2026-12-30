@@ -218,7 +218,7 @@ states:
     source: apps/auth-server/src/app/admin/upstream-providers/provider-operations.ts:625
     always:
       - guard: secretMissing
-        target: bad_request.no_client_secret
+        target: validation_error.no_client_secret
         say: 'client_secret_basic and client_secret_post need the sealed clientSecret'
         source: apps/auth-server/src/app/admin/upstream-providers/provider-settings.ts:417
       - guard: roleLacksPermission
@@ -313,7 +313,7 @@ states:
         say: 'a plugin alone knows the addresses it calls'
         source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:442
       - guard: testBusy
-        target: temporarily_unavailable.checks_busy
+        target: service_unavailable.checks_busy
         say: 'the server makes the most provider calls it makes at once'
         source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:474
       - guard: testPasses
@@ -505,7 +505,7 @@ states:
 
   # Exits: refusals. Each leaves the provider and its links as they were.
 
-  bad_request.no_client_secret:
+  validation_error.no_client_secret:
     type: final
     title: Refuse a new provider without the client secret its method sends
     description: >-
@@ -514,9 +514,9 @@ states:
     response:
       status: 400
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
         status: 400
-        code: bad_request
+        code: validation_error
 
   forbidden.no_permission:
     type: final
@@ -669,7 +669,7 @@ states:
         status: 422
         code: unprocessable_content
 
-  temporarily_unavailable.checks_busy:
+  service_unavailable.checks_busy:
     type: final
     title: Ask to try the test again in a moment
     source: apps/auth-server/src/app/admin/upstream-providers/provider-routes.ts:474
@@ -678,9 +678,9 @@ states:
       headers:
         Retry-After: '5'
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#temporarily-unavailable
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
         status: 503
-        code: temporarily_unavailable
+        code: service_unavailable
 
 assertions:
   - id: write-scope-changes-no-provider

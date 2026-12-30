@@ -234,7 +234,6 @@ nodes:
     type: list
     component: List
     role: table
-    name: { labelledBy: switchesHeading }
     in: [server_info_page.shown]
     source: apps/admin-console/src/routes/_signed-in/server-info.tsx:132
   switchNameHeader:

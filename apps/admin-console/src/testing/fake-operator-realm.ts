@@ -45,7 +45,10 @@ import {
   SignJWT,
 } from 'jose';
 
-import { createFakeAdministration } from './fake-administration.ts';
+import {
+  createFakeAdministration,
+  type FakeAdministrationSeeds,
+} from './fake-administration.ts';
 import { ADVERTISED_GRANT_TYPES } from './fake-clients.ts';
 import {
   createFakeRealms,
@@ -203,13 +206,40 @@ export interface FakeOperatorRealmOptions {
    * leaves the paired sandboxes past the first page (#707). Default: every realm.
    */
   readonly realmPageSize?: number;
+  /** What the realms' administration holds besides its seeds. Default: nothing. */
+  readonly administration?: FakeAdministrationSeeds;
   /** Simple mode (#1505): the operator realm is the deployment's only realm. Default `false`. */
   readonly simpleMode?: boolean;
+  /** No live realm has its paired sandbox yet (`fake-realms.ts`). Default `false`. */
+  readonly unpaired?: boolean;
+  /** The operator realm has a second service account and workload issuer. Default `false`. */
+  readonly twoServiceAccounts?: boolean;
   /**
    * Whether a realm is seen by the sign-in that created it alone (`fake-realms.ts`, #1505), as the
    * browser checks need, which share the fake and run in parallel. Default `false`.
    */
   readonly privateRealms?: boolean;
+  /**
+   * The key the realm signs its tokens with, from {@link createSigningKeyPair}. Default: a key of its
+   * own. The browser checks serve one realm for each walk of a replay behind one issuer, whose key
+   * the console reads once.
+   */
+  readonly signingKey?: SigningKeyPair;
+  /**
+   * How each approval is decided as soon as it is filed, for a page whose step-up the approval page
+   * is no part of. Default: it waits for {@link FakeOperatorRealm.decide} or the approval page.
+   */
+  readonly decidesApprovals?: 'approved' | 'denied';
+  /** How long after it is filed that decision comes, in milliseconds. Default: at once. */
+  readonly decidesAfter?: number;
+  /** A service account asks each required action of an account a moment before the admin does. */
+  readonly askedMeanwhile?: boolean;
+}
+
+/** The key pair a realm signs its tokens with. */
+export interface SigningKeyPair {
+  readonly privateKey: CryptoKey;
+  readonly publicKey: CryptoKey;
 }
 
 /** What a realm's own pages show of it ({@link FakeOperatorRealm.pageSettingsOf}). */
@@ -295,6 +325,10 @@ export interface FakeOperatorRealm {
   signInAs(subject: string): void;
   /** Make the admin's sign-in older than five minutes, as a security operation refuses. */
   ageSignIn(seconds: number): void;
+  /** Whether this realm issued `credential`: a code, an access token or a refresh token. */
+  issued(credential: string): boolean;
+  /** Whether the approval `approvalId` was filed at this realm. */
+  hasApproval(approvalId: string): boolean;
   /** Every token the realm issued: access, refresh and ID tokens. */
   readonly issuedTokens: () => readonly string[];
   /**
@@ -309,13 +343,21 @@ export interface FakeOperatorRealm {
 export interface AdminFailureOptions {
   /** The call to fail, as `<method> <path after the realm>`, such as `GET server-info`. Default: every call. */
   readonly route?: string;
+  /** The realm whose call fails. Default: whichever realm the call names. */
+  readonly realm?: string;
   /** The problem's status. Default 500. */
   readonly status?: number;
   /** The problem's code. Default `internal_error`. */
   readonly code?: string;
+  /** The problem's `trace_id`, which the console shows. Default: none. */
+  readonly traceId?: string;
   /** Answer nothing: the call fails as a network failure does. */
   readonly unreachable?: boolean;
 }
+
+/** A key pair for {@link FakeOperatorRealmOptions.signingKey}. */
+export const createSigningKeyPair = (): Promise<SigningKeyPair> =>
+  generateKeyPair('ES256');
 
 /** A private JWK and its public half, for the console's client. */
 export async function createClientKeyPair(): Promise<{
@@ -370,7 +412,8 @@ export async function createFakeOperatorRealm(
   const adminOrigin = new URL(options.adminApiUrl).origin;
   const operator = options.operator ?? true;
   const realmId = operator ? OPERATOR_REALM_ID : TENANT_REALM_ID;
-  const { privateKey, publicKey } = await generateKeyPair('ES256');
+  const { privateKey, publicKey } =
+    options.signingKey ?? (await createSigningKeyPair());
   const signingJwk = {
     ...(await exportJWK(publicKey)),
     kid: 'fake-realm-key',
@@ -427,6 +470,9 @@ export async function createFakeOperatorRealm(
     adminSubject: ADMIN_SUBJECT,
     acmeAdminSubject: ACME_ADMIN_SUBJECT,
     issuer,
+    seeds: options.administration ?? {},
+    twoServiceAccounts: options.twoServiceAccounts === true,
+    askedMeanwhile: options.askedMeanwhile === true,
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 
@@ -438,6 +484,7 @@ export async function createFakeOperatorRealm(
     issuer,
     operator,
     simpleMode: options.simpleMode === true,
+    unpaired: options.unpaired === true,
     privateToSession: options.privateRealms === true,
     etagOf: administration.etagOf,
     raiseVersion: administration.raiseVersion,
@@ -651,6 +698,7 @@ export async function createFakeOperatorRealm(
         status,
         code: failure.code ?? 'internal_error',
         detail: failure.detail,
+        ...(failure.traceId === undefined ? {} : { trace_id: failure.traceId }),
       }),
       { status, headers: { 'content-type': 'application/problem+json' } }
     );
@@ -697,7 +745,11 @@ export async function createFakeOperatorRealm(
     const realm = reached.find((candidate) => candidate.id === pathRealm);
     if (realm === undefined) return problem(404, 'not_found', 'Not Found');
     const route = `${request.method} ${rest.join('/')}`;
-    if (adminFailure !== undefined && adminFailure.route === route)
+    if (
+      adminFailure !== undefined &&
+      adminFailure.route === route &&
+      (adminFailure.realm ?? pathRealm) === pathRealm
+    )
       return failed(adminFailure);
     if (route === 'GET ') {
       return json(200, realmOf(realm), {
@@ -794,7 +846,9 @@ export async function createFakeOperatorRealm(
             JSON.parse(text)
           );
           createdClients.push(created);
-          return json(201, created);
+          return json(201, created, {
+            etag: `"client-${String(created['id'])}-1"`,
+          });
         }
       );
     }
@@ -865,7 +919,8 @@ export async function createFakeOperatorRealm(
       JSON.stringify(approval.body) !==
         JSON.stringify(text === '' ? undefined : JSON.parse(text))
     ) {
-      return problem(403, 'approval_mismatch', 'Approval mismatch');
+      // Every refusal of an approval answers the same: the caller reads the approval for the cause.
+      return problem(403, 'approval_required', 'Approval required');
     }
     approval.status = 'consumed';
     approval.usedAt = new Date().toISOString();
@@ -913,7 +968,16 @@ export async function createFakeOperatorRealm(
       usedAt: null,
     };
     approvals.set(id, approval);
-    return json(201, approvalBody(approval));
+    const filed = json(201, approvalBody(approval));
+    const decided = options.decidesApprovals;
+    if (decided !== undefined) {
+      if (options.decidesAfter === undefined) approval.status = decided;
+      else
+        setTimeout(() => {
+          approval.status = decided;
+        }, options.decidesAfter).unref();
+    }
+    return filed;
   }
 
   /** The approval's status as shown: one still pending past its expiry has expired. */
@@ -1418,6 +1482,11 @@ export async function createFakeOperatorRealm(
       });
       return { brand, localization, logos };
     },
+    issued: (credential) =>
+      codes.has(credential) ||
+      accessTokens.has(credential) ||
+      refreshTokens.has(credential),
+    hasApproval: (approvalId) => approvals.has(approvalId),
     issuedTokens: () => [...issued],
     signInAs(subject) {
       nextSubject = subject;

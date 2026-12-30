@@ -239,7 +239,7 @@ nodes:
     text: { key: BrandLogo.removed }
     in: [removed]
     source: apps/admin-console/src/components/logo-field.tsx:260
-  # Why the browser refused the file: nothing was sent.
+  # Why the browser refused the file: nothing was sent. It stays behind the confirmation of a removal, as the next does.
   fileAlert:
     type: alert
     component: Alert
@@ -247,7 +247,8 @@ nodes:
     tone: danger
     text:
       { oneOf: [BrandLogo.notPng, BrandLogo.tooLarge, BrandLogo.unreadable] }
-    in: [fileRefused]
+    when: "said == 'fileRefused'"
+    in: [fileRefused, confirmingRemoval]
     source: apps/admin-console/src/components/logo-field.tsx:267
   # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
   # refusal with its code, a console that stopped answering, or a session that ended.
@@ -268,7 +269,8 @@ nodes:
             BrandLogo.signedOut,
           ],
       }
-    in: [notMade]
+    when: "said == 'notMade'"
+    in: [notMade, confirmingRemoval]
     source: apps/admin-console/src/components/logo-field.tsx:267
   summary:
     type: text
@@ -351,7 +353,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm disables the button while the logo is removed, and names no other node.
+  # True of Cancel and Escape alone. A confirm disables the button while the logo is removed, and nothing else of the
+  # page takes the focus.
   - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:

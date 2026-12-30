@@ -45,9 +45,14 @@ samples:
       type: Choice
       requirement: Required
       editor: An admin edits it
-    - label: Date of birth
-      name: birthDate
+    - label: Start date
+      name: startDate
       type: Date
+      requirement: Optional
+      editor: An admin edits it
+    - label: Pronouns
+      name: pronouns
+      type: Text
       requirement: Optional
       editor: The person edits it
 
@@ -743,7 +748,7 @@ nodes:
     component: Alert
     role: alert
     tone: warning
-    text: { oneOf: [UserProfile.refusedChange, UserProfile.lost] }
+    text: { key: UserProfile.refusedChange }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:163
 

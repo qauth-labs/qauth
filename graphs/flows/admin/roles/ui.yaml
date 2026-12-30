@@ -15,8 +15,7 @@
 #   until a Review the change opens one. The new role's form never says it: a new role is always a change.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml); the client filter, the list's next page and what a realm
 #   with no role says; the list under the form and the review, whose links leave the page; the new role's client
-#   field, shown once Client role is chosen; the role's facts one by one; and the focus as a review opens, which
-#   goes to the region around it, a node with no role or name of its own.
+#   field, shown once Client role is chosen; and the role's facts one by one.
 schema: delurio-graph/0
 kind: ui
 id: admin.roles
@@ -31,12 +30,15 @@ changes: { key: Roles.changes }
 samples:
   realm: acme
   role: billing.admin
+  newRole: refunds.admin
   phrase: billing.admin
   description: Approves refunds
   reason: denied
   errorCode: conflict
 
 focus:
+  reviewingCreate: reviewBlock
+  reviewing: reviewBlock
   created: doneNotice
   updated: doneNotice
   deleted: deletedNotice
@@ -268,7 +270,12 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { key: Roles.roleName, params: { role: role } }
+    # Its new name, once a rename is saved.
+    text:
+      {
+        oneOf: [Roles.roleName, Roles.newRoleName],
+        params: { role: role, newRole: newRole },
+      }
     in:
       [
         roleShown,
@@ -402,7 +409,11 @@ nodes:
     component: TextField
     role: textbox
     text: { key: Roles.name }
-    value: { key: Roles.roleName, params: { role: role } }
+    value:
+      {
+        oneOf: [Roles.roleName, Roles.newRoleName],
+        params: { role: role, newRole: newRole },
+      }
     in:
       [
         roleShown,
@@ -529,20 +540,21 @@ nodes:
     name: { key: Roles.deleteOpen }
     text: { key: Roles.deleteOpen }
     emits: DELETE
-    in:
-      [
-        roleShown,
-        updateRefused,
-        confirmingDelete,
-        reviewing,
-        steppingUp,
-        notMade,
-        roleMoved,
-        created,
-        updated,
-      ]
-    disabledIn: [reviewing, steppingUp, notMade, roleMoved]
+    in: [roleShown, updateRefused, confirmingDelete, created, updated]
     disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:342
+  # The same button under an open review, where it takes no focus back.
+  deleteButtonOff:
+    type: action
+    component: Button
+    role: button
+    intent: destructive
+    tone: danger
+    name: { key: Roles.deleteOpen }
+    text: { key: Roles.deleteOpen }
+    emits: DELETE
+    in: [reviewing, steppingUp, notMade, roleMoved]
+    disabledIn: [reviewing, steppingUp, notMade, roleMoved]
     source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:342
 
   # The typed confirmation.
@@ -600,6 +612,21 @@ nodes:
     source: libs/ui/src/interactive/confirm-dialog.tsx:83
 
   # The review of a change or a deletion, then the step-up (flows/admin/settings-change/ui.yaml).
+  # The block around the review takes the focus as it opens. It has no role and no name of its own.
+  reviewBlock:
+    type: page
+    component: Page
+    in:
+      [
+        reviewingCreate,
+        savingRole,
+        createNotMade,
+        reviewing,
+        steppingUp,
+        notMade,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:253
   reviewHeading:
     type: text
     component: Heading
@@ -607,7 +634,7 @@ nodes:
     text: { oneOf: [Roles.updateReview, Roles.deleteReview] }
     in: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/administration.tsx:150
-  # A rename's note, or what the deletion does.
+  # A rename's note, or what the deletion does. A change of the description alone has none.
   reviewNote:
     type: text
     component: Text
@@ -699,7 +726,7 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
+  # By Cancel and Escape. A confirm opens the review, which takes the focus, and turns the opener off.
   - { returnsFocus: [confirmDialog, deleteButton] }
 
 rules:

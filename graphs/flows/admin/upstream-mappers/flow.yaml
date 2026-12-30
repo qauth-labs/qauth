@@ -139,7 +139,7 @@ states:
     source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:439
     always:
       - guard: attributeReserved
-        target: bad_request.reserved_attribute
+        target: validation_error.reserved_attribute
         say: 'the attribute is one no upstream claim writes, so an upstream can assert no identity and no privilege'
         source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:124
       - guard: roleLacksPermission
@@ -204,7 +204,7 @@ states:
     source: apps/auth-server/src/app/admin/upstream-providers/operations.ts:448
     always:
       - guard: attributeReserved
-        target: bad_request.reserved_attribute
+        target: validation_error.reserved_attribute
         say: 'the attribute is one no upstream claim writes'
         source: apps/auth-server/src/app/admin/upstream-providers/routes.ts:124
       - guard: roleLacksPermission
@@ -302,7 +302,7 @@ states:
 
   # Exits: refusals. Each leaves the provider's mappers as they were.
 
-  bad_request.reserved_attribute:
+  validation_error.reserved_attribute:
     type: final
     title: Refuse a mapper that writes an identifier, a role, a group or a verified flag
     description: >-
@@ -312,9 +312,9 @@ states:
     response:
       status: 400
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
         status: 400
-        code: bad_request
+        code: validation_error
 
   forbidden.no_permission:
     type: final

@@ -415,8 +415,8 @@ states:
         say: 'the admin presses Review the change again'
         source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1051
       CANCEL:
-        target: listing
-        say: 'the admin presses Cancel'
+        target: removalPreviewFailed
+        say: 'the admin presses Cancel: the form closes, and the alert stays above the lists until the next change'
         source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:1054
 
   removalPreviewFailed:

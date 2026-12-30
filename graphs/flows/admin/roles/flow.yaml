@@ -180,6 +180,7 @@ failures:
 # The main story: an admin creates a realm role, reviews it and saves it, and the new role's page says it was created.
 main:
   given:
+    found: false # it opens no role that is there already
     entry: valid
   events: [CREATE, REVIEW, SAVE, DONE]
 

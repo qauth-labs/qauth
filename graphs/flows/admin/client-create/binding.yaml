@@ -1,0 +1,82 @@
+# The new-client page (#701) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A client is created for real, by the console's server and the fake realm, whose approval is given as soon as it is
+#   filed (`with=approves`). A create that does not run, an answer the page cannot read and a client with no secret are
+#   walked by apps/admin-console/src/components/client-create.flow.browser.test.tsx.
+# - The wizard's own steps are flows/developer/add-app's: here a walk goes through them to Create client.
+schema: delurio-graph/0
+kind: binding
+flow: admin.client-create
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Operator
+  app: Invoices
+
+scenarios:
+  wizard:
+    given: { form: wizard, draft: complete, answerRead: true, secret: returned }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/new?type=web'
+  fullForm:
+    given:
+      { form: advanced, draft: complete, answerRead: true, secret: returned }
+    vars: { typed: Invoices }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/new?form=advanced'
+  emptyForm:
+    given:
+      { form: advanced, draft: missing, answerRead: true, secret: returned }
+    vars: { typed: '' }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/new?form=advanced'
+
+events:
+  TYPE:
+    - fill: { role: textbox, name: Name, value: Invoices }
+
+states:
+  # The wizard's details, then its review, where Create client is.
+  wizardShown:
+    before:
+      - fill: { role: textbox, name: Name, value: Invoices }
+      - fill:
+          {
+            role: textbox,
+            name: Redirect URIs,
+            value: 'https://invoices.example.com/callback',
+          }
+      - click: { role: button, name: Continue }
+  # A new client is a security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  clientOpened: { url: '**/clients/*?done=created' }
+  left: { url: '{adminConsole}/clients' }
+
+nodes:
+  page: { role: main }
+  advancedLink:
+    {
+      role: link,
+      name: Use the full form,
+      skip: "it is on the wizard's first step, and a walk is on its last: client-create.flow.browser.test.tsx follows it",
+    }
+  methodSelect:
+    {
+      role: combobox,
+      name: Authentication method,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  environmentSelect: { role: combobox, name: Environment }
+  # The legend: its row says the word again, and so does the wizard's review.
+  grantsLegend:
+    { within: { role: form, name: Full form }, text: '/^Flows$/', nth: 0 }
+  reviewChange:
+    before:
+      - fill: { role: textbox, name: Name, value: '{typed}' }
+  # Its words are the catalog's with one in bold, which is an element of its own.
+  revealWarning:
+    { within: { role: dialog }, role: alert, hasText: Copy this secret now. }

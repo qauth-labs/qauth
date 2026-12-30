@@ -216,7 +216,8 @@ states:
     description: >-
       The diff the console describes: every setting the provider gets, each from none, the client secret only as set to a
       new value. A setting that decides who may sign in is marked loosening. Above it, that whoever runs the provider
-      decides who signs in through it, so the issuer is to be checked first. The form is disabled while it is open.
+      decides who signs in through it, so the issuer is to be checked first. Review the change is disabled while it is
+      open; what is typed in the form then is not in the change.
     source: apps/admin-console/src/components/client-review.tsx:72
     on:
       SAVE:

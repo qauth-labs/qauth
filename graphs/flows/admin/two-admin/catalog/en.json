@@ -25,6 +25,7 @@
   "TwoAdmin.none": "None",
   "TwoAdmin.operations": "{operations}",
   "TwoAdmin.summary": "The admin operations that need a second admin approval in this realm, by operation id.",
+  "TwoAdmin.summaryChanged": "The admin operations that need a second admin approval in this realm, by operation id. The default is None.",
   "TwoAdmin.docs": "Learn more",
   "TwoAdmin.docsLabel": "Learn more about Operations that need a second admin",
   "TwoAdmin.editor": "Pick the operations",

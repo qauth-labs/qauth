@@ -1,0 +1,55 @@
+# Deleting an account (#681) bound to its graph, for delurio's browser replay (#568). What
+# runs is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - What a person does on the page beside the shortest way to each end (going back, a refused change, a second try, the
+#   page read again) is walked by apps/admin-console/src/routes/_signed-in/users_.$userId.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.user-delete
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  person: Grace Hopper
+  phrase: Grace Hopper
+
+scenarios:
+  person:
+    given: { kind: person }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/users/e1000000-0000-4000-8000-000000000001'
+
+states:
+  # A security operation: Save opened the step-up dialog, whose Continue sends it, and the realm approves it at once.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  deleted:
+    url: '{adminConsole}/users?done=deleted'
+    text: The account was deleted.
+  left:
+    url: '{adminConsole}/users'
+
+nodes:
+  accountPage: { role: main }
+  # The review takes the focus as a block, which holds its heading.
+  reviewHeading: { css: 'div:has(> [data-change])' }
+  # The dialog says what the section behind it says.
+  deleteBody:
+    {
+      text: '/^Deleting is immediate and cannot be undone:/',
+      within: { role: main },
+    }
+  confirmBody:
+    {
+      text: '/^Deleting is immediate and cannot be undone:/',
+      within: { role: alertdialog },
+    }
+  phraseField:
+    before:
+      - fill:
+          {
+            role: textbox,
+            name: Type Grace Hopper to confirm,
+            value: Grace Hopper,
+          }

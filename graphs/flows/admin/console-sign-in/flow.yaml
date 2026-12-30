@@ -43,6 +43,7 @@ scope:
     - 'the rules every request of the console meets first (handler.ts): a body declared larger than 1 MiB answers 413,
       a POST anywhere but the sign-out route and the step-up function answers 405, and the health, asset and
       server-function paths'
+    - 'the callbacks one browser may finish: past 20 in a minute it answers the same 429 as too many starts'
     - 'the session store read behind every check of the session, and the refresh of an access token that is about to
       expire, which a page reads as the session ended when the realm refuses it'
     - "the pending sign-in the node SDK keeps under the login cookie (in this process's memory), which a callback takes
@@ -303,15 +304,15 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:442
+        source: apps/admin-console/src/server/handler.ts:447
       - guard: openedByAnotherSite
         target: arrival_shown
         say: 'another site started the sign-in of a browser that has a session: the page leads on to it'
-        source: apps/admin-console/src/server/handler.ts:460
+        source: apps/admin-console/src/server/handler.ts:458
       - guard: tooManyStarts
         target: too_many_requests.sign_in_starts
         say: 'the browser started 20 sign-ins this minute: no pending login is kept, so none of the admins is pushed out'
-        source: apps/admin-console/src/server/handler.ts:447
+        source: apps/admin-console/src/server/handler.ts:463
       - guard: foreignReturnTo
         target: sign_in_failed.return_to
         say: 'returnTo is no path of the console: the SDK refuses it, and the console logs the refusal'
@@ -364,7 +365,7 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:442
+        source: apps/admin-console/src/server/handler.ts:447
       - guard: noLoginCookie
         target: sign_in_failed.no_login_cookie
         say: 'no single login cookie names a sign-in'
@@ -458,9 +459,11 @@ states:
         target: signed_in
         say: 'the session is kept'
       FAIL.server:
-        target: server_error.session_store
-        say: 'the session cannot be kept: the request fails'
-        source: apps/admin-console/src/server/handler.ts:374
+        target: sign_in_failed.session_store
+        say: >-
+          the store cannot keep the session, or the realm ended it while the sign-in was completing: the console logs it,
+          and the admin starts again
+        source: apps/admin-console/src/server/console-auth.ts:276
 
   # A signed-in page.
 
@@ -811,6 +814,17 @@ states:
         Set-Cookie: the login cookie cleared
         Cache-Control: no-store
 
+  sign_in_failed.session_store:
+    type: final
+    title: Give up a sign-in whose session cannot be kept
+    source: apps/admin-console/src/server/console-auth.ts:276
+    response:
+      status: 303
+      headers:
+        Location: /signed-out?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
   sign_in_required.not_set_up:
     type: final
     title: Send a browser to the signed-out page while the console cannot sign anyone in
@@ -912,34 +926,24 @@ states:
   too_many_requests.sign_in_starts:
     type: final
     title: Refuse a browser that started too many sign-ins
-    source: apps/admin-console/src/server/handler.ts:452
+    source: apps/admin-console/src/server/handler.ts:473
     response:
       status: 429
       headers:
         Content-Type: text/plain; charset=utf-8
         Cache-Control: no-store
         Retry-After: "the seconds until the browser's window ends"
-      body: 'Too many sign-ins started. Try again in a minute.'
+      body: 'Too many sign-ins. Try again in a minute.'
 
   not_found.sign_in_not_set_up:
     type: final
     title: Answer the sign-in routes as missing while the console has no sign-in settings
-    source: apps/admin-console/src/server/handler.ts:442
+    source: apps/admin-console/src/server/handler.ts:447
     response:
       status: 404
       headers:
         Content-Type: text/html
       body: "the console's not-found page, with the request's trace id"
-
-  server_error.session_store:
-    type: final
-    title: Fail a sign-in whose session cannot be kept
-    source: apps/admin-console/src/server/handler.ts:374
-    response:
-      status: 500
-      headers:
-        Content-Type: text/html
-      body: "the console's error page, with the request's trace id"
 
   server_error.session_store_sign_out:
     type: final

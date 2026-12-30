@@ -104,7 +104,7 @@ states:
     source: apps/auth-server/src/app/admin/sessions/routes.ts:59
     always:
       - guard: boundRefused
-        target: bad_request.active_since
+        target: validation_error.active_since
         say: 'activeSince is no time, or lies in the future: it is never read as everyone'
         source: apps/auth-server/src/app/admin/sessions/routes.ts:63
       - target: authorizing
@@ -171,16 +171,16 @@ states:
         ended: the sessions it ended so far
         refreshFamilies: the refresh-token families it revoked
 
-  bad_request.active_since:
+  validation_error.active_since:
     type: final
     title: Refuse a bound that is no time in the past
     source: apps/auth-server/src/app/admin/sessions/routes.ts:63
     response:
       status: 400
       body:
-        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
         status: 400
-        code: bad_request
+        code: validation_error
 
   forbidden.no_permission:
     type: final

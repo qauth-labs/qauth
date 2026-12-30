@@ -6,7 +6,8 @@
  * have fixed dates, so a screen reads the same on every run: the operator
  * realm, Acme (which has an endpoint host) and Globex, each with its paired
  * sandbox (#707), and Umbrella, disabled and with no sandbox; or, in simple
- * mode, the operator realm alone.
+ * mode, the operator realm alone. `unpaired` leaves the sandboxes out, for a
+ * walk that creates one.
  *
  * The rules are the admin API's, kept to what a screen shows. A deletion is
  * refused before it asks an approval (the operator realm, a live realm whose
@@ -89,6 +90,8 @@ export interface FakeRealmsOptions {
   readonly operator: boolean;
   /** Simple mode: the operator realm is the deployment's only realm. */
   readonly simpleMode: boolean;
+  /** No live realm has its sandbox yet. */
+  readonly unpaired: boolean;
   readonly privateToSession: boolean;
   /** The realm's version, as its ETag names it, and a change of it. */
   readonly etagOf: (realmId: string) => string;
@@ -283,7 +286,12 @@ export function createFakeRealms(options: FakeRealmsOptions): FakeRealms {
         ]),
   ];
   const realms = new Map<string, FakeRealm>(
-    seeded.map((entry) => [entry.id, entry])
+    (options.unpaired
+      ? seeded
+          .filter((entry) => entry.sandboxOf === null)
+          .map((entry) => ({ ...entry, sandbox: null }))
+      : seeded
+    ).map((entry) => [entry.id, entry])
   );
   /** The sign-in that created each realm, when a realm is its creator's alone. */
   const creators = new Map<string, string>();

@@ -227,6 +227,8 @@ failures:
 main:
   given:
     room: free
+    draft: taken
+    target: unsaved
   events: [OPEN_PAGE, DONE, DONE, ADD, TYPE, KEEP, REVIEW, DONE, SAVE, DONE]
 
 initial: idle
@@ -520,9 +522,10 @@ states:
         say: 'the admin API refuses the change, such as for policies changed since the preview (412)'
         source: apps/admin-console/src/components/administration.tsx:163
       FAIL.unanswered:
-        target: notMade
-        say: 'the console stops answering: the change may have run or not'
-        source: apps/admin-console/src/components/administration.tsx:163
+        # The dialog of a security operation has words for this; a write has no dialog, so the page says nothing.
+        target: reviewing
+        say: 'the console stops answering: the change may have run or not, and the review stands as before it was saved'
+        source: apps/admin-console/src/components/administration.tsx:128
 
   notMade:
     title: Say the change was not made

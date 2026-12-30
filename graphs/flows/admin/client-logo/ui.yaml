@@ -45,8 +45,17 @@ nodes:
       - removed
       - client_logo_section.refused
       - client_logo_section.failed
+      - client_page.failed
     frame: never
     source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:482
+  # In place of the client's name, where the client's own read failed.
+  failedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ClientLogo.client }
+    in: [client_page.failed]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:157
   sectionHeading:
     type: text
     component: Heading
@@ -95,7 +104,7 @@ nodes:
     role: alert
     tone: danger
     text: { oneOf: [ClientLogo.failedWithTrace, ClientLogo.failed] }
-    in: [client_logo_section.failed]
+    in: [client_logo_section.failed, client_page.failed]
     source: apps/admin-console/src/components/administration.tsx:183
 
   # The logo's row: a group its name labels.
@@ -238,7 +247,7 @@ nodes:
     text: { key: ClientLogo.removed }
     in: [removed]
     source: apps/admin-console/src/components/logo-field.tsx:260
-  # Why the browser refused the file: nothing was sent.
+  # Why the browser refused the file: nothing was sent. It stays behind the confirmation of a removal, as the next does.
   fileAlert:
     type: alert
     component: Alert
@@ -246,7 +255,8 @@ nodes:
     tone: danger
     text:
       { oneOf: [ClientLogo.notPng, ClientLogo.tooLarge, ClientLogo.unreadable] }
-    in: [fileRefused]
+    when: "said == 'fileRefused'"
+    in: [fileRefused, confirmingRemoval]
     source: apps/admin-console/src/components/logo-field.tsx:267
   # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
   # refusal with its code, a console that stopped answering, or a session that ended.
@@ -267,7 +277,8 @@ nodes:
             ClientLogo.signedOut,
           ],
       }
-    in: [notMade]
+    when: "said == 'notMade'"
+    in: [notMade, confirmingRemoval]
     source: apps/admin-console/src/components/logo-field.tsx:267
   summary:
     type: text
@@ -350,7 +361,8 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm disables the button while the logo is removed, and names no other node.
+  # True of Cancel and Escape alone. A confirm disables the button while the logo is removed, and nothing else of the page
+  # takes the focus.
   - { returnsFocus: [confirmDialog, removeButton] }
 
 rules:

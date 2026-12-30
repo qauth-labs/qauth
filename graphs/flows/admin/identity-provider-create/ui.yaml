@@ -8,8 +8,8 @@
 # - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
 # - Drawn for a provider with a discovery document that takes a client secret. Not drawn: the endpoints by hand, the
-#   assertion's algorithm, the folded settings and the icon's file; what each field's help says; the shell
-#   (flows/admin/server-info/ui.yaml); and the focus as a review opens.
+#   assertion's algorithm, the folded settings and the icon's file; what each field's help says; and the shell
+#   (flows/admin/server-info/ui.yaml).
 schema: delurio-graph/0
 kind: ui
 id: admin.identity-provider-create
@@ -32,6 +32,10 @@ samples:
   count: '32'
   reason: denied
   errorCode: conflict
+
+focus:
+  # The block around the review, which holds this heading first.
+  reviewing: reviewHeading
 
 nodes:
   formPage:
@@ -94,6 +98,7 @@ nodes:
     text: { key: NewProvider.form }
     in: [formShown, sealing, reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/identity-providers.tsx:568
+  # The form's fields stay, and may be typed in, under an open review: this one is drawn where the flow takes it.
   nameField:
     type: field
     component: TextField
@@ -101,8 +106,7 @@ nodes:
     text: { key: NewProvider.name }
     value: { key: NewProvider.nameValue, params: { provider: provider } }
     emits: TYPE
-    in: [formShown, sealing, reviewing, steppingUp, notMade]
-    disabledIn: [sealing, reviewing, steppingUp, notMade]
+    in: [formShown]
     source: apps/admin-console/src/components/identity-providers.tsx:578
   aliasField:
     type: field

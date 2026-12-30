@@ -166,6 +166,12 @@ context:
     say:
       'false': 'the form says nothing of the last Review the change'
       'true': 'the last Review the change found nothing to review: an alert in the form says so, until the next one'
+  saveUnanswered:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the console answered the last save'
+      'true': 'it never answered it, and the review says nothing of it'
   saveClass:
     values: [write, security]
     initial: any
@@ -193,6 +199,8 @@ effects:
   readAgain:
     { set: { moved: false, changedSince: false, saidUnchanged: false } }
   sayUnchanged: { set: { saidUnchanged: true } }
+  save: { set: { saveUnanswered: false } }
+  loseSave: { set: { saveUnanswered: true } }
 
 failures:
   previewing:
@@ -398,6 +406,7 @@ states:
     on:
       SAVE:
         target: choosingSave
+        effect: [save]
         say: 'the admin presses Save changes'
         source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
@@ -436,8 +445,9 @@ states:
         source: apps/admin-console/src/components/administration.tsx:163
       FAIL.unanswered:
         target: notMade
-        say: 'the console stops answering: the change may have run or not'
-        source: apps/admin-console/src/components/administration.tsx:163
+        effect: [loseSave]
+        say: 'the console stops answering: the change may have run or not, and the review says nothing of it'
+        source: apps/admin-console/src/components/step-up.tsx:181
       FAIL.moved:
         target: notMade
         effect: [markMoved]
@@ -473,12 +483,14 @@ states:
     title: Say the change was not made
     description: >-
       Under the diff, what the step-up function answered: the approval closed, the refusal with its code and trace id,
-      a link to sign in again, the session that ended, or the console that stopped answering. Nothing changed, and the
-      diff stays. After a 412, the page also says the client changed since it loaded.
+      a link to sign in again, or the session that ended. Nothing changed, and the diff stays. After a 412, the page
+      also says the client changed since it loaded. Where the console stopped answering a write, the change may have run
+      or not: Save is on again, and nothing says why.
     source: apps/admin-console/src/components/administration.tsx:163
     on:
       SAVE:
         target: choosingSave
+        effect: [save]
         say: 'the admin presses Save changes again'
         source: apps/admin-console/src/components/administration.tsx:157
       CANCEL:
@@ -489,6 +501,12 @@ states:
         - target: clientShown
           say: 'the admin presses Back to editing: the review closes'
           source: apps/admin-console/src/components/client-review.tsx:76
+      RELOAD:
+        target: clientShown
+        guard: wasMoved
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the client as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:345
 
   clientMoved:
     title: Say the client changed since the page loaded
