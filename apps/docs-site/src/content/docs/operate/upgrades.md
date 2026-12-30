@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-30'
+lastVerified: '2026-12-28'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -4723,35 +4723,6 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
-
-### SSF events name the admin who acted on a person's account
-
-From 0.4.2, a SET about a change an admin made to another person's account has
-the `initiating_entity` `admin`. Until then these said `user`, though an admin
-had acted ([#1842](https://github.com/qauth-labs/qauth/issues/1842)):
-
-- `token-claims-change`, when an admin revoked a person's consent
-  (`consent.revoked`);
-- `credential-change` with the `change_type` `delete`, when an admin removed a
-  person's passkey or authenticator app (`user.credential_removed`);
-- `session-revoked`, when an admin who acts for a person with an act-chain token
-  signed them out through the account API (`user.signed_out`).
-
-A change the person made still says `user`. **Before the upgrade,** look at each
-receiver that reads `initiating_entity` of these events: one that acts only on
-`user` misses an admin's change afterwards. The stored events do not change, and
-an event recorded before the upgrade and sent after it has the new value
-([Common members](/reference/ssf-events/#common-members)).
-
-### `auth-server:keys:create` records each key and needs the owner's database user
-
-From 0.4.2, the command records each key it creates in the realm's events and in
-its admin audit log, and stores no key when it cannot
-([Adding a key](/operate/keys/#adding-a-key-auth-serverkeyscreate)). Where the
-roles have database users of their own, the signer's user may not write the audit
-log, so the command fails with it: run it with `DATABASE_URL` set to the tables'
-owner, as `auth-server:keys:retire` and `auth-server:keys:rewrap` run. A
-deployment with one database user changes nothing.
 
 ## Upgrading within 1.x
 

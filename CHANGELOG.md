@@ -16,20 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The docs name the versions of QAuth's provider plugins that run on 0.4**:
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
-- **`auth-server:keys:create` records each key it creates** ([#1842], ADR-019
-  Decision 7): an `admin.change_applied` event per key and a row in the realm's
-  admin audit log, by the operating-system user, in the transaction that stores
-  the keys. It stores no key it cannot record, so where the roles have database
-  users of their own, run it as the tables' owner, not as the signer
-  ([upgrade guide](https://docs.qauth.dev/operate/upgrades/)).
-
-### Fixed
-
-- **An SSF event names the admin who acted on a person's account** ([#1842],
-  ADR-019 Decision 8). When an admin revokes a consent, removes a passkey or an
-  authenticator app, or signs a person out with an act-chain token, the event a
-  receiver gets has the `initiating_entity` `admin`. It said `user`. A receiver
-  that reads the member sees the changed value.
 
 ## [0.4.0] - 2026-12-30
 
@@ -11546,7 +11532,6 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
-[#1842]: https://github.com/qauth-labs/qauth/issues/1842
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

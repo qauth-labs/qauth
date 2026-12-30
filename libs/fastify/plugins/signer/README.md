@@ -95,9 +95,6 @@ It returns the stored keys with their `kid`s and public JWKs, never material. A 
 of one purpose and algorithm is refused (`ActiveKeyConflictError`); create the replacement with
 `status: 'next'`.
 
-`options.onCreated` runs once the keys are stored, inside their transaction, and a throw stores no
-key. The operator command records the keys there: an event per key and an admin audit row (#1842).
-
 `bootRealmKeysWithKekEnv` runs the key boot step for a realm by name, loading the KEK provider
 itself, for a caller outside the plugin: the auth-server's test harness runs it again after it
 empties the database, and to give a second realm its standard keys.

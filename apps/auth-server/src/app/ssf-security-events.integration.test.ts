@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -10,10 +10,7 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import {
-  requireDockerOrSkip,
-  testPrimaryCredential,
-} from '@qauth-labs/shared-testing';
+import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
@@ -35,11 +32,6 @@ import {
 } from 'vitest';
 
 import { signTestAccessToken } from '../testing/access-tokens';
-import {
-  ADMIN_LISTENER_ENVIRONMENT,
-  adminCallHeaders,
-  signBoundAccessToken,
-} from '../testing/admin-dpop';
 import {
   createDatabaseUsers,
   databaseUrlAs,
@@ -84,10 +76,6 @@ import type { ServiceRole } from './service-roles';
  * subject ends by the sweep once the consent is withdrawn and its SET is
  * delivered, not before. Every delivered SET is checked for the claims
  * RFC 8417 §2.2 requires.
- *
- * And #1842: a passkey an admin removes from a user's account through the
- * admin API is delivered as `credential-change` with `initiating_entity`
- * `admin`, though the stored event is a user event.
  *
  * And the user half of #893: disabling an account with the operator tool
  * ends its browser sessions and its refresh tokens at once, and delivers
@@ -314,28 +302,16 @@ describe.each<Deployment>(['one process', 'split roles'])(
      * tests' rows, so every id is new. Split, it boots `api` and `delivery`,
      * each with the signer and on its user, and returns the `api` process: the
      * one a receiver, a user and the sweep call.
-     *
-     * With `adminApi` the one process serves the admin API too, as `admin`;
-     * the split deployment boots no `admin` role.
      */
-    async function boot(options: { readonly adminApi?: true } = {}): Promise<{
-      app: FastifyInstance;
-      admin: FastifyInstance | undefined;
-      realmId: string;
-    }> {
+    async function boot(): Promise<{ app: FastifyInstance; realmId: string }> {
       if (!infra || !jwt) throw new Error('infrastructure not started');
-      const adminApi = options.adminApi === true;
       const environment: Record<string, string> = {
         ...baseEnvironment(infra, jwt),
         ...DEPLOYMENT_SETTINGS,
-        ...(adminApi ? ADMIN_LISTENER_ENVIRONMENT : {}),
       };
       let processes: FastifyInstance[];
       if (deployment === 'one process') {
-        const server = await bootAuthServer(
-          environment,
-          adminApi ? { adminListener: async () => ({}) } : {}
-        );
+        const server = await bootAuthServer(environment);
         booted.push(server);
         processes = [server.app];
         owner = server.app.dbPool;
@@ -368,11 +344,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         [E2E_REALM_NAME]
       );
       for (const app of processes) app.realmHostCache.clear();
-      return {
-        app: defined(processes[0]),
-        admin: booted[0]?.admin,
-        realmId: defined(rows[0]).id,
-      };
+      return { app: defined(processes[0]), realmId: defined(rows[0]).id };
     }
 
     /**
@@ -929,184 +901,6 @@ describe.each<Deployment>(['one process', 'split roles'])(
       expect(rows.rows[0]?.count).toBe(0);
       expect(otherReceiver.requests).toHaveLength(0);
     });
-
-    /**
-     * Remove a user's passkey through the admin API as an admin does
-     * (`users.passkeys.delete`): read the account's version, file an approval
-     * of exactly this removal, give it with the test factor, and call.
-     */
-    async function removePasskeyAsAdmin(
-      { app, admin, realmId }: Awaited<ReturnType<typeof boot>>,
-      userId: string,
-      credentialId: string
-    ): Promise<{ adminId: string; response: LightMyRequestResponse }> {
-      if (admin === undefined) throw new Error('admin listener not booted');
-      const adminId = (
-        await app.repositories.users.create(
-          { realmId },
-          testPrimaryCredential()
-        )
-      ).id;
-      await app.repositories.adminGrants.create({
-        userId: adminId,
-        role: { kind: 'built-in', name: 'security-admin' },
-        targetRealmId: realmId,
-        createdBy: null,
-      });
-      const token = await signBoundAccessToken(
-        app,
-        { id: realmId },
-        {
-          sub: adminId,
-          clientId: 'admin-console',
-          aud: API_FAMILY_AUDIENCES.admin,
-          scope: 'qauth:admin:read qauth:admin:security',
-        }
-      );
-      const send = async (
-        method: 'GET' | 'POST' | 'DELETE',
-        url: string,
-        payload?: Record<string, unknown>,
-        headers: Record<string, string> = {}
-      ) =>
-        admin.inject({
-          method,
-          url,
-          headers: {
-            ...(await adminCallHeaders(token, method, url)),
-            ...headers,
-          },
-          ...(payload === undefined ? {} : { payload }),
-        });
-
-      const realm = `/admin/v1-rc.0/realms/${realmId}`;
-      const account = await send('GET', `${realm}/users/${userId}`);
-      expect(account.statusCode, account.body).toBe(200);
-      const filed = await send('POST', `${realm}/approvals`, {
-        operation: 'users.passkeys.delete',
-        params: { userId, credentialId },
-        reason: 'The person lost the device, ticket OPS-1842.',
-      });
-      expect(filed.statusCode, filed.body).toBe(201);
-      const approvalId = filed.json<{ id: string }>().id;
-
-      // Imported once the boot reset the modules, as the instances the
-      // listener loaded.
-      const engine = await import('./admin/approvals/engine');
-      const { createTestApprovalFactor } =
-        await import('../testing/approval-factor');
-      const test = createTestApprovalFactor();
-      const approver = { realmId, accountId: adminId };
-      const decision = {
-        realmId,
-        approvalId,
-        approver,
-        sessionIssuedAtMs: Date.now(),
-      };
-      const { challenge } = await engine.startApproval(
-        app,
-        test.factor,
-        decision
-      );
-      const given = await engine.completeApproval(app, test.factor, {
-        ...decision,
-        response: test.answer(challenge, approver),
-      });
-      expect(given.status).toBe('approved');
-
-      return {
-        adminId,
-        response: await send(
-          'DELETE',
-          `${realm}/users/${userId}/passkeys/${credentialId}`,
-          undefined,
-          {
-            'if-match': String(account.headers['etag']),
-            'qauth-approval': approvalId,
-          }
-        ),
-      };
-    }
-
-    // The stored event is a user event, by the admin: who acted on whose
-    // account decides what the SET says, not the category.
-    it.runIf(deployment === 'one process')(
-      'delivers an admin’s removal of a passkey as credential-change with initiating_entity admin (#1842)',
-      async () => {
-        const server = await boot({ adminApi: true });
-        const { app, realmId } = server;
-        const who = await newReceiver(app, realmId);
-        const streamId = await createStream(app, who);
-        const user = await newUser(app, realmId, who.id);
-        const passkey = await app.repositories.userCredentials.create({
-          userId: user.userId,
-          realmId,
-          providerType: 'webauthn',
-          externalSub: randomBytes(16).toString('base64url'),
-          credentialData: {
-            public_key: 'pQECAyYgASFYIK_voW-Xypst',
-            algorithm: -7,
-            sign_count: 0,
-            transports: ['internal'],
-            backup_eligible: true,
-            backed_up: true,
-            aaguid: '00000000-0000-0000-0000-000000000000',
-            rp_id: 'auth.example.com',
-            user_handle: randomBytes(16).toString('base64url'),
-            nickname: null,
-            created_at: Date.now(),
-            last_used_at: null,
-            sign_counter_regressed_at: null,
-          },
-        });
-        const added = await addSubject(
-          app,
-          who,
-          streamId,
-          userSubject(user.userId)
-        );
-        expect(added.statusCode, added.body).toBe(200);
-        await fanOutStarted(realmId);
-
-        const { adminId, response } = await removePasskeyAsAdmin(
-          server,
-          user.userId,
-          passkey.id
-        );
-        expect(response.statusCode, response.body).toBe(200);
-
-        const set = await waitForSet(
-          app,
-          receiver,
-          who.clientId,
-          CREDENTIAL_CHANGE
-        );
-        expectRfc8417Claims(set);
-        const { rows } = await ownerPool().query<{
-          id: string;
-          category: string;
-          actor_id: string;
-        }>(
-          `SELECT id::text AS id, category, actor_id FROM events
-           WHERE type = 'urn:qauth:event:user.credential_removed:v1-rc.0' AND subject_id = $1`,
-          [user.userId]
-        );
-        expect(rows).toEqual([
-          { id: set.claims['jti'], category: 'user', actor_id: adminId },
-        ]);
-        expect(set.claims).toMatchObject({
-          sub_id: { format: 'iss_sub', iss: ISSUER, sub: user.userId },
-          events: {
-            [CREDENTIAL_CHANGE]: {
-              credential_type: 'fido2-platform',
-              change_type: 'delete',
-              event_timestamp: expect.any(Number),
-              initiating_entity: 'admin',
-            },
-          },
-        });
-      }
-    );
 
     it('delivers a withdrawn consent as token-claims-change to that client’s stream only', async () => {
       const { app, realmId } = await boot();

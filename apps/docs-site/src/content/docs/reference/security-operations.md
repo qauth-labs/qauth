@@ -559,13 +559,12 @@ every request. Each entry is listed under each of its effects. The table lives i
 
 ### `key-custody`
 
-| Operation                | Effects                              | Per request | Registered | Source                         | Description                                             |
-| ------------------------ | ------------------------------------ | ----------- | ---------- | ------------------------------ | ------------------------------------------------------- |
-| `federation.keys.rotate` | `federation-operator`, `key-custody` | no          | no         | ADR-019 Decision 7, ADR-020 §3 | Rotate the federation keys.                             |
-| `keys.create`            | `key-custody`                        | no          | no         | ADR-019 Decision 9, #1842      | Create a key for a realm, on a host that holds the KEK. |
-| `keys.rotate`            | `key-custody`                        | no          | yes        | ADR-019 Decision 9, #544       | Rotate a realm's key before its rotation is due.        |
-| `keys.retire`            | `key-custody`                        | no          | yes        | ADR-019 Decision 9             | Retire a key, which leaves the JWKS at once.            |
-| `kek.rotate`             | `key-custody`                        | no          | no         | ADR-019 Decision 9, #545       | Rotate the KEK and re-wrap every stored key.            |
+| Operation                | Effects                              | Per request | Registered | Source                         | Description                                      |
+| ------------------------ | ------------------------------------ | ----------- | ---------- | ------------------------------ | ------------------------------------------------ |
+| `federation.keys.rotate` | `federation-operator`, `key-custody` | no          | no         | ADR-019 Decision 7, ADR-020 §3 | Rotate the federation keys.                      |
+| `keys.rotate`            | `key-custody`                        | no          | yes        | ADR-019 Decision 9, #544       | Rotate a realm's key before its rotation is due. |
+| `keys.retire`            | `key-custody`                        | no          | yes        | ADR-019 Decision 9             | Retire a key, which leaves the JWKS at once.     |
+| `kek.rotate`             | `key-custody`                        | no          | no         | ADR-019 Decision 9, #545       | Rotate the KEK and re-wrap every stored key.     |
 
 ### `realm-lifecycle`
 

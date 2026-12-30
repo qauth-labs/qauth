@@ -6,7 +6,6 @@ import {
   type EventTypeDefinition,
   type SsfEventMapping,
 } from './definition';
-import type { EventEnvelope } from './envelope';
 import { dataJsonSchema } from './json-schema';
 import { EVENT_TYPES, getEventType, validateRegistry } from './registry';
 import {
@@ -797,107 +796,37 @@ describe('ssfEventMembers', () => {
     ).toMatchObject({ initiating_entity: 'policy' });
   });
 
-  const PERSON = {
-    type: 'user' as const,
-    id: '0192a000-0000-7000-8000-0000000000e3',
-  };
-  const OTHER = {
-    type: 'user' as const,
-    id: '0192a000-0000-7000-8000-0000000000e4',
-  };
-
-  it('reads initiating_entity from the actor and the subject, whatever the category (CAEP 1.0 §2, #1842)', () => {
-    for (const category of ['user', 'admin'] as const) {
-      // A person's deletion of their own account is an admin event no admin made (#692).
-      expect(
-        initiatingEntityOf({ category, actor: PERSON, subject: PERSON }),
-        category
-      ).toBe('user');
-      expect(
-        initiatingEntityOf({ category, actor: PERSON, subject: OTHER }),
-        category
-      ).toBe('admin');
-      expect(
-        initiatingEntityOf({
-          category,
-          actor: { type: 'operator_cli', id: 'root' },
-          subject: OTHER,
-        }),
-        category
-      ).toBe('admin');
-      expect(
-        initiatingEntityOf({
-          category,
-          actor: { type: 'system' },
-          subject: OTHER,
-        }),
-        category
-      ).toBe('system');
-      expect(
-        initiatingEntityOf({
-          category,
-          actor: { type: 'client', id: 'notes-app' },
-          subject: OTHER,
-        }),
-        category
-      ).toBeUndefined();
-      expect(initiatingEntityOf({ category }), category).toBeUndefined();
-    }
-  });
-
-  it('reads initiating_entity from the category where the event does not name both accounts', () => {
-    const client = { type: 'client' as const, id: 'notes-app' };
-    for (const event of [
-      { actor: PERSON },
-      { actor: PERSON, subject: client },
-      { actor: { type: 'user' as const }, subject: OTHER },
-    ]) {
-      expect(initiatingEntityOf({ category: 'user', ...event })).toBe('user');
-      expect(initiatingEntityOf({ category: 'admin', ...event })).toBe('admin');
-    }
-  });
-
-  /** The `initiating_entity` a registered type's event is sent with. */
-  const sentInitiator = (
-    name: string,
-    parties: Pick<EventEnvelope, 'actor' | 'subject'>,
-    data: Record<string, unknown> = {}
-  ) => {
-    const definition = getEventType(`urn:qauth:event:${name}:v1-rc.0`);
-    const mapping =
-      definition === undefined ? undefined : ssfMappingOf(definition);
-    if (definition === undefined || mapping === undefined)
-      throw new Error(`${name} has no SSF mapping`);
-    const members = ssfEventMembers(mapping, {
-      time: '2026-12-30T09:30:00.000Z',
-      category: definition.category,
-      ...parties,
-      data,
-    });
-    if (members === undefined) throw new Error(`${name} is not sent`);
-    return members['initiating_entity'];
-  };
-
-  it.each([
-    ['consent.revoked', {}],
-    // An admin acting for the person with an act-chain token (#523).
-    ['user.signed_out', {}],
-    ['user.credential_removed', { type: 'passkey', authenticator: 'platform' }],
-  ])(
-    'sends %s as an admin’s on another account, and as the user’s on their own (#1842)',
-    (name, data) => {
-      expect(sentInitiator(name, { actor: PERSON, subject: OTHER }, data)).toBe(
-        'admin'
-      );
-      expect(
-        sentInitiator(name, { actor: PERSON, subject: PERSON }, data)
-      ).toBe('user');
-    }
-  );
-
-  it('sends user.unclaimed_ended as the user’s: its actor proved the mailbox and is no admin (#1842)', () => {
+  it('reads initiating_entity from the actor (CAEP 1.0 §2)', () => {
     expect(
-      sentInitiator('user.unclaimed_ended', { actor: PERSON, subject: OTHER })
+      initiatingEntityOf({ category: 'user', actor: { type: 'user' } })
     ).toBe('user');
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: { type: 'user' } })
+    ).toBe('admin');
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: { type: 'operator_cli' } })
+    ).toBe('admin');
+    expect(
+      initiatingEntityOf({ category: 'user', actor: { type: 'system' } })
+    ).toBe('system');
+    // A person's deletion of their own account is an admin event no admin made (#692).
+    const person = {
+      type: 'user' as const,
+      id: '0192a000-0000-7000-8000-0000000000e3',
+    };
+    const other = {
+      type: 'user' as const,
+      id: '0192a000-0000-7000-8000-0000000000e4',
+    };
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: person, subject: person })
+    ).toBe('user');
+    expect(
+      initiatingEntityOf({ category: 'admin', actor: person, subject: other })
+    ).toBe('admin');
+    expect(
+      initiatingEntityOf({ category: 'user', actor: { type: 'client' } })
+    ).toBeUndefined();
+    expect(initiatingEntityOf({ category: 'user' })).toBeUndefined();
   });
 });
