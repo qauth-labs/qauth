@@ -336,6 +336,8 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
     },
     /** Two of the operator realm's admins may approve now. */
     twoApprovers: { administration: { secondAdminApproves: true } },
+    /** No live realm has its paired sandbox yet. */
+    unpaired: { unpaired: true },
     /** A page of `realms.list` holds one realm. */
     smallPages: { realmPageSize: 1 },
     /** Each approval is given as soon as it is filed: the walk is not about the approval page. */
@@ -358,6 +360,7 @@ const HAVING = new Map<string, Partial<FakeOperatorRealmOptions>>(
  * - `age=<seconds>`: how long ago the sign-in was, for a security operation that asks for a fresh one;
  * - `fail=<METHOD> <path after the realm>`: the admin API's call that fails, with `status` and `code`,
  *   or with `unreachable=true` as a call nothing answers. Without `fail`, `status` fails every call.
+ *   `failRealm=<id>` fails it on that realm alone.
  * - `stale=true`: a page with only the sign-out form of a session that ended, in place of `to`.
  */
 async function openAsNewPerson(
@@ -381,11 +384,13 @@ async function openAsNewPerson(
   const route = query.get('fail');
   const status = query.get('status');
   const code = query.get('code');
+  const failRealm = query.get('failRealm');
   if (route !== null || status !== null)
     own.failAdminApi('failed for a walk', {
       ...(route === null ? {} : { route }),
       ...(status === null ? {} : { status: Number(status) }),
       ...(code === null ? {} : { code }),
+      ...(failRealm === null ? {} : { realm: failRealm }),
       unreachable: query.get('unreachable') === 'true',
     });
   const person = randomUUID();

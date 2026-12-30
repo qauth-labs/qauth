@@ -49,6 +49,7 @@ samples:
   reason: denied
   errorCode: plan_changed
   client: acme-web
+  secret: shown-once
   traceId: f3a9c1
   pointer: /policies/unknown
   message: 'The section is not part of a realm file.'
@@ -462,12 +463,14 @@ nodes:
     text: { key: RealmFile.promoteRefused }
     in: [promotionRefused]
     source: apps/admin-console/src/components/administration.tsx:180
+  # With the admin API's trace id when it named the request.
   promotionFailedAlert:
     type: alert
     component: Alert
     role: alert
     tone: danger
-    text: { key: RealmFile.promoteFailed }
+    text:
+      { oneOf: [RealmFile.promoteFailedWithTrace, RealmFile.promoteFailed] }
     in: [promotionFailed]
     source: apps/admin-console/src/components/administration.tsx:183
   promotionInvalidAlert:
@@ -842,13 +845,19 @@ nodes:
     when: madeSecrets
     in: [applied]
     source: apps/admin-console/src/components/realm-file.tsx:680
-  # Each client the import created with a secret: the secret in a field to copy, shown once.
-  madeSecretField:
-    type: field
-    component: TextField
-    role: textbox
+  # Each client the import created with a secret, shown once: a CopyField, the secret as code with its copy button.
+  madeSecretLabel:
+    type: text
+    component: Text
     text: { key: RealmFile.madeSecretLabel, params: { client: client } }
-    readOnlyIn: [applied]
+    when: madeSecrets
+    in: [applied]
+    source: apps/admin-console/src/components/realm-file.tsx:682
+  madeSecretValue:
+    type: text
+    component: Text
+    role: code
+    text: { key: RealmFile.madeSecretValue, params: { secret: secret } }
     when: madeSecrets
     in: [applied]
     source: apps/admin-console/src/components/realm-file.tsx:682

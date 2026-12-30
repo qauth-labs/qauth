@@ -1,0 +1,62 @@
+# A realm's keys page and a key's page (#1510) bound to their graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The walks are on Acme, which holds one token-signing key, so each text of the list is there once. The changes are real
+#   ones, of the console's server and the fake realm, whose approval is given as soon as it is filed (`with=approves`).
+# - The keys that take no change, the refusals and the page loaded again are walked by
+#   apps/admin-console/src/routes/_signed-in/keys.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.realm-keys
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Acme
+  phrase: Acme
+  purpose: token_signing
+  kid: es384-2026-11-zC8vB0nMk5Jh
+  algorithm: ES384
+  state: Active
+  count: '1'
+  active: es384-2026-11-zC8vB0nMk5Jh
+  published: 'February 3, 2027 at 8:00 AM'
+  takesOver: 'February 10, 2027 at 8:00 AM'
+  reason: denied
+  errorCode: conflict
+
+scenarios:
+  activeTokenKey:
+    given: { key: activeToken, nextKey: none, version: held, signed: 'yes' }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/keys?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+
+events:
+  NAVIGATE: # by the console's navigation, as the guide is another site
+    - click: { role: link, name: Users }
+
+states:
+  steppingUp:
+    call: { url: '**/actions/step-up', method: POST }
+    # Save opened the step-up dialog, whose Continue sends the change.
+    before:
+      - click: { role: button, name: Continue to approval }
+  rotated: { url: '{adminConsole}/keys/*?*done=rotated*' }
+  retired: { url: '{adminConsole}/keys/*?*done=retired*' }
+  left: { url: '{adminConsole}/users?realm=*' }
+
+nodes:
+  # The page, the dialog and the review each say what a change does in the same words.
+  rotationEffect:
+    text: '/^Rotating now publishes the next key at once/'
+    within: { role: region, name: Rotation }
+  retireEffect:
+    text: '/^For a key that may be compromised/'
+    within: { role: region, name: Emergency retirement }
+  confirmEffect:
+    text: '/^For a key that may be compromised/'
+    within: { role: alertdialog }
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
+  phraseField:
+    before:
+      - fill: { role: textbox, name: Type Acme to confirm, value: Acme }

@@ -1,0 +1,139 @@
+# A realm's page (#1505) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - Each change is a real one, of the console's server and the fake realm, whose approval is given as soon as it is filed
+#   (`with=approves`). The seeded live realms have their sandbox, so the walk that creates one asks for a deployment where
+#   none has (`unpaired`).
+# - The console's check server signs in to the operator realm alone, so what another realm's admin is told is walked, with
+#   the refusals and every way out of a review, by
+#   apps/admin-console/src/routes/_signed-in/realm.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.realm-lifecycle
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  realm: Globex
+  phrase: Globex
+  sandbox: Globex staging
+  issuerHost: globex.example
+  sandboxHost: staging.globex.example
+  host: auth.globex.internal
+  reason: denied
+  errorCode: forbidden
+
+scenarios:
+  liveRealm:
+    given:
+      {
+        admin: operatorRealm,
+        found: true,
+        kind: live,
+        enabled: true,
+        version: held,
+        hasHost: false,
+        host: empty,
+        entry: valid,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves,unpaired&to=/realms/3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b'
+  realmWithItsSandboxAndAHost:
+    given:
+      {
+        admin: operatorRealm,
+        found: true,
+        kind: pairedLive,
+        enabled: true,
+        version: held,
+        hasHost: true,
+        host: empty,
+        entry: valid,
+      }
+    samples:
+      realm: Acme
+      phrase: Acme
+      sandbox: Acme sandbox
+      issuerHost: acme.example
+      host: auth.acme.internal
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/realms/7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  disabledRealm:
+    given:
+      {
+        admin: operatorRealm,
+        found: true,
+        kind: live,
+        enabled: false,
+        version: held,
+        hasHost: false,
+        host: empty,
+        entry: valid,
+      }
+    samples: { realm: Umbrella, phrase: Umbrella, issuerHost: umbrella.example }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/realms/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8e'
+  noSuchRealm:
+    given:
+      {
+        admin: operatorRealm,
+        found: false,
+        kind: live,
+        enabled: true,
+        version: held,
+        hasHost: false,
+        host: empty,
+        entry: valid,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/realms/00000000-0000-4000-8000-000000000404'
+
+states:
+  saving:
+    call: { url: '**/actions/step-up', method: POST }
+  steppingUp:
+    call: { url: '**/actions/step-up', method: POST }
+    # Save opened the step-up dialog, whose Continue sends the change.
+    before:
+      - click: { role: button, name: Continue to approval }
+  pairOpened: { url: '{adminConsole}/realms/*' }
+  consoleOpened: { url: '{adminConsole}/?realm=*' }
+  left: { url: '{adminConsole}/realms' }
+
+nodes:
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  deletedNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewHeading: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the heading
+  hostField:
+    before:
+      - fill:
+          { role: textbox, name: Endpoint host, value: auth.globex.internal }
+  addHostButton: { role: button, name: Review the change, nth: 0 } # the host's form and the sandbox's each have one
+  createSandboxButton:
+    role: button
+    name: Review the change
+    nth: 1 # the host's form and the sandbox's each have one
+    before:
+      - fill: { role: textbox, name: Name, value: Globex staging }
+      - fill:
+          {
+            role: textbox,
+            name: Issuer,
+            value: 'https://staging.globex.example',
+          }
+  phraseField:
+    before:
+      - fill:
+          { role: textbox, name: Type Globex to confirm, value: Globex }
+  # The page, the dialog and the review each say what a change does in the same words.
+  deleteBody:
+    text: '/^Deleting a realm removes its accounts/'
+    within: { role: region, name: Delete the realm }
+  confirmBody:
+    text: '/^Deleting a realm removes its accounts/'
+    within: { role: alertdialog }
+  openSandboxLink:
+    role: link
+    name: Open the sandbox Acme sandbox
+    within: { role: region, name: Paired sandbox } # the deletion's section has the link too
+  sandboxFirst: { text: '/^Delete its sandbox first:/' } # the link to the sandbox follows in the same paragraph

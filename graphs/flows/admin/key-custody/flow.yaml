@@ -388,8 +388,8 @@ states:
         retired: 'the key, and the rest of its hybrid set'
         retiredAt: the moment
         replacements: 'the new keys, when an active one went'
-        signedSince: 'null'
-        sessionRevocation: 'null'
+        signedSince: null
+        sessionRevocation: null
 
   precondition_required.no_if_match:
     type: final

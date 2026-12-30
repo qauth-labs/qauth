@@ -210,6 +210,8 @@ export interface FakeOperatorRealmOptions {
   readonly administration?: FakeAdministrationSeeds;
   /** Simple mode (#1505): the operator realm is the deployment's only realm. Default `false`. */
   readonly simpleMode?: boolean;
+  /** No live realm has its paired sandbox yet (`fake-realms.ts`). Default `false`. */
+  readonly unpaired?: boolean;
   /**
    * Whether a realm is seen by the sign-in that created it alone (`fake-realms.ts`, #1505), as the
    * browser checks need, which share the fake and run in parallel. Default `false`.
@@ -337,6 +339,8 @@ export interface FakeOperatorRealm {
 export interface AdminFailureOptions {
   /** The call to fail, as `<method> <path after the realm>`, such as `GET server-info`. Default: every call. */
   readonly route?: string;
+  /** The realm whose call fails. Default: whichever realm the call names. */
+  readonly realm?: string;
   /** The problem's status. Default 500. */
   readonly status?: number;
   /** The problem's code. Default `internal_error`. */
@@ -474,6 +478,7 @@ export async function createFakeOperatorRealm(
     issuer,
     operator,
     simpleMode: options.simpleMode === true,
+    unpaired: options.unpaired === true,
     privateToSession: options.privateRealms === true,
     etagOf: administration.etagOf,
     raiseVersion: administration.raiseVersion,
@@ -734,7 +739,11 @@ export async function createFakeOperatorRealm(
     const realm = reached.find((candidate) => candidate.id === pathRealm);
     if (realm === undefined) return problem(404, 'not_found', 'Not Found');
     const route = `${request.method} ${rest.join('/')}`;
-    if (adminFailure !== undefined && adminFailure.route === route)
+    if (
+      adminFailure !== undefined &&
+      adminFailure.route === route &&
+      (adminFailure.realm ?? pathRealm) === pathRealm
+    )
       return failed(adminFailure);
     if (route === 'GET ') {
       return json(200, realmOf(realm), {
