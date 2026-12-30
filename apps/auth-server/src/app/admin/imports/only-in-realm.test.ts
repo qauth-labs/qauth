@@ -260,17 +260,28 @@ describe('what only the realm has, section by section (#1839)', () => {
     ]);
   });
 
-  it('masks a user name and password in a key that is a URL', () => {
-    const { onlyInRealm } = planImport(
-      stateOf({
-        clients: [
-          client('app', { client_id: 'http://ops:pa55@app.example.com' }),
-        ],
-      }),
-      fileOf({ clients: [] })
-    );
-    expect(onlyInRealm).toEqual([
+  it('masks a user name and password in the key of a client, its roles and its mappers', () => {
+    const legacy = 'http://ops:pa55@app.example.com';
+    const state = stateOf({
+      clients: [client('app', { client_id: legacy })],
+      roles: [{ role: 'editor', client_id: legacy }],
+      mappers: [
+        mapper({ client_id: legacy }, 'tier/one'),
+        mapper({ scope: 'notes:read' }, 'tier'),
+      ],
+    });
+    expect(planImport(state, fileOf({ clients: [] })).onlyInRealm).toEqual([
       { section: 'clients', key: 'http://***@app.example.com' },
+    ]);
+    expect(
+      planImport(state, fileOf({ roles: [], mappers: [] })).onlyInRealm
+    ).toEqual([
+      { section: 'roles', key: 'http://***@app.example.com/editor' },
+      {
+        section: 'mappers',
+        key: 'client:http:~1~1***@app.example.com/tier/one',
+      },
+      { section: 'mappers', key: 'scope:notes:read/tier' },
     ]);
   });
 });

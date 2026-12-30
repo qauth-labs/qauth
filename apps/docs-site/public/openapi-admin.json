@@ -35820,7 +35820,7 @@
             "items": {
               "$ref": "#/components/schemas/AdminImportChange"
             },
-            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. The file matches the realm when onlyInRealm is empty too."
+            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file."
           },
           "onlyInRealm": {
             "type": "array",
@@ -35833,7 +35833,7 @@
                 },
                 "key": {
                   "type": "string",
-                  "description": "The item's natural key in that section, as a change's."
+                  "description": "The item's natural key in that section, as a change's; the user name and password of a URL in it show as ***."
                 }
               },
               "required": [
@@ -35842,7 +35842,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. An item no realm file describes, such as a client a developer owns or one that registered itself, is never listed, nor is a role or a mapper of a client that is listed itself, or a mapper of such a scope."
+            "description": "The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. A role or a mapper of a client that is listed is not listed itself, nor is a mapper of such a scope. An item no realm file describes is never listed: a client a developer owns, one that registered itself, a CIMD client, the system client, the client of a service account, a client no operator provisioned, a resource server a developer registered, and an identity provider whose stored settings this release cannot read. Nor is a system scope, which no import removes. A promotion lists no item whose deletion it would withhold because it describes the environment."
           },
           "withheld": {
             "type": "array",
@@ -38675,7 +38675,7 @@
             "items": {
               "$ref": "#/components/schemas/AdminImportChange"
             },
-            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. The file matches the realm when onlyInRealm is empty too."
+            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file."
           },
           "onlyInRealm": {
             "type": "array",
@@ -38688,7 +38688,7 @@
                 },
                 "key": {
                   "type": "string",
-                  "description": "The item's natural key in that section, as a change's."
+                  "description": "The item's natural key in that section, as a change's; the user name and password of a URL in it show as ***."
                 }
               },
               "required": [
@@ -38697,7 +38697,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. An item no realm file describes, such as a client a developer owns or one that registered itself, is never listed, nor is a role or a mapper of a client that is listed itself, or a mapper of such a scope."
+            "description": "The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. A role or a mapper of a client that is listed is not listed itself, nor is a mapper of such a scope. An item no realm file describes is never listed: a client a developer owns, one that registered itself, a CIMD client, the system client, the client of a service account, a client no operator provisioned, a resource server a developer registered, and an identity provider whose stored settings this release cannot read. Nor is a system scope, which no import removes. A promotion lists no item whose deletion it would withhold because it describes the environment."
           },
           "withheld": {
             "type": "array",

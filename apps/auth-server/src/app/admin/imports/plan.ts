@@ -240,13 +240,14 @@ const onlyInRealmSchema = z
         .string()
         .meta({ description: "The section of the realm file, as a change's." }),
       key: z.string().meta({
-        description: "The item's natural key in that section, as a change's.",
+        description:
+          "The item's natural key in that section, as a change's; the user name and password of a URL in it show as ***.",
       }),
     })
   )
   .meta({
     description:
-      'The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. An item no realm file describes, such as a client a developer owns or one that registered itself, is never listed, nor is a role or a mapper of a client that is listed itself, or a mapper of such a scope.',
+      'The items the realm has and the file leaves out, in the sections the file has: exactly those the same import would delete with prune true, by section in the order of the realm file and then by key. The import changes none of them and the digest does not cover them. Empty when the import prunes, since each is then a change. A role or a mapper of a client that is listed is not listed itself, nor is a mapper of such a scope. An item no realm file describes is never listed: a client a developer owns, one that registered itself, a CIMD client, the system client, the client of a service account, a client no operator provisioned, a resource server a developer registered, and an identity provider whose stored settings this release cannot read. Nor is a system scope, which no import removes. A promotion lists no item whose deletion it would withhold because it describes the environment.',
   });
 
 /** The plan of an import. */
@@ -294,7 +295,7 @@ export const importPlanSchema = z
     }),
     changes: z.array(importChangeSchema).meta({
       description:
-        'Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. The file matches the realm when onlyInRealm is empty too.',
+        'Every change, section by section in the order of the realm file, each section in its own order; empty when the import would change nothing. onlyInRealm says whether the realm has more than the file.',
     }),
     onlyInRealm: onlyInRealmSchema,
     withheld: withheldSchema,
@@ -441,6 +442,22 @@ export function withheldFile(
   return copy as unknown as RealmFile;
 }
 
+/** A mapper's key (`mapperKeyOf`): what it is attached to, a pointer token, and its name. */
+const MAPPER_KEY = /^(client|scope):([^/]*)(\/.*)$/su;
+
+/**
+ * An item's natural key with the credentials of a URL in it masked, as
+ * {@link maskUrlCredentials} masks a value: a `client_id` the realm stored
+ * before the realm file's rule (#515) may hold a user name and password, and
+ * the key of a role or a mapper of that client holds it too.
+ */
+function maskKeyCredentials(key: string): string {
+  const mapper = MAPPER_KEY.exec(key);
+  if (mapper === null) return String(maskUrlCredentials(key));
+  const [, kind, attachment, name] = mapper;
+  return `${kind}:${maskPathCredentials(`/${attachment}`).slice(1)}${name}`;
+}
+
 /**
  * The items the realm has and `file` leaves out (#1839): those the import
  * would delete if it pruned. Read from each section's own comparison, not
@@ -470,10 +487,9 @@ function onlyInRealm(
       .map((item) => promotionPath(item.section, item.key));
     items = itemsOf(withheldFile(state, file, new Set(kept)));
   }
-  // A key may be a URL the realm stores with a user name or password.
   return items.map(({ section, key }) => ({
     section,
-    key: String(maskUrlCredentials(key)),
+    key: maskKeyCredentials(key),
   }));
 }
 
