@@ -70,6 +70,8 @@ const bindingSchema = z.looseObject({
       })
     )
     .default({}),
+  /** How many walks of a flow delurio makes at once. */
+  parallel: z.union([z.literal(false), z.literal(2)]).optional(),
   scenarios: z
     .record(
       z.string(),
@@ -214,12 +216,22 @@ export function walksOf({ folder }: BoundFlow): number {
 }
 
 /**
+ * How much of a run a flow takes, in walks made one after another. A binding whose walks share nothing says
+ * `parallel: 2`, and delurio walks two of them at once: nine flows of the admin console took 39 seconds in place of 65
+ * on 2026-12-30. So a run full of such flows makes 200 walks, which is delur.io's most.
+ */
+export function shareOf(flow: BoundFlow): number {
+  const { parallel } = readBinding(join(flow.folder, 'binding.yaml')).binding;
+  return parallel === 2 ? Math.ceil(walksOf(flow) * 0.6) : walksOf(flow);
+}
+
+/**
  * The flows in as many runs as their walks need, in their order. A flow with more walks than a run
  * makes is refused here, as delur.io would leave its last ones out.
  */
 export function runsOf(
   flows: readonly BoundFlow[],
-  count: (flow: BoundFlow) => number = walksOf
+  count: (flow: BoundFlow) => number = shareOf
 ): BoundFlow[][] {
   const runs: BoundFlow[][] = [];
   let left = 0;

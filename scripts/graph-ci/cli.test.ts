@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { flowTests } from './flow-tests.mjs';
+import { FIXTURE_TEST, flowTests } from './flow-tests.mjs';
 
 const ROOT = join(import.meta.dirname, '../..');
 const HTTP_FLOWS = join(ROOT, 'graphs/fixtures/flows');
@@ -259,6 +259,13 @@ describe('flow-tests.mjs', () => {
         'apps/developer-portal/src/routes/_authed/clients.new.flow.browser.test.tsx',
       ])
     );
+  });
+
+  it('runs the one test that walks the fixture page', () => {
+    const [file = '', , grep = ''] = FIXTURE_TEST;
+    const text = readFileSync(join(ROOT, 'apps/ui-checks', file), 'utf8');
+
+    expect(text.split(grep.replace('--grep=', ''))).toHaveLength(2);
   });
 
   it('is what the target runs', () => {

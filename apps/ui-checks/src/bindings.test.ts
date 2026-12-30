@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   APPS_BINDING,
   baselineOf,
+  type BoundFlow,
   boundFlows,
   GRAPHS_FOLDERS,
   matrixOf,
@@ -23,6 +24,7 @@ import {
   openedApps,
   readBinding,
   runsOf,
+  shareOf,
   walksOf,
 } from './bindings.ts';
 import { loadPages, UI_CHECKS_ROOT, WORKSPACE_ROOT } from './registry.ts';
@@ -242,8 +244,10 @@ describe('runsOf', () => {
       const runs = runsOf(bound);
       expect(runs.flat()).toEqual(bound);
       for (const run of runs) {
-        const walks = run.reduce((sum, each) => sum + walksOf(each), 0);
-        expect(walks).toBeLessThanOrEqual(MAX_RUN_WALKS);
+        const sum = (of: (each: BoundFlow) => number) =>
+          run.reduce((total, each) => total + of(each), 0);
+        expect(sum(shareOf)).toBeLessThanOrEqual(MAX_RUN_WALKS);
+        expect(sum(walksOf)).toBeLessThanOrEqual(200);
       }
     }
   });

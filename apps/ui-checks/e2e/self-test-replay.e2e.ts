@@ -288,7 +288,11 @@ test('fixture.revoke-consent: the page passes, and the walks reach every state a
 }, testInfo) => {
   await replay(page);
 
-  const report = join(testInfo.project.outputDir, '../replay/coverage.json');
+  // `graphs:flow-tests` runs this test for its report: it goes back from the dialog, which no walk of the engine does.
+  const flowReports = process.env['QAUTH_FLOW_REPORTS'];
+  const report = flowReports
+    ? join(flowReports, 'replay-fixture/coverage.json')
+    : join(testInfo.project.outputDir, '../replay/coverage.json');
   const reached = (of: 'states' | 'transitions') => [
     ...new Set(PATHS.flatMap((path) => path[of])),
   ];

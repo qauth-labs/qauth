@@ -13,3 +13,7 @@ apps:
 
 events:
   DONE: [] # the console's own answer, which the replay lets through
+
+# No walk shares anything with another here, so delurio may walk two of a flow's at once. apps.binding.yaml says no for the
+# flows on the effect stub, whose modes are the machine's.
+parallel: 2
