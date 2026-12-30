@@ -7192,8 +7192,8 @@
     "description": "The heading of the review of a realm's deletion."
   },
   "admin.realms.delete.conflict": {
-    "message": "The realm was not deleted. A live realm is not deleted while its sandbox exists, and the last realm beside the operator realm is never deleted.",
-    "description": "Shown on a realm's page when the admin API refused its deletion because of the deployment's other realms."
+    "message": "The realm was not deleted. A live realm is not deleted while its sandbox exists, the last realm beside the operator realm is never deleted, and the default realm is not deleted while the server is set up to create it at start (DEFAULT_REALM_NAME).",
+    "description": "Shown on a realm's page when the admin API refused its deletion because of the deployment's other realms or of its settings. DEFAULT_REALM_NAME is the name of a setting: keep it as it is."
   },
   "admin.realms.done.created": {
     "message": "The realm was created. Point the DNS of its issuer host at this deployment and serve TLS for it, then add its first admin, account or client.",

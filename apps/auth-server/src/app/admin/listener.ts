@@ -410,6 +410,13 @@ export async function installAdminApi(
   // which the realm operations read and write a realm's policies through
   // (#517). The secret store's values stay with the app's mail sender.
   admin.decorate('policyStore', source.policyStore);
+  // The realm the process creates at start, by its id, which `realms.delete`
+  // refuses to delete (#1836). The boot step fills it in once `source` is
+  // ready; a process that runs no such step has none.
+  admin.decorate(
+    'defaultRealm',
+    source.hasDecorator('defaultRealm') ? source.defaultRealm : { id: null }
+  );
   admin.decorate('realmSecretStore', source.realmSecretStore);
   // The password hasher, which hashes the secret of a client an admin
   // registers (#632).
