@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `0.2.0` of each. [Published images](https://docs.qauth.dev/operate/images/#qauths-provider-plugins),
   the preset page and the upgrade guide say so.
 
+### Fixed
+
+- **New recovery codes are shown after a new sign-in, whatever the page's
+  address was** ([#1838], ADR-020 §1). When the account console asked for a new
+  sign-in first and the page's address was long or had an unusual character, the
+  person came back to the overview page: the new codes were made, the old ones
+  stopped working, and nobody saw the new ones. The sign-in now comes back to
+  the page that shows the codes, and no other page makes them. The key of an
+  authenticator app's set-up is kept to its page in the same way.
+
 ## [0.4.0] - 2026-12-30
 
 The account console manages a person's profile, address, sign-in methods,
@@ -11532,6 +11542,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1838]: https://github.com/qauth-labs/qauth/issues/1838
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
