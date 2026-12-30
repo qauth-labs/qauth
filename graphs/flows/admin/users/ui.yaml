@@ -191,11 +191,11 @@ nodes:
     text: { oneOf: [Users.noMatch, Users.emptyPage] }
     in: [users_page.no_match]
     source: apps/admin-console/src/routes/_signed-in/users.tsx:704
+  # The list has no name of its own: the section around it is named by the heading.
   userList:
     type: list
     component: List
     role: list
-    name: { labelledBy: listHeading }
     in: [users_page.listed]
     source: apps/admin-console/src/routes/_signed-in/users.tsx:710
   # The account's name, a link to its page.

@@ -121,6 +121,7 @@ main:
     kind: person
     version: held
     adminFields: true
+    personFields: true
   events: [TYPE, REVIEW, SAVE, DONE]
 
 initial: accountShown
@@ -185,9 +186,10 @@ states:
         say: 'the admin API refuses the change, a value its check refuses among them, with its code'
         source: apps/admin-console/src/components/administration.tsx:163
       FAIL.unanswered:
-        target: notMade
-        say: 'the console stops answering: the change may have run or not'
-        source: apps/admin-console/src/components/administration.tsx:163
+        # The dialog of a security operation has words for this; a write has no dialog, so the page says nothing.
+        target: reviewing
+        say: 'the console stops answering: the change may have run or not, and the review stands as before it was saved'
+        source: apps/admin-console/src/components/administration.tsx:128
       FAIL.moved:
         target: accountMoved
         effect: [markMoved]

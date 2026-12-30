@@ -58,7 +58,6 @@ scope:
       plain text, and a request with a method other than POST answers 405"
     - "the pause of 200 ms before the palette searches, the aborting of a search a newer query replaces, and the
       palette that opens with Ctrl+K or ⌘K, which are the browser's and move nothing in the graph"
-    - 'an emptied field, which returns the palette to its empty state and searches nothing'
     - 'the keyboard moves of the palette (Down, Up, Enter, Escape) beyond the ones it draws, and the focus it gives
       its field when it opens and returns on close (libs/ui/src/interactive/command-palette.tsx)'
     - 'a search that finds a result of a group a console of a later version does not know: a group is added, never
@@ -80,9 +79,9 @@ context:
       none: 'no Authorization header, or one with no token'
       refused: >-
         a token the guard refuses: under the Bearer scheme, of an issuer no enabled realm has, of another audience,
-        delegated, or of an account that is not active
+        delegated, of an account that is not active, or with a proof under another key than the token's
       expired: 'an admin token that has expired'
-      badProof: 'a valid token whose DPoP proof is missing, used, for another request or under another key'
+      badProof: 'a valid token whose DPoP proof is missing, used or for another request'
   caller:
     values:
       [viewer, usersReader, noPermission, readScopeMissing, otherRealmAdmin]
@@ -248,8 +247,20 @@ failures:
 # The main story: an admin opens the search box on a console page, types a query, and opens the account it finds.
 main:
   given:
+    token: valid
+    caller: viewer
+    query: words
+    consoleQuery: none
     typed: words
     found: some
+    setUp: true
+    origin: own
+    contentType: json
+    declaredSize: within
+    session: live
+    readSize: within
+    csrf: valid
+    input: valid
   events: [OPEN_CONSOLE_PAGE, OPEN_PALETTE, TYPE, DONE, CHOOSE_RESULT]
 
 initial: idle
@@ -484,10 +495,18 @@ states:
         target: checkingTyped
         say: 'the admin types on: the search in flight is aborted, and the new query waits for the typing to pause'
         source: libs/ui/src/interactive/command-palette.tsx:216
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette: the search in flight is aborted'
+        say: 'the admin clicks outside the palette: the search in flight is aborted'
         source: libs/ui/src/interactive/command-palette.tsx:216
+      SUBMIT:
+        target: search_page_opened.submitted
+        say: 'the admin presses Enter before the answer: the search page for the query'
+        source: libs/ui/src/interactive/command-palette.tsx:336
       DONE:
         - guard: nothingFound
           target: paletteNone
@@ -520,9 +539,13 @@ states:
         target: token_inspector_opened.from_palette
         say: 'the admin opens the row: the token inspector, where the token is pasted'
         source: libs/ui/src/interactive/command-palette.tsx:355
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   paletteResults:
@@ -545,9 +568,13 @@ states:
         target: search_page_opened.all_results
         say: 'the admin opens All results: the search page for the query'
         source: libs/ui/src/interactive/command-palette.tsx:262
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   paletteNone:
@@ -563,9 +590,13 @@ states:
         target: search_page_opened.submitted
         say: 'the admin presses Enter: the search page for the query'
         source: libs/ui/src/interactive/command-palette.tsx:336
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   paletteFailed:
@@ -581,9 +612,13 @@ states:
         target: search_page_opened.submitted
         say: 'the admin presses Enter: the search page for the query'
         source: libs/ui/src/interactive/command-palette.tsx:336
+      CLEAR:
+        target: paletteOpen
+        say: 'the admin presses Escape, or empties the field: the query is gone, and the palette stays open'
+        source: libs/ui/src/interactive/command-palette.tsx:194
       CLOSE:
         target: consolePage
-        say: 'the admin closes the palette'
+        say: 'the admin clicks outside the palette'
         source: libs/ui/src/interactive/command-palette.tsx:320
 
   # The console's action.
@@ -690,6 +725,7 @@ states:
   search_answered.users_and_sessions:
     type: final
     title: Answer the accounts and the session the query finds, to a caller without clients.read
+    description: 'The answer has no clients and no tokens: they are absent, not empty.'
     source: apps/auth-server/src/app/helpers/search.ts:338
     response:
       status: 200
@@ -699,8 +735,6 @@ states:
       body:
         users: 'the accounts whose name, address or id holds the query, at most limit of them, each { id, name, identifier, enabled }'
         sessions: 'the session whose sid the query is, when the realm holds one; none otherwise'
-        clients: 'absent, not empty'
-        tokens: 'absent, not empty'
 
   invalid_token.no_token:
     type: final

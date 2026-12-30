@@ -41,6 +41,10 @@ scope:
       refuses'
     - "the token guard, the DPoP check, the request ceilings, the realm lookup and the authority stage of the admin
       pipeline, which run before every state drawn here; a realm outside the caller's grants answers 404 there"
+    - "a person's token whose sign-in is older than five minutes: it is answered 401 insufficient_user_authentication
+      after If-Match is checked and before the approval is (admin/pipeline.ts, freshSignInGate)"
+    - 'a call with no approval where the realm makes a second admin mandatory and no other admin could give one: it is
+      answered 409 approval_unavailable in place of approval_required (admin/pipeline.ts, approvalGate)'
     - 'sending the back-channel logout tokens the deletion queues, and the Shared Signals delivery of its events:
       the delivery role sends both after the commit, from rows the transaction wrote'
     - 'a deadlock with a request of the same account in flight, which aborts one of the two; the call then fails and
@@ -67,8 +71,12 @@ context:
     initial: any
     say:
       star: 'If-Match is *: the call acts on the account as it stands, and the approval still binds the state it was filed against'
-      current: 'If-Match names the ETag of the account as it stands, or of the realm holding no account with that id'
-      stale: 'If-Match names another ETag: the account changed since the caller read it, or it is gone'
+      current: >-
+        If-Match names the deletion's own version of the account as it stands, or of the realm holding no account with
+        that id. It is not the ETag users.get answers
+      stale: >-
+        If-Match names any other version: the account changed or is gone, or it is the ETag users.get answered, which
+        never matches
       missing: 'the request sends no If-Match'
   account:
     values: [deletable, absent, serviceAccount, administrator]
@@ -129,6 +137,7 @@ main:
     caller: securityAdmin
     ifMatch: star
     account: deletable
+    twoAdmin: recommended
     approval: approved
     underLock: same
   events: [DELETE]

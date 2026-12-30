@@ -232,6 +232,8 @@ export interface FakeOperatorRealmOptions {
   readonly decidesApprovals?: 'approved' | 'denied';
   /** How long after it is filed that decision comes, in milliseconds. Default: at once. */
   readonly decidesAfter?: number;
+  /** A service account asks each required action of an account a moment before the admin does. */
+  readonly askedMeanwhile?: boolean;
 }
 
 /** The key pair a realm signs its tokens with. */
@@ -470,6 +472,7 @@ export async function createFakeOperatorRealm(
     issuer,
     seeds: options.administration ?? {},
     twoServiceAccounts: options.twoServiceAccounts === true,
+    askedMeanwhile: options.askedMeanwhile === true,
   });
   for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 

@@ -37,7 +37,11 @@ samples:
   reason: denied
   errorCode: conflict
 
+# Cancel and Escape give the focus back to the button that opened the dialog; a confirm gives it to the review.
 focus:
+  tabShown: clearButton
+  groupShown: requireButton
+  reviewing: reviewHeading
   actionRequired: doneNotice
   actionOwed: doneNotice
   actionCleared: doneNotice
@@ -178,21 +182,13 @@ nodes:
         actionCleared,
       ]
     source: apps/admin-console/src/components/required-actions.tsx:270
+  # What is left after a clearing (`actionCleared`) is not said: an action, or none.
   owedNone:
     type: text
     component: Text
     text: { key: RequiredActions.none }
     when: "place == 'account' and owed == 'none'"
-    in:
-      [
-        tabShown,
-        reviewing,
-        sending,
-        notMade,
-        actionRequired,
-        actionOwed,
-        actionCleared,
-      ]
+    in: [tabShown, reviewing, sending, notMade]
     source: apps/admin-console/src/components/required-actions.tsx:278
   owedList:
     type: list
@@ -200,16 +196,7 @@ nodes:
     role: list
     name: { key: RequiredActions.heading }
     when: "place == 'account' and owed == 'some'"
-    in:
-      [
-        tabShown,
-        reviewing,
-        sending,
-        notMade,
-        actionRequired,
-        actionOwed,
-        actionCleared,
-      ]
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed]
     source: apps/admin-console/src/components/required-actions.tsx:283
   actionName:
     type: text
@@ -225,16 +212,7 @@ nodes:
           ],
       }
     when: "place == 'account' and owed == 'some'"
-    in:
-      [
-        tabShown,
-        reviewing,
-        sending,
-        notMade,
-        actionRequired,
-        actionOwed,
-        actionCleared,
-      ]
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed]
     source: apps/admin-console/src/components/required-actions.tsx:296
   askedBy:
     type: text
@@ -251,32 +229,14 @@ nodes:
           ],
       }
     when: "place == 'account' and owed == 'some'"
-    in:
-      [
-        tabShown,
-        reviewing,
-        sending,
-        notMade,
-        actionRequired,
-        actionOwed,
-        actionCleared,
-      ]
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed]
     source: apps/admin-console/src/components/required-actions.tsx:302
   reportedNote:
     type: text
     component: Text
     text: { key: RequiredActions.reported }
     when: "place == 'account' and owed == 'some' and source == 'userReport'"
-    in:
-      [
-        tabShown,
-        reviewing,
-        sending,
-        notMade,
-        actionRequired,
-        actionOwed,
-        actionCleared,
-      ]
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed]
     source: apps/admin-console/src/components/required-actions.tsx:307
   clearButton:
     type: action
@@ -287,16 +247,7 @@ nodes:
     text: { key: RequiredActions.clear }
     emits: CLEAR
     when: canClear
-    in:
-      [
-        tabShown,
-        reviewing,
-        sending,
-        notMade,
-        actionRequired,
-        actionOwed,
-        actionCleared,
-      ]
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed]
     disabledIn: [reviewing, sending, notMade]
     source: apps/admin-console/src/components/required-actions.tsx:310
   addHeading:
@@ -394,7 +345,7 @@ nodes:
     component: Heading
     role: heading
     text: { key: RequiredActions.jobHeading }
-    when: jobShown
+    when: "jobShown or state == 'jobStarted'"
     in: [groupShown, reviewing, sending, notMade, jobStarted]
     source: apps/admin-console/src/components/required-actions.tsx:549
   jobState:
@@ -410,14 +361,15 @@ nodes:
             RequiredActions.jobNotFound,
           ],
       }
-    when: jobShown
+    when: "jobShown or state == 'jobStarted'"
     in: [groupShown, reviewing, sending, notMade, jobStarted]
     source: apps/admin-console/src/components/required-actions.tsx:552
+  # A description list (`dl`), which WAI-ARIA gives no role.
   jobDetails:
     type: list
     component: List
     name: { key: RequiredActions.jobHeading }
-    when: "place == 'group' and job == 'shown'"
+    when: "place == 'group' and (job == 'shown' or state == 'jobStarted')"
     in: [groupShown, reviewing, sending, notMade, jobStarted]
     source: apps/admin-console/src/components/required-actions.tsx:570
   readAgainLink:
@@ -427,7 +379,7 @@ nodes:
     name: { key: RequiredActions.readAgain }
     text: { key: RequiredActions.readAgain }
     emits: READ_AGAIN
-    when: jobShown
+    when: "jobShown or state == 'jobStarted'"
     in: [groupShown, jobStarted]
     source: apps/admin-console/src/components/required-actions.tsx:637
   groupHeading:
@@ -588,8 +540,6 @@ nodes:
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
-  # By Cancel and Escape. A confirm opens the review, which takes the focus (graphs/README.md, "UI rules").
-  - { returnsFocus: [confirmDialog, opener] }
 
 rules:
   - id: a-duty-taken-away-is-confirmed

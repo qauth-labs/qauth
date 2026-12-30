@@ -30,15 +30,17 @@ kit: ../../../kits/libs-ui
 task: { key: Search.task }
 samples:
   realm: Acme
-  query: ada
+  query: o
   count: '3'
   traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
   search.users:
-    - label: Ada Lovelace
-      description: ada@example.com
+    - label: Grace Hopper
+      description: grace@example.com
+    - label: Alan Turing
+      description: alan@example.com · disabled
   search.clients:
-    - label: Notes
-      description: notes-web
+    - label: Documentation
+      description: docs-app
   search.sessions:
     - label: 6c1f3e52-8a4b-4d0e-9b7a-2f5d1c8e3a90
       description: Live
@@ -267,7 +269,8 @@ nodes:
     type: action
     component: LinkButton
     role: link
-    name: { key: Palette.trigger }
+    # The shortcut is drawn inside the link, so it is part of its name.
+    name: { key: Palette.triggerName }
     text: { key: Palette.trigger }
     emits: OPEN_PALETTE
     in: [consolePage]
@@ -433,13 +436,13 @@ nodes:
     repeat: search.tokens
     in: [paletteResults]
     source: libs/ui/src/interactive/command-palette.tsx:385
-  # The row that opens the search page, after the groups.
+  # The palette's own row, after the groups: All results, or the token inspector. Its section has no heading and no
+  # label, so the group has no name.
   moreGroup:
     type: list
     component: List
     role: group
-    name: { key: Palette.all }
-    in: [paletteResults]
+    in: [paletteResults, paletteToken]
     source: libs/ui/src/interactive/command-palette.tsx:409
   allResultsOption:
     type: action

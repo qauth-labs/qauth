@@ -1,0 +1,62 @@
+# The users page of the admin console (#681) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A list the admin API refuses or fails is a real answer of the fake realm to the console's server (`fail` of
+#   `/__checks/person`), so the walk to it opens the page anew, as an admin of a realm that answers so.
+schema: delurio-graph/0
+kind: binding
+flow: admin.users
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  traceId: fake-trace-0001
+
+scenarios:
+  # The list narrowed to the enabled accounts: a filter is set, so the filters are open and there is one to clear.
+  accounts:
+    given: { answer: accounts }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/users?enabled=true'
+  emptyRealm:
+    given: { answer: emptyRealm }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/users?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b'
+  noMatch:
+    given: { answer: noMatch }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/users?attribute=shoe-size'
+
+events:
+  OPEN_PAGE: [] # the scenario opened it
+  FAIL.signedOut:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20users&status=401&code=unauthorized&to=/users'
+  FAIL.refused:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20users&status=403&code=forbidden&to=/users'
+  FAIL.failed:
+    - goto: '{adminConsole}/__checks/person?fail=GET%20users&status=500&to=/users'
+
+states:
+  sign_in_required.session_ended:
+    url: '{adminConsole}/signed-out*'
+
+nodes:
+  usersPage: { role: main }
+  # The realm is the operator's, or, on the page that lists nobody, Globex.
+  body:
+    { text: '/^The accounts of (Operator|Globex)\. Search and filter them,/' }
+  emptyBody: { text: '/^Globex has no accounts\. Invite the first one:/' }
+  stateSelect:
+    {
+      role: combobox,
+      name: State,
+      skip: 'the engine compares the value of a select, not the option it shows',
+    }
+  userList: { css: 'main section > ul' } # the page's navigation is a list too, and this one has no name
+  # An account's facts are terms and what each one is: no role finds a value beside its term. The first card with the
+  # value is read: Grace Hopper's.
+  cardId: { css: 'main dd', hasText: e1000000-0000-4000-8000-000000000001 } # the value beside its term
+  cardState: { css: 'main dd', hasText: Enabled } # the value beside its term
+  cardMethods: { css: 'main dd', hasText: 'Password, Passkey' } # the value beside its term
+  cardCreated: { css: 'main dd', hasText: 'November 10, 2026 at 8:00 AM' } # the value beside its term
+  cardLastSignIn: { css: 'main dd', hasText: 'November 20, 2026 at 9:30 AM' } # the value beside its term

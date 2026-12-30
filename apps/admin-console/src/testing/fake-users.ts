@@ -172,6 +172,8 @@ export interface FakeUsersOptions {
   >;
   /** The fields of the realm's profile schema (`userProfile.fields`, #697), as its policies store them. */
   readonly profileFields: (realmId: string) => readonly FakeProfileField[];
+  /** A service account asks each required action of an account a moment before the admin does. */
+  readonly askedMeanwhile?: boolean;
 }
 
 /** A field of a realm's profile schema (#697), the members the fake reads. */
@@ -1390,6 +1392,16 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         const refused = requiredActionRefusal(user);
         if (refused !== undefined) return refused;
         const owed = held(requiredActions);
+        if (
+          options.askedMeanwhile === true &&
+          !owed.some((entry) => entry.action === action)
+        )
+          owed.push({
+            action,
+            source: 'admin',
+            requestedBy: { type: 'client', client_id: 'ci-deployer' },
+            requestedAt: new Date().toISOString(),
+          });
         const before = owed.find((entry) => entry.action === action);
         const entry = before ?? {
           action,
