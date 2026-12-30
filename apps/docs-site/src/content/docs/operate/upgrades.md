@@ -3736,7 +3736,8 @@ process: "it ships no qauth-plugin.json", with the contract version to install a
 - **Install the plugin version built for this release** in your image before you upgrade, for each
   package you list ([Published images](/operate/images/#add-a-plugin-to-the-image)). Where none is out
   yet, wait with the upgrade, or take the package out of `AUTH_METHOD_PLUGINS`: nobody signs in
-  through it meanwhile, and each realm keeps its state of it.
+  through it meanwhile, and each realm keeps its state of it. For
+  [QAuth's own provider plugins](/operate/images/#qauths-provider-plugins), that version is `0.2.0`.
 - **A realm keeps its configuration and its secrets** as long as the plugin's `id`, package and `type`
   stay the same. A plugin whose client signs with an imported key is configured again only when its
   new version takes the client id or the assertion issuer from another member: sign-in through it then

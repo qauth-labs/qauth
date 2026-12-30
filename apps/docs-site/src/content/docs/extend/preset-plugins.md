@@ -3,7 +3,7 @@ title: Write a preset plugin
 description: How a provider plugin in its own repository builds on QAuth's generic OpenID Connect client through @qauth-labs/plugin-sdk alone — the preset's shape, a minimal example, what a preset may set beyond a realm's provider, the preset test kit, and how a deployment loads it.
 sidebar:
   order: 7
-lastVerified: '2026-12-23'
+lastVerified: '2026-12-30'
 ---
 
 > **Experimental.** A preset is a plugin on the AuthMethod contract, QAuth's plugin API, the
@@ -220,4 +220,5 @@ QAuth's own presets are written this way, each in its own repository: `qauth-lab
 and `qauth-labs/plugin-apple` (#1076), with a signed client secret and a `form_post` response
 member. Its operator imports the key Apple issues
 ([Sign in with Apple, step by step](/operate/keys/#sign-in-with-apple-step-by-step)), and its
-config's Team ID is the signed secret's `assertionIssuer`.
+config's Team ID is the signed secret's `assertionIssuer`. Version `0.2.0` of each is the one written
+against the contract on this page, for QAuth `0.4`.
