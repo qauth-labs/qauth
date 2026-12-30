@@ -310,7 +310,6 @@ describe('admin.realm-lifecycle, on the page', () => {
       },
       'steppingUp|FAIL.conflict|1': async () => {
         await expect.poll(main).toContain('The realm was not deleted.');
-        expect(main()).toContain('DEFAULT_REALM_NAME');
         await expect.element(button(DELETE)).toBeEnabled();
       },
       'steppingUp|FAIL.moved|0': async () => {

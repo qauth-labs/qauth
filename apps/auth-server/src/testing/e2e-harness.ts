@@ -900,7 +900,7 @@ export async function bootAuthServer(
     // Read now: a later boot of another server rewrites `process.env`.
     const secretSeedSettings = realmSecretSeedSettings();
     defaultRealmReboots.set(server, async () => {
-      const { realm } = await bootDefaultRealm(
+      await bootDefaultRealm(
         {
           db: server.db,
           realms: server.repositories.realms,
@@ -909,7 +909,6 @@ export async function bootAuthServer(
         },
         defaultRealmBootSettings()
       );
-      server.defaultRealm.id = realm.id;
       await bootRealmKeys(defaultRealmBootSettings().realmName, true);
       // The realms' secrets (#529), as the boot seeds them once the default
       // realm's keys exist.

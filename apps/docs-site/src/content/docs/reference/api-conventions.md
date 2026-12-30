@@ -188,9 +188,7 @@ Every admin route runs behind the same stages, in this order
    holds `account-closer` on the realm runs with no approval, where the realm needs one for it
    ([Unattended account deletion](/reference/security-operations/#unattended-account-deletion)).
 8. The handler, inside one database transaction. The transaction first consumes the approval
-   stage 7 checked; a call that finds it used meanwhile answers 403 `approval_required`. An
-   operation that names a lock of its own (`lockFirst`) takes it before that, so it never waits for
-   the lock while it holds the approval. The
+   stage 7 checked; a call that finds it used meanwhile answers 403 `approval_required`. The
    handler answers by returning its body: a handler
    that sends or hijacks the reply itself fails, so no answer leaves before its change commits.
    The body is serialized inside the transaction, so one its response schema refuses fails the

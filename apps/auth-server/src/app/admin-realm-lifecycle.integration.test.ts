@@ -6,16 +6,7 @@ import {
 } from '@qauth-labs/shared-testing';
 import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -45,10 +36,8 @@ import { ADMIN_SCOPE_LIST, ADMIN_SCOPES } from './helpers/admin-scopes';
  * wildcard host refused, a sandbox host equal to a live host among them; no
  * operation that changes an issuer host; a realm-local admin who creates and
  * deletes nothing; and a deletion that needs `qauth:admin:security` and an
- * approval, and never takes the operator realm, the default realm or a live
- * realm whose sandbox exists. Two deletions of one realm at once, and a deletion
- * beside another approved operation of the realm, end without a deadlock
- * (#1836). In simple mode the default realm is also the operator realm, and no
+ * approval, and never takes the operator realm or a live realm whose sandbox
+ * exists. In simple mode the default realm is also the operator realm, and no
  * realm is added until the operator-realm split gives the operator realm a
  * realm of its own: each test that needs the operator realm splits it first,
  * through the admin API, and one follows the split itself.
@@ -127,18 +116,13 @@ interface AuditRow {
 describe('the admin realm lifecycle operations (#694, real containers)', () => {
   let booted: BootedAuthServer | undefined;
   let test: TestApprovalFactor;
-  /** What the server logged as a warning or an error. */
-  const logged: string[] = [];
 
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
       { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
-      {
-        // The server's own operation registry and admin routes.
-        adminListener: async () => ({}),
-        logStream: { write: (line) => void logged.push(line) },
-      }
+      // The server's own operation registry and admin routes.
+      { adminListener: async () => ({}) }
     );
   }, 240_000);
 
@@ -152,20 +136,11 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       return;
     }
     await resetE2eState(booted.app);
-    logged.length = 0;
-    await freshApprovalFactor();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  /** Imported once a boot reset the modules, as the engine is. */
-  async function freshApprovalFactor(): Promise<void> {
+    // Imported once the boot reset the modules, as the engine is.
     const { createTestApprovalFactor } =
       await import('../testing/approval-factor');
     test = createTestApprovalFactor();
-  }
+  });
 
   function app(): FastifyInstance {
     if (!booted) throw new Error('server not booted');
@@ -468,131 +443,6 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       'if-match': etag,
       'qauth-approval': approvalId,
     });
-  }
-
-  /** Patch `realmId`'s policies, approved, at the ETag `realms.get` answers. */
-  async function patchPolicies(
-    realmId: string,
-    by: Admin,
-    patch: Record<string, unknown>
-  ): Promise<LightMyRequestResponse> {
-    const etag = await etagOf(realmId, by);
-    const approvalId = await fileAndApprove(
-      realmId,
-      by,
-      'realms.policies.update',
-      {},
-      patch
-    );
-    const url = `${realmPath(realmId)}/policies`;
-    return admin().inject({
-      method: 'PATCH',
-      url,
-      headers: {
-        ...(await adminCallHeaders(by.token, 'PATCH', url)),
-        'content-type': 'application/merge-patch+json',
-        'if-match': etag,
-        'qauth-approval': approvalId,
-      },
-      payload: JSON.stringify(patch),
-    });
-  }
-
-  /** A realm beside the others, with no keys: nobody signs in to it. */
-  async function bareRealm(): Promise<{ id: string }> {
-    const name = `bare-${randomUUID().slice(0, 8)}`;
-    const host = `${name}.example.com`;
-    const { realm } = await app().repositories.realms.createWithPrimaryHost(
-      { name, issuer: `https://${host}`, enabled: true },
-      host
-    );
-    return realm;
-  }
-
-  /** Wait until `count` transactions of the server wait for a lock of another one. */
-  async function untilWaiting(count: number): Promise<void> {
-    await expect
-      .poll(
-        async () => {
-          const { rows } = await app().dbPool.query<{ waiting: number }>(
-            `SELECT count(*)::int AS waiting FROM pg_stat_activity
-              WHERE datname = current_database() AND wait_event_type = 'Lock'`
-          );
-          return rows[0]?.waiting;
-        },
-        { timeout: 10_000, interval: 10 }
-      )
-      .toBe(count);
-  }
-
-  /**
-   * Two approved deletions of `realmId`, each by its own admin, that overlap
-   * for certain: another transaction holds the realm provisioning lock until
-   * both wait. The answers, by status.
-   */
-  async function deleteTwice(
-    realmId: string,
-    admins: readonly [Admin, Admin]
-  ): Promise<LightMyRequestResponse[]> {
-    let release: () => void = () => undefined;
-    const mayEnd = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let locked: () => void = () => undefined;
-    const hasLock = new Promise<void>((resolve) => {
-      locked = resolve;
-    });
-    const calls: (() => Promise<LightMyRequestResponse>)[] = [];
-    for (const by of admins) {
-      const approvalId = await fileAndApprove(realmId, by, 'realms.delete', {});
-      calls.push(() =>
-        send('DELETE', realmPath(realmId), by.token, undefined, {
-          'if-match': '*',
-          'qauth-approval': approvalId,
-        })
-      );
-    }
-    const holder = app().db.transaction(async (tx) => {
-      await app().repositories.realms.lockProvisioning(tx);
-      locked();
-      await mayEnd;
-    });
-    await hasLock;
-    const answers = Promise.all(calls.map((call) => call()));
-    try {
-      await untilWaiting(2);
-    } finally {
-      release();
-    }
-    await holder;
-    return (await answers).sort((a, b) => a.statusCode - b.statusCode);
-  }
-
-  /** Start `then` once the next operation has consumed its approval, and let it go on once that waits for a lock. */
-  function onceConsumed<T>(then: () => Promise<T>): { answer: Promise<T> } {
-    const { adminApprovals } = app().repositories;
-    const consume = adminApprovals.consume.bind(adminApprovals);
-    let resolve: (answer: Promise<T>) => void = () => undefined;
-    const answer = new Promise<T>((settle) => {
-      resolve = settle;
-    });
-    vi.spyOn(adminApprovals, 'consume').mockImplementationOnce(
-      async (...args) => {
-        const consumed = await consume(...args);
-        resolve(then());
-        await untilWaiting(1);
-        return consumed;
-      }
-    );
-    return { answer };
-  }
-
-  async function approvalStatus(approvalId: string) {
-    const { rows } = await app().dbPool.query<{ status: string }>(
-      'SELECT status FROM admin_approvals WHERE id = $1',
-      [approvalId]
-    );
-    return rows[0]?.status;
   }
 
   async function etagOf(realmId: string, by: Admin): Promise<string> {
@@ -1423,134 +1273,44 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     ]);
   });
 
-  it('keeps the default realm, which the next start would create again, so the split is never undone', async () => {
+  it('keeps the only realm beside the operator realm, so the split is never undone', async () => {
     await operatorRealm();
     const securityAdmin = await operatorAdmin();
+    // After the split the former default realm is the only realm beside the
+    // operator realm: neither deleted nor filed for deletion.
     const former = await defaultRealm();
-    const refusesDeletion = async () => {
-      const deletion = await send(
-        'DELETE',
-        realmPath(former.id),
-        securityAdmin.token,
-        undefined,
-        { 'if-match': await etagOf(former.id, securityAdmin) }
-      );
-      const filed = await send(
-        'POST',
-        `${realmPath(former.id)}/approvals`,
-        securityAdmin.token,
-        {
-          operation: 'realms.delete',
-          params: {},
-          reason: 'Clean up.',
-        }
-      );
-      for (const refused of [deletion, filed]) {
-        expect(refused.statusCode, refused.body).toBe(409);
-        expect(refused.json()).toMatchObject({
-          code: 'conflict',
-          detail: expect.stringContaining('DEFAULT_REALM_NAME'),
-        });
+    const etag = await etagOf(former.id, securityAdmin);
+    const deletion = await send(
+      'DELETE',
+      realmPath(former.id),
+      securityAdmin.token,
+      undefined,
+      {
+        'if-match': etag,
       }
-    };
-    // Alone beside the operator realm after the split, and with a third realm
-    // present: neither deleted nor filed for deletion.
-    await refusesDeletion();
-    const third = await createdRealm(securityAdmin);
-    await refusesDeletion();
+    );
+    expect(deletion.statusCode, deletion.body).toBe(409);
+    expect(deletion.json()).toMatchObject({ code: 'conflict' });
+    const filed = await send(
+      'POST',
+      `${realmPath(former.id)}/approvals`,
+      securityAdmin.token,
+      {
+        operation: 'realms.delete',
+        params: {},
+        reason: 'Clean up.',
+      }
+    );
+    expect(filed.statusCode, filed.body).toBe(409);
 
-    // The third realm goes, and the split still refuses to run again.
-    const gone = await deleteRealm(third.id, securityAdmin);
+    // With another realm beside it, the former default realm goes, and the
+    // split still refuses to run again.
+    expect((await createRealm(securityAdmin)).statusCode).toBe(201);
+    const gone = await deleteRealm(former.id, securityAdmin);
     expect(gone.statusCode, gone.body).toBe(204);
-    expect(await app().repositories.realms.findById(former.id)).toBeDefined();
     const again = await split((await operatorRealm()).id, securityAdmin);
     expect(again.statusCode, again.body).toBe(409);
     expect(again.json()).toMatchObject({ code: 'conflict' });
-  });
-
-  it('answers the second of two deletions at once with the refusal of a used approval', async () => {
-    const admins = [await operatorAdmin(), await operatorAdmin()] as const;
-    const realm = await bareRealm();
-
-    const [deleted, refused] = await deleteTwice(realm.id, admins);
-
-    expect(deleted?.statusCode, deleted?.body).toBe(204);
-    expect(refused?.statusCode, refused?.body).toBe(403);
-    expect(refused?.json()).toMatchObject({ code: 'approval_required' });
-    expect(await app().repositories.realms.findById(realm.id)).toBeUndefined();
-    expect(
-      (await auditRows(realm.id, 'realms.delete')).map((row) => row.outcome)
-    ).toEqual(['succeeded', 'denied']);
-  });
-
-  it('never ends one of two deletions at once in a deadlock', async () => {
-    const admins = [await operatorAdmin(), await operatorAdmin()] as const;
-    for (let run = 1; run <= 20; run++) {
-      const realm = await bareRealm();
-      const answers = await deleteTwice(realm.id, admins);
-      expect(
-        answers.map((answer) => answer.statusCode),
-        `run ${run}`
-      ).toEqual([204, 403]);
-    }
-    expect(logged.filter((line) => /deadlock|40P01/.test(line))).toEqual([]);
-  });
-
-  it('lets an approved operation in flight end before the deletion goes on', async () => {
-    const securityAdmin = await operatorAdmin();
-    const realm = await createdRealm(securityAdmin);
-    const deleter = await operatorAdmin();
-    const approvalId = await fileAndApprove(
-      realm.id,
-      deleter,
-      'realms.delete',
-      {}
-    );
-    // The policy change holds its approval and has not asked for the realm's
-    // row yet when the deletion starts.
-    const deletion = onceConsumed(() =>
-      send('DELETE', realmPath(realm.id), deleter.token, undefined, {
-        'if-match': '*',
-        'qauth-approval': approvalId,
-      })
-    );
-    const changed = await patchPolicies(realm.id, securityAdmin, {
-      admin: { twoAdminMandatoryOperations: ['realms.policies.update'] },
-    });
-    expect(changed.statusCode, changed.body).toBe(200);
-
-    // The deletion then meets another version than the one it was approved at.
-    const answer = await deletion.answer;
-    expect(answer.statusCode, answer.body).toBe(412);
-    expect(await approvalStatus(approvalId)).toBe('approved');
-    expect(await app().repositories.realms.findById(realm.id)).toBeDefined();
-    expect(logged.filter((line) => /deadlock|40P01/.test(line))).toEqual([]);
-  });
-
-  it('is refused by the sandbox created while it waited, and keeps its approval', async () => {
-    const securityAdmin = await operatorAdmin();
-    const live = await createdRealm(securityAdmin);
-    const deleter = await operatorAdmin();
-    const approvalId = await fileAndApprove(
-      live.id,
-      deleter,
-      'realms.delete',
-      {}
-    );
-    const deletion = onceConsumed(() =>
-      send('DELETE', realmPath(live.id), deleter.token, undefined, {
-        'if-match': '*',
-        'qauth-approval': approvalId,
-      })
-    );
-    const sandbox = await createSandbox(live.id, securityAdmin);
-    expect(sandbox.statusCode, sandbox.body).toBe(201);
-
-    const answer = await deletion.answer;
-    expect(answer.statusCode, answer.body).toBe(409);
-    expect(answer.json()).toMatchObject({ code: 'conflict' });
-    expect(await approvalStatus(approvalId)).toBe('approved');
-    expect(await app().repositories.realms.findById(live.id)).toBeDefined();
   });
 
   it('moves the realm ETag when it is disabled or its hosts change, so an earlier approval no longer runs', async () => {
@@ -1657,64 +1417,4 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     expect(disables[1]?.masked_diff ?? null).toBeNull();
     expect(await changeEvents(realm.id, 'realms.disable')).toHaveLength(1);
   });
-
-  // Last: it starts servers of its own, and each start resets the modules the
-  // tests above import.
-  it('deletes the former default realm once the server starts with another, and the next start does not create it again', async () => {
-    const former = await defaultRealm();
-    const next = await createdRealm(await operatorAdmin());
-    // The other realm has keys of its own: no key variable is imported into it.
-    const {
-      JWT_PRIVATE_KEY: _privateKey,
-      JWT_PUBLIC_KEY: _publicKey,
-      SESSION_COOKIE_SECRET: _cookieSecret,
-      ...environment
-    } = baseEnvironment(defined(infra), defined(jwt));
-    const start = () =>
-      bootAuthServer(
-        {
-          ...environment,
-          ...ADMIN_LISTENER_ENVIRONMENT,
-          DEFAULT_REALM_NAME: next.name,
-          JWT_ISSUER: defined(next.issuer ?? undefined),
-          // Two nodes of one deployment differ only while a change is rolled out.
-          CONFIG_DIGEST_ROLLOUT: 'true',
-        },
-        { adminListener: async () => ({}) }
-      );
-
-    const first = booted;
-    const second = await start();
-    try {
-      booted = second;
-      await freshApprovalFactor();
-      const securityAdmin = await operatorAdmin();
-      // The realm it is set up to create is the one it keeps.
-      const kept = await send(
-        'DELETE',
-        realmPath(next.id),
-        securityAdmin.token,
-        undefined,
-        { 'if-match': '*' }
-      );
-      expect(kept.statusCode, kept.body).toBe(409);
-      expect(kept.json()).toMatchObject({
-        detail: expect.stringContaining('DEFAULT_REALM_NAME'),
-      });
-      const gone = await deleteRealm(former.id, securityAdmin);
-      expect(gone.statusCode, gone.body).toBe(204);
-    } finally {
-      booted = first;
-      await second.close();
-    }
-
-    const third = await start();
-    try {
-      const { realms } = third.app.repositories;
-      expect(await realms.findByName(E2E_REALM_NAME)).toBeUndefined();
-      expect(third.app.defaultRealm.id).toBe(next.id);
-    } finally {
-      await third.close();
-    }
-  }, 240_000);
 });

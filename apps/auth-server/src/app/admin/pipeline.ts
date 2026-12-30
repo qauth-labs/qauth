@@ -132,9 +132,9 @@ import { prepareIconUpload } from './upstream-providers/provider-icon';
  *    service account that holds `account-closer` on the realm, where the
  *    realm needs one approval for it (`./approvals/unattended.ts`, #1090).
  * 8. Handler, inside one database transaction (`adminTransaction`), its
- *    answer serialized before the commit. The transaction first takes the
- *    operation's own lock (`lockFirst`, #1836), then consumes the approval: a
- *    call that finds it used meanwhile is refused there, and one that rolls
+ *    answer serialized before the commit. The transaction first consumes the
+ *    approval stage 7 checked, with one conditional update: a call that
+ *    finds it used meanwhile is refused there, and an operation that rolls
  *    back leaves it approved. A route's own preHandler hooks run before the
  *    handler, after stage 7, and refuse by throwing, never by answering.
  * 9. Audit append (#448): one row in the target realm's chain, in the
@@ -1438,10 +1438,6 @@ function inTransaction(
         // refused, and an operation that rolls back leaves it approved.
         const gated = state.approval;
         if (gated !== undefined) {
-          const { operationId } = requestClassification(request);
-          // Before the approval's row, which another operation may need while
-          // it holds this lock.
-          await registry.get(operationId)?.lockFirst?.(request, tx);
           const consumed =
             await request.server.repositories.adminApprovals.consume(
               caller.targetRealm.id,
@@ -1452,7 +1448,7 @@ function inTransaction(
           if (consumed === undefined) {
             throw refusedApproval(
               request,
-              operationId,
+              requestClassification(request).operationId,
               gated.id,
               'used-meanwhile'
             );
@@ -1460,6 +1456,7 @@ function inTransaction(
           // Each approval still counts only while its passkey is registered,
           // and another admin's only while that admin could give it: the
           // refusal rolls the consumption back.
+          const operationId = requestClassification(request).operationId;
           if (
             await anApproverWithdrew(
               request.server,

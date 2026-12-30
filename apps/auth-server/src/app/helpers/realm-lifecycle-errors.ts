@@ -24,18 +24,13 @@
  * - `last_realm_beside_operator`: the realm is the only one beside the
  *   operator realm. Once split, a deployment keeps one, so the split is
  *   never undone and never runs again; the realm is not deleted.
- * - `default_realm`: the realm is the one the server creates at start when it
- *   is missing (#1836). Deleted, it would come back empty, with new keys, or
- *   stop the start when another realm has its host by then. It is deleted once
- *   the server is set up for another default realm.
  */
 export type RealmLifecycleRefusal =
   | 'operator_realm'
   | 'issuer_host_permanent'
   | 'operator_realm_not_split'
   | 'operator_realm_split'
-  | 'last_realm_beside_operator'
-  | 'default_realm';
+  | 'last_realm_beside_operator';
 
 const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze(
   {
@@ -49,8 +44,6 @@ const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze(
       'The operator realm is already a realm of its own, next to the deployment’s other realms: there is nothing to split.',
     last_realm_beside_operator:
       'The realm is the only realm beside the operator realm. Once the operator realm is split from the default realm, the deployment keeps a realm beside it: this one is not deleted.',
-    default_realm:
-      'The realm is the default realm, which the server creates at start when it is missing: deleted, it would come back empty, with new keys. To delete it, first set DEFAULT_REALM_NAME and JWT_ISSUER to another realm and its issuer, and restart the server.',
   }
 );
 

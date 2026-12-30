@@ -195,25 +195,6 @@ async function servedKeys(host: string): Promise<number> {
   return response.json<{ keys: unknown[] }>().keys.length;
 }
 
-/** The operator-realm split of another admin, from its approval to its commit. */
-async function splitNow(realmId: string): Promise<void> {
-  const by = await admins.person();
-  const name = `ops-${randomUUID().slice(0, 8)}`;
-  const body = { name, issuer: `https://${name}.example.com` };
-  const headers = await admins.approved(by, realmId, {
-    operation: 'realms.operator.split',
-    body,
-  });
-  const response = await admins.call(by, {
-    method: 'POST',
-    path: `${realmId}/split`,
-    body,
-    headers,
-  });
-  expect(response.statusCode, response.body).toBe(201);
-  expect(await operatorId()).not.toBe(realmId);
-}
-
 const SANDBOX: Given = { kind: 'sandbox', live: 'liveRealm' };
 const NO_APPROVAL: Given = { approval: 'missing' };
 
@@ -280,6 +261,25 @@ describe(`${create.id}, on the real server`, () => {
         expect(await admins.approvalStatus(approval)).toBe('approved');
     }
     return httpAnswer(response);
+  }
+
+  /** The operator-realm split of another admin, from its approval to its commit. */
+  async function splitNow(realmId: string): Promise<void> {
+    const by = await admins.person();
+    const name = `ops-${randomUUID().slice(0, 8)}`;
+    const body = { name, issuer: `https://${name}.example.com` };
+    const headers = await admins.approved(by, realmId, {
+      operation: 'realms.operator.split',
+      body,
+    });
+    const response = await admins.call(by, {
+      method: 'POST',
+      path: `${realmId}/split`,
+      body,
+      headers,
+    });
+    expect(response.statusCode, response.body).toBe(201);
+    expect(await operatorId()).not.toBe(realmId);
   }
 
   const asked = (title: string, given: Given, ends: string): Walk => [
@@ -372,13 +372,7 @@ describe(`${remove.id}, on the real server`, () => {
   async function run(path: WalkPath) {
     const { given } = path;
     const kind = given['realm'];
-    // The realm this server started with, once the operator realm is split from it.
-    const started = await admins.operator();
-    if (kind === 'defaultRealm') await splitNow(started.id);
-    const realm =
-      kind === 'defaultRealm'
-        ? { ...started, host: new URL(started.issuer).host }
-        : await admins.realm({ keys: true });
+    const realm = await admins.realm({ keys: true });
     const others = kind === 'lastBesideOperator' ? [] : [await admins.realm()];
     if (kind === 'liveWithSandbox') await admins.realm({ sandboxOf: realm });
     const target = kind === 'operatorRealm' ? await admins.operator() : realm;
@@ -394,7 +388,6 @@ describe(`${remove.id}, on the real server`, () => {
         ? await admins.approved(by, target.id, { operation: 'realms.delete' })
         : undefined;
     const changes: Record<string, () => Promise<unknown>> = {
-      gone: () => realms().delete(target.id),
       sandboxAdded: () => admins.realm({ sandboxOf: realm }),
       moved: () => move(target.id),
       othersDeleted: () =>
@@ -403,6 +396,11 @@ describe(`${remove.id}, on the real server`, () => {
     const change = changes[String(given['underLock'])];
     if (change !== undefined)
       before(realms(), 'lockProvisioning', elsewhere(change));
+    if (given['underLock'] === 'gone') {
+      before(app.repositories.adminApprovals, 'consume', () =>
+        realms().delete(target.id)
+      );
+    }
 
     const response = await admins.call(by, {
       method: 'DELETE',
@@ -470,11 +468,6 @@ describe(`${remove.id}, on the real server`, () => {
       'keeps the operator realm',
       { realm: 'operatorRealm', ...NO_APPROVAL },
       'conflict.operator_realm'
-    ),
-    asked(
-      'keeps the default realm',
-      { realm: 'defaultRealm', ...NO_APPROVAL },
-      'conflict.default_realm'
     ),
     asked(
       'keeps a live realm whose sandbox exists',

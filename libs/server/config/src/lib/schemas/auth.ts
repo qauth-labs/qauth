@@ -74,8 +74,7 @@ export const authEnvSchema = z.object({
    *
    * At boot the auth server finds the realm of this name, or creates it, and
    * gives it `JWT_ISSUER` as its issuer and that URL's host as its primary
-   * host. In simple mode the default realm is also the operator realm. The
-   * admin API refuses to delete the realm this names (#1836).
+   * host. In simple mode the default realm is also the operator realm.
    */
   DEFAULT_REALM_NAME: z.string().min(1).default('master'),
 
