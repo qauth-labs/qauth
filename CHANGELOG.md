@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the polls that wait in one process.
   [Poll for events](https://docs.qauth.dev/operate/ssf-transmitter/#poll-for-events)
   says how many processes a number of receivers needs. Migration 0143 adds the
-  table of the waiting events.
+  table of the waiting events. Where you apply the roles' grants by hand, apply
+  [the new ones](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream)
+  before the new version starts, also with the transmitter off.
 
 ### Changed
 

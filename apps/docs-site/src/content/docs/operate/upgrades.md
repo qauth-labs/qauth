@@ -131,7 +131,8 @@ more:
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
-- to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`
+- to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`, and,
+  where you apply the roles' grants by hand, new grants of the `api` and `delivery` roles
   ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
@@ -4729,7 +4730,8 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 ### A stream without delivery is a poll stream
 
 From 0.4.1 the [SSF transmitter](/operate/ssf-transmitter/) delivers a stream by
-push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is on.
+push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is on, except the
+grants at the end of this section: the `api` role needs its own with the transmitter off too.
 
 - A `POST /ssf/stream` or a `PUT /ssf/stream` without `delivery` was refused with
   `400`. Now it means poll, as SSF 1.0 §8.1.1.1 says. **Before the upgrade,** check that a
@@ -4747,11 +4749,25 @@ push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is o
   default is 14), and for the old event key of a realm that moves to a hybrid key set.
 - Migration 0143 adds the table `ssf_poll_sets` and three functions, and lets
   `ssf_streams.endpoint_url` be empty for a poll stream. It also replaces the function
-  `ssf_subject_events_pending`, which counts a SET that waits as well. The `delivery` role gets
-  `SELECT` on two columns of the new table and `EXECUTE` on `ssf_poll_sets_store`; the `api` role
-  gets `SELECT` and `DELETE` on the table and `EXECUTE` on `ssf_poll_sets_fail` and
-  `ssf_poll_sets_requeue`. The migration runner applies them where the
-  `DB_USER_*` variables are set. Where you apply the roles' grants by hand, run `db:grants` after the migration.
+  `ssf_subject_events_pending`, which counts a SET that waits as well.
+
+A deployment whose roles connect as one database user needs no new grant, nor does one whose
+migration runner grants the roles' users (`DB_USER_*`). One that applies the grants by hand
+applies these after the migration and before the new version starts:
+
+```sql
+GRANT SELECT, DELETE ON TABLE "ssf_poll_sets" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_fail"(uuid, uuid[], text[], bigint) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_requeue"(uuid, bigint) TO <api_role>;
+GRANT SELECT ("stream_id", "expires_at") ON TABLE "ssf_poll_sets" TO <delivery_role>;
+GRANT EXECUTE ON FUNCTION "ssf_poll_sets_store"(uuid, uuid, text, jsonb, bigint, bigint) TO <delivery_role>;
+```
+
+Nothing checks the grants at boot. Without those of `api`, its hourly `ssf-poll-set-expiry` job
+fails with `permission denied`, also where the transmitter is off. Where it is on, every poll
+fails, and so do reading the status of any stream, a push stream included, and pausing or disabling
+one. Without those of `delivery`, no event reaches a poll stream: each delivery to one is retried,
+and ends as failed.
 
 ## Upgrading within 1.x
 
