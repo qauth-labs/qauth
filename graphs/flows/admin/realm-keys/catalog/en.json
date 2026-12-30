@@ -20,6 +20,7 @@
   "RealmKeys.kekHeading": "Key-encryption key (KEK)",
   "RealmKeys.kekBody": "Every stored key is sealed under the KEK. No page and no admin API call rotates it, because only a host that holds both the old and the new KEK can. Rotate it on the host with this command:",
   "RealmKeys.kekGuide": "How to rotate the KEK",
+  "RealmKeys.users": "Users",
   "RealmKeys.back": "Back to the keys",
   "RealmKeys.notFoundHeading": "No such key",
   "RealmKeys.notFoundBody": "{realm} holds no key with this ID.",
