@@ -353,17 +353,17 @@ rm -r graphs/flows/account/revoke-consent graphs/domain/consent-revoke.yaml
 
 ## The commands
 
-| Command                           | What it checks                                                                                                              | What it needs                                            |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `pnpm nx run graphs:verify`       | the static checks: the four below. **Run it before a commit**; CI runs it on every pull request that touches what they read | the browser of `graphs:kit-check`                        |
-| `pnpm nx run graphs:check`        | every graph, by delurio's rules and the [rules of the domain](#the-rules-of-the-domain)                                     | nothing                                                  |
-| `pnpm nx run graphs:kit-check`    | [the kit](#the-kit) draws each screen as its graph says                                                                     | the browser `apps/ui-checks` pins                        |
-| `pnpm nx run graphs:domain-drift` | the [generated files](#generated-and-hand-written-files) of the domain are what the code gives                              | nothing                                                  |
-| `pnpm nx run graphs:claims`       | every operation and page has [a graph or a reason](#claims), and changed code its changed graph                             | the git history                                          |
-| `pnpm nx run graphs:replay`       | a running QAuth answers as the [protocol flows](#replaying-a-protocol-flow) say                                             | a throwaway server, a project at delur.io                |
-| `pnpm nx run ui-checks:replay`    | the pages do what the [flows with screens](#bindings-of-a-flow-with-screens) say, in a browser                              | a project at delur.io, and an app with made-up data only |
-| `pnpm nx run ui-checks:gallery`   | every state of the [flows with screens](#bindings-of-a-flow-with-screens) is reached, and looks as its baseline             | a project at delur.io, and an app with made-up data only |
-| `pnpm nx run graphs:flow-tests`   | the real code answers as the flows say, [where no replay can walk them](#walking-a-flow-in-a-test)                          | Docker                                                   |
+| Command                           | What it checks                                                                                                                   | What it needs                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `pnpm nx run graphs:verify`       | the static checks: the four below. **Run it before a commit**; CI runs it on every pull request that touches what they read      | the browser of `graphs:kit-check`                        |
+| `pnpm nx run graphs:check`        | every graph, by delurio's rules and the [rules of the domain](#the-rules-of-the-domain)                                          | nothing                                                  |
+| `pnpm nx run graphs:kit-check`    | [the kit](#the-kit) draws each screen as its graph says                                                                          | the browser `apps/ui-checks` pins                        |
+| `pnpm nx run graphs:domain-drift` | the [generated files](#generated-and-hand-written-files) of the domain are what the code gives                                   | nothing                                                  |
+| `pnpm nx run graphs:claims`       | every operation and page has [a graph or a reason](#claims), and changed code its changed graph                                  | the git history                                          |
+| `pnpm nx run graphs:replay`       | a running QAuth answers as the [protocol flows](#replaying-a-protocol-flow) say                                                  | a throwaway server, a project at delur.io                |
+| `pnpm nx run ui-checks:replay`    | the pages do what the [flows with screens](#bindings-of-a-flow-with-screens) say, in a browser                                   | a project at delur.io, and an app with made-up data only |
+| `pnpm nx run ui-checks:gallery`   | every state of the [flows with screens](#bindings-of-a-flow-with-screens) is reached, and looks as its baseline where it has one | a project at delur.io, and an app with made-up data only |
+| `pnpm nx run graphs:flow-tests`   | the real code answers as the flows say, [where no replay can walk them](#walking-a-flow-in-a-test)                               | Docker                                                   |
 
 The exit codes are delurio's, and QAuth's scripts beside it keep to them:
 

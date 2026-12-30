@@ -63,7 +63,7 @@ states:
       FAIL.wrongCurrent:
         status: 200
         contentType: application/json
-        body: '{"kind":"refused","status":403,"code":"invalid_current_password","name":"password.change"}'
+        body: '{"kind":"refused","status":400,"code":"invalid_current_password","name":"password.change"}'
       FAIL.weak:
         status: 200
         contentType: application/json

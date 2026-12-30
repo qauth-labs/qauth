@@ -75,7 +75,7 @@ states:
       FAIL.notRenewed:
         status: 200
         contentType: application/json
-        body: '{"kind":"refused","status":403,"code":"sign_in_not_renewed","name":"sessions.endOthers"}'
+        body: '{"kind":"refused","status":409,"code":"sign_in_not_renewed","name":"sessions.endOthers"}'
       FAIL.signedOut:
         status: 200
         contentType: application/json
