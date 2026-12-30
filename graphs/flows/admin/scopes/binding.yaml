@@ -1,0 +1,112 @@
+# The scope catalog page and a scope's page (#702) bound to their graph, for delurio's browser replay (#568). What runs
+# is graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - The main story adds "invoices:read" to the catalog of the fake realm's tenant, Acme, which lacks it. The other walks
+#   open the "invoices:read" that the operator realm's catalog holds from the start, so one scope's value fits every walk.
+# - A preview, a change and its approval are real, and an approval is given as soon as it is filed (`with=approves`).
+#   Only the preview that asks for a fresh sign-in is answered in the console's place.
+# - A scope removed since the list loaded is the fake realm's: it answers 404 for the scope's page.
+# - Refused entries, previews and changes that do not run or read another version, and the ways back are walked on the
+#   pages alone, by apps/admin-console/src/routes/_signed-in/scopes.flow.browser.test.tsx.
+schema: delurio-graph/0
+kind: binding
+flow: admin.scopes
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  scope: invoices:read
+  phrase: invoices:read
+  text: Read your invoices
+
+scenarios:
+  # Acme: no "invoices:read" yet, and the one scope of its own the list leads to was removed since.
+  newScope:
+    given:
+      found: false
+      system: false
+      version: held
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&fail=GET%20scopes/f4000000-0000-4000-8000-000000000111&status=404&code=not_found&to=/scopes?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6'
+  heldScope:
+    given:
+      found: true
+      system: false
+      version: held
+      entry: valid
+      edit: changed
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/scopes'
+
+events:
+  NAVIGATE:
+    - click: { role: link, name: Users }
+
+states:
+  savingScope:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  previewing:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"/auth/login?fresh&returnTo=%2Fscopes"}'
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+    call: { url: '**/actions/step-up', method: POST }
+  # The sign-in of the fake realm answers at once, and comes back to where the console's answer says.
+  signInAgain: { url: '{adminConsole}/scopes' }
+  left: { url: '{adminConsole}/users*' }
+
+nodes:
+  scopesPage: { role: main }
+  scopePage: { role: main }
+  # The realm is the operator's, or Acme's.
+  scopesBody:
+    { text: '/^The scope catalog of (Operator|Acme): the consent text/' }
+  scopeBody: { text: "/^A scope of (Operator|Acme)'s catalog\\. Each change/" }
+  notFoundBody: { text: '/^Acme has no scope with this ID\./' }
+  scopeLink: { role: link, name: '/^(invoices|reports):read$/' }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  deletedNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewBlock: { css: 'div[tabindex="-1"]:has(> [data-change])' } # it has no role and no name
+  createReviewButton:
+    before:
+      - fill: { role: textbox, name: Scope, value: 'invoices:read' }
+      - fill: { role: textbox, name: English (en), value: Read your invoices }
+  updateReviewButton:
+    before:
+      - click: { role: checkbox, name: Sensitive }
+  clientsLegend: { css: legend, hasText: Open to } # the cards of the list under the form say it too
+  # The form under the facts holds the same text.
+  textValue:
+    { text: Read your invoices, within: { role: region, name: Details } }
+  # The section, the dialog and the removal's review say the same.
+  deleteBody:
+    {
+      text: '/^Removing the scope from the catalog/',
+      within: { role: region, name: Remove the scope },
+    }
+  confirmBody:
+    {
+      text: '/^Removing the scope from the catalog/',
+      within: { role: alertdialog },
+    }
+  reviewNote: {
+      text: '/^(The consent step shows the scope as saved|Removing the scope from the catalog)/',
+      within: { css: 'div:has(> [data-change])' }, # the block around the review has no role and no name
+    }
+  phraseField:
+    before:
+      - fill:
+          {
+            role: textbox,
+            name: 'Type invoices:read to confirm',
+            value: 'invoices:read',
+          }

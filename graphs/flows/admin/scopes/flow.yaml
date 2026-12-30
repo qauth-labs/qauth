@@ -210,6 +210,7 @@ failures:
 # The main story: an admin adds a scope, reviews it and approves it, and the new scope's page says it was added.
 main:
   given:
+    found: false # it opens no scope that is there already
     entry: valid
   events: [CREATE, REVIEW, SAVE, DONE]
 
