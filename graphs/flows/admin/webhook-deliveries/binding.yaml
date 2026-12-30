@@ -73,9 +73,8 @@ nodes:
     { css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] h3' } # one heading of three
   deliveryResult:
     { css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] h3 + span' } # has no role
-  deliveryTime:
-    {
-      css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] h3 + span + span',
-    } # has no role
+  deliveryTime: {
+      css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] h3 + span + span', # has no role
+    }
   attemptsToggle:
     { css: '[data-delivery="f8100000-0000-4000-8000-000000000001"] summary' } # has no role
