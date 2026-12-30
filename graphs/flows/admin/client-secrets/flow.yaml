@@ -295,7 +295,7 @@ states:
   revealing:
     title: Show the new secret once
     description: >-
-      An alert dialog, New client secret, with the client ID and the secret to copy, and that it is not shown again;
+      A dialog, New client secret, with the client ID and the secret to copy, and that it is not shown again;
       Escape and the backdrop do not close it. The value is dropped the moment it closes.
     source: libs/ui/src/client-access/secrets-panel.tsx:310
     on:

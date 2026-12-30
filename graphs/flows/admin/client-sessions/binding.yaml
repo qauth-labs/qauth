@@ -1,0 +1,51 @@
+# The Sessions tab of a client's page (#701) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - What ends is a real session or refresh token of the fake realm. One that ended meanwhile is answered by the replay, in
+#   the words of the console's step-up function (`fail`): what the server answers in each case is proved by
+#   apps/admin-console/src/clients.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.client-sessions
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  person: Ada Lovelace
+  errorCode: forbidden
+  reason: denied
+
+scenarios:
+  documentation:
+    given: { sessions: some, families: some, version: held }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000001?tab=sessions'
+
+states:
+  sending:
+    call: { url: '**/actions/step-up', method: POST }
+    fail:
+      FAIL.gone:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"refused","status":404,"code":"not_found"}'
+      FAIL.freshSignIn:
+        status: 200
+        contentType: application/json
+        body: '{"kind":"signInAgain","url":"/auth/login?fresh&returnTo=%2Fclients"}'
+  # The revocation of all is a security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  # The sign-in of the fake realm answers at once, and comes back to where the console's answer says.
+  signInAgain: { url: '{adminConsole}/clients' }
+
+nodes:
+  tabSection: { role: main }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  # Its words are the catalog's with the name in bold, which is an element of its own.
+  confirmBody:
+    within: { role: alertdialog }
+    text: /^(Ada Lovelace is signed out of this client|The refresh token of Ada Lovelace stops working at once)/
+  sendError:
+    skip: 'the page loads again as soon as it says so; client-sessions.flow.browser.test.tsx reads it'

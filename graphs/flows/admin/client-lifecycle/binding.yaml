@@ -1,0 +1,53 @@
+# The Danger zone tab of a client's page (#701) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm, whose approval is given as soon
+#   as it is filed (`with=approves`). One that does not is answered by the replay, in the words of the console's step-up
+#   function (`fail`): what the server answers in each case is proved by apps/admin-console/src/clients.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.client-lifecycle
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  clientId: docs-app
+  errorCode: conflict
+  reason: denied
+
+scenarios:
+  enabledClient:
+    given:
+      { status: enabled, developerOwned: false, cimd: false, version: held }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000001?tab=danger'
+  suspendedClient:
+    given:
+      { status: suspended, developerOwned: true, cimd: false, version: held }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000002?tab=danger'
+
+states:
+  # Each change is a security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+  clientDeleted:
+    {
+      url: '{adminConsole}/clients?done=deleted',
+      text: The client was deleted.,
+    }
+
+nodes:
+  tabSection: { role: main }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  reviewNote: { css: 'div:has(> [data-change])' } # the block that takes the focus holds the note
+  # The dialog says what the tab under it says too.
+  confirmBody:
+    within: { role: alertdialog }
+    text: /^Deleting removes the client/
+  phraseField:
+    role: textbox
+    name: Type docs-app to confirm
+    before:
+      - fill: { role: textbox, name: Type docs-app to confirm, value: docs-app }

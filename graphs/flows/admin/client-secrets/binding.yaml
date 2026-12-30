@@ -1,0 +1,64 @@
+# The secrets of a client's Credentials tab (#701) bound to its graph, for delurio's browser replay (#568). What runs is
+# graphs/bindings/admin-console.binding.yaml's: each walk is an admin of its own at a realm of its own.
+#
+# - A change that goes through is a real one, of the console's server and the fake realm, whose approval is given as soon
+#   as it is filed (`with=approves`). What the server answers in each case is proved by
+#   apps/admin-console/src/clients.test.ts.
+schema: delurio-graph/0
+kind: binding
+flow: admin.client-secrets
+extends: ../../../bindings/admin-console.binding.yaml
+root: ../../../..
+
+samples:
+  errorCode: conflict
+  reason: denied
+  row.label: Production
+
+scenarios:
+  oneSecret:
+    given:
+      {
+        takesSecret: true,
+        held: one,
+        changeable: true,
+        label: fine,
+        answerRead: true,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000001?tab=credentials'
+  twoSecrets:
+    given:
+      {
+        takesSecret: true,
+        held: two,
+        changeable: true,
+        label: fine,
+        answerRead: true,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?with=approves&to=/clients/c1000000-0000-4000-8000-000000000002?tab=credentials'
+  noSecret:
+    given:
+      {
+        takesSecret: false,
+        held: none,
+        changeable: true,
+        label: fine,
+        answerRead: true,
+      }
+    signIn: false
+    open: '{adminConsole}/__checks/person?to=/clients/c1000000-0000-4000-8000-000000000005?tab=credentials'
+
+states:
+  # Each change is a security operation: Save opened the step-up dialog, whose Continue sends it.
+  steppingUp:
+    before:
+      - click: { role: button, name: Continue to approval }
+
+nodes:
+  tabSection: { role: main }
+  doneNotice: { css: '[data-outcome]' } # the block that takes the focus holds the message
+  # Its words are the catalog's with one in bold, which is an element of its own.
+  revealWarning:
+    { within: { role: dialog }, role: alert, hasText: Copy this secret now. }
