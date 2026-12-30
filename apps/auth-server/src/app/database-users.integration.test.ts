@@ -8,6 +8,7 @@ import { defined } from '@qauth-labs/shared-testing/defined';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -76,7 +77,9 @@ import { SERVICE_ROLE_NAMES, type ServiceRole } from './service-roles';
  * revocation and registration endpoints, the discovery documents and the
  * developer and account APIs; `admin` its admin API on the admin listener.
  * A permission error anywhere fails the suite, which is how the map was
- * filled. The SSF transmitter's streams on `api` and its deliveries on
+ * filled. An account that an AuthMethod plugin created may own an agent on
+ * `api`, which loads no plugin, exactly when it may on a process with every
+ * role (#1656). The SSF transmitter's streams on `api` and its deliveries on
  * `delivery` run under their own users in `ssf-security-events.integration.test.ts`.
  *
  * A process without the signer cannot sign or set a signed cookie until the
@@ -116,8 +119,10 @@ const UPSTREAM_TYPE = 'oidc_work';
 const DEVELOPER = '/developer/v1-rc.1';
 const ACCOUNT = '/account/v1-rc.1';
 
-/** The admin process's one AuthMethod plugin, for its plugin operations (#600). */
+/** The one AuthMethod plugin of `web` and `admin`, for the plugin operations (#600) and the owner check (#1656). */
 const PLUGIN_PACKAGE = '@example/qauth-plugin-corp-sso';
+const PLUGIN_ID = 'corp';
+const PLUGIN_TYPE = 'corp_sso';
 
 /**
  * The deployment's own settings, on every process: the admin API on (#511)
@@ -139,7 +144,7 @@ function authMethodPlugins(): NonNullable<
   return {
     ...fixturePluginPackages({
       [PLUGIN_PACKAGE]: {
-        authMethod: fixturePluginMethod({ type: 'corp_sso', id: 'corp' }),
+        authMethod: fixturePluginMethod({ type: PLUGIN_TYPE, id: PLUGIN_ID }),
       },
     }),
   };
@@ -507,6 +512,133 @@ describe('each service role on a database user of its own (#498)', () => {
       expect(response.statusCode, `${url}: ${response.body}`).toBe(200);
     }
     expectNoPermissionError();
+  });
+
+  describe('the owner of an agent whose account a plugin created (#1656)', () => {
+    let accounts = 0;
+
+    afterEach(async () => {
+      await fixture?.app.dbPool.query('DELETE FROM realm_auth_method_plugins');
+    });
+
+    /** An account that a sign-in through the AuthMethod plugin of `type` created. */
+    async function pluginAccount(type: string): Promise<string> {
+      if (!fixture) throw new Error('no fixture');
+      const user = await fixture.app.repositories.users.create(
+        { realmId: (await defaultRealm()).id },
+        {
+          providerType: type,
+          externalSub: `roles-plugin-${++accounts}`,
+          credentialData: {
+            kind: 'upstream',
+            iss: 'https://idp.example.com',
+            verified: true,
+          },
+        }
+      );
+      return user.id;
+    }
+
+    /** The realm's state of the plugin, as the admin API writes it. */
+    async function savePluginState(switches: {
+      readonly enabled: boolean;
+      readonly marksVerified: boolean;
+    }): Promise<void> {
+      if (!fixture) throw new Error('no fixture');
+      const { id } = await defaultRealm();
+      const plugins = fixture.app.repositories.realmAuthMethodPlugins;
+      const saved = await plugins.save(
+        id,
+        PLUGIN_ID,
+        {
+          enabled: switches.enabled,
+          config: {},
+          secrets: {},
+          binding: { package: PLUGIN_PACKAGE, type: PLUGIN_TYPE },
+        },
+        null
+      );
+      await plugins.updateDisplay(
+        id,
+        PLUGIN_ID,
+        { marksVerified: switches.marksVerified },
+        defined(saved).version
+      );
+    }
+
+    /**
+     * What the registration of an agent client owned by `userId` answers on
+     * the process with every role, which loaded the plugin, and on api alone,
+     * which loaded none.
+     */
+    async function registerAgentOnBoth(userId: string) {
+      if (!fixture) throw new Error('no fixture');
+      const token = await developerPortalToken(fixture.app, userId);
+      const answers: { status: number; error?: string }[] = [];
+      for (const app of [fixture.app, role('api')]) {
+        const response = await app.inject({
+          method: 'POST',
+          url: '/oauth/register',
+          headers: { authorization: `Bearer ${token}` },
+          payload: {
+            client_name: 'Roles agent',
+            redirect_uris: ['https://agent.example.com/callback'],
+            is_agent: true,
+          },
+        });
+        const { error } = json<{ error?: string }>(response);
+        answers.push({
+          status: response.statusCode,
+          ...(error === undefined ? {} : { error }),
+        });
+      }
+      return answers;
+    }
+
+    /** Expect both processes to refuse `userId` an agent, for the same recorded reason. */
+    async function expectRefusedOnBoth(userId: string): Promise<void> {
+      const refused = { status: 403, error: 'access_denied' };
+      expect(await registerAgentOnBoth(userId)).toEqual([refused, refused]);
+      const { rows } = await defined(fixture).app.dbPool.query<{
+        data: unknown;
+      }>(
+        `SELECT data FROM events
+          WHERE type = 'urn:qauth:event:user.agent_ownership_refused:v1-rc.0' AND subject_id = $1`,
+        [userId]
+      );
+      const recorded = {
+        action: 'client_registration',
+        reason: 'account_not_verified',
+        primaryIdentity: 'upstream',
+      };
+      expect(rows.map(({ data }) => data)).toEqual([recorded, recorded]);
+      expectNoPermissionError();
+    }
+
+    it('may own one on both processes while the realm has the plugin on with its verified switch on', async () => {
+      await savePluginState({ enabled: true, marksVerified: true });
+      expect(
+        await registerAgentOnBoth(await pluginAccount(PLUGIN_TYPE))
+      ).toEqual([{ status: 201 }, { status: 201 }]);
+      expectNoPermissionError();
+    });
+
+    it.each([
+      ['is off in the realm', { enabled: false, marksVerified: true }],
+      ['has its verified switch off', { enabled: true, marksVerified: false }],
+    ])(
+      'may own none on either while the plugin %s',
+      async (_case, switches) => {
+        await savePluginState(switches);
+        await expectRefusedOnBoth(await pluginAccount(PLUGIN_TYPE));
+      }
+    );
+
+    it('may own none on either when the realm has no row for its type', async () => {
+      // Another plugin of the realm vouches for its own accounts alone.
+      await savePluginState({ enabled: true, marksVerified: true });
+      await expectRefusedOnBoth(await pluginAccount('other_sso'));
+    });
   });
 
   it('serves the developer and account APIs on api alone, on its own user', async () => {
