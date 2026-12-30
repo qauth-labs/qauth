@@ -7,8 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **An SSF receiver without a public address polls for its events** ([#1659],
+  RFC 8936, ADR-014 §6). A poll stream has an address of QAuth's own,
+  `/ssf/poll/{stream_id}`. Each event is given with every poll until the
+  receiver acknowledges it, for seven days at most, and a poll with nothing to
+  return waits up to 20 seconds. `SSF_POLL_MAX_WAITING`, 200 by default, bounds
+  the polls that wait in one process.
+  [Poll for events](https://docs.qauth.dev/operate/ssf-transmitter/#poll-for-events)
+  says how many processes a number of receivers needs. Migration 0143 adds the
+  table of the waiting events.
+
 ### Changed
 
+- **An SSF stream created or replaced without `delivery` is a poll stream**
+  ([#1659]), as SSF 1.0 says. Such a request was refused before. A `PUT` that
+  leaves `delivery` out turns a push stream into a poll stream: read the
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#a-stream-without-delivery-is-a-poll-stream).
+- **A retired event signing key stays published for at least eight days**
+  ([#1659]) instead of one, since a Security Event Token may wait a week for its
+  receiver. The default retention, 14 days, is unchanged.
 - **CI replays the protocol flows on the job's own machine** ([#568], ADR-021
   §3). `@delurio/cli` moves from 0.32.0 to 0.32.1, whose `delurio replay --here`
   also walks a flow with no screen. The `wire-suite` job uses it, so no replay
@@ -11532,6 +11551,7 @@ token carries; see Changed.
 [#1601]: https://github.com/qauth-labs/qauth/issues/1601
 [#1603]: https://github.com/qauth-labs/qauth/issues/1603
 [#1633]: https://github.com/qauth-labs/qauth/issues/1633
+[#1659]: https://github.com/qauth-labs/qauth/issues/1659
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

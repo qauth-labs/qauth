@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-28'
+lastVerified: '2026-12-30'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -131,6 +131,8 @@ more:
 - to 0.3.1, two grants of the `admin` role, where you apply the roles' grants by
   hand
   ([The admin role reads consents and refresh-family links](#the-admin-role-reads-consents-and-refresh-family-links));
+- to 0.4.1, an SSF receiver that creates or replaces its stream without `delivery`
+  ([A stream without delivery is a poll stream](#a-stream-without-delivery-is-a-poll-stream));
 - to the release that makes the ceremony app the only sign-in: without one,
   nobody can sign in with a browser
   ([The ceremony app is the only sign-in](#the-ceremony-app-is-the-only-sign-in-and-the-auth-server-serves-nothing-under-ui));
@@ -4723,6 +4725,31 @@ a process with more hashing capacity (`UV_THREADPOOL_SIZE`).
 - A credential that discloses `key_storage`, or a part of it, selectively is
   refused. Record a grade only for an issuer that puts it in plain claims; see
   [wallet sign-in](/integrate/wallet-login/).
+
+### A stream without delivery is a poll stream
+
+From 0.4.1 the [SSF transmitter](/operate/ssf-transmitter/) delivers a stream by
+push or by poll (RFC 8936). It matters only where `SSF_TRANSMITTER_ENABLED` is on.
+
+- A `POST /ssf/stream` or a `PUT /ssf/stream` without `delivery` was refused with
+  `400`. Now it means poll, as SSF 1.0 §8.1.1.1 says. **Before the upgrade,** check that a
+  receiver that wants push names it in both: a `PUT` that leaves `delivery` out turns its push
+  stream into a poll stream, and nothing is pushed to it any more. A `PATCH` without `delivery`
+  changes nothing, as before.
+- Push streams go on as they are.
+- Create a poll stream only once every node runs the new release: an older node cannot deliver to
+  one, and its events end as failed. For the same reason, change a poll stream to push, or delete
+  it, before you go back to an older release.
+- A receiver may keep a poll open for 20 seconds. A proxy in front of QAuth must let a request stay
+  idle for longer ([Timeouts in front of QAuth](/operate/ssf-transmitter/#timeouts-in-front-of-qauth)).
+- A retired event signing key stays in `/ssf/jwks.json` for at least eight days instead of one, since a SET may
+  wait for a poll for seven. It shows only where `KEY_RETIRED_RETENTION_DAYS` is below eight; the
+  default is 14.
+- Migration 0143 adds the table `ssf_poll_sets` and two functions, and lets
+  `ssf_streams.endpoint_url` be empty for a poll stream. The `delivery` role gets `INSERT` on the
+  new table and `SELECT` on three of its columns; the `api` role gets `SELECT` and `DELETE` on it and
+  `EXECUTE` on `ssf_poll_sets_fail` and `ssf_poll_sets_requeue`. The migration runner applies them where the
+  `DB_USER_*` variables are set. Where you apply the roles' grants by hand, run `db:grants` after the migration.
 
 ## Upgrading within 1.x
 
